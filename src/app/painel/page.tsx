@@ -1,32 +1,86 @@
-import Link from 'next/link'
-import { usuarioAtual, type Papel } from '@/lib/supabase/server'
-import { Card } from '@/components/ui'
+// Tela inicial EXECUTIVA — o cockpit do dia. Um retrato de TODAS as áreas que o
+// papel enxerga num relance: KPIs por área + atalho para o dashboard cheio.
+// Server Component, só leitura. Dados exclusivamente via metricas.ts.
 
-const MODULOS: { href: string; titulo: string; desc: string; papeis: Papel[] }[] = [
-  { href: '/painel/pcp', titulo: 'PCP · Produção', desc: 'Kanban por data e tipo de telha, ordens por máquina', papeis: ['pcp', 'producao'] },
-  { href: '/painel/pedidos', titulo: 'Pedidos', desc: 'Pedidos, importador de PDF, PDF de produção', papeis: ['pcp', 'vendedor', 'financeiro'] },
-  { href: '/painel/estoque', titulo: 'Estoque MP', desc: 'Materiais, mínimos, movimentações', papeis: ['pcp'] },
-  { href: '/painel/cadastros', titulo: 'Cadastros', desc: 'Produtos, receitas, materiais, máquinas, clientes', papeis: ['pcp'] },
-  { href: '/painel/relatorios', titulo: 'Relatórios', desc: 'Produção, consumo, KPIs', papeis: ['financeiro', 'pcp'] },
-]
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { usuarioAtual } from '@/lib/supabase/server'
+import { Card, Kpi, PageHeader } from '@/components/ui'
+import {
+  dashboardComercial,
+  dashboardProducao,
+  dashboardFinanceiro,
+  dashboardEstoque,
+} from '@/app/painel/dashboards/metricas'
+import { areasVisiveis, AREA_TITULO } from '@/app/painel/dashboards/shared'
+import type { Kpi as KpiTipo } from '@/domain/dashboard'
+
+/** Bloco de uma área: título com faixinha verde, grade de KPIs e atalho. */
+function BlocoArea({ area, kpis }: { area: string; kpis: KpiTipo[] }) {
+  return (
+    <section>
+      <div className="mb-3 flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold tracking-tight text-grafite">{AREA_TITULO[area] ?? area}</h2>
+          <div className="mt-1 h-0.5 w-9 rounded-full bg-verde" />
+        </div>
+        <Link
+          href={`/painel/dashboards/${area}`}
+          className="shrink-0 text-sm font-semibold text-verde-escuro transition hover:text-verde"
+        >
+          Abrir dashboard →
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {kpis.map((k, i) => (
+          <Kpi key={i} titulo={k.titulo} valor={k.valor} sub={k.sub} v={k.tom} />
+        ))}
+      </div>
+    </section>
+  )
+}
 
 export default async function PainelPage() {
-  const usuario = await usuarioAtual()
-  const perfil = usuario!.perfil
-  const modulos = MODULOS.filter((m) => perfil.papel === 'admin' || m.papeis.includes(perfil.papel))
+  const u = await usuarioAtual()
+  if (!u) redirect('/sem-acesso')
+  const { perfil } = u
+
+  const vis = areasVisiveis(perfil.papel)
+  const [com, prod, fin, est] = await Promise.all([
+    vis.includes('comercial') ? dashboardComercial() : Promise.resolve(null),
+    vis.includes('producao') ? dashboardProducao() : Promise.resolve(null),
+    vis.includes('financeiro') ? dashboardFinanceiro() : Promise.resolve(null),
+    vis.includes('estoque') ? dashboardEstoque() : Promise.resolve(null),
+  ])
+
+  const mostrarLogistica = perfil.papel === 'admin' || perfil.papel === 'pcp'
 
   return (
     <div>
-      <h1 className="text-2xl font-bold mb-6">Bem-vindo, {perfil.nome.split(' ')[0]}</h1>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {modulos.map((m) => (
-          <Link key={m.href} href={m.href}>
-            <Card className="p-5 hover:border-verde/40 hover:shadow-md transition h-full">
-              <h2 className="font-semibold text-grafite">{m.titulo}</h2>
-              <p className="text-sm text-gray-500 mt-1">{m.desc}</p>
+      <PageHeader
+        titulo="Painel"
+        sub={`Bem-vindo, ${perfil.nome.split(' ')[0]} — visão geral do dia`}
+      />
+
+      <div className="space-y-8">
+        {com && <BlocoArea area="comercial" kpis={com.kpis} />}
+        {prod && <BlocoArea area="producao" kpis={prod.kpis} />}
+        {fin && <BlocoArea area="financeiro" kpis={fin.kpis} />}
+        {est && <BlocoArea area="estoque" kpis={est.kpis} />}
+
+        {mostrarLogistica && (
+          <section>
+            <div className="mb-3">
+              <h2 className="text-base font-bold tracking-tight text-grafite">Logística</h2>
+              <div className="mt-1 h-0.5 w-9 rounded-full bg-verde" />
+            </div>
+            <Card className="border-dashed p-5">
+              <p className="text-sm text-gray-500">
+                Expedição, romaneios e rotas chegam na Fase 3.
+              </p>
             </Card>
-          </Link>
-        ))}
+          </section>
+        )}
       </div>
     </div>
   )
