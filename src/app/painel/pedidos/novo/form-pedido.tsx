@@ -1,0 +1,540 @@
+'use client'
+
+// Form do pedido manual — Client Component (interação viva: itens dinâmicos,
+// área/peso em tempo real). Cálculo é 100% do domain (area.ts) — o form só
+// exibe; o servidor recalcula a autoridade final em prepararItens().
+
+import { useMemo, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
+import { areaMedida, validarComprimento, round2, type Medida } from '@/domain/area'
+import { criarPedidoManual } from '@/app/painel/pedidos/actions'
+import {
+  numForm,
+  pesoM2Escolhido,
+  type ItemPayload,
+  type MedidaPayload,
+  type NovoPedidoPayload,
+  type PesoProdutoInfo,
+  type ProdutoOpcao,
+} from '@/app/painel/pedidos/tipos'
+
+interface MedidaForm {
+  quantidade: string
+  comprimento: string
+  largura_cm: string
+  pingadeira: 'SEM' | 'COM'
+}
+
+interface ItemForm {
+  produto_id: string
+  cor: string
+  isolante: string // "TIPO|ESPESSURA" ou ''
+  pintura_face: '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA'
+  pintura_cor: string
+  com_filme: boolean
+  preco_m2: string
+  desconto: string
+  observacoes: string
+  medidas: MedidaForm[]
+}
+
+const MEDIDA_VAZIA: MedidaForm = { quantidade: '', comprimento: '', largura_cm: '', pingadeira: 'SEM' }
+
+function itemVazio(produtoId: string): ItemForm {
+  return {
+    produto_id: produtoId,
+    cor: '',
+    isolante: '',
+    pintura_face: '',
+    pintura_cor: '',
+    com_filme: false,
+    preco_m2: '',
+    desconto: '',
+    observacoes: '',
+    medidas: [{ ...MEDIDA_VAZIA }],
+  }
+}
+
+function fmt(n: number, casas = 2): string {
+  return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }).format(n)
+}
+
+export function FormPedido({
+  produtos,
+  clientes,
+  precos,
+  pesos,
+  negocioId = null,
+  clientePreSelecionadoId = null,
+  contatoPreSelecionado = null,
+}: {
+  produtos: ProdutoOpcao[]
+  clientes: { id: string; nome: string; telefone: string | null }[]
+  precos: Record<string, number>
+  pesos: Record<string, PesoProdutoInfo>
+  /** Se veio da conversão VENDIDO → PEDIDO (CRM), vincula o pedido ao negócio. */
+  negocioId?: string | null
+  /** Cliente cadastrado do negócio — pré-seleciona no modo "já cadastrado". */
+  clientePreSelecionadoId?: string | null
+  /** Sem cliente cadastrado no negócio: pré-preenche o cadastro rápido. */
+  contatoPreSelecionado?: { nome: string | null; telefone: string | null; cidade: string | null } | null
+}) {
+  const router = useRouter()
+  const [pendente, startTransition] = useTransition()
+  const [erro, setErro] = useState<string | null>(null)
+
+  // Conversão VENDIDO → PEDIDO: pré-seleção vinda do negócio do CRM.
+  const clientePreExiste = Boolean(clientePreSelecionadoId && clientes.some((c) => c.id === clientePreSelecionadoId))
+
+  const [modoCliente, setModoCliente] = useState<'existente' | 'novo'>(
+    clientePreExiste ? 'existente' : contatoPreSelecionado?.nome ? 'novo' : clientes.length > 0 ? 'existente' : 'novo',
+  )
+  const [clienteId, setClienteId] = useState(clientePreExiste ? clientePreSelecionadoId! : '')
+  const [clienteNome, setClienteNome] = useState(!clientePreExiste ? contatoPreSelecionado?.nome ?? '' : '')
+  const [clienteTelefone, setClienteTelefone] = useState(!clientePreExiste ? contatoPreSelecionado?.telefone ?? '' : '')
+  const [retira, setRetira] = useState(false)
+  const [endereco, setEndereco] = useState({ logradouro: '', numero: '', bairro: '', cidade: contatoPreSelecionado?.cidade ?? '', uf: '', cep: '' })
+  const [previsao, setPrevisao] = useState('')
+  const [frete, setFrete] = useState('')
+  const [observacoes, setObservacoes] = useState('')
+  const [itens, setItens] = useState<ItemForm[]>([itemVazio(produtos[0]?.id ?? '')])
+
+  const produtoPorId = useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos])
+
+  function mudarItem(idx: number, patch: Partial<ItemForm>) {
+    setItens((xs) => xs.map((x, i) => (i === idx ? { ...x, ...patch } : x)))
+  }
+  function mudarMedida(idx: number, mIdx: number, patch: Partial<MedidaForm>) {
+    setItens((xs) =>
+      xs.map((x, i) => (i === idx ? { ...x, medidas: x.medidas.map((m, j) => (j === mIdx ? { ...m, ...patch } : m)) } : x)),
+    )
+  }
+
+  // ── Cálculo vivo (domain/area) ────────────────────────────────────────────
+  interface CalcItem {
+    area: number
+    telhas: number
+    peso: number | null
+    valor: number
+    preco: number | null
+    errosComprimento: (string | null)[]
+  }
+  const calc: CalcItem[] = itens.map((item) => {
+    const produto = produtoPorId.get(item.produto_id)
+    const errosComprimento: (string | null)[] = []
+    let area = 0
+    let telhas = 0
+    for (const m of item.medidas) {
+      const q = numForm(m.quantidade)
+      const c = numForm(m.comprimento)
+      const lg = numForm(m.largura_cm)
+      let erroC: string | null = null
+      if (c != null && produto) {
+        const v = validarComprimento(c, { comprimento_max_produto_m: produto.comprimento_max_m, maior_carroceria_ativa_m: null })
+        if (!v.ok) erroC = `Comprimento ${fmt(c)} m excede o máximo do produto (${fmt(v.limite_m)} m)`
+      }
+      errosComprimento.push(erroC)
+      if (q != null && q > 0 && c != null && c > 0 && produto) {
+        const medida: Medida = { quantidade: q, comprimento_m: c, largura_especial_cm: lg }
+        area = round2(area + areaMedida(medida, produto.largura_util_m))
+        telhas += q
+      }
+    }
+    const isolante = item.isolante
+      ? { tipo: item.isolante.split('|')[0], espessura_mm: Number(item.isolante.split('|')[1]) }
+      : null
+    const kgM2 = pesoM2Escolhido(pesos[item.produto_id], isolante)
+    const preco = numForm(item.preco_m2) ?? precos[item.produto_id] ?? null
+    const desconto = numForm(item.desconto) ?? 0
+    return {
+      area,
+      telhas,
+      peso: kgM2 != null ? round2(area * kgM2) : null,
+      valor: preco != null ? round2(area * preco * (1 - Math.min(Math.max(desconto, 0), 100) / 100)) : 0,
+      preco,
+      errosComprimento,
+    }
+  })
+  const totalArea = round2(calc.reduce((a, c) => a + c.area, 0))
+  const totalTelhas = calc.reduce((a, c) => a + c.telhas, 0)
+  const totalPeso = calc.some((c) => c.peso == null) ? null : round2(calc.reduce((a, c) => a + (c.peso ?? 0), 0))
+  const totalValor = round2(calc.reduce((a, c) => a + c.valor, 0))
+  const freteNum = numForm(frete) ?? 0
+
+  // ── Submit ────────────────────────────────────────────────────────────────
+  function enviar() {
+    setErro(null)
+    if (modoCliente === 'existente' && !clienteId) return setErro('Escolha o cliente (ou cadastre um novo).')
+    if (modoCliente === 'novo' && !clienteNome.trim()) return setErro('Informe o nome do novo cliente.')
+    if (calc.some((c) => c.errosComprimento.some(Boolean))) return setErro('Há medida com comprimento acima do máximo do produto — corrija antes de salvar.')
+
+    const itensPayload: ItemPayload[] = []
+    for (let i = 0; i < itens.length; i++) {
+      const item = itens[i]
+      if (!item.produto_id) return setErro(`Item ${i + 1}: escolha o produto.`)
+      const medidas: MedidaPayload[] = []
+      for (let j = 0; j < item.medidas.length; j++) {
+        const m = item.medidas[j]
+        if (!m.quantidade.trim() && !m.comprimento.trim()) continue // linha em branco
+        const q = numForm(m.quantidade)
+        const c = numForm(m.comprimento)
+        if (q == null || q <= 0 || !Number.isInteger(q)) return setErro(`Item ${i + 1}, medida ${j + 1}: quantidade de telhas inválida.`)
+        if (c == null || c <= 0) return setErro(`Item ${i + 1}, medida ${j + 1}: comprimento inválido.`)
+        medidas.push({ quantidade: q, comprimento_m: c, largura_especial_cm: numForm(m.largura_cm), pingadeira: m.pingadeira === 'COM' })
+      }
+      if (medidas.length === 0) return setErro(`Item ${i + 1}: adicione ao menos uma medida (quantidade × comprimento).`)
+      const [tipoIso, espIso] = item.isolante ? item.isolante.split('|') : [null, null]
+      itensPayload.push({
+        produto_id: item.produto_id,
+        cor: item.cor.trim() || null,
+        isolante_tipo: tipoIso,
+        isolante_espessura_mm: espIso != null ? Number(espIso) : null,
+        pintura_face: item.pintura_face || null,
+        pintura_cor: item.pintura_face && item.pintura_face !== 'ELETROSTATICA' ? item.pintura_cor.trim() || null : item.pintura_cor.trim() || null,
+        com_filme: item.com_filme,
+        observacoes: item.observacoes.trim() || null,
+        preco_m2: numForm(item.preco_m2),
+        desconto_pct: numForm(item.desconto) ?? 0,
+        medidas,
+      })
+    }
+
+    const payload: NovoPedidoPayload = {
+      negocio_id: negocioId ?? null,
+      cliente: modoCliente === 'existente' ? { id: clienteId } : { novo: { nome: clienteNome.trim(), telefone: clienteTelefone.trim() || null } },
+      cliente_retira: retira,
+      endereco: retira
+        ? null
+        : {
+            logradouro: endereco.logradouro.trim() || null,
+            numero: endereco.numero.trim() || null,
+            bairro: endereco.bairro.trim() || null,
+            cidade: endereco.cidade.trim() || null,
+            uf: endereco.uf.trim() || null,
+            cep: endereco.cep.trim() || null,
+          },
+      previsao_entrega: previsao || null,
+      valor_frete: freteNum,
+      observacoes: observacoes.trim() || null,
+      itens: itensPayload,
+    }
+
+    startTransition(async () => {
+      const r = await criarPedidoManual(payload)
+      if (r.ok) router.push(`/painel/pedidos/${r.id}?ok=${encodeURIComponent(negocioId ? 'Venda confirmada e pedido criado.' : 'Pedido criado.')}`)
+      else setErro(r.erro)
+    })
+  }
+
+  return (
+    <div className="space-y-4 max-w-5xl">
+      {erro && <Card className="p-3 border-red-300 bg-red-50 text-sm text-red-800">{erro}</Card>}
+
+      {/* ── Cliente ── */}
+      <Card className="p-4">
+        <h2 className="font-bold text-sm uppercase tracking-wide text-gray-600 mb-3">Cliente</h2>
+        <div className="flex gap-4 mb-3 text-sm">
+          <label className="flex items-center gap-1.5">
+            <input type="radio" checked={modoCliente === 'existente'} onChange={() => setModoCliente('existente')} disabled={clientes.length === 0} />
+            Já cadastrado
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" checked={modoCliente === 'novo'} onChange={() => setModoCliente('novo')} />
+            Cadastro rápido
+          </label>
+        </div>
+        {modoCliente === 'existente' ? (
+          <div className="max-w-md">
+            <Label>Cliente</Label>
+            <Select value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
+              <option value="">— escolha —</option>
+              {clientes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                  {c.telefone ? ` · ${c.telefone}` : ''}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 gap-3 max-w-2xl">
+            <div>
+              <Label>Nome *</Label>
+              <Input value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} placeholder="Nome do cliente" />
+            </div>
+            <div>
+              <Label>Telefone</Label>
+              <Input value={clienteTelefone} onChange={(e) => setClienteTelefone(e.target.value)} placeholder="(34) 99999-0000" />
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* ── Entrega ── */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-bold text-sm uppercase tracking-wide text-gray-600">Entrega</h2>
+          <label className="flex items-center gap-1.5 text-sm font-semibold">
+            <input type="checkbox" checked={retira} onChange={(e) => setRetira(e.target.checked)} />
+            CLIENTE RETIRA
+          </label>
+        </div>
+        {!retira && (
+          <div className="grid sm:grid-cols-6 gap-3">
+            <div className="sm:col-span-3">
+              <Label>Logradouro</Label>
+              <Input value={endereco.logradouro} onChange={(e) => setEndereco({ ...endereco, logradouro: e.target.value })} />
+            </div>
+            <div>
+              <Label>Nº</Label>
+              <Input value={endereco.numero} onChange={(e) => setEndereco({ ...endereco, numero: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Bairro</Label>
+              <Input value={endereco.bairro} onChange={(e) => setEndereco({ ...endereco, bairro: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Cidade</Label>
+              <Input value={endereco.cidade} onChange={(e) => setEndereco({ ...endereco, cidade: e.target.value })} />
+            </div>
+            <div>
+              <Label>UF</Label>
+              <Input value={endereco.uf} onChange={(e) => setEndereco({ ...endereco, uf: e.target.value })} maxLength={2} placeholder="MG" />
+            </div>
+            <div>
+              <Label>CEP</Label>
+              <Input value={endereco.cep} onChange={(e) => setEndereco({ ...endereco, cep: e.target.value })} placeholder="38400-000" />
+            </div>
+          </div>
+        )}
+        <div className="grid sm:grid-cols-3 gap-3 mt-3 max-w-2xl">
+          <div>
+            <Label>Previsão de entrega</Label>
+            <Input type="date" value={previsao} onChange={(e) => setPrevisao(e.target.value)} />
+          </div>
+          <div>
+            <Label>Frete (R$)</Label>
+            <Input value={frete} onChange={(e) => setFrete(e.target.value)} placeholder="0,00" inputMode="decimal" />
+          </div>
+        </div>
+      </Card>
+
+      {/* ── Itens ── */}
+      {itens.map((item, idx) => {
+        const produto = produtoPorId.get(item.produto_id)
+        const c = calc[idx]
+        const isolantes = (produto?.isolantes ?? []).flatMap((iso) => iso.espessuras_mm.map((e) => ({ tipo: iso.tipo, esp: e })))
+        return (
+          <Card key={idx} className="p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-bold text-sm uppercase tracking-wide text-gray-600">Item {idx + 1}</h2>
+              {itens.length > 1 && (
+                <Btn type="button" variante="perigo" className="!py-1 !px-2 text-xs" onClick={() => setItens((xs) => xs.filter((_, i) => i !== idx))}>
+                  Remover item
+                </Btn>
+              )}
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div>
+                <Label>Produto *</Label>
+                <Select
+                  value={item.produto_id}
+                  onChange={(e) => mudarItem(idx, { produto_id: e.target.value, cor: '', isolante: '' })}
+                >
+                  {produtos.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nome}
+                    </option>
+                  ))}
+                </Select>
+                {produto && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    Largura útil {fmt(produto.largura_util_m)} m · comprimento máx {fmt(produto.comprimento_max_m)} m
+                  </p>
+                )}
+              </div>
+              <div>
+                <Label>Cor</Label>
+                {produto && produto.cores.length > 0 ? (
+                  <Select value={item.cor} onChange={(e) => mudarItem(idx, { cor: e.target.value })}>
+                    <option value="">— sem cor —</option>
+                    {produto.cores.map((cor) => (
+                      <option key={cor} value={cor}>
+                        {cor}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Input value={item.cor} onChange={(e) => mudarItem(idx, { cor: e.target.value })} placeholder="Natural" />
+                )}
+              </div>
+              <div>
+                <Label>Isolante (único por item)</Label>
+                {isolantes.length > 0 ? (
+                  <Select value={item.isolante} onChange={(e) => mudarItem(idx, { isolante: e.target.value })}>
+                    <option value="">— sem isolante —</option>
+                    {isolantes.map((iso) => (
+                      <option key={`${iso.tipo}|${iso.esp}`} value={`${iso.tipo}|${iso.esp}`}>
+                        {iso.tipo} {iso.esp} mm
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <p className="text-xs text-gray-400 pt-2">Produto sem isolantes cadastrados</p>
+                )}
+              </div>
+              <div>
+                <Label>Pintura</Label>
+                <Select value={item.pintura_face} onChange={(e) => mudarItem(idx, { pintura_face: e.target.value as ItemForm['pintura_face'] })}>
+                  <option value="">— sem pintura —</option>
+                  <option value="SUPERIOR">Superior</option>
+                  <option value="INFERIOR">Inferior</option>
+                  <option value="ELETROSTATICA">Eletrostática (cor do aço)</option>
+                </Select>
+              </div>
+              {item.pintura_face && (
+                <div>
+                  <Label>Cor da pintura</Label>
+                  <Input value={item.pintura_cor} onChange={(e) => mudarItem(idx, { pintura_cor: e.target.value })} placeholder="CERÂMICA" />
+                </div>
+              )}
+              <div className="flex items-end pb-2">
+                <label className="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" checked={item.com_filme} onChange={(e) => mudarItem(idx, { com_filme: e.target.checked })} />
+                  Com filme plástico
+                </label>
+              </div>
+            </div>
+
+            {/* Medidas: quantidade × comprimento + pingadeira POR MEDIDA */}
+            <div className="mt-4">
+              <Label>Medidas para produção (pingadeira é POR MEDIDA)</Label>
+              <div className="space-y-2">
+                {item.medidas.map((m, mIdx) => {
+                  const q = numForm(m.quantidade)
+                  const comp = numForm(m.comprimento)
+                  const areaLinha =
+                    q != null && q > 0 && comp != null && comp > 0 && produto
+                      ? areaMedida({ quantidade: q, comprimento_m: comp, largura_especial_cm: numForm(m.largura_cm) }, produto.largura_util_m)
+                      : null
+                  const erroC = c.errosComprimento[mIdx]
+                  return (
+                    <div key={mIdx}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          className="!w-24"
+                          value={m.quantidade}
+                          onChange={(e) => mudarMedida(idx, mIdx, { quantidade: e.target.value })}
+                          placeholder="Qtd"
+                          inputMode="numeric"
+                        />
+                        <span className="text-gray-400 text-sm">telhas ×</span>
+                        <Input
+                          className="!w-28"
+                          value={m.comprimento}
+                          onChange={(e) => mudarMedida(idx, mIdx, { comprimento: e.target.value })}
+                          placeholder="4,85"
+                          inputMode="decimal"
+                        />
+                        <span className="text-gray-400 text-sm">m</span>
+                        <Input
+                          className="!w-28"
+                          value={m.largura_cm}
+                          onChange={(e) => mudarMedida(idx, mIdx, { largura_cm: e.target.value })}
+                          placeholder="larg. cm"
+                          inputMode="decimal"
+                          title="Largura especial em cm (raro — deixe vazio para usar a largura útil)"
+                        />
+                        <Select className="!w-44" value={m.pingadeira} onChange={(e) => mudarMedida(idx, mIdx, { pingadeira: e.target.value as 'COM' | 'SEM' })}>
+                          <option value="SEM">SEM pingadeira</option>
+                          <option value="COM">COM pingadeira</option>
+                        </Select>
+                        <span className={`text-sm font-semibold ${m.pingadeira === 'COM' ? 'text-green-700' : 'text-red-700'}`}>
+                          {areaLinha != null ? `${fmt(areaLinha)} m²` : '—'}
+                        </span>
+                        {item.medidas.length > 1 && (
+                          <button
+                            type="button"
+                            className="text-gray-400 hover:text-red-700 text-sm px-1"
+                            onClick={() => mudarItem(idx, { medidas: item.medidas.filter((_, j) => j !== mIdx) })}
+                            title="Remover medida"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      {erroC && <p className="text-xs text-red-700 font-semibold mt-0.5">{erroC}</p>}
+                    </div>
+                  )
+                })}
+              </div>
+              <Btn type="button" variante="fantasma" className="mt-2 !py-1 text-xs" onClick={() => mudarItem(idx, { medidas: [...item.medidas, { ...MEDIDA_VAZIA }] })}>
+                + Medida
+              </Btn>
+            </div>
+
+            <div className="grid sm:grid-cols-4 gap-3 mt-4">
+              <div>
+                <Label>Preço R$/m² (vazio = tabela)</Label>
+                <Input
+                  value={item.preco_m2}
+                  onChange={(e) => mudarItem(idx, { preco_m2: e.target.value })}
+                  placeholder={precos[item.produto_id] != null ? fmt(precos[item.produto_id]) : 'sem tabela'}
+                  inputMode="decimal"
+                />
+              </div>
+              <div>
+                <Label>Desconto %</Label>
+                <Input value={item.desconto} onChange={(e) => mudarItem(idx, { desconto: e.target.value })} placeholder="0" inputMode="decimal" />
+              </div>
+              <div className="sm:col-span-2">
+                <Label>Observações do item</Label>
+                <Input value={item.observacoes} onChange={(e) => mudarItem(idx, { observacoes: e.target.value })} />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 mt-3 text-sm">
+              <Badge v="azul">{fmt(c.area)} m²</Badge>
+              <Badge v="cinza">{c.telhas} telhas</Badge>
+              <Badge v={c.peso != null ? 'cinza' : 'amarelo'}>{c.peso != null ? `${fmt(c.peso)} kg` : 'peso: receita incompleta'}</Badge>
+              <Badge v={c.preco != null ? 'verde' : 'amarelo'}>{c.preco != null ? `R$ ${fmt(c.valor)}` : 'sem preço na tabela'}</Badge>
+            </div>
+          </Card>
+        )
+      })}
+
+      <Btn type="button" variante="fantasma" onClick={() => setItens((xs) => [...xs, itemVazio(produtos[0]?.id ?? '')])}>
+        + Adicionar item
+      </Btn>
+
+      {/* ── Totais + salvar ── */}
+      <Card className="p-4">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div>
+            <Label>Observações do pedido</Label>
+            <Textarea value={observacoes} onChange={(e) => setObservacoes(e.target.value)} placeholder="Aparecem no PDF de produção" />
+          </div>
+          <div className="text-sm space-y-1 sm:text-right">
+            <p>
+              <span className="text-gray-500">Área total:</span> <strong>{fmt(totalArea)} m²</strong> · {totalTelhas} telhas
+            </p>
+            <p>
+              <span className="text-gray-500">Peso estimado:</span> <strong>{totalPeso != null ? `${fmt(totalPeso)} kg` : '—'}</strong>
+            </p>
+            <p>
+              <span className="text-gray-500">Produtos:</span> R$ {fmt(totalValor)} · <span className="text-gray-500">Frete:</span> R$ {fmt(freteNum)}
+            </p>
+            <p className="text-lg font-extrabold">Total: R$ {fmt(round2(totalValor + freteNum))}</p>
+          </div>
+        </div>
+        <div className="flex justify-end mt-4">
+          <Btn type="button" onClick={enviar} disabled={pendente}>
+            {pendente ? 'Salvando…' : 'Salvar pedido'}
+          </Btn>
+        </div>
+      </Card>
+    </div>
+  )
+}

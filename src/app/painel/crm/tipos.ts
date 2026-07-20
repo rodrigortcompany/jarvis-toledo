@@ -1,0 +1,39 @@
+// Payloads client↔server do CRM. Sem imports de Next/Supabase (client-safe).
+
+import type { EtapaFunil, TipoFunil, MotivoPerda } from '@/domain/crm'
+
+export type ResultadoCRM = { ok: true; id: string } | { ok: false; erro: string }
+export type RespostaCRM = { ok: boolean; msg: string }
+
+export interface NovoNegocioPayload {
+  /** Cliente existente OU contato avulso (lead rápido, 10s — PLANO 2.2). */
+  cliente: { id: string } | { contato: { nome: string; telefone: string | null } }
+  vendedor_id: string | null
+  tipo_funil: TipoFunil
+  origem: string | null
+  cidade: string | null
+}
+
+export interface NovaAtividadePayload {
+  negocio_id: string
+  tipo: 'NOTA' | 'LIGACAO' | 'TAREFA' | 'ORCAMENTO_ENVIADO' | 'WHATSAPP' | 'VISITA' | 'OUTRO'
+  texto: string | null
+  /** yyyy-mm-dd — obrigatório para TAREFA. */
+  data_tarefa: string | null
+}
+
+export interface MoverEtapaPayload {
+  negocio_id: string
+  para: EtapaFunil
+  /** obrigatório quando para = PERDIDO */
+  motivo_perda?: MotivoPerda | null
+  motivo_perda_obs?: string | null
+}
+
+/** Cadastro de vendedora (cria auth user + perfil). Admin-only. */
+export interface NovaVendedoraPayload {
+  nome: string
+  email: string
+  senha: string
+  papel: 'vendedor' | 'pcp' | 'producao' | 'logistica' | 'financeiro' | 'admin'
+}

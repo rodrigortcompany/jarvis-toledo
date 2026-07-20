@@ -1,0 +1,524 @@
+// Módulo PEDIDOS — helpers de servidor (guards, catálogo de receitas, preparo
+// de itens e inserção completa do pedido). Regra pura vive em src/domain/*;
+// aqui é orquestração + acesso a dados via src/lib/data.ts (CONVENTIONS).
+
+import { redirect } from 'next/navigation'
+import { auditar, db, exigirPapel, fmtData, registrarEventoStatus } from '@/lib/data'
+import type { Perfil } from '@/lib/supabase/server'
+import { areaItem, round2, validarComprimento } from '@/domain/area'
+import {
+  ErroReceita,
+  explodirReceita,
+  type Face,
+  type OpcoesItem,
+  type Receita,
+  type TipoPintura,
+} from '@/domain/receita'
+import { ErroPeso, pesoItemKg } from '@/domain/peso'
+import type { BadgeVariante } from '@/components/ui'
+import type { ItemPayload, PesoProdutoInfo } from '@/app/painel/pedidos/tipos'
+
+// ── Guards (páginas). Actions usam exigirPapel direto e devolvem erro. ──────
+// Leitura: pcp, vendedor, financeiro (admin sempre passa). Mutações: pcp, financeiro.
+
+export async function guardLeituraPedidos(): Promise<{ email: string; perfil: Perfil }> {
+  try {
+    return await exigirPapel('pcp', 'vendedor', 'financeiro')
+  } catch {
+    redirect('/sem-acesso')
+  }
+}
+
+export async function guardMutacaoPedidos(): Promise<{ email: string; perfil: Perfil }> {
+  try {
+    return await exigirPapel('pcp', 'financeiro')
+  } catch {
+    redirect('/sem-acesso')
+  }
+}
+
+// ── Rótulos / badges (m² é a moeda; destaque visual = erro que já aconteceu) ─
+
+export const PAGAMENTO_BADGE: Record<string, { label: string; v: BadgeVariante }> = {
+  PENDENTE: { label: 'Pendente', v: 'vermelho' },
+  PARCIAL: { label: 'Parcial', v: 'amarelo' },
+  PAGO: { label: 'Pago', v: 'verde' },
+}
+
+export const ORIGEM_BADGE: Record<string, { label: string; v: BadgeVariante }> = {
+  MANUAL: { label: 'Manual', v: 'cinza' },
+  CRM: { label: 'CRM', v: 'roxo' },
+  IMPORTADO_PDF: { label: 'Importado PDF', v: 'azul' },
+}
+
+export const OP_BADGE: Record<string, { label: string; v: BadgeVariante }> = {
+  PENDENTE: { label: 'Pendente', v: 'amarelo' },
+  EM_PRODUCAO: { label: 'Em produção', v: 'azul' },
+  FINALIZADO: { label: 'Finalizado', v: 'verde' },
+  CANCELADO: { label: 'Cancelado', v: 'vermelho' },
+}
+
+/**
+ * Colunas DATE chegam 'YYYY-MM-DD'; `new Date()` ancora em UTC e o fuso da
+ * fábrica voltaria um dia. Ancora ao meio-dia -03:00 antes do fmtData
+ * (CONVENTIONS #8 — nada de aritmética manual de data).
+ */
+export function fmtDataSo(d: string | null | undefined): string {
+  if (!d) return '—'
+  return fmtData(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00-03:00` : d)
+}
+
+/** Hoje no fuso da fábrica (YYYY-MM-DD) — vigência de tabela de preço. */
+export function diaSP(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+}
+
+/** dd/mm/aaaa (ERP) → YYYY-MM-DD; inválido → null. */
+export function dataERPParaISO(d: string | null | undefined): string | null {
+  const m = String(d ?? '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null
+}
+
+// ── Catálogo de receitas (BOM) para peso e gate "receita existe" ────────────
+
+export interface CatalogoReceitas {
+  /** produto_id → Receita (domain) */
+  receitas: Map<string, Receita>
+  /** produto_id → variantes cadastradas (tipo_isolante, espessura_mm) */
+  variantesPorProduto: Map<string, { tipo_isolante: string | null; espessura_mm: number | null }[]>
+  /** material_id → peso_kg_por_unidade (só os que têm peso) */
+  pesos: Map<string, number>
+  materiaisFilme: Set<string>
+  resolverPintura: (face: Face, cor: string) => string | null
+}
+
+/** Chave de cor tolerante: MAIÚSCULA sem acento (mesma regra do cadastro). */
+function chaveCor(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .trim()
+}
+
+export async function carregarCatalogoReceitas(): Promise<CatalogoReceitas> {
+  const [rReceitas, rBase, rVariantes, rVarItens, rMateriais, rPintura] = await Promise.all([
+    db().from('toledo_receitas').select('id, produto_id'),
+    db().from('toledo_receita_base_itens').select('receita_id, material_id, qtd_por_m2, papel'),
+    db().from('toledo_receita_variantes').select('id, receita_id, nome, tipo_isolante, espessura_mm'),
+    db().from('toledo_receita_variante_itens').select('variante_id, material_id, qtd_por_m2'),
+    db().from('toledo_materiais').select('id, categoria, peso_kg_por_unidade'),
+    db().from('toledo_materiais_pintura').select('cor, face, material_id'),
+  ])
+
+  const basePorReceita = new Map<string, { material_id: string; qtd_por_m2: number; papel: Face | null }[]>()
+  for (const b of rBase.data ?? []) {
+    const lista = basePorReceita.get(b.receita_id) ?? []
+    lista.push({ material_id: b.material_id, qtd_por_m2: Number(b.qtd_por_m2), papel: (b.papel ?? null) as Face | null })
+    basePorReceita.set(b.receita_id, lista)
+  }
+
+  const itensPorVariante = new Map<string, { material_id: string; qtd_por_m2: number }[]>()
+  for (const vi of rVarItens.data ?? []) {
+    const lista = itensPorVariante.get(vi.variante_id) ?? []
+    lista.push({ material_id: vi.material_id, qtd_por_m2: Number(vi.qtd_por_m2) })
+    itensPorVariante.set(vi.variante_id, lista)
+  }
+
+  const variantesPorReceita = new Map<
+    string,
+    { nome: string; tipo_isolante: string | null; espessura_mm: number | null; itens: { material_id: string; qtd_por_m2: number }[] }[]
+  >()
+  for (const v of rVariantes.data ?? []) {
+    const lista = variantesPorReceita.get(v.receita_id) ?? []
+    lista.push({
+      nome: v.nome,
+      tipo_isolante: v.tipo_isolante ?? null,
+      espessura_mm: v.espessura_mm != null ? Number(v.espessura_mm) : null,
+      itens: itensPorVariante.get(v.id) ?? [],
+    })
+    variantesPorReceita.set(v.receita_id, lista)
+  }
+
+  const receitas = new Map<string, Receita>()
+  const variantesPorProduto = new Map<string, { tipo_isolante: string | null; espessura_mm: number | null }[]>()
+  for (const r of rReceitas.data ?? []) {
+    const variantes = variantesPorReceita.get(r.id) ?? []
+    receitas.set(r.produto_id, { produto_id: r.produto_id, base: basePorReceita.get(r.id) ?? [], variantes })
+    variantesPorProduto.set(
+      r.produto_id,
+      variantes.map((v) => ({ tipo_isolante: v.tipo_isolante, espessura_mm: v.espessura_mm })),
+    )
+  }
+
+  const pesos = new Map<string, number>()
+  const materiaisFilme = new Set<string>()
+  for (const m of rMateriais.data ?? []) {
+    if (m.peso_kg_por_unidade != null) pesos.set(m.id, Number(m.peso_kg_por_unidade))
+    if (m.categoria === 'FILME') materiaisFilme.add(m.id)
+  }
+
+  const pinturaMap = new Map<string, string>()
+  for (const p of rPintura.data ?? []) {
+    pinturaMap.set(`${p.face}|${chaveCor(p.cor)}`, p.material_id)
+  }
+
+  return {
+    receitas,
+    variantesPorProduto,
+    pesos,
+    materiaisFilme,
+    resolverPintura: (face, cor) => pinturaMap.get(`${face}|${chaveCor(cor)}`) ?? null,
+  }
+}
+
+/** Opções do domain a partir das colunas do item. */
+export function opcoesDoItem(i: {
+  isolante_tipo: string | null
+  isolante_espessura_mm: number | null
+  pintura_face: string | null
+  pintura_cor: string | null
+  com_filme: boolean
+}): OpcoesItem {
+  return {
+    isolante:
+      i.isolante_tipo && i.isolante_espessura_mm != null
+        ? { tipo: i.isolante_tipo, espessura_mm: Number(i.isolante_espessura_mm) }
+        : null,
+    pintura:
+      i.pintura_face && (i.pintura_face === 'ELETROSTATICA' || i.pintura_cor)
+        ? { tipo: i.pintura_face as TipoPintura, cor: i.pintura_cor ?? '' }
+        : null,
+    com_filme: i.com_filme,
+  }
+}
+
+/** kg/m² de um item via BOM (domain receita+peso) + peso extra fixo do produto. */
+export function pesoM2Item(
+  cat: CatalogoReceitas,
+  produto: { id: string; peso_extra_fixo_kg_m2: number | null },
+  opcoes: OpcoesItem,
+): { ok: true; kg_m2: number } | { ok: false; erro: string } {
+  const receita = cat.receitas.get(produto.id)
+  if (!receita) return { ok: false, erro: 'Produto sem receita cadastrada' }
+  try {
+    const explodido = explodirReceita(receita, opcoes, cat.resolverPintura, cat.materiaisFilme)
+    const kg = pesoItemKg(1, explodido, cat.pesos)
+    return { ok: true, kg_m2: round2(kg + Number(produto.peso_extra_fixo_kg_m2 ?? 0)) }
+  } catch (e) {
+    if (e instanceof ErroReceita) return { ok: false, erro: e.message }
+    if (e instanceof ErroPeso) return { ok: false, erro: 'Material da receita sem peso cadastrado' }
+    throw e
+  }
+}
+
+/** Receita cobre o item? (gate "receita existe p/ produto+variante" — PLANO 3.4). */
+export function receitaCobreItem(
+  cat: CatalogoReceitas,
+  produto_id: string,
+  isolante: { tipo: string; espessura_mm: number } | null,
+): boolean {
+  const receita = cat.receitas.get(produto_id)
+  if (!receita) return false
+  if (!isolante) return true
+  return receita.variantes.some(
+    (v) => v.tipo_isolante === isolante.tipo && Number(v.espessura_mm) === Number(isolante.espessura_mm),
+  )
+}
+
+/** Info de peso por produto para o form (peso em tempo real no client). */
+export function montarPesoInfo(
+  cat: CatalogoReceitas,
+  produto: { id: string; peso_extra_fixo_kg_m2: number | null },
+): PesoProdutoInfo {
+  const semIsolante = pesoM2Item(cat, produto, {})
+  const variantes = (cat.variantesPorProduto.get(produto.id) ?? [])
+    .filter((v) => v.tipo_isolante && v.espessura_mm != null)
+    .map((v) => {
+      const r = pesoM2Item(cat, produto, { isolante: { tipo: v.tipo_isolante!, espessura_mm: v.espessura_mm! } })
+      return { tipo: v.tipo_isolante!, espessura_mm: v.espessura_mm!, kg_m2: r.ok ? r.kg_m2 : null }
+    })
+  return { base_kg_m2: semIsolante.ok ? semIsolante.kg_m2 : null, variantes }
+}
+
+// ── Preparo de itens (validação + área + peso + valor) ──────────────────────
+
+export interface ItemPreparado {
+  produto_id: string
+  cor: string | null
+  isolante_tipo: string | null
+  isolante_espessura_mm: number | null
+  pintura_face: string | null
+  pintura_cor: string | null
+  com_filme: boolean
+  observacoes: string | null
+  preco_m2: number | null
+  desconto_pct: number
+  area_m2: number
+  peso_kg: number
+  valor: number
+  complementos: unknown[]
+  medidas: { quantidade: number; comprimento_m: number; largura_especial_cm: number | null; pingadeira: boolean; ordem: number }[]
+}
+
+export type ResultadoPreparo = { ok: true; itens: ItemPreparado[]; avisos: string[] } | { ok: false; erro: string }
+
+interface ProdutoLinha {
+  id: string
+  nome: string
+  tipo: string
+  largura_util_m: number
+  comprimento_max_m: number
+  peso_extra_fixo_kg_m2: number | null
+}
+
+/** Preço vigente da tabela por produto (hoje em SP). */
+async function precosVigentes(produtoIds: string[]): Promise<Map<string, number>> {
+  const mapa = new Map<string, number>()
+  if (produtoIds.length === 0) return mapa
+  const hoje = diaSP()
+  const { data } = await db()
+    .from('toledo_tabela_preco')
+    .select('produto_id, preco_m2, vigencia_inicio, vigencia_fim')
+    .in('produto_id', produtoIds)
+    .lte('vigencia_inicio', hoje)
+    .order('vigencia_inicio', { ascending: false })
+  for (const p of data ?? []) {
+    if (p.vigencia_fim != null && String(p.vigencia_fim) < hoje) continue
+    if (!mapa.has(p.produto_id)) mapa.set(p.produto_id, Number(p.preco_m2)) // mais recente vence
+  }
+  return mapa
+}
+
+/**
+ * Valida e calcula os itens do pedido: área (domain/area), peso (domain/peso
+ * + receita), preço (payload ou tabela vigente) e limites de comprimento.
+ * Receita/peso ausente NÃO bloqueia a criação (vira aviso) — o gate duro é na
+ * entrada do PCP (podeEntrarFilaPCP).
+ */
+export async function prepararItens(
+  itensPayload: ItemPayload[],
+  complementosPrimeiroItem: unknown[] = [],
+): Promise<ResultadoPreparo> {
+  if (!Array.isArray(itensPayload) || itensPayload.length === 0) {
+    return { ok: false, erro: 'Adicione ao menos um item ao pedido.' }
+  }
+
+  const produtoIds = [...new Set(itensPayload.map((i) => i.produto_id).filter(Boolean))]
+  if (produtoIds.length === 0) return { ok: false, erro: 'Escolha o produto de cada item.' }
+
+  const [{ data: produtosData }, precos, cat] = await Promise.all([
+    db()
+      .from('toledo_produtos')
+      .select('id, nome, tipo, largura_util_m, comprimento_max_m, peso_extra_fixo_kg_m2')
+      .in('id', produtoIds),
+    precosVigentes(produtoIds),
+    carregarCatalogoReceitas(),
+  ])
+  const produtos = new Map<string, ProdutoLinha>()
+  for (const p of (produtosData ?? []) as ProdutoLinha[]) produtos.set(p.id, p)
+
+  const avisos: string[] = []
+  const preparados: ItemPreparado[] = []
+
+  for (let n = 0; n < itensPayload.length; n++) {
+    const item = itensPayload[n]
+    const rotulo = `Item ${n + 1}`
+    const produto = item.produto_id ? produtos.get(item.produto_id) : undefined
+    if (!produto) return { ok: false, erro: `${rotulo}: escolha o produto.` }
+    if (!Array.isArray(item.medidas) || item.medidas.length === 0) {
+      return { ok: false, erro: `${rotulo} (${produto.nome}): adicione ao menos uma medida.` }
+    }
+
+    for (let m = 0; m < item.medidas.length; m++) {
+      const md = item.medidas[m]
+      if (!Number.isFinite(md.quantidade) || md.quantidade <= 0 || !Number.isInteger(md.quantidade)) {
+        return { ok: false, erro: `${rotulo}, medida ${m + 1}: quantidade de telhas inválida.` }
+      }
+      if (!Number.isFinite(md.comprimento_m) || md.comprimento_m <= 0) {
+        return { ok: false, erro: `${rotulo}, medida ${m + 1}: comprimento inválido.` }
+      }
+      // Frota ainda não cadastrada na Fase 1 (toledo_veiculos é Fase 3) → só limite do produto.
+      const v = validarComprimento(md.comprimento_m, {
+        comprimento_max_produto_m: Number(produto.comprimento_max_m),
+        maior_carroceria_ativa_m: null,
+      })
+      if (!v.ok) {
+        return {
+          ok: false,
+          erro: `${rotulo} (${produto.nome}), medida ${m + 1}: comprimento ${md.comprimento_m} m excede o máximo do produto (${v.limite_m} m).`,
+        }
+      }
+    }
+
+    const area = areaItem(
+      item.medidas.map((md) => ({
+        quantidade: md.quantidade,
+        comprimento_m: md.comprimento_m,
+        largura_especial_cm: md.largura_especial_cm,
+      })),
+      Number(produto.largura_util_m),
+    )
+
+    const opcoes = opcoesDoItem({
+      isolante_tipo: item.isolante_tipo,
+      isolante_espessura_mm: item.isolante_espessura_mm,
+      pintura_face: item.pintura_face,
+      pintura_cor: item.pintura_cor,
+      com_filme: item.com_filme,
+    })
+    const peso = pesoM2Item(cat, produto, opcoes)
+    if (!peso.ok) avisos.push(`${rotulo} (${produto.nome}): peso não calculado — ${peso.erro}.`)
+
+    const preco = item.preco_m2 ?? precos.get(produto.id) ?? null
+    if (preco == null) avisos.push(`${rotulo} (${produto.nome}): sem preço na tabela vigente — valor ficou 0.`)
+    const desconto = Number.isFinite(item.desconto_pct) ? Math.min(Math.max(item.desconto_pct, 0), 100) : 0
+    const valor = preco != null ? round2(area * preco * (1 - desconto / 100)) : 0
+
+    preparados.push({
+      produto_id: produto.id,
+      cor: item.cor,
+      isolante_tipo: item.isolante_tipo,
+      isolante_espessura_mm: item.isolante_espessura_mm,
+      pintura_face: item.pintura_face,
+      pintura_cor: item.pintura_cor,
+      com_filme: item.com_filme,
+      observacoes: item.observacoes,
+      preco_m2: preco,
+      desconto_pct: desconto,
+      area_m2: area,
+      peso_kg: peso.ok ? round2(peso.kg_m2 * area) : 0,
+      valor,
+      complementos: n === 0 ? complementosPrimeiroItem : [],
+      medidas: item.medidas.map((md, i) => ({
+        quantidade: md.quantidade,
+        comprimento_m: md.comprimento_m,
+        largura_especial_cm: md.largura_especial_cm,
+        pingadeira: md.pingadeira,
+        ordem: i,
+      })),
+    })
+  }
+
+  return { ok: true, itens: preparados, avisos }
+}
+
+// ── Inserção completa (pedido + itens + medidas + evento + auditoria) ───────
+
+export interface DadosPedido {
+  numero?: number | null
+  cliente_id: string | null
+  endereco_entrega_id: string | null
+  cliente_retira: boolean
+  vendedor_id: string | null
+  origem: 'MANUAL' | 'IMPORTADO_PDF' | 'CRM'
+  valor_frete: number
+  previsao_entrega: string | null
+  vendido_em?: string | null
+  observacoes: string | null
+}
+
+export async function inserirPedidoCompleto(args: {
+  perfil: Perfil
+  pedido: DadosPedido
+  itens: ItemPreparado[]
+}): Promise<{ ok: true; id: string; numero: number } | { ok: false; erro: string }> {
+  const { perfil, pedido, itens } = args
+  const valor_produtos = round2(itens.reduce((a, i) => a + i.valor, 0))
+  const valor_frete = round2(Math.max(pedido.valor_frete, 0))
+
+  const linhaPedido: Record<string, unknown> = {
+    cliente_id: pedido.cliente_id,
+    endereco_entrega_id: pedido.endereco_entrega_id,
+    cliente_retira: pedido.cliente_retira,
+    vendedor_id: pedido.vendedor_id,
+    origem: pedido.origem,
+    valor_produtos,
+    valor_frete,
+    valor_total: round2(valor_produtos + valor_frete),
+    previsao_entrega: pedido.previsao_entrega,
+    vendido_em: pedido.vendido_em ?? null,
+    observacoes: pedido.observacoes,
+  }
+  if (pedido.numero != null) linhaPedido.numero = pedido.numero
+
+  let inserted = await db().from('toledo_pedidos').insert(linhaPedido).select('id, numero').maybeSingle()
+  if (inserted.error && pedido.numero != null) {
+    // Número do ERP já usado → cai para a sequência própria (registrado na auditoria)
+    delete linhaPedido.numero
+    inserted = await db().from('toledo_pedidos').insert(linhaPedido).select('id, numero').maybeSingle()
+  }
+  if (inserted.error || !inserted.data) {
+    return { ok: false, erro: `Erro ao gravar o pedido: ${inserted.error?.message ?? 'sem retorno'}` }
+  }
+  const pedidoId = inserted.data.id as string
+  const numero = Number(inserted.data.numero)
+
+  const { data: itensIns, error: eItens } = await db()
+    .from('toledo_itens_pedido')
+    .insert(
+      itens.map((i) => ({
+        pedido_id: pedidoId,
+        produto_id: i.produto_id,
+        cor: i.cor,
+        isolante_tipo: i.isolante_tipo,
+        isolante_espessura_mm: i.isolante_espessura_mm,
+        pintura_face: i.pintura_face,
+        pintura_cor: i.pintura_cor,
+        com_filme: i.com_filme,
+        complementos: i.complementos,
+        observacoes: i.observacoes,
+        preco_m2: i.preco_m2,
+        desconto_pct: i.desconto_pct,
+        area_m2: i.area_m2,
+        peso_kg: i.peso_kg,
+      })),
+    )
+    .select('id')
+  if (eItens || !itensIns || itensIns.length !== itens.length) {
+    await db().from('toledo_pedidos').delete().eq('id', pedidoId) // rollback app-level (cascade)
+    return { ok: false, erro: `Erro ao gravar os itens: ${eItens?.message ?? 'retorno incompleto'}` }
+  }
+
+  const medidas = itens.flatMap((item, idx) =>
+    item.medidas.map((md) => ({
+      item_id: itensIns[idx].id as string,
+      quantidade: md.quantidade,
+      comprimento_m: md.comprimento_m,
+      largura_especial_cm: md.largura_especial_cm,
+      pingadeira: md.pingadeira,
+      ordem: md.ordem,
+    })),
+  )
+  if (medidas.length > 0) {
+    const { error: eMed } = await db().from('toledo_medidas').insert(medidas)
+    if (eMed) {
+      await db().from('toledo_pedidos').delete().eq('id', pedidoId)
+      return { ok: false, erro: `Erro ao gravar as medidas: ${eMed.message}` }
+    }
+  }
+
+  await registrarEventoStatus({
+    entidade: 'pedido',
+    entidade_id: pedidoId,
+    de: null,
+    para: 'CRIADO',
+    usuario_id: perfil.user_id,
+  })
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.criar',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedidoId,
+    depois: {
+      numero,
+      origem: pedido.origem,
+      numero_erp_solicitado: pedido.numero ?? null,
+      itens: itens.length,
+      area_m2: round2(itens.reduce((a, i) => a + i.area_m2, 0)),
+      valor_total: round2(valor_produtos + valor_frete),
+    },
+  })
+
+  return { ok: true, id: pedidoId, numero }
+}

@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+/* ── Identidade Toledo Metais (verde + grafite + dourado) ───────────── */
+@theme {
+  --color-verde: #23803e;
+  --color-verde-escuro: #1a5e2e;
+  --color-verde-claro: #e9f3ec;
+  --color-grafite: #23272a;
+  --color-grafite-800: #1b1e20;
+  --color-grafite-950: #121416;
+  --color-ouro: #ffd974;
+  --color-ouro-escuro: #e0a92e;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+* {
+  border-color: theme(--color-gray-200, #e5e7eb);
+}
+
+body {
+  font-family: var(--font-sans);
+  /* off-white levemente frio, textura de aço sutil */
+  background-color: #f2f4f3;
+  background-image: radial-gradient(circle at 100% 0, rgba(35, 128, 62, 0.04), transparent 40%);
+  color: #1f2933;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Números tabulares em todo dado (m² é a moeda universal do sistema) */
+table,
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Faixa de marca no topo do header (verde → dourado) */
+.brand-rule {
+  height: 3px;
+  background: linear-gradient(90deg, #3aad4e 0%, var(--color-verde) 40%, var(--color-ouro-escuro) 100%);
+}
+
+/* Header industrial — degradê verde profundo (aço + Toledo) */
+.header-toledo {
+  background:
+    radial-gradient(120% 240% at 0% 0%, rgba(58, 173, 78, 0.45), transparent 52%),
+    linear-gradient(108deg, #0e3a20 0%, #1a5e2e 46%, #103a21 100%);
+}
+
+/* Fundo verde em degradê (login / sem-acesso) */
+.bg-toledo-verde {
+  background:
+    radial-gradient(130% 120% at 50% -12%, #2fa050 0%, #1a5e2e 34%, #0c2c19 100%);
+}
+
+/* ── Luís IA (bonequinho / chat flutuante) ──────────────────────────── */
+.luis-fab {
+  background:
+    radial-gradient(120% 120% at 30% 15%, #37b451 0%, #23803e 45%, #1a5e2e 100%);
+  animation: luis-breathe 3.4s ease-in-out infinite;
+}
+.luis-head {
+  background: linear-gradient(108deg, #0e3a20 0%, #1a5e2e 46%, #103a21 100%);
+}
+@keyframes luis-breathe {
+  0%, 100% { box-shadow: 0 10px 24px -6px rgba(26, 94, 46, 0.55); }
+  50% { box-shadow: 0 14px 30px -4px rgba(26, 94, 46, 0.75); }
+}
+.luis-pop {
+  animation: luis-pop 0.18s ease-out;
+  transform-origin: bottom right;
+}
+@keyframes luis-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.luis-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #23803e;
+  display: inline-block;
+  animation: luis-blink 1.2s infinite ease-in-out both;
+}
+.luis-dot:nth-child(2) { animation-delay: 0.15s; }
+.luis-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes luis-blink {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+
+@media print {
+  .brand-rule {
+    display: none;
+  }
+}

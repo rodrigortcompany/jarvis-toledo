@@ -1,0 +1,191 @@
+// Regras puras do CRM comercial (PLANO Parte 2). SEM Next/Supabase.
+// Funil por etapa, idade do lead, fila de tarefas "para hoje", dedupe de
+// carteira por telefone, e o gate da venda (VENDIDO exige orçamento; PERDIDO
+// exige motivo). Datas em America/Sao_Paulo via helpers do kanban.
+
+import { diffDias, dataCurta } from './kanban'
+
+export type EtapaFunil = 'LEAD' | 'ATENDIMENTO' | 'ORCAMENTO' | 'NEGOCIACAO' | 'VENDIDO' | 'PERDIDO'
+export type TipoFunil = 'NOVO' | 'RECORRENCIA'
+export type MotivoPerda = 'PRECO' | 'PRAZO' | 'CONCORRENTE' | 'SUMIU' | 'OUTRO'
+export type VarianteCor = 'cinza' | 'azul' | 'amarelo' | 'laranja' | 'roxo' | 'verde' | 'vermelho' | 'ouro'
+
+export const ETAPAS: { valor: EtapaFunil; rotulo: string; v: VarianteCor }[] = [
+  { valor: 'LEAD', rotulo: 'Lead', v: 'cinza' },
+  { valor: 'ATENDIMENTO', rotulo: 'Em atendimento', v: 'azul' },
+  { valor: 'ORCAMENTO', rotulo: 'Orçamento enviado', v: 'amarelo' },
+  { valor: 'NEGOCIACAO', rotulo: 'Negociação', v: 'laranja' },
+  { valor: 'VENDIDO', rotulo: 'Vendido', v: 'verde' },
+  { valor: 'PERDIDO', rotulo: 'Perdido', v: 'vermelho' },
+]
+
+/** Colunas do board (PERDIDO é terminal off-board — vira filtro/relatório). */
+export const COLUNAS_FUNIL: EtapaFunil[] = ['LEAD', 'ATENDIMENTO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO']
+
+export const TIPOS_FUNIL: { valor: TipoFunil; rotulo: string }[] = [
+  { valor: 'NOVO', rotulo: 'Lead novo' },
+  { valor: 'RECORRENCIA', rotulo: 'Cliente recorrente' },
+]
+
+export const MOTIVOS_PERDA: { valor: MotivoPerda; rotulo: string }[] = [
+  { valor: 'PRECO', rotulo: 'Preço' },
+  { valor: 'PRAZO', rotulo: 'Prazo' },
+  { valor: 'CONCORRENTE', rotulo: 'Foi pro concorrente' },
+  { valor: 'SUMIU', rotulo: 'Sumiu / não respondeu' },
+  { valor: 'OUTRO', rotulo: 'Outro' },
+]
+
+const ETAPA_MAP = new Map(ETAPAS.map((e) => [e.valor, e]))
+export function rotuloEtapa(e: string): string {
+  return ETAPA_MAP.get(e as EtapaFunil)?.rotulo ?? e
+}
+export function corEtapa(e: string): VarianteCor {
+  return ETAPA_MAP.get(e as EtapaFunil)?.v ?? 'cinza'
+}
+export function rotuloMotivo(m: string | null | undefined): string {
+  if (!m) return '—'
+  return MOTIVOS_PERDA.find((x) => x.valor === m)?.rotulo ?? m
+}
+
+// ─── Transições ─────────────────────────────────────────────────────────────
+
+export type ResultadoMover =
+  | { ok: true; exigeConfirmacao?: boolean; exigeMotivo?: boolean }
+  | { ok: false; motivo: string }
+
+/**
+ * Regras de movimento no funil:
+ * - Livre entre as etapas ativas (LEAD..NEGOCIACAO), pra frente e pra trás.
+ * - Ir para VENDIDO exige confirmação (duplo check → gera pedido). Se já tem
+ *   pedido vinculado, está travado (não remexe venda fechada).
+ * - Ir para PERDIDO exige motivo.
+ * - Sair de PERDIDO/VENDIDO (reabrir) é permitido só se ainda não gerou pedido.
+ */
+export function podeMoverEtapa(de: EtapaFunil, para: EtapaFunil, temPedido: boolean): ResultadoMover {
+  if (de === para) return { ok: false, motivo: 'O negócio já está nesta etapa.' }
+  if (temPedido && para !== 'VENDIDO') {
+    return { ok: false, motivo: 'Venda já virou pedido — não pode voltar o funil.' }
+  }
+  if (para === 'VENDIDO') return { ok: true, exigeConfirmacao: true }
+  if (para === 'PERDIDO') return { ok: true, exigeMotivo: true }
+  return { ok: true }
+}
+
+// ─── Idade do lead / esfriamento ────────────────────────────────────────────
+
+export type Temperatura = 'NOVO' | 'MORNO' | 'FRIO'
+
+/** Dias desde a última atividade (esfriamento). */
+export function diasParado(atualizadoISO: string, hoje: string): number {
+  return Math.max(0, diffDias(atualizadoISO.slice(0, 10), hoje))
+}
+
+/** Destaque de esfriamento: >5 dias parado = FRIO, >2 = MORNO (PLANO 2.1 idade). */
+export function temperatura(atualizadoISO: string, hoje: string, etapa: EtapaFunil): Temperatura | null {
+  if (etapa === 'VENDIDO' || etapa === 'PERDIDO') return null
+  const d = diasParado(atualizadoISO, hoje)
+  if (d > 5) return 'FRIO'
+  if (d > 2) return 'MORNO'
+  return 'NOVO'
+}
+
+export function textoDiasParado(dias: number): string {
+  if (dias <= 0) return 'hoje'
+  return dias === 1 ? 'há 1 dia' : `há ${dias} dias`
+}
+
+// ─── Dedupe de carteira (telefone) ──────────────────────────────────────────
+
+/** Só dígitos, com DDI 55 removido quando presente (chave de dedupe). */
+export function normalizarTelefone(s: string | null | undefined): string {
+  const d = String(s ?? '').replace(/\D/g, '')
+  return d.length > 11 && d.startsWith('55') ? d.slice(2) : d
+}
+
+// ─── Tarefas ("PARA HOJE" por vendedora) ────────────────────────────────────
+
+export type StatusTarefa = 'HOJE' | 'ATRASADA' | 'FUTURA'
+
+export function statusTarefa(dataTarefa: string | null, hoje: string): StatusTarefa | null {
+  if (!dataTarefa) return null
+  const d = dataTarefa.slice(0, 10)
+  if (d === hoje) return 'HOJE'
+  if (d < hoje) return 'ATRASADA'
+  return 'FUTURA'
+}
+
+export interface TarefaLike {
+  data_tarefa: string | null
+  concluida: boolean
+}
+
+/** Contagem da fila do dia por vendedora: pendentes de hoje + atrasadas. */
+export function contarTarefasAbertas(tarefas: TarefaLike[], hoje: string): { hoje: number; atrasadas: number } {
+  let h = 0
+  let a = 0
+  for (const t of tarefas) {
+    if (t.concluida || !t.data_tarefa) continue
+    const s = statusTarefa(t.data_tarefa, hoje)
+    if (s === 'HOJE') h += 1
+    else if (s === 'ATRASADA') a += 1
+  }
+  return { hoje: h, atrasadas: a }
+}
+
+// ─── Agrupamento do funil (kanban) ──────────────────────────────────────────
+
+export interface CardNegocio {
+  id: string
+  etapa: EtapaFunil
+  cliente: string
+  telefone: string | null
+  cidade: string | null
+  vendedor: string | null
+  origem: string | null
+  valorEstimado: number | null
+  atualizadoISO: string
+  temPedido: boolean
+}
+
+export interface ColunaFunil {
+  etapa: EtapaFunil
+  rotulo: string
+  cor: VarianteCor
+  n: number
+  valor: number
+  cards: CardNegocio[]
+}
+
+/** Agrupa negócios nas colunas do board, ordenando por mais parado no topo. */
+export function agruparFunil(cards: CardNegocio[], hoje: string): ColunaFunil[] {
+  return COLUNAS_FUNIL.map((etapa) => {
+    const daColuna = cards
+      .filter((c) => c.etapa === etapa)
+      .sort((a, b) => diasParado(b.atualizadoISO, hoje) - diasParado(a.atualizadoISO, hoje))
+    return {
+      etapa,
+      rotulo: rotuloEtapa(etapa),
+      cor: corEtapa(etapa),
+      n: daColuna.length,
+      valor: Math.round(daColuna.reduce((s, c) => s + (c.valorEstimado ?? 0), 0) * 100) / 100,
+      cards: daColuna,
+    }
+  })
+}
+
+/** Métricas do funil por vendedora (conversão simples LEAD→VENDIDO no período). */
+export interface ResumoVendedora {
+  vendedorId: string | null
+  vendedor: string
+  abertos: number
+  vendidos: number
+  perdidos: number
+  valorVendido: number
+}
+
+/** Nome do negócio pra exibição: cliente > contato avulso > "Sem nome". */
+export function nomeNegocio(c: { cliente: string | null; contatoNome: string | null }): string {
+  return c.cliente || c.contatoNome || 'Sem nome'
+}
+
+export { dataCurta }

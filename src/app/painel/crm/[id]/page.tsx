@@ -1,0 +1,225 @@
+// Detalhe do negócio (CRM Fase 2) — cabeçalho, dados do lead/cliente, o bloco
+// da venda (link p/ pedido OU o DUPLO CHECK "confirmar venda e gerar pedido") e a
+// timeline de atividades/tarefas. Server Component: leitura via db(); as ações
+// (mover etapa, registrar atividade, alternar tarefa) vivem no painel client.
+
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { db, fmtData, fmtNum } from '@/lib/data'
+import { Badge, Card, PageHeader } from '@/components/ui'
+import { guardCRM, badgeEtapa, escopoVendedor, TEMP_ESTILO } from '@/app/painel/crm/shared'
+import {
+  nomeNegocio,
+  rotuloEtapa,
+  rotuloMotivo,
+  temperatura,
+  diasParado,
+  textoDiasParado,
+  TIPOS_FUNIL,
+  type EtapaFunil,
+} from '@/domain/crm'
+import { hojeSP } from '@/domain/kanban'
+import { PainelNegocio, type AtividadeView } from './painel-negocio'
+
+interface ClienteEmbed {
+  nome: string | null
+  telefones: string[] | null
+  cpf_cnpj: string | null
+}
+interface NegocioDetalhe {
+  id: string
+  cliente_id: string | null
+  contato_nome: string | null
+  contato_telefone: string | null
+  vendedor_id: string | null
+  etapa: EtapaFunil
+  tipo_funil: 'NOVO' | 'RECORRENCIA'
+  origem: string | null
+  cidade: string | null
+  valor_estimado: number | string | null
+  motivo_perda: string | null
+  motivo_perda_obs: string | null
+  pedido_id: string | null
+  criado_em: string
+  atualizado_em: string
+  ganho_em: string | null
+  perdido_em: string | null
+  cliente: ClienteEmbed | null
+  vendedor: { nome: string | null } | null
+}
+interface AtividadeRaw {
+  id: string
+  tipo: string
+  texto: string | null
+  data_tarefa: string | null
+  concluida: boolean
+  concluida_em: string | null
+  usuario_id: string | null
+  ts: string
+  autor: { nome: string | null } | null
+}
+
+function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-gray-400">{rotulo}</dt>
+      <dd className="font-medium text-gray-800">{children}</dd>
+    </div>
+  )
+}
+
+export default async function NegocioDetalhePage({ params }: { params: Promise<{ id: string }> }) {
+  const { perfil } = await guardCRM()
+  const { id } = await params
+
+  const { data: negRaw } = await db()
+    .from('toledo_negocios')
+    .select(
+      `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade,
+       valor_estimado, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
+       cliente:cliente_id(nome, telefones, cpf_cnpj),
+       vendedor:vendedor_id(nome)`,
+    )
+    .eq('id', id)
+    .maybeSingle()
+  if (!negRaw) notFound()
+  const neg = negRaw as unknown as NegocioDetalhe
+
+  // Escopo: vendedora só abre a própria carteira (gestão vê tudo).
+  const escopo = escopoVendedor(perfil)
+  if (escopo && neg.vendedor_id !== escopo) notFound()
+
+  const [{ data: ativData }, pedido] = await Promise.all([
+    db()
+      .from('toledo_atividades_crm')
+      .select('id, tipo, texto, data_tarefa, concluida, concluida_em, usuario_id, ts, autor:usuario_id(nome)')
+      .eq('negocio_id', id)
+      .order('ts', { ascending: false }),
+    neg.pedido_id
+      ? db().from('toledo_pedidos').select('numero').eq('id', neg.pedido_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
+
+  const atividades: AtividadeView[] = ((ativData ?? []) as unknown as AtividadeRaw[]).map((a) => ({
+    id: a.id,
+    tipo: a.tipo,
+    texto: a.texto,
+    dataTarefa: a.data_tarefa,
+    concluida: a.concluida,
+    concluidaEm: a.concluida_em,
+    autor: a.autor?.nome ?? null,
+    ts: a.ts,
+  }))
+  const pedidoNumero = (pedido.data as { numero: number } | null)?.numero ?? null
+
+  const hoje = hojeSP()
+  const nome = nomeNegocio({ cliente: neg.cliente?.nome ?? null, contatoNome: neg.contato_nome })
+  const badge = badgeEtapa(neg.etapa)
+  const tipoFunil = TIPOS_FUNIL.find((t) => t.valor === neg.tipo_funil)?.rotulo ?? neg.tipo_funil
+  const telefone = neg.cliente?.telefones?.[0] ?? neg.contato_telefone ?? '—'
+  const valor = neg.valor_estimado != null ? `R$ ${fmtNum(Number(neg.valor_estimado))}` : '—'
+  const temp = temperatura(neg.atualizado_em, hoje, neg.etapa)
+  const parado = diasParado(neg.atualizado_em, hoje)
+  const temPedido = Boolean(neg.pedido_id)
+  const perdido = neg.etapa === 'PERDIDO'
+  const vendido = neg.etapa === 'VENDIDO'
+
+  return (
+    <>
+      <PageHeader
+        titulo={nome}
+        sub={neg.cliente ? 'Cliente da carteira' : 'Lead avulso'}
+        acoes={
+          <Link
+            href="/painel/crm"
+            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            ← Voltar ao funil
+          </Link>
+        }
+      />
+
+      {/* Faixa de estado */}
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <Badge v={badge.v}>{rotuloEtapa(neg.etapa)}</Badge>
+        <Badge v={neg.tipo_funil === 'RECORRENCIA' ? 'roxo' : 'cinza'}>{tipoFunil}</Badge>
+        {temp && temp !== 'NOVO' && (
+          <span className={`text-xs font-bold ${TEMP_ESTILO[temp].classe}`}>
+            {TEMP_ESTILO[temp].rotulo} · parado {textoDiasParado(parado)}
+          </span>
+        )}
+      </div>
+
+      {/* Dados do negócio */}
+      <Card className="mb-6 p-4">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Dados</h2>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm md:grid-cols-3">
+          <Dado rotulo="Contato">{neg.cliente?.nome ?? neg.contato_nome ?? '—'}</Dado>
+          <Dado rotulo="Telefone">{telefone}</Dado>
+          <Dado rotulo="CPF / CNPJ">{neg.cliente?.cpf_cnpj ?? '—'}</Dado>
+          <Dado rotulo="Vendedor">{neg.vendedor?.nome ?? '—'}</Dado>
+          <Dado rotulo="Origem">{neg.origem ?? '—'}</Dado>
+          <Dado rotulo="Cidade">{neg.cidade ?? '—'}</Dado>
+          <Dado rotulo="Valor estimado">{valor}</Dado>
+          <Dado rotulo="Criado em">{fmtData(neg.criado_em, true)}</Dado>
+          <Dado rotulo="Última atividade">{fmtData(neg.atualizado_em, true)}</Dado>
+        </dl>
+      </Card>
+
+      {/* Motivo da perda */}
+      {perdido && (
+        <Card className="mb-6 border-red-200 bg-red-50/60 p-4">
+          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-red-700">Negócio perdido</h2>
+          <p className="text-sm text-red-800">
+            Motivo: <b>{rotuloMotivo(neg.motivo_perda)}</b>
+            {neg.motivo_perda_obs ? ` — ${neg.motivo_perda_obs}` : ''}
+          </p>
+          {neg.perdido_em && <p className="mt-1 text-xs text-red-600">Registrado em {fmtData(neg.perdido_em, true)}</p>}
+        </Card>
+      )}
+
+      {/* Bloco da venda: DUPLO CHECK (gerar pedido) ou link p/ o pedido gerado */}
+      {vendido && (
+        <Card className="mb-6 border-verde/40 bg-verde-claro/40 p-5">
+          {temPedido ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-verde-escuro">Venda confirmada</h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  {neg.ganho_em ? `Ganho em ${fmtData(neg.ganho_em, true)}. ` : ''}Este negócio virou pedido.
+                </p>
+              </div>
+              <Link
+                href={`/painel/pedidos/${neg.pedido_id}`}
+                className="inline-flex items-center rounded-lg bg-verde px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-verde-escuro"
+              >
+                Ver Pedido{pedidoNumero != null ? ` Nº ${pedidoNumero}` : ''} →
+              </Link>
+            </div>
+          ) : (
+            <div className="text-center">
+              <h2 className="text-base font-bold text-verde-escuro">Venda marcada — falta gerar o pedido</h2>
+              <p className="mx-auto mt-1 max-w-xl text-sm text-gray-600">
+                Confirme a venda para gerar o pedido com a calculadora de área e mandar para a fila do PCP. É o duplo
+                check: nada entra em produção sem passar por aqui.
+              </p>
+              <Link
+                href={`/painel/pedidos/novo?negocio=${neg.id}`}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-verde px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-verde-escuro"
+              >
+                Confirmar venda e gerar pedido →
+              </Link>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Ações interativas: mover etapa, registrar atividade, timeline */}
+      <PainelNegocio
+        negocio={{ id: neg.id, etapa: neg.etapa, temPedido }}
+        atividades={atividades}
+        hoje={hoje}
+      />
+    </>
+  )
+}

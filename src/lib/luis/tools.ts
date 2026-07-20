@@ -1,0 +1,358 @@
+// Ferramentas do Luís IA (ADENDO A5) — CONSULTA READ-ONLY ao banco.
+// Cada ferramenta é uma query curada e parametrizada: NÃO existe SQL livre nem
+// caminho de escrita. O Luís só enxerga o que estas funções devolvem.
+// Escopo v1 = dados que já existem (Fase 1 + Fase 2 CRM). Logística/rota/veículos
+// entram como novas ferramentas quando a Fase 3 chegar (ver docs/LUIS.md).
+import 'server-only'
+import { db } from '@/lib/data'
+
+// ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
+export interface FerramentaDef {
+  name: string
+  description: string
+  input_schema: {
+    type: 'object'
+    properties: Record<string, unknown>
+    required?: string[]
+  }
+}
+
+type Handler = (input: Record<string, unknown>) => Promise<unknown>
+
+// Data de "hoje" no fuso da fábrica (sem aritmética manual — CONVENTIONS 8).
+function hojeSP(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+}
+
+const s = (v: unknown): string | undefined => {
+  const t = typeof v === 'string' ? v.trim() : ''
+  return t ? t : undefined
+}
+const n = (v: unknown): number | undefined => {
+  const x = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN
+  return Number.isFinite(x) ? x : undefined
+}
+const CAP = 40 // teto de linhas por lista (transparente: devolve `truncado`)
+
+// Resolve nomes → ids (busca aproximada), p/ filtros por "cliente"/"vendedor"/"máquina".
+async function idsPorNome(tabela: string, coluna: string, id: string, busca: string): Promise<string[]> {
+  const { data } = await db().from(tabela).select(id).ilike(coluna, `%${busca}%`).limit(50)
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => String(r[id]))
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// REGISTRO DE FERRAMENTAS
+// ══════════════════════════════════════════════════════════════════════════
+const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
+  // ── Panorama geral (a pergunta "como estamos hoje?") ────────────────────
+  resumo_operacional: {
+    def: {
+      name: 'resumo_operacional',
+      description:
+        'Panorama geral do dia: pedidos por status de pagamento, produção (OPs) por status, máquinas fora de operação, materiais com estoque baixo e funil comercial por etapa. Use quando a pergunta for ampla ("como estamos", "resumo", "situação geral").',
+      input_schema: { type: 'object', properties: {} },
+    },
+    executar: async () => {
+      const [ped, ops, maq, mat, neg] = await Promise.all([
+        db().from('toledo_pedidos').select('status_pagamento, prioridade, valor_total').limit(1000),
+        db().from('toledo_ordens_producao').select('status').limit(1000),
+        db().from('toledo_maquinas').select('nome, status_operacional, status_motivo').eq('ativo', true).limit(200),
+        db().from('toledo_materiais').select('nome, categoria, unidade, estoque_atual, min_kg, min_bobinas').eq('ativo', true).limit(500),
+        db().from('toledo_negocios').select('etapa, valor_estimado').limit(1000),
+      ])
+      const pedidos = ped.data ?? []
+      const porPag = { PENDENTE: 0, PARCIAL: 0, PAGO: 0 } as Record<string, number>
+      let valorAberto = 0
+      for (const p of pedidos) {
+        porPag[p.status_pagamento] = (porPag[p.status_pagamento] ?? 0) + 1
+        if (p.status_pagamento !== 'PAGO') valorAberto += Number(p.valor_total ?? 0)
+      }
+      const porOp = { PENDENTE: 0, EM_PRODUCAO: 0, FINALIZADO: 0 } as Record<string, number>
+      for (const o of ops.data ?? []) porOp[o.status] = (porOp[o.status] ?? 0) + 1
+      const maquinasFora = (maq.data ?? [])
+        .filter((m) => m.status_operacional !== 'OPERANDO')
+        .map((m) => ({ nome: m.nome, status: m.status_operacional, motivo: m.status_motivo }))
+      const estoqueBaixo = (mat.data ?? [])
+        .filter((m) => m.min_kg != null && Number(m.estoque_atual) < Number(m.min_kg))
+        .map((m) => ({ nome: m.nome, categoria: m.categoria, estoque: Number(m.estoque_atual), minimo_kg: Number(m.min_kg), unidade: m.unidade }))
+      const funil: Record<string, { qtd: number; valor_estimado: number }> = {}
+      for (const g of neg.data ?? []) {
+        const e = g.etapa as string
+        funil[e] = funil[e] ?? { qtd: 0, valor_estimado: 0 }
+        funil[e].qtd++
+        funil[e].valor_estimado += Number(g.valor_estimado ?? 0)
+      }
+      return {
+        pedidos: { total: pedidos.length, por_pagamento: porPag, prioritarios: pedidos.filter((p) => p.prioridade).length, valor_em_aberto: valorAberto },
+        producao_ops: porOp,
+        maquinas_fora_de_operacao: maquinasFora,
+        materiais_estoque_baixo: estoqueBaixo,
+        funil_comercial: funil,
+        _nota: 'Valores em R$; metragem em m². Gate p/ produção = pedido PAGO.',
+      }
+    },
+  },
+
+  // ── Pedidos ─────────────────────────────────────────────────────────────
+  buscar_pedidos: {
+    def: {
+      name: 'buscar_pedidos',
+      description:
+        'Lista pedidos com filtros. Use p/ "pedidos sem pagamento", "pedidos prioritários", "pedidos do cliente X", "pedidos importados por PDF". Para o detalhe completo de UM pedido use detalhe_pedido.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          status_pagamento: { type: 'string', enum: ['PENDENTE', 'PARCIAL', 'PAGO'], description: 'Filtra por status de pagamento.' },
+          prioridade: { type: 'boolean', description: 'true = só pedidos marcados prioritários.' },
+          origem: { type: 'string', enum: ['CRM', 'MANUAL', 'IMPORTADO_PDF'], description: 'Origem do pedido.' },
+          cliente: { type: 'string', description: 'Parte do nome do cliente.' },
+          limite: { type: 'number', description: 'Máx. de linhas (padrão 25, teto 40).' },
+        },
+      },
+    },
+    executar: async (i) => {
+      let q = db()
+        .from('toledo_pedidos')
+        .select('numero, valor_produtos, valor_frete, valor_total, status_pagamento, prioridade, origem, previsao_producao, previsao_entrega, criado_em, cliente:cliente_id(nome)')
+        .order('criado_em', { ascending: false })
+      if (s(i.status_pagamento)) q = q.eq('status_pagamento', s(i.status_pagamento)!)
+      if (typeof i.prioridade === 'boolean') q = q.eq('prioridade', i.prioridade)
+      if (s(i.origem)) q = q.eq('origem', s(i.origem)!)
+      if (s(i.cliente)) {
+        const ids = await idsPorNome('toledo_clientes', 'nome', 'id', s(i.cliente)!)
+        if (ids.length === 0) return { pedidos: [], total: 0, _nota: 'Nenhum cliente com esse nome.' }
+        q = q.in('cliente_id', ids)
+      }
+      const limite = Math.min(n(i.limite) ?? 25, CAP)
+      const { data, error } = await q.limit(limite + 1)
+      if (error) return { erro: error.message }
+      const rows = data ?? []
+      const truncado = rows.length > limite
+      return { pedidos: rows.slice(0, limite), total: rows.slice(0, limite).length, truncado }
+    },
+  },
+
+  detalhe_pedido: {
+    def: {
+      name: 'detalhe_pedido',
+      description: 'Detalhe completo de um pedido pelo NÚMERO: cliente, endereço, itens (produto, área m², peso, cor, isolante), status de pagamento e as ordens de produção (OP) ligadas.',
+      input_schema: { type: 'object', properties: { numero: { type: 'number', description: 'Número do pedido (ex.: 10023).' } }, required: ['numero'] },
+    },
+    executar: async (i) => {
+      const numero = n(i.numero)
+      if (numero == null) return { erro: 'Informe o número do pedido.' }
+      const { data: p } = await db()
+        .from('toledo_pedidos')
+        .select('id, numero, status_pagamento, prioridade, origem, valor_produtos, valor_frete, valor_total, previsao_producao, previsao_entrega, cliente_retira, observacoes, cliente:cliente_id(nome, telefones), endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf), vendedor:vendedor_id(nome)')
+        .eq('numero', numero)
+        .maybeSingle()
+      if (!p) return { erro: `Pedido ${numero} não encontrado.` }
+      const [{ data: itens }, { data: ops }] = await Promise.all([
+        db().from('toledo_itens_pedido').select('cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2, peso_kg, desconto_pct, produto:produto_id(nome, tipo)').eq('pedido_id', p.id).limit(60),
+        db().from('toledo_ordens_producao').select('status, entrada_ts, finalizado_ts, maquina:maquina_id(nome, status_operacional)').eq('pedido_id', p.id).limit(20),
+      ])
+      const area = (itens ?? []).reduce((a, it) => a + Number(it.area_m2 ?? 0), 0)
+      const peso = (itens ?? []).reduce((a, it) => a + Number(it.peso_kg ?? 0), 0)
+      return { pedido: p, itens: itens ?? [], ordens_producao: ops ?? [], totais: { area_m2: area, peso_kg: peso } }
+    },
+  },
+
+  // ── Produção (OPs) ────────────────────────────────────────────────────────
+  producao_ops: {
+    def: {
+      name: 'producao_ops',
+      description: 'Lista ordens de produção (OP) com status, pedido e máquina. Use p/ "o que está em produção", "OPs pendentes", "o que a máquina X está fazendo".',
+      input_schema: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['PENDENTE', 'EM_PRODUCAO', 'FINALIZADO'], description: 'Filtra por status da OP.' },
+          maquina: { type: 'string', description: 'Parte do nome da máquina.' },
+        },
+      },
+    },
+    executar: async (i) => {
+      let q = db()
+        .from('toledo_ordens_producao')
+        .select('status, entrada_ts, finalizado_ts, created_at, pedido:pedido_id(numero), maquina:maquina_id(nome, status_operacional)')
+        .order('created_at', { ascending: false })
+      if (s(i.status)) q = q.eq('status', s(i.status)!)
+      if (s(i.maquina)) {
+        const ids = await idsPorNome('toledo_maquinas', 'nome', 'id', s(i.maquina)!)
+        if (ids.length === 0) return { ops: [], total: 0, _nota: 'Nenhuma máquina com esse nome.' }
+        q = q.in('maquina_id', ids)
+      }
+      const { data, error } = await q.limit(CAP + 1)
+      if (error) return { erro: error.message }
+      const rows = data ?? []
+      return { ops: rows.slice(0, CAP), total: Math.min(rows.length, CAP), truncado: rows.length > CAP }
+    },
+  },
+
+  // ── Máquinas + status operacional (ADENDO A1) ──────────────────────────────
+  maquinas: {
+    def: {
+      name: 'maquinas',
+      description: 'Lista máquinas com status operacional (OPERANDO/PARADA/MANUTENCAO/QUEBRADA), motivo, desde quando, modelos que fabrica e capacidade. Use p/ "máquinas paradas", "que máquina faz Trapézio 40".',
+      input_schema: {
+        type: 'object',
+        properties: { status_operacional: { type: 'string', enum: ['OPERANDO', 'PARADA', 'MANUTENCAO', 'QUEBRADA'], description: 'Filtra pelo status.' } },
+      },
+    },
+    executar: async (i) => {
+      let q = db().from('toledo_maquinas').select('nome, status_operacional, status_motivo, status_desde, tipos_produto, largura_bobina_aceita, capacidade_m2_dia, ativo').order('nome')
+      if (s(i.status_operacional)) q = q.eq('status_operacional', s(i.status_operacional)!)
+      const { data, error } = await q.limit(CAP + 1)
+      if (error) return { erro: error.message }
+      const rows = data ?? []
+      return { maquinas: rows.slice(0, CAP), total: Math.min(rows.length, CAP), truncado: rows.length > CAP, _nota: 'Máquina QUEBRADA ou em MANUTENCAO não recebe OP nova.' }
+    },
+  },
+
+  // ── Estoque de matéria-prima ───────────────────────────────────────────────
+  estoque_materiais: {
+    def: {
+      name: 'estoque_materiais',
+      description: 'Estoque de matéria-prima (bobinas, isolantes, cola, filme). Use p/ "estoque de bobina", "o que está acabando", "quanto de cola temos". Marca `baixo` quando abaixo do mínimo.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          categoria: { type: 'string', enum: ['BOBINA', 'ISOLANTE', 'COLA', 'FILME', 'OUTRO'], description: 'Filtra por categoria.' },
+          busca: { type: 'string', description: 'Parte do nome do material.' },
+          apenas_baixo: { type: 'boolean', description: 'true = só os que estão abaixo do estoque mínimo.' },
+        },
+      },
+    },
+    executar: async (i) => {
+      let q = db().from('toledo_materiais').select('nome, categoria, unidade, estoque_atual, min_kg, min_bobinas, custo_medio').eq('ativo', true).order('categoria')
+      if (s(i.categoria)) q = q.eq('categoria', s(i.categoria)!)
+      if (s(i.busca)) q = q.ilike('nome', `%${s(i.busca)}%`)
+      const { data, error } = await q.limit(200)
+      if (error) return { erro: error.message }
+      let rows = (data ?? []).map((m) => ({
+        nome: m.nome,
+        categoria: m.categoria,
+        unidade: m.unidade,
+        estoque_atual: Number(m.estoque_atual),
+        minimo_kg: m.min_kg != null ? Number(m.min_kg) : null,
+        minimo_bobinas: m.min_bobinas != null ? Number(m.min_bobinas) : null,
+        baixo: m.min_kg != null && Number(m.estoque_atual) < Number(m.min_kg),
+      }))
+      if (i.apenas_baixo === true) rows = rows.filter((m) => m.baixo)
+      return { materiais: rows.slice(0, CAP), total: Math.min(rows.length, CAP), truncado: rows.length > CAP, _nota: 'Peso da carga depende de peso_kg por unidade da bobina.' }
+    },
+  },
+
+  // ── Catálogo de produtos + preço vigente ──────────────────────────────────
+  catalogo_produtos: {
+    def: {
+      name: 'catalogo_produtos',
+      description: 'Catálogo de produtos (telhas/painéis) com tipo, largura útil, comprimento máximo e o preço/m² vigente. Use p/ "quanto custa o Sanduíche", "qual a largura do Trapézio 40".',
+      input_schema: { type: 'object', properties: { busca: { type: 'string', description: 'Parte do nome do produto.' } } },
+    },
+    executar: async (i) => {
+      let q = db()
+        .from('toledo_produtos')
+        .select('nome, tipo, largura_util_m, comprimento_max_m, ativo, precos:toledo_tabela_preco(preco_m2, vigencia_inicio, vigencia_fim)')
+        .eq('ativo', true)
+        .order('nome')
+      if (s(i.busca)) q = q.ilike('nome', `%${s(i.busca)}%`)
+      const { data, error } = await q.limit(CAP)
+      if (error) return { erro: error.message }
+      const hoje = hojeSP()
+      const produtos = (data ?? []).map((p) => {
+        const vigentes = ((p.precos as { preco_m2: number; vigencia_inicio: string; vigencia_fim: string | null }[]) ?? [])
+          .filter((v) => v.vigencia_inicio <= hoje && (v.vigencia_fim == null || v.vigencia_fim >= hoje))
+          .sort((a, b) => (a.vigencia_inicio < b.vigencia_inicio ? 1 : -1))
+        return {
+          nome: p.nome,
+          tipo: p.tipo,
+          largura_util_m: Number(p.largura_util_m),
+          comprimento_max_m: Number(p.comprimento_max_m),
+          preco_m2_vigente: vigentes[0]?.preco_m2 ?? null,
+        }
+      })
+      return { produtos }
+    },
+  },
+
+  // ── Funil comercial / CRM ──────────────────────────────────────────────────
+  funil_crm: {
+    def: {
+      name: 'funil_crm',
+      description: 'Funil comercial: negócios por etapa e por vendedora, e as TAREFAS em atraso/para hoje. Use p/ "quantos negócios em negociação", "funil da Maria", "quais tarefas estão para hoje".',
+      input_schema: {
+        type: 'object',
+        properties: {
+          vendedor: { type: 'string', description: 'Parte do nome da vendedora.' },
+          etapa: { type: 'string', enum: ['LEAD', 'ATENDIMENTO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO', 'PERDIDO'], description: 'Filtra por etapa.' },
+          tarefas_hoje: { type: 'boolean', description: 'true = retorna as tarefas em aberto com prazo até hoje.' },
+        },
+      },
+    },
+    executar: async (i) => {
+      let vendedorIds: string[] | null = null
+      if (s(i.vendedor)) {
+        vendedorIds = await idsPorNome('toledo_profiles', 'nome', 'user_id', s(i.vendedor)!)
+        if (vendedorIds.length === 0) return { _nota: 'Nenhuma vendedora com esse nome.' }
+      }
+      if (i.tarefas_hoje === true) {
+        const tq = db()
+          .from('toledo_atividades_crm')
+          .select('texto, data_tarefa, tipo, negocio:negocio_id(contato_nome, etapa, vendedor:vendedor_id(nome), cliente:cliente_id(nome))')
+          .eq('tipo', 'TAREFA')
+          .eq('concluida', false)
+          .lte('data_tarefa', hojeSP())
+          .order('data_tarefa', { ascending: true })
+        const { data, error } = await tq.limit(CAP + 1)
+        if (error) return { erro: error.message }
+        return { tarefas: (data ?? []).slice(0, CAP), total: Math.min((data ?? []).length, CAP), truncado: (data ?? []).length > CAP }
+      }
+      let q = db().from('toledo_negocios').select('etapa, tipo_funil, valor_estimado, contato_nome, cidade, atualizado_em, vendedor:vendedor_id(nome), cliente:cliente_id(nome)').order('atualizado_em', { ascending: false })
+      if (s(i.etapa)) q = q.eq('etapa', s(i.etapa)!)
+      if (vendedorIds) q = q.in('vendedor_id', vendedorIds)
+      const { data, error } = await q.limit(200)
+      if (error) return { erro: error.message }
+      const rows = data ?? []
+      const porEtapa: Record<string, { qtd: number; valor_estimado: number }> = {}
+      for (const g of rows) {
+        porEtapa[g.etapa] = porEtapa[g.etapa] ?? { qtd: 0, valor_estimado: 0 }
+        porEtapa[g.etapa].qtd++
+        porEtapa[g.etapa].valor_estimado += Number(g.valor_estimado ?? 0)
+      }
+      return { por_etapa: porEtapa, negocios: rows.slice(0, CAP), truncado: rows.length > CAP }
+    },
+  },
+
+  // ── Equipe / perfis ────────────────────────────────────────────────────────
+  equipe: {
+    def: {
+      name: 'equipe',
+      description: 'Lista as pessoas cadastradas no sistema e seus papéis (admin, vendedor, pcp, producao, logistica, motorista, financeiro). Use p/ "quem são as vendedoras", "quem é o PCP".',
+      input_schema: {
+        type: 'object',
+        properties: { papel: { type: 'string', enum: ['admin', 'vendedor', 'pcp', 'producao', 'logistica', 'motorista', 'financeiro'], description: 'Filtra por papel.' } },
+      },
+    },
+    executar: async (i) => {
+      let q = db().from('toledo_profiles').select('nome, papel, ativo').order('nome')
+      if (s(i.papel)) q = q.eq('papel', s(i.papel)!)
+      const { data, error } = await q.limit(100)
+      if (error) return { erro: error.message }
+      return { pessoas: data ?? [] }
+    },
+  },
+}
+
+// ── API pública do módulo ──────────────────────────────────────────────────
+/** Definições no formato `tools` da Messages API (enviadas ao modelo). */
+export const FERRAMENTAS: FerramentaDef[] = Object.values(REGISTRO).map((r) => r.def)
+
+/** Executa uma ferramenta pelo nome. Lança se o nome for desconhecido. */
+export async function executarFerramenta(nome: string, input: Record<string, unknown>): Promise<unknown> {
+  const t = REGISTRO[nome]
+  if (!t) throw new Error(`Ferramenta desconhecida: ${nome}`)
+  return t.executar(input ?? {})
+}
+
+/** Nomes de todas as ferramentas (para testes e diagnóstico). */
+export const NOMES_FERRAMENTAS: string[] = Object.keys(REGISTRO)

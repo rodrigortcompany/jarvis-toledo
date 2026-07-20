@@ -1,0 +1,119 @@
+// Novo pedido MANUAL — PLANO 1.3 (origem MANUAL) + calculadora anti-erro (2.3):
+// isolante ÚNICO por item, pingadeira POR MEDIDA, área em tempo real (domain),
+// comprimento ≤ comprimento_max_m. Mutação: pcp/financeiro.
+
+import Link from 'next/link'
+import { db } from '@/lib/data'
+import { Card, PageHeader } from '@/components/ui'
+import { carregarCatalogoReceitas, diaSP, guardMutacaoPedidos, montarPesoInfo } from '@/app/painel/pedidos/shared'
+import { normalizarProdutoOpcao, type PesoProdutoInfo, type ProdutoOpcao } from '@/app/painel/pedidos/tipos'
+import { FormPedido } from '@/app/painel/pedidos/novo/form-pedido'
+
+export default async function NovoPedidoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ negocio?: string }>
+}) {
+  await guardMutacaoPedidos()
+
+  const sp = await searchParams
+  const negocioId = typeof sp.negocio === 'string' && sp.negocio.trim() ? sp.negocio.trim() : null
+
+  const [rProdutos, rClientes, rPrecos, cat, rNegocio] = await Promise.all([
+    db()
+      .from('toledo_produtos')
+      .select('id, nome, tipo, largura_util_m, comprimento_max_m, peso_extra_fixo_kg_m2, atributos')
+      .eq('ativo', true)
+      .order('nome'),
+    db().from('toledo_clientes').select('id, nome, telefones').order('nome').limit(500),
+    db().from('toledo_tabela_preco').select('produto_id, preco_m2, vigencia_inicio, vigencia_fim'),
+    carregarCatalogoReceitas(),
+    negocioId
+      ? db().from('toledo_negocios').select('cliente_id, contato_nome, contato_telefone, cidade').eq('id', negocioId).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
+
+  const produtos: ProdutoOpcao[] = (rProdutos.data ?? []).map(normalizarProdutoOpcao)
+
+  // Preço vigente por produto (mais recente que já começou e não venceu)
+  const hoje = diaSP()
+  const precos: Record<string, number> = {}
+  const ordenados = [...(rPrecos.data ?? [])].sort((a, b) => String(b.vigencia_inicio).localeCompare(String(a.vigencia_inicio)))
+  for (const p of ordenados) {
+    if (String(p.vigencia_inicio) > hoje) continue
+    if (p.vigencia_fim != null && String(p.vigencia_fim) < hoje) continue
+    if (precos[p.produto_id] == null) precos[p.produto_id] = Number(p.preco_m2)
+  }
+
+  // kg/m² pré-calculado (peso em tempo real no client, autoridade continua no server)
+  const pesos: Record<string, PesoProdutoInfo> = {}
+  for (const p of rProdutos.data ?? []) {
+    pesos[p.id] = montarPesoInfo(cat, { id: p.id, peso_extra_fixo_kg_m2: p.peso_extra_fixo_kg_m2 })
+  }
+
+  const clientes = (rClientes.data ?? []).map((c) => ({
+    id: c.id as string,
+    nome: c.nome as string,
+    telefone: (c.telefones as string[] | null)?.[0] ?? null,
+  }))
+
+  // ── Conversão VENDIDO → PEDIDO (duplo check): o negócio do CRM pré-preenche o cliente ──
+  const negocio = (rNegocio.data ?? null) as
+    | { cliente_id: string | null; contato_nome: string | null; contato_telefone: string | null; cidade: string | null }
+    | null
+  const clientePreSelecionadoId = negocio?.cliente_id ?? null
+
+  // Garante o cliente do negócio no seletor mesmo se estiver fora do top-500 carregado.
+  if (clientePreSelecionadoId && !clientes.some((c) => c.id === clientePreSelecionadoId)) {
+    const { data: cliDoNegocio } = await db()
+      .from('toledo_clientes')
+      .select('id, nome, telefones')
+      .eq('id', clientePreSelecionadoId)
+      .maybeSingle()
+    if (cliDoNegocio) {
+      clientes.unshift({
+        id: cliDoNegocio.id as string,
+        nome: cliDoNegocio.nome as string,
+        telefone: (cliDoNegocio.telefones as string[] | null)?.[0] ?? null,
+      })
+    }
+  }
+
+  // Sem cliente cadastrado no negócio → usa o contato para o cadastro rápido.
+  const contatoPreSelecionado = negocio
+    ? { nome: negocio.contato_nome, telefone: negocio.contato_telefone, cidade: negocio.cidade }
+    : null
+
+  return (
+    <>
+      <PageHeader
+        titulo={negocioId ? 'Confirmar venda → novo pedido' : 'Novo pedido manual'}
+        sub="Isolante único por item · pingadeira por medida · área em m² em tempo real"
+        acoes={
+          <Link href="/painel/pedidos" className="text-sm text-gray-500 hover:text-gray-700 underline">
+            ← Voltar para pedidos
+          </Link>
+        }
+      />
+      {negocioId && (
+        <Card className="p-3 mb-4 border-amber-300 bg-amber-50 text-sm text-amber-900">
+          <strong>Confirmando a venda do negócio.</strong> Confira o pedido com atenção — este é o duplo check antes de mandar para a produção (PCP).
+          {negocio?.contato_nome ? ` Contato do negócio: ${negocio.contato_nome}.` : ''}
+        </Card>
+      )}
+      {produtos.length === 0 ? (
+        <p className="text-sm text-red-700">Nenhum produto ativo no catálogo — cadastre produtos em Cadastros antes de criar pedidos.</p>
+      ) : (
+        <FormPedido
+          produtos={produtos}
+          clientes={clientes}
+          precos={precos}
+          pesos={pesos}
+          negocioId={negocioId}
+          clientePreSelecionadoId={clientePreSelecionadoId}
+          contatoPreSelecionado={contatoPreSelecionado}
+        />
+      )}
+    </>
+  )
+}

@@ -1,0 +1,78 @@
+// Módulo CADASTROS — componentes visuais compartilhados (Server Components).
+
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+import { cls } from '@/components/ui'
+
+const ABAS = [
+  { slug: 'produtos', href: '/painel/cadastros/produtos', titulo: 'Produtos' },
+  { slug: 'materiais', href: '/painel/cadastros/materiais', titulo: 'Materiais' },
+  { slug: 'receitas', href: '/painel/cadastros/receitas', titulo: 'Receitas' },
+  { slug: 'maquinas', href: '/painel/cadastros/maquinas', titulo: 'Máquinas' },
+  { slug: 'clientes', href: '/painel/cadastros/clientes', titulo: 'Clientes' },
+] as const
+
+export type AbaCadastros = (typeof ABAS)[number]['slug']
+
+export function CadastrosTabs({ ativa }: { ativa: AbaCadastros }) {
+  return (
+    <div className="flex items-center gap-1 mb-6 border-b border-gray-200 overflow-x-auto">
+      {ABAS.map((a) => (
+        <Link
+          key={a.slug}
+          href={a.href}
+          className={cls(
+            'px-3.5 py-2 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition',
+            a.slug === ativa ? 'border-verde text-verde' : 'border-transparent text-gray-500 hover:text-gray-800',
+          )}
+        >
+          {a.titulo}
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+/** Mensagens de erro/sucesso vindas por query string (?erro= / ?ok=). */
+export function Banner({ erro, ok }: { erro?: string; ok?: string }) {
+  if (erro) {
+    return <div className="mb-4 rounded-lg border border-red-300 bg-red-50 text-red-800 text-sm px-4 py-3">{erro}</div>
+  }
+  if (ok) {
+    return <div className="mb-4 rounded-lg border border-green-300 bg-green-50 text-green-800 text-sm px-4 py-3">{ok}</div>
+  }
+  return null
+}
+
+/** Alerta amarelo (validação não bloqueante). */
+export function Alerta({ children }: { children: ReactNode }) {
+  return <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-sm px-4 py-3">{children}</div>
+}
+
+/** Box de ajuda azul — texto que o cliente já conhece do sistema original. */
+export function BoxAjuda({ children }: { children: ReactNode }) {
+  return <div className="rounded-lg border border-blue-200 bg-blue-50 text-blue-900 text-sm px-4 py-3 leading-relaxed">{children}</div>
+}
+
+/** Link com cara de botão (para "+ Novo" etc. sem virar Client Component). */
+export function LinkBtn({
+  href,
+  children,
+  variante = 'primario',
+  className,
+}: {
+  href: string
+  children: ReactNode
+  variante?: 'primario' | 'fantasma'
+  className?: string
+}) {
+  const v = {
+    primario: 'bg-verde text-white hover:bg-verde-escuro',
+    fantasma: 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50',
+  }[variante]
+  return (
+    <Link href={href} className={cls('inline-block rounded-lg px-3.5 py-2 text-sm font-semibold transition', v, className)}>
+      {children}
+    </Link>
+  )
+}

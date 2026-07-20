@@ -1,0 +1,549 @@
+'use client'
+
+// Ações do detalhe do negócio (Client Component — precisa de interação e refresh).
+// Barra de etapa (mover no funil + marcar perdido com motivo), formulário de
+// atividade/tarefa e a timeline com checkbox de conclusão. Toda mutação passa
+// pelas server actions de ../actions.ts (exigirPapel/auditar no topo delas).
+// Só importa domínio PURO (crm/kanban) — nada de @/lib/data ou ../shared (server).
+
+import { useState, useTransition, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
+import { Btn, Card, Input, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
+import {
+  COLUNAS_FUNIL,
+  MOTIVOS_PERDA,
+  podeMoverEtapa,
+  rotuloEtapa,
+  statusTarefa,
+  dataCurta,
+  type EtapaFunil,
+  type MotivoPerda,
+} from '@/domain/crm'
+import { fmtDataHoraSP } from '@/domain/kanban'
+import { moverEtapa, adicionarAtividade, alternarTarefa, editarTarefa, excluirTarefa } from '@/app/painel/crm/actions'
+import type { NovaAtividadePayload } from '@/app/painel/crm/tipos'
+
+export interface AtividadeView {
+  id: string
+  tipo: string
+  texto: string | null
+  dataTarefa: string | null
+  concluida: boolean
+  concluidaEm: string | null
+  autor: string | null
+  ts: string
+}
+
+interface NegocioResumo {
+  id: string
+  etapa: EtapaFunil
+  temPedido: boolean
+}
+
+interface Props {
+  negocio: NegocioResumo
+  atividades: AtividadeView[]
+  hoje: string
+}
+
+type TipoAtividade = NovaAtividadePayload['tipo']
+
+// ── Ícones (inline SVG, sem lib — mesmo padrão do board do PCP) ──────────────
+
+function Icone({ d, className }: { d: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={cls('h-4 w-4 shrink-0', className)}>
+      <path d={d} />
+    </svg>
+  )
+}
+
+const ICONE = {
+  nota: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z',
+  telefone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.6A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.6a16 16 0 0 0 6 6l1.1-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
+  tarefa: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  documento: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h6',
+  chat: 'M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-4-.9L3 21l1.9-5a8.4 8.4 0 0 1-.9-4 8.5 8.5 0 0 1 8.5-8.5A8.4 8.4 0 0 1 21 11.5z',
+  mapa: 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  ponto: 'M12 12h.01',
+  relogio: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
+  alerta: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  fechar: 'M18 6 6 18M6 6l12 12',
+  cadeado: 'M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4',
+} as const
+
+const TIPO_ATIV: Record<string, { rotulo: string; icone: string; cor: string }> = {
+  NOTA: { rotulo: 'Nota', icone: ICONE.nota, cor: 'text-slate-500 bg-slate-100' },
+  LIGACAO: { rotulo: 'Ligação', icone: ICONE.telefone, cor: 'text-blue-600 bg-blue-100' },
+  TAREFA: { rotulo: 'Tarefa', icone: ICONE.tarefa, cor: 'text-verde-escuro bg-verde-claro' },
+  ORCAMENTO_ENVIADO: { rotulo: 'Orçamento enviado', icone: ICONE.documento, cor: 'text-amber-700 bg-amber-100' },
+  WHATSAPP: { rotulo: 'WhatsApp', icone: ICONE.chat, cor: 'text-green-700 bg-green-100' },
+  VISITA: { rotulo: 'Visita', icone: ICONE.mapa, cor: 'text-purple-600 bg-purple-100' },
+  OUTRO: { rotulo: 'Outro', icone: ICONE.ponto, cor: 'text-slate-400 bg-slate-100' },
+}
+
+const TIPOS_ATIVIDADE: TipoAtividade[] = ['NOTA', 'LIGACAO', 'WHATSAPP', 'VISITA', 'ORCAMENTO_ENVIADO', 'TAREFA', 'OUTRO']
+
+const STATUS_TAREFA = {
+  HOJE: { rotulo: 'Para hoje', classe: 'text-amber-700 bg-amber-100' },
+  ATRASADA: { rotulo: 'Atrasada', classe: 'text-red-700 bg-red-100' },
+  FUTURA: { rotulo: 'Agendada', classe: 'text-blue-700 bg-blue-100' },
+} as const
+
+// ── Componente ───────────────────────────────────────────────────────────────
+
+export function PainelNegocio({ negocio, atividades, hoje }: Props) {
+  const router = useRouter()
+  const [pendente, iniciar] = useTransition()
+  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
+  const [perdendo, setPerdendo] = useState(false)
+  const [editando, setEditando] = useState<AtividadeView | null>(null)
+
+  function aplicar(fn: () => Promise<{ ok: boolean; texto: string }>) {
+    iniciar(async () => {
+      const r = await fn()
+      setMsg(r)
+      if (r.ok) router.refresh()
+    })
+  }
+
+  function mover(para: EtapaFunil, motivo?: MotivoPerda, obs?: string) {
+    aplicar(async () => {
+      const r = await moverEtapa({ negocio_id: negocio.id, para, motivo_perda: motivo ?? null, motivo_perda_obs: obs ?? null })
+      return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  function alternar(atividadeId: string) {
+    aplicar(async () => {
+      const r = await alternarTarefa(atividadeId)
+      return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  function excluir(atividadeId: string) {
+    aplicar(async () => {
+      const r = await excluirTarefa(atividadeId)
+      return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  function salvarEdicao(texto: string, data: string) {
+    if (!editando) return
+    const id = editando.id
+    setEditando(null)
+    aplicar(async () => {
+      const r = await editarTarefa({ atividade_id: id, texto, data_tarefa: data })
+      return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  return (
+    <div className="space-y-6">
+      {msg && (
+        <div
+          className={cls(
+            'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
+            msg.ok ? 'border-green-300 bg-green-50 text-green-800' : 'border-red-300 bg-red-50 text-red-800',
+          )}
+        >
+          <span>{msg.texto}</span>
+          <button type="button" onClick={() => setMsg(null)} className="opacity-60 hover:opacity-100" aria-label="Fechar aviso">
+            <Icone d={ICONE.fechar} className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Barra de etapa */}
+      <Card className="p-4">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Etapa do funil</h2>
+        {negocio.temPedido && (
+          <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-verde-escuro">
+            <Icone d={ICONE.cadeado} className="h-4 w-4" />
+            Venda fechada e virou pedido — o funil fica travado.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {COLUNAS_FUNIL.map((alvo) => {
+            const atual = negocio.etapa === alvo
+            const regra = podeMoverEtapa(negocio.etapa, alvo, negocio.temPedido)
+            const desabilitado = pendente || atual || !regra.ok
+            // VENDIDO é confirmado gerando o pedido (duplo check), não por moverEtapa.
+            const onEtapa =
+              alvo === 'VENDIDO' ? () => router.push(`/painel/pedidos/novo?negocio=${negocio.id}`) : () => mover(alvo)
+            return (
+              <button
+                key={alvo}
+                type="button"
+                disabled={desabilitado}
+                onClick={onEtapa}
+                className={cls(
+                  'rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
+                  atual
+                    ? 'bg-grafite text-white'
+                    : alvo === 'VENDIDO'
+                      ? 'bg-verde text-white hover:bg-verde-escuro disabled:opacity-40'
+                      : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
+                )}
+              >
+                {atual ? '● ' : ''}
+                {rotuloEtapa(alvo)}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            disabled={pendente || negocio.etapa === 'PERDIDO' || negocio.temPedido}
+            onClick={() => setPerdendo(true)}
+            className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {negocio.etapa === 'PERDIDO' ? '● Perdido' : 'Marcar perdido'}
+          </button>
+        </div>
+        {negocio.etapa === 'PERDIDO' && !negocio.temPedido && (
+          <p className="mt-3 text-xs text-gray-500">Para reabrir, escolha uma etapa acima.</p>
+        )}
+      </Card>
+
+      {/* Registrar atividade */}
+      <FormAtividade
+        negocioId={negocio.id}
+        pendente={pendente}
+        onEnviar={(payload, sucesso) =>
+          iniciar(async () => {
+            const r = await adicionarAtividade(payload)
+            if (r.ok) {
+              setMsg({ ok: true, texto: 'Atividade registrada.' })
+              sucesso()
+              router.refresh()
+            } else {
+              setMsg({ ok: false, texto: r.erro })
+            }
+          })
+        }
+      />
+
+      {/* Timeline */}
+      <Card className="p-4">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Histórico</h2>
+        {atividades.length === 0 ? (
+          <Vazio msg="Nenhuma atividade ainda." />
+        ) : (
+          <ol className="space-y-4">
+            {atividades.map((a) => (
+              <ItemTimeline key={a.id} ativ={a} hoje={hoje} pendente={pendente} onAlternar={alternar} onEditar={setEditando} onExcluir={excluir} />
+            ))}
+          </ol>
+        )}
+      </Card>
+
+      {perdendo && (
+        <ModalPerda
+          pendente={pendente}
+          onFechar={() => setPerdendo(false)}
+          onConfirmar={(motivo, obs) => {
+            setPerdendo(false)
+            mover('PERDIDO', motivo, obs)
+          }}
+        />
+      )}
+
+      {editando && (
+        <ModalEditarTarefa
+          tarefa={editando}
+          pendente={pendente}
+          onFechar={() => setEditando(null)}
+          onSalvar={salvarEdicao}
+        />
+      )}
+    </div>
+  )
+}
+
+// ── Item da timeline ─────────────────────────────────────────────────────────
+
+function ItemTimeline({
+  ativ,
+  hoje,
+  pendente,
+  onAlternar,
+  onEditar,
+  onExcluir,
+}: {
+  ativ: AtividadeView
+  hoje: string
+  pendente: boolean
+  onAlternar: (id: string) => void
+  onEditar: (ativ: AtividadeView) => void
+  onExcluir: (id: string) => void
+}) {
+  const meta = TIPO_ATIV[ativ.tipo] ?? TIPO_ATIV.OUTRO
+  const ehTarefa = ativ.tipo === 'TAREFA'
+  const st = ehTarefa && !ativ.concluida ? statusTarefa(ativ.dataTarefa, hoje) : null
+
+  return (
+    <li className="flex gap-3">
+      <span className={cls('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full', meta.cor)}>
+        <Icone d={meta.icone} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <span className="text-sm font-semibold text-gray-800">{meta.rotulo}</span>
+          <span className="text-xs text-gray-400">
+            {ativ.autor ? `${ativ.autor} · ` : ''}
+            {fmtDataHoraSP(ativ.ts)}
+          </span>
+        </div>
+
+        {ativ.texto && (
+          <p className={cls('mt-0.5 text-sm text-gray-600', ativ.concluida && ehTarefa && 'line-through opacity-60')}>
+            {ativ.texto}
+          </p>
+        )}
+
+        {ehTarefa && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={ativ.concluida}
+                disabled={pendente}
+                onChange={() => onAlternar(ativ.id)}
+                className="h-4 w-4 accent-verde"
+              />
+              <span className={cls(ativ.concluida ? 'text-verde-escuro' : 'text-gray-700')}>
+                {ativ.concluida ? 'Concluída' : 'Concluir'}
+              </span>
+            </label>
+            {ativ.dataTarefa && (
+              <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+                <Icone d={ICONE.relogio} className="h-3.5 w-3.5" />
+                {dataCurta(String(ativ.dataTarefa).slice(0, 10))}
+              </span>
+            )}
+            {st && (
+              <span className={cls('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold uppercase', STATUS_TAREFA[st].classe)}>
+                {st === 'ATRASADA' && <Icone d={ICONE.alerta} className="h-3 w-3" />}
+                {STATUS_TAREFA[st].rotulo}
+              </span>
+            )}
+            {ativ.concluida && ativ.concluidaEm && (
+              <span className="text-xs text-gray-400">em {fmtDataHoraSP(ativ.concluidaEm)}</span>
+            )}
+            {/* Editar / excluir a tarefa (reagendar, corrigir texto, remover) */}
+            <span className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                disabled={pendente}
+                onClick={() => onEditar(ativ)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 transition hover:text-verde-escuro disabled:opacity-50"
+              >
+                <Icone d={ICONE.nota} className="h-3.5 w-3.5" />
+                Editar
+              </button>
+              <button
+                type="button"
+                disabled={pendente}
+                onClick={() => {
+                  if (window.confirm('Excluir esta tarefa? Não dá pra desfazer.')) onExcluir(ativ.id)
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-gray-400 transition hover:text-red-600 disabled:opacity-50"
+              >
+                <Icone d={ICONE.fechar} className="h-3.5 w-3.5" />
+                Excluir
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
+    </li>
+  )
+}
+
+// ── Formulário de atividade ──────────────────────────────────────────────────
+
+function FormAtividade({
+  negocioId,
+  pendente,
+  onEnviar,
+}: {
+  negocioId: string
+  pendente: boolean
+  onEnviar: (payload: NovaAtividadePayload, sucesso: () => void) => void
+}) {
+  const [tipo, setTipo] = useState<TipoAtividade>('NOTA')
+  const [texto, setTexto] = useState('')
+  const [dataTarefa, setDataTarefa] = useState('')
+  const [erroLocal, setErroLocal] = useState<string | null>(null)
+
+  const ehTarefa = tipo === 'TAREFA'
+
+  function enviar(e: React.FormEvent) {
+    e.preventDefault()
+    setErroLocal(null)
+    if (ehTarefa && !dataTarefa) {
+      setErroLocal('Escolha a data da tarefa.')
+      return
+    }
+    if (!texto.trim() && tipo !== 'ORCAMENTO_ENVIADO') {
+      setErroLocal('Escreva o conteúdo da atividade.')
+      return
+    }
+    onEnviar(
+      { negocio_id: negocioId, tipo, texto: texto.trim() || null, data_tarefa: ehTarefa ? dataTarefa : null },
+      () => {
+        setTexto('')
+        setDataTarefa('')
+        setTipo('NOTA')
+      },
+    )
+  }
+
+  return (
+    <Card className="p-4">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Registrar atividade</h2>
+      <form onSubmit={enviar} className="space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block">
+            <Label>Tipo</Label>
+            <Select value={tipo} onChange={(e) => setTipo(e.target.value as TipoAtividade)}>
+              {TIPOS_ATIVIDADE.map((t) => (
+                <option key={t} value={t}>
+                  {TIPO_ATIV[t].rotulo}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {ehTarefa && (
+            <label className="block">
+              <Label>Data da tarefa</Label>
+              <Input type="date" value={dataTarefa} onChange={(e) => setDataTarefa(e.target.value)} />
+            </label>
+          )}
+        </div>
+        <label className="block">
+          <Label>{ehTarefa ? 'O que precisa ser feito' : 'Anotação'}</Label>
+          <Textarea
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            placeholder={ehTarefa ? 'Ex.: ligar para fechar o orçamento' : 'Escreva o que aconteceu com o cliente…'}
+          />
+        </label>
+        {erroLocal && <p className="text-sm text-red-700">{erroLocal}</p>}
+        <div className="flex justify-end">
+          <Btn type="submit" disabled={pendente}>
+            {ehTarefa ? 'Agendar tarefa' : 'Registrar'}
+          </Btn>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+// ── Modal de perda ───────────────────────────────────────────────────────────
+
+function Modal({ children, onFechar }: { children: ReactNode; onFechar: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onFechar}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+        <Card className="p-5">{children}</Card>
+      </div>
+    </div>
+  )
+}
+
+function ModalPerda({
+  pendente,
+  onFechar,
+  onConfirmar,
+}: {
+  pendente: boolean
+  onFechar: () => void
+  onConfirmar: (motivo: MotivoPerda, obs: string) => void
+}) {
+  const [motivo, setMotivo] = useState<MotivoPerda>(MOTIVOS_PERDA[0].valor)
+  const [obs, setObs] = useState('')
+  return (
+    <Modal onFechar={onFechar}>
+      <h3 className="text-base font-bold text-grafite">Marcar como perdido</h3>
+      <p className="mt-1 text-sm text-gray-500">O motivo fica registrado no histórico e alimenta o relatório de perdas.</p>
+      <label className="mt-4 block">
+        <Label>Motivo</Label>
+        <Select value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoPerda)}>
+          {MOTIVOS_PERDA.map((m) => (
+            <option key={m.valor} value={m.valor}>
+              {m.rotulo}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <label className="mt-3 block">
+        <Label>Observação (opcional)</Label>
+        <Textarea value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Detalhe o que aconteceu…" />
+      </label>
+      <div className="mt-4 flex justify-end gap-2">
+        <Btn type="button" variante="fantasma" onClick={onFechar}>
+          Voltar
+        </Btn>
+        <Btn type="button" variante="perigo" disabled={pendente} onClick={() => onConfirmar(motivo, obs.trim())}>
+          Confirmar perda
+        </Btn>
+      </div>
+    </Modal>
+  )
+}
+
+// ── Modal de edição de tarefa (reagendar + corrigir texto) ───────────────────
+
+function ModalEditarTarefa({
+  tarefa,
+  pendente,
+  onFechar,
+  onSalvar,
+}: {
+  tarefa: AtividadeView
+  pendente: boolean
+  onFechar: () => void
+  onSalvar: (texto: string, data: string) => void
+}) {
+  const [texto, setTexto] = useState(tarefa.texto ?? '')
+  const [data, setData] = useState(tarefa.dataTarefa ? String(tarefa.dataTarefa).slice(0, 10) : '')
+  const [erroLocal, setErroLocal] = useState<string | null>(null)
+
+  function salvar() {
+    setErroLocal(null)
+    if (!texto.trim()) {
+      setErroLocal('Escreva o que precisa ser feito.')
+      return
+    }
+    if (!data) {
+      setErroLocal('Escolha a data da tarefa.')
+      return
+    }
+    onSalvar(texto.trim(), data)
+  }
+
+  return (
+    <Modal onFechar={onFechar}>
+      <h3 className="text-base font-bold text-grafite">Editar tarefa</h3>
+      <p className="mt-1 text-sm text-gray-500">Reagende, corrija o texto ou ajuste o prazo do follow-up.</p>
+      <label className="mt-4 block">
+        <Label>O que precisa ser feito</Label>
+        <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: ligar para fechar o orçamento" />
+      </label>
+      <label className="mt-3 block">
+        <Label>Data</Label>
+        <Input type="date" value={data} onChange={(e) => setData(e.target.value)} />
+      </label>
+      {erroLocal && <p className="mt-2 text-sm text-red-700">{erroLocal}</p>}
+      <div className="mt-4 flex justify-end gap-2">
+        <Btn type="button" variante="fantasma" onClick={onFechar}>
+          Cancelar
+        </Btn>
+        <Btn type="button" disabled={pendente} onClick={salvar}>
+          Salvar
+        </Btn>
+      </div>
+    </Modal>
+  )
+}

@@ -1,0 +1,465 @@
+// PDF de Pedido de Produção — print-view fiel ao original (PLANO §3.3, ADR-001).
+// A rota renderiza o documento A4 em HTML pronto para imprimir (botão / Cmd+P);
+// o arquivo PDF real (Puppeteer) fica para depois. Spec: docs/specs/spec-pdf-producao.md.
+// Goldens de conteúdo: docs/specs/golden-pedidos.md (13315 · 13268 · 13338 · 13348).
+//
+// REGRA DE OURO (spec §3): este documento NUNCA mostra preço, frete, pagamento,
+// CPF/CNPJ, dados fiscais, NCM/SKU nem número do pedido de venda do ERP.
+// Nenhuma coluna de dinheiro é sequer selecionada nas queries abaixo.
+
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
+import { BotaoImprimir } from './botao-imprimir'
+
+// Cores do original (spec §2.3) — cada destaque existe porque a produção já errou aquilo (PLANO §0.3).
+const LARANJA = '#C05A28' // tag PINTURA SUPERIOR/INFERIOR <COR>
+const VERMELHO = '#C62828' // linha SEM PINGADEIRA
+const VERDE = '#1E8E3E' // linha COM PINGADEIRA
+const CINZA = '#8A8A8A' // Área total
+
+interface PedidoRow {
+  id: string
+  numero: number
+  cliente_id: string | null
+  endereco_entrega_id: string | null
+  cliente_retira: boolean
+  vendedor_id: string | null
+  criado_em: string
+  vendido_em: string | null
+  previsao_producao: string | null
+  previsao_entrega: string | null
+  observacoes: string | null
+}
+
+interface ClienteRow {
+  nome: string
+  telefones: string[] | null
+}
+
+interface EnderecoRow {
+  logradouro: string | null
+  numero: string | null
+  bairro: string | null
+  cidade: string | null
+  uf: string | null
+  cep: string | null
+}
+
+interface ItemRow {
+  id: string
+  produto_id: string
+  isolante_tipo: string | null
+  isolante_espessura_mm: number | null
+  pintura_face: 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA' | null
+  pintura_cor: string | null
+  complementos: unknown
+  observacoes: string | null
+  area_m2: number
+}
+
+interface MedidaRow {
+  item_id: string
+  quantidade: number
+  comprimento_m: number
+  largura_especial_cm: number | null
+  pingadeira: boolean
+  ordem: number
+}
+
+/**
+ * Colunas DATE chegam como 'YYYY-MM-DD'; `new Date()` ancora em UTC e o fuso
+ * da fábrica (America/Sao_Paulo) voltaria um dia. Ancora ao meio-dia -03:00
+ * antes do fmtData (CONVENTIONS #8 — nada de aritmética manual de data).
+ */
+function fmtDataSo(d: string | null | undefined): string {
+  if (!d) return '—'
+  return fmtData(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00-03:00` : d)
+}
+
+/** Número sem casas quando inteiro (EPS 30 MM, DE 5 CM, 186 UN), senão pt-BR. */
+function fmtInteiro(n: number, casas = 1): string {
+  return Number.isInteger(n) ? String(n) : fmtNum(n, casas)
+}
+
+/** Quantidade de telhas com 2 dígitos, como no original: 06, 02 (spec §2.3.6). */
+function fmtQtd2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+/**
+ * ENDEREÇO em uma linha só (spec §2.2):
+ * `<logradouro>, Nº <numero>. Bairro: <bairro>. <cep> - <cidade>, <UF>`
+ */
+function fmtEndereco(e: EnderecoRow | null): string {
+  if (!e) return '—'
+  const rua = [e.logradouro, e.numero ? `Nº ${e.numero}` : null].filter(Boolean).join(', ')
+  const bairro = e.bairro ? `Bairro: ${e.bairro}` : null
+  const cidadeUf = [e.cidade, e.uf].filter(Boolean).join(', ')
+  const cepCidade = [e.cep, cidadeUf].filter(Boolean).join(' - ')
+  const linha = [rua, bairro, cepCidade].filter(Boolean).join('. ')
+  return linha || '—'
+}
+
+/** Complemento no formato `NOME — QTD UN` (golden 13338; formato final = Q4 da spec). */
+function fmtComplemento(c: unknown): string | null {
+  if (typeof c === 'string') return c.trim() ? c.trim().toUpperCase() : null
+  if (c && typeof c === 'object') {
+    const o = c as Record<string, unknown>
+    const nomeBruto = typeof o.nome === 'string' ? o.nome : typeof o.descricao === 'string' ? o.descricao : ''
+    if (!nomeBruto.trim()) return null
+    const nome = nomeBruto.trim().toUpperCase()
+    const qtd =
+      typeof o.quantidade === 'number'
+        ? o.quantidade
+        : typeof o.quantidade === 'string' && o.quantidade.trim() !== ''
+          ? Number(o.quantidade)
+          : null
+    if (qtd == null || Number.isNaN(qtd)) return nome
+    const unidade = typeof o.unidade === 'string' && o.unidade.trim() ? o.unidade.trim().toUpperCase() : 'UN'
+    return `${nome} — ${fmtInteiro(qtd, 2)} ${unidade}`
+  }
+  return null
+}
+
+/** Linha horizontal fina preta, largura total (separador de blocos do original). */
+function Linha() {
+  return <div style={{ borderTop: '1px solid #000', margin: '3.5mm 0' }} />
+}
+
+function TituloSecao({ children }: { children: string }) {
+  return <div style={{ fontSize: '15pt', fontWeight: 700 }}>{children}</div>
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  // Título = nome do arquivo ao salvar como PDF no diálogo de impressão.
+  try {
+    await exigirPapel('pcp', 'producao', 'vendedor')
+    const { id } = await params
+    const { data } = await db().from('toledo_pedidos').select('numero').eq('id', id).maybeSingle()
+    if (data?.numero) return { title: `Pedido de Produção Nº ${data.numero}` }
+  } catch {
+    // sem acesso / id inválido — título genérico
+  }
+  return { title: 'Pedido de Produção' }
+}
+
+export default async function PdfProducaoPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+
+  let usuario: Awaited<ReturnType<typeof exigirPapel>>
+  try {
+    usuario = await exigirPapel('pcp', 'producao', 'vendedor')
+  } catch (e) {
+    if (e instanceof AcessoNegado) redirect('/sem-acesso')
+    throw e
+  }
+
+  // ── Pedido ─────────────────────────────────────────────────────────────
+  const { data: pedidoData } = await db()
+    .from('toledo_pedidos')
+    .select(
+      'id, numero, cliente_id, endereco_entrega_id, cliente_retira, vendedor_id, criado_em, vendido_em, previsao_producao, previsao_entrega, observacoes',
+    )
+    .eq('id', id)
+    .maybeSingle()
+  if (!pedidoData) notFound()
+  const pedido = pedidoData as PedidoRow
+
+  // ── Cliente, vendedor e itens em paralelo ──────────────────────────────
+  const [clienteQ, vendedorQ, itensQ] = await Promise.all([
+    pedido.cliente_id
+      ? db().from('toledo_clientes').select('nome, telefones').eq('id', pedido.cliente_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    pedido.vendedor_id
+      ? db().from('toledo_profiles').select('nome').eq('user_id', pedido.vendedor_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    db()
+      .from('toledo_itens_pedido')
+      .select(
+        'id, produto_id, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, complementos, observacoes, area_m2',
+      )
+      .eq('pedido_id', pedido.id)
+      .order('id'),
+  ])
+  const cliente = (clienteQ.data ?? null) as ClienteRow | null
+  const vendedor = (vendedorQ.data ?? null) as { nome: string } | null
+  const itens = (itensQ.data ?? []) as ItemRow[]
+
+  // ── Endereço: SEMPRE o de ENTREGA quando existir (golden 13338) ────────
+  let endereco: EnderecoRow | null = null
+  if (pedido.endereco_entrega_id) {
+    const { data } = await db()
+      .from('toledo_enderecos')
+      .select('logradouro, numero, bairro, cidade, uf, cep')
+      .eq('id', pedido.endereco_entrega_id)
+      .maybeSingle()
+    endereco = (data ?? null) as EnderecoRow | null
+  } else if (pedido.cliente_id) {
+    const { data } = await db()
+      .from('toledo_enderecos')
+      .select('logradouro, numero, bairro, cidade, uf, cep')
+      .eq('cliente_id', pedido.cliente_id)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    endereco = (data ?? null) as EnderecoRow | null
+  }
+
+  // ── Medidas e produtos dos itens ───────────────────────────────────────
+  const itemIds = itens.map((i) => i.id)
+  const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
+  const [medidasQ, produtosQ] = await Promise.all([
+    itemIds.length
+      ? db()
+          .from('toledo_medidas')
+          .select('item_id, quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem')
+          .in('item_id', itemIds)
+          .order('ordem', { ascending: true })
+      : Promise.resolve({ data: [] }),
+    produtoIds.length
+      ? db().from('toledo_produtos').select('id, nome').in('id', produtoIds)
+      : Promise.resolve({ data: [] }),
+  ])
+  const medidasPorItem = new Map<string, MedidaRow[]>()
+  for (const m of (medidasQ.data ?? []) as MedidaRow[]) {
+    const lista = medidasPorItem.get(m.item_id) ?? []
+    lista.push(m)
+    medidasPorItem.set(m.item_id, lista)
+  }
+  const produtoPorId = new Map<string, string>()
+  for (const p of (produtosQ.data ?? []) as { id: string; nome: string }[]) {
+    produtoPorId.set(p.id, p.nome)
+  }
+
+  // ── Blocos finais ──────────────────────────────────────────────────────
+  const complementos = itens
+    .flatMap((i) => (Array.isArray(i.complementos) ? i.complementos : []))
+    .map(fmtComplemento)
+    .filter((c): c is string => c != null)
+
+  // Nossa versão omite campos vazios — nada de "CLIENTE RETIRA / /" (spec §2.5).
+  const observacoes = [pedido.observacoes, ...itens.map((i) => i.observacoes)]
+    .map((s) => (s ?? '').trim())
+    .filter(Boolean)
+
+  // ADR-001: o render do print-view É a geração da Fase 1 → registra auditoria (spec §4).
+  await auditar({
+    usuario_id: usuario.perfil.user_id,
+    acao: 'gerar_pdf_producao',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedido.id,
+    depois: { numero: pedido.numero },
+  })
+
+  return (
+    <>
+      <style>{`
+        @page { size: A4; margin: 0; }
+        .pdfprod-folha {
+          width: 210mm;
+          min-height: 297mm;
+          margin: 24px auto;
+          padding: 15mm;
+          background: #fff;
+          color: #000;
+          font-family: Arial, Helvetica, sans-serif;
+          box-shadow: 0 2px 16px rgba(0,0,0,.18);
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        @media print {
+          body { background: #fff !important; }
+          .pdfprod-toolbar { display: none !important; }
+          .pdfprod-folha {
+            margin: 0 !important;
+            box-shadow: none !important;
+            min-height: 0;
+          }
+        }
+      `}</style>
+
+      {/* Barra da tela — some na impressão */}
+      <div className="pdfprod-toolbar sticky top-0 z-40 bg-gray-900 text-white px-4 lg:px-6 py-3 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0 text-sm">
+          <Link href="/painel/pedidos" className="text-gray-300 hover:text-white whitespace-nowrap transition">
+            ← Pedidos
+          </Link>
+          <span className="font-semibold truncate">PDF de Produção — Pedido Nº {pedido.numero}</span>
+        </div>
+        <BotaoImprimir />
+      </div>
+
+      {/* ── Folha A4 ── */}
+      <div className="pdfprod-folha">
+        {/* Cabeçalho (spec §2.1) */}
+        <header style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'start', columnGap: '6mm' }}>
+          {/* Logo — Q1 da spec: arte final da Toledo Metais pendente; texto por enquanto */}
+          <div style={{ paddingTop: '1mm' }}>
+            <div style={{ fontSize: '19pt', fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}>TOLEDO</div>
+            <div style={{ fontSize: '10pt', fontWeight: 700, letterSpacing: '0.42em', color: '#b91c1c' }}>METAIS</div>
+          </div>
+
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: '25pt', fontWeight: 700, lineHeight: 1.15 }}>PEDIDO DE PRODUÇÃO</div>
+            <div style={{ fontSize: '22pt', fontWeight: 700 }}>Nº {pedido.numero}</div>
+          </div>
+
+          <div style={{ justifySelf: 'end' }}>
+            <div style={{ border: '1px solid #000', minWidth: '58mm', padding: '2mm 4mm', textAlign: 'center' }}>
+              <div style={{ fontSize: '10pt', fontWeight: 700 }}>PREVISÃO</div>
+              <div style={{ fontSize: '16pt', fontWeight: 700 }}>
+                {fmtDataSo(pedido.previsao_entrega ?? pedido.previsao_producao)}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <Linha />
+
+        {/* CLIENTE / ENTREGA (spec §2.2) — SEM preço, SEM CPF/CNPJ, NUNCA */}
+        <section style={{ display: 'flex', alignItems: 'flex-start', gap: '6mm' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <TituloSecao>CLIENTE / ENTREGA</TituloSecao>
+            <div style={{ fontSize: '11.5pt', lineHeight: 1.55, marginTop: '1.5mm' }}>
+              <div>CLIENTE: {cliente?.nome ?? '—'}</div>
+              {/* Spec §4 pede o fone do ENDEREÇO de entrega (golden 13338), mas a 001 não
+                  tem coluna de telefone em toledo_enderecos → fallback telefones[0] do
+                  cliente. Pendência registrada; resolver em migration futura. */}
+              <div>TELEFONE: {cliente?.telefones?.[0] ?? '—'}</div>
+              <div>ENDEREÇO: {fmtEndereco(endereco)}</div>
+              <div>VENDEDOR: {vendedor?.nome ?? '—'}</div>
+              <div>DATA: {fmtData(pedido.vendido_em ?? pedido.criado_em)}</div>
+            </div>
+          </div>
+          {pedido.cliente_retira && (
+            // Texto grande preto, sem fundo e sem borda (prints 060/064/066)
+            <div style={{ fontSize: '16.5pt', fontWeight: 700, whiteSpace: 'nowrap', marginTop: '8mm' }}>
+              CLIENTE RETIRA
+            </div>
+          )}
+        </section>
+
+        {/* Bloco de produto — repete por item (spec §2.3) */}
+        {itens.map((item) => {
+          const tagPintura =
+            item.pintura_face && item.pintura_face !== 'ELETROSTATICA' && item.pintura_cor
+              ? `PINTURA ${item.pintura_face} ${item.pintura_cor}`.toUpperCase()
+              : null
+          const caixaIsolante = item.isolante_tipo
+            ? [
+                item.isolante_tipo.toUpperCase(),
+                item.isolante_espessura_mm != null ? `${fmtInteiro(Number(item.isolante_espessura_mm))} MM` : null,
+              ]
+                .filter(Boolean)
+                .join(' ')
+            : null
+          const medidas = medidasPorItem.get(item.id) ?? []
+
+          return (
+            <section key={item.id}>
+              <Linha />
+
+              {tagPintura && (
+                <div style={{ marginBottom: '2mm' }}>
+                  <span
+                    style={{
+                      background: LARANJA,
+                      color: '#fff',
+                      fontWeight: 700,
+                      fontSize: '13pt',
+                      padding: '1mm 3.5mm',
+                      display: 'inline-block',
+                    }}
+                  >
+                    {tagPintura}
+                  </span>
+                </div>
+              )}
+
+              <div style={{ fontSize: '17.5pt', fontWeight: 700, lineHeight: 1.2 }}>
+                {(produtoPorId.get(item.produto_id) ?? 'PRODUTO').toUpperCase()}
+              </div>
+
+              {caixaIsolante && (
+                <div style={{ marginTop: '2.5mm' }}>
+                  <span
+                    style={{
+                      border: '1px solid #000',
+                      fontWeight: 700,
+                      fontSize: '13pt',
+                      padding: '1.5mm 6mm',
+                      display: 'inline-block',
+                    }}
+                  >
+                    {caixaIsolante}
+                  </span>
+                </div>
+              )}
+
+              <Linha />
+
+              <TituloSecao>MEDIDAS PARA PRODUÇÃO</TituloSecao>
+              <div style={{ marginTop: '2mm' }}>
+                {medidas.map((m, i) => (
+                  // A LINHA INTEIRA na cor da pingadeira (spec §2.3.6)
+                  <div
+                    key={i}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      color: m.pingadeira ? VERDE : VERMELHO,
+                      fontWeight: 700,
+                      fontSize: '13pt',
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    <span>
+                      • {fmtQtd2(m.quantidade)} TELHAS DE {fmtNum(Number(m.comprimento_m), 2)}
+                    </span>
+                    {m.largura_especial_cm != null && (
+                      <span style={{ marginLeft: '12mm' }}>DE {fmtInteiro(Number(m.largura_especial_cm))} CM</span>
+                    )}
+                    <span style={{ marginLeft: 'auto' }}>{m.pingadeira ? 'COM PINGADEIRA' : 'SEM PINGADEIRA'}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Área persistida (src/domain/area.ts) — NÃO recalcular aqui (spec §4) */}
+              <div style={{ color: CINZA, fontWeight: 700, fontSize: '12pt', marginTop: '4mm' }}>
+                Área total: {fmtNum(Number(item.area_m2), 2)}
+              </div>
+            </section>
+          )
+        })}
+
+        {/* COMPLEMENTOS (spec §2.4) */}
+        <section style={{ marginTop: '7mm' }}>
+          <TituloSecao>COMPLEMENTOS</TituloSecao>
+          <div style={{ fontSize: '12pt', lineHeight: 1.55, marginTop: '1.5mm' }}>
+            {complementos.length === 0 ? 'NENHUM' : complementos.map((c, i) => <div key={i}>{c}</div>)}
+          </div>
+        </section>
+
+        {/* OBSERVAÇÕES (spec §2.5) */}
+        <section style={{ marginTop: '7mm' }}>
+          <TituloSecao>OBSERVAÇÕES</TituloSecao>
+          <div
+            style={{
+              fontSize: '11pt',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              lineHeight: 1.55,
+              marginTop: '1.5mm',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            {observacoes.length === 0 ? 'NENHUMA' : observacoes.join(' / ')}
+          </div>
+        </section>
+
+        {/* Fim da página — sem rodapé, sem assinatura, sem dados fiscais (spec §2.5/§3) */}
+      </div>
+    </>
+  )
+}

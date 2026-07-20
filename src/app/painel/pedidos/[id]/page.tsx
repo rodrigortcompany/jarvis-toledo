@@ -1,0 +1,243 @@
+// Detalhe do pedido — itens, valores, gate de pagamento (PLANO 2.4) e envio
+// para produção (PLANO 3.4, com override registrado). Leitura ampla; ações
+// (pagamento/produção) via server actions que redirecionam com ?ok/?erro.
+
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { db, fmtData, fmtNum } from '@/lib/data'
+import { Badge, Btn, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
+import { enviarParaProducao, marcarPagamento } from '@/app/painel/pedidos/actions'
+import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
+
+interface MedidaRow {
+  quantidade: number
+  comprimento_m: number | string
+  largura_especial_cm: number | string | null
+  pingadeira: boolean
+  ordem: number
+}
+interface ItemRow {
+  id: string
+  cor: string | null
+  isolante_tipo: string | null
+  isolante_espessura_mm: number | string | null
+  pintura_face: string | null
+  pintura_cor: string | null
+  com_filme: boolean
+  observacoes: string | null
+  preco_m2: number | string | null
+  area_m2: number | string
+  produto: { nome: string } | null
+  medidas: MedidaRow[]
+}
+
+function descItem(i: ItemRow): string {
+  const p: string[] = []
+  if (i.cor) p.push(i.cor)
+  if (i.isolante_tipo && i.isolante_espessura_mm != null) p.push(`${i.isolante_tipo} ${i.isolante_espessura_mm} MM`)
+  if (i.pintura_face) p.push(i.pintura_face === 'ELETROSTATICA' ? 'PINTURA ELETROSTÁTICA' : `PINTURA ${i.pintura_face}${i.pintura_cor ? ` ${i.pintura_cor}` : ''}`)
+  if (i.com_filme) p.push('COM FILME')
+  return p.join(' · ')
+}
+
+export default async function PedidoDetalhePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ ok?: string; erro?: string }>
+}) {
+  const { perfil } = await guardLeituraPedidos()
+  const { id } = await params
+  const sp = await searchParams
+
+  const { data: pedido } = await db()
+    .from('toledo_pedidos')
+    .select(
+      `id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em,
+       previsao_entrega, previsao_producao, valor_produtos, valor_frete, valor_total, observacoes,
+       cliente:cliente_id(nome, telefones, cpf_cnpj),
+       endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf, cep),
+       vendedor:vendedor_id(nome)`,
+    )
+    .eq('id', id)
+    .maybeSingle()
+  if (!pedido) notFound()
+
+  const [{ data: itensData }, { data: opsData }] = await Promise.all([
+    db()
+      .from('toledo_itens_pedido')
+      .select(
+        `id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, observacoes,
+         preco_m2, area_m2, produto:toledo_produtos(nome),
+         medidas:toledo_medidas(quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem)`,
+      )
+      .eq('pedido_id', id),
+    db().from('toledo_ordens_producao').select('id, status').eq('pedido_id', id),
+  ])
+  const itens = (itensData ?? []) as unknown as ItemRow[]
+  const ops = (opsData ?? []) as { id: string; status: string }[]
+  const emProducao = ops.filter((o) => o.status !== 'CANCELADO').length > 0
+
+  const cliente = pedido.cliente as unknown as { nome: string; telefones: string[]; cpf_cnpj: string | null } | null
+  const endereco = pedido.endereco as unknown as { logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null; cep: string | null } | null
+  const vendedor = pedido.vendedor as unknown as { nome: string } | null
+
+  const totalM2 = itens.reduce((a, i) => a + Number(i.area_m2), 0)
+  const totalTelhas = itens.reduce((a, i) => a + i.medidas.reduce((s, m) => s + Number(m.quantidade), 0), 0)
+  const pag = PAGAMENTO_BADGE[pedido.status_pagamento] ?? { label: pedido.status_pagamento, v: 'cinza' as const }
+  const ori = ORIGEM_BADGE[pedido.origem] ?? { label: pedido.origem, v: 'cinza' as const }
+  const pago = pedido.status_pagamento === 'PAGO'
+  const podeAgirPagamento = perfil.papel === 'admin' || perfil.papel === 'financeiro' || perfil.papel === 'pcp'
+  const podeProduzir = perfil.papel === 'admin' || perfil.papel === 'pcp' || perfil.papel === 'financeiro'
+
+  const enderecoTxt = endereco
+    ? [endereco.logradouro, endereco.numero && `Nº ${endereco.numero}`, endereco.bairro && `Bairro: ${endereco.bairro}`, [endereco.cep, endereco.cidade].filter(Boolean).join(' - '), endereco.uf].filter(Boolean).join(', ')
+    : null
+
+  return (
+    <>
+      <PageHeader
+        titulo={`Pedido Nº ${pedido.numero}`}
+        sub={cliente?.nome ?? undefined}
+        acoes={
+          <>
+            <Link href="/painel/pedidos" className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+              ← Voltar
+            </Link>
+            <Link href={`/pdf-producao/${pedido.id}`} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+              PDF de Produção
+            </Link>
+          </>
+        }
+      />
+
+      {sp.ok && <Card className="p-3 mb-4 border-green-300 bg-green-50 text-sm text-green-800">{sp.ok}</Card>}
+      {sp.erro && <Card className="p-3 mb-4 border-red-300 bg-red-50 text-sm text-red-800">{sp.erro}</Card>}
+
+      <div className="flex flex-wrap items-center gap-2 mb-5">
+        <Badge v={pag.v}>{pag.label}</Badge>
+        <Badge v={ori.v}>{ori.label}</Badge>
+        {pedido.cliente_retira && <Badge v="roxo">Cliente retira</Badge>}
+        {pedido.prioridade && <Badge v="laranja">Prioridade</Badge>}
+        {emProducao && ops.map((o) => {
+          const b = OP_BADGE[o.status] ?? { label: o.status, v: 'cinza' as const }
+          return <Badge key={o.id} v={b.v}>Produção: {b.label}</Badge>
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <Card className="p-4 lg:col-span-2">
+          <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-gray-500">Cliente / Entrega</h2>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <div><dt className="text-gray-400">Cliente</dt><dd className="font-medium">{cliente?.nome ?? '—'}</dd></div>
+            <div><dt className="text-gray-400">Telefone</dt><dd>{cliente?.telefones?.[0] ?? '—'}</dd></div>
+            <div><dt className="text-gray-400">Vendedor</dt><dd>{vendedor?.nome ?? '—'}</dd></div>
+            <div><dt className="text-gray-400">Previsão de entrega</dt><dd>{fmtDataSo(pedido.previsao_entrega)}</dd></div>
+            <div className="col-span-2"><dt className="text-gray-400">Endereço</dt><dd>{pedido.cliente_retira ? 'Cliente retira na fábrica' : enderecoTxt ?? '—'}</dd></div>
+            {pedido.observacoes && <div className="col-span-2"><dt className="text-gray-400">Observações</dt><dd>{pedido.observacoes}</dd></div>}
+          </dl>
+        </Card>
+        <Card className="p-4">
+          <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-gray-500">Valores</h2>
+          <dl className="text-sm space-y-1.5">
+            <div className="flex justify-between"><dt className="text-gray-400">Produtos</dt><dd>R$ {fmtNum(Number(pedido.valor_produtos))}</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-400">Frete</dt><dd>R$ {fmtNum(Number(pedido.valor_frete))}</dd></div>
+            <div className="flex justify-between border-t border-gray-100 pt-1.5 font-bold"><dt>Total</dt><dd>R$ {fmtNum(Number(pedido.valor_total))}</dd></div>
+            <div className="flex justify-between pt-2"><dt className="text-gray-400">Área total</dt><dd className="font-semibold">{fmtNum(totalM2)} m²</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-400">Telhas</dt><dd>{fmtNum(totalTelhas, 0)}</dd></div>
+          </dl>
+        </Card>
+      </div>
+
+      <Card className="mb-6 overflow-hidden">
+        <h2 className="font-semibold p-4 pb-0 text-sm uppercase tracking-wide text-gray-500">Itens</h2>
+        <Tabela className="border-0 rounded-none mt-2">
+          <thead>
+            <tr><Th>Produto</Th><Th>Especificação</Th><Th>Medidas</Th><Th className="text-right">m²</Th><Th className="text-right">R$/m²</Th></tr>
+          </thead>
+          <tbody>
+            {itens.map((i) => (
+              <tr key={i.id} className="align-top">
+                <Td className="font-medium">{i.produto?.nome ?? '—'}</Td>
+                <Td className="text-gray-600">{descItem(i) || '—'}</Td>
+                <Td>
+                  <ul className="space-y-0.5">
+                    {[...i.medidas].sort((a, b) => a.ordem - b.ordem).map((m, k) => (
+                      <li key={k} className={m.pingadeira ? 'text-green-700' : 'text-red-700'}>
+                        {String(m.quantidade).padStart(2, '0')} × {fmtNum(Number(m.comprimento_m))}
+                        {m.largura_especial_cm != null ? ` (de ${m.largura_especial_cm} cm)` : ''} {m.pingadeira ? 'COM' : 'SEM'} PINGADEIRA
+                      </li>
+                    ))}
+                  </ul>
+                </Td>
+                <Td className="text-right font-semibold">{fmtNum(Number(i.area_m2))}</Td>
+                <Td className="text-right text-gray-500">{i.preco_m2 != null ? fmtNum(Number(i.preco_m2)) : '—'}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Tabela>
+      </Card>
+
+      {/* AÇÕES: pagamento (gate) + produção */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="p-4">
+          <h2 className="font-semibold mb-1">Pagamento</h2>
+          <p className="text-sm text-gray-500 mb-3">O pedido só entra na fila do PCP após <b>PAGO</b> (ou liberação registrada).</p>
+          {podeAgirPagamento ? (
+            <div className="flex flex-wrap gap-2">
+              {(['PENDENTE', 'PARCIAL', 'PAGO'] as const).map((s) => {
+                const b = PAGAMENTO_BADGE[s]
+                const atual = pedido.status_pagamento === s
+                return (
+                  <form key={s} action={marcarPagamento}>
+                    <input type="hidden" name="pedido_id" value={pedido.id} />
+                    <input type="hidden" name="status" value={s} />
+                    <button
+                      disabled={atual}
+                      className={`rounded-lg px-3.5 py-2 text-sm font-semibold border transition ${atual ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-default' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
+                    >
+                      {atual ? `● ${b.label}` : `Marcar ${b.label}`}
+                    </button>
+                  </form>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-gray-400">Somente financeiro/PCP marcam pagamento.</p>
+          )}
+        </Card>
+
+        <Card className="p-4">
+          <h2 className="font-semibold mb-1">Produção</h2>
+          {emProducao ? (
+            <div className="text-sm">
+              <p className="text-green-700 font-medium mb-2">Já enviado para produção.</p>
+              <Link href="/painel/pcp" className="text-gray-600 underline hover:text-gray-900">Ver no Kanban do PCP →</Link>
+            </div>
+          ) : !podeProduzir ? (
+            <p className="text-sm text-gray-400">Somente PCP/financeiro enviam para produção.</p>
+          ) : pago ? (
+            <form action={enviarParaProducao}>
+              <input type="hidden" name="pedido_id" value={pedido.id} />
+              <p className="text-sm text-gray-500 mb-3">Pagamento confirmado. Pronto para a fila do PCP.</p>
+              <Btn>Enviar para produção</Btn>
+            </form>
+          ) : (
+            <form action={enviarParaProducao}>
+              <input type="hidden" name="pedido_id" value={pedido.id} />
+              <input type="hidden" name="override" value="1" />
+              <p className="text-sm text-amber-700 mb-2">Pagamento ainda não é <b>PAGO</b>. Para liberar mesmo assim, registre o motivo:</p>
+              <Textarea name="motivo" required placeholder="Ex.: cliente pagou por PIX, comprovante conferido pelo financeiro" className="mb-3" />
+              <Btn variante="perigo">Liberar para produção sem pagamento</Btn>
+            </form>
+          )}
+        </Card>
+      </div>
+
+      <p className="text-xs text-gray-400 mt-4">
+        Criado {fmtData(pedido.criado_em, true)}{pedido.vendido_em ? ` · Vendido ${fmtData(pedido.vendido_em)}` : ''}
+      </p>
+    </>
+  )
+}

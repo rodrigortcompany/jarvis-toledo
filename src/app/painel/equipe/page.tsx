@@ -1,0 +1,147 @@
+// Equipe (Fase 2 / CRM) — admin cria e gerencia os logins do time. Server Component:
+// lista todos os toledo_profiles (qualquer papel), com troca de papel e ativar/desativar
+// inline (server actions). Admin-only via guardEquipe().
+
+import Link from 'next/link'
+import { db } from '@/lib/data'
+import { Badge, Btn, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
+import { guardEquipe, type VendedoraRow } from '@/app/painel/crm/shared'
+import { alternarAtivoPessoa, mudarPapel } from '@/app/painel/equipe/actions'
+import { PAPEIS, badgePapel, papelValido, rotuloPapel } from '@/app/painel/equipe/papeis'
+
+export default async function EquipePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ erro?: string; ok?: string }>
+}) {
+  const { perfil } = await guardEquipe()
+  const sp = await searchParams
+
+  const { data, error } = await db()
+    .from('toledo_profiles')
+    .select('user_id, nome, papel, ativo')
+    .order('ativo', { ascending: false })
+    .order('nome')
+  if (error) throw new Error(`Erro ao carregar a equipe: ${error.message}`)
+  const pessoas = (data ?? []) as unknown as VendedoraRow[]
+
+  const total = pessoas.length
+  const ativas = pessoas.filter((p) => p.ativo).length
+  const vendedores = pessoas.filter((p) => p.papel === 'vendedor' && p.ativo).length
+
+  return (
+    <div>
+      <PageHeader
+        titulo="Equipe"
+        sub="Logins do time — crie acessos, defina o papel e ative ou desative pessoas"
+        acoes={
+          <Link
+            href="/painel/equipe/nova"
+            className="inline-block rounded-lg bg-verde px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-verde-escuro"
+          >
+            + Nova pessoa
+          </Link>
+        }
+      />
+
+      {sp.erro && (
+        <Card className="mb-4 border-red-300 bg-red-50 p-3 text-sm text-red-800">{sp.erro}</Card>
+      )}
+      {sp.ok && (
+        <Card className="mb-4 border-verde/40 bg-verde-claro p-3 text-sm text-verde-escuro">{sp.ok}</Card>
+      )}
+
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <Kpi titulo="Pessoas" valor={String(total)} sub="cadastradas" />
+        <Kpi titulo="Ativas" valor={String(ativas)} sub="com acesso liberado" v="verde" />
+        <Kpi titulo="Vendedores" valor={String(vendedores)} sub="ativos no funil do CRM" v="azul" />
+      </div>
+
+      {pessoas.length === 0 ? (
+        <Card>
+          <Vazio msg="Nenhuma pessoa cadastrada ainda. Clique em “+ Nova pessoa” para criar o primeiro acesso." />
+        </Card>
+      ) : (
+        <Tabela>
+          <thead>
+            <tr>
+              <Th>Pessoa</Th>
+              <Th>Papel</Th>
+              <Th>Situação</Th>
+              <Th className="text-right">Acesso</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {pessoas.map((p) => {
+              const ehVoce = p.user_id === perfil.user_id
+              const papelForaCatalogo = !papelValido(p.papel)
+              return (
+                <tr key={p.user_id} className={p.ativo ? '' : 'opacity-60'}>
+                  <Td className="font-medium text-grafite">
+                    <span>{p.nome}</span>
+                    {ehVoce && <Badge v="cinza" className="ml-2">Você</Badge>}
+                  </Td>
+
+                  {/* Papel: badge + troca inline (server action) */}
+                  <Td>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge v={badgePapel(p.papel)}>{rotuloPapel(p.papel)}</Badge>
+                      <form action={mudarPapel} className="flex items-center gap-1.5">
+                        <input type="hidden" name="user_id" value={p.user_id} />
+                        <Select name="papel" defaultValue={p.papel} className="w-40 py-1 text-xs">
+                          {papelForaCatalogo && (
+                            <option value={p.papel}>{p.papel} (legado)</option>
+                          )}
+                          {PAPEIS.map((papel) => (
+                            <option key={papel.valor} value={papel.valor}>
+                              {papel.rotulo}
+                            </option>
+                          ))}
+                        </Select>
+                        <Btn variante="fantasma" className="px-2.5 py-1 text-xs">
+                          Salvar
+                        </Btn>
+                      </form>
+                    </div>
+                  </Td>
+
+                  {/* Situação */}
+                  <Td>
+                    {p.ativo ? <Badge v="verde">Ativo</Badge> : <Badge v="cinza">Inativo</Badge>}
+                  </Td>
+
+                  {/* Ativar / desativar */}
+                  <Td className="text-right">
+                    <form action={alternarAtivoPessoa} className="inline-block">
+                      <input type="hidden" name="user_id" value={p.user_id} />
+                      <input type="hidden" name="ativar" value={String(!p.ativo)} />
+                      {p.ativo ? (
+                        <Btn
+                          variante="perigo"
+                          className="px-3 py-1.5 text-xs"
+                          disabled={ehVoce}
+                          title={ehVoce ? 'Você não pode desativar o seu próprio acesso.' : undefined}
+                        >
+                          Desativar
+                        </Btn>
+                      ) : (
+                        <Btn variante="primario" className="px-3 py-1.5 text-xs">
+                          Reativar
+                        </Btn>
+                      )}
+                    </form>
+                  </Td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </Tabela>
+      )}
+
+      <p className="mt-4 text-xs text-gray-400">
+        Papel <b>Vendedor</b> entra no funil do CRM e enxerga apenas a própria carteira. Os demais papéis
+        liberam os módulos correspondentes (PCP, Produção, Logística, Financeiro). Administrador acessa tudo.
+      </p>
+    </div>
+  )
+}

@@ -1,0 +1,344 @@
+'use server'
+
+// CRM (Fase 2) — server actions. Criar negócio, mover etapa do funil (com gate
+// de perda/venda), atividades e tarefas. A conversão VENDIDO → pedido → PCP vive
+// no fluxo de pedidos (pedidos/novo?negocio=<id>), que já tem calculadora + gate.
+// CONVENTIONS #1/#2: exigirPapel no topo, auditar() em mutação, evento em transição.
+
+import { revalidatePath } from 'next/cache'
+import { AcessoNegado, auditar, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
+import { podeMoverEtapa, MOTIVOS_PERDA, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
+import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
+import { hojeSP } from '@/domain/kanban'
+import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ResultadoCRM, RespostaCRM } from './tipos'
+import type { Perfil } from '@/lib/supabase/server'
+
+const ROTA = '/painel/crm'
+
+function limpo(s: string | null | undefined): string | null {
+  const t = String(s ?? '').trim()
+  return t || null
+}
+function erro(e: unknown, fallback: string): ResultadoCRM {
+  if (e instanceof AcessoNegado) return { ok: false, erro: e.message }
+  return { ok: false, erro: `${fallback}: ${e instanceof Error ? e.message : 'erro'}` }
+}
+
+async function guard(): Promise<Perfil> {
+  return (await exigirPapel('vendedor', 'pcp', 'financeiro')).perfil
+}
+
+/**
+ * Escopo de ESCRITA: a vendedora só mexe na PRÓPRIA carteira; gestão
+ * (admin/pcp/financeiro) passa. Espelha na mutação o filtro que as leituras já
+ * aplicam (escopoVendedor) — sem isso, db() service-role deixa uma vendedora
+ * alterar/sabotar o funil de outra (IDOR).
+ */
+function ehDono(perfil: Perfil, vendedorId: string | null): boolean {
+  return perfil.papel !== 'vendedor' || vendedorId === perfil.user_id
+}
+
+/** Toca atualizado_em (= ts_ultima_atividade, alimenta o esfriamento). */
+async function tocar(negocioId: string) {
+  await db().from('toledo_negocios').update({ atualizado_em: new Date().toISOString() }).eq('id', negocioId)
+}
+
+/**
+ * Aplica a CADÊNCIA de entrada num lead recém-criado: gera a sequência de tarefas
+ * de follow-up automaticamente (pedido do Rodrigo, estilo Pipedrive). Prioridade:
+ * cadência configurada da vendedora → cadência global `padrao` que casa com o tipo
+ * de funil. Best-effort — nunca derruba a criação do lead. As tarefas caem como
+ * atividades tipo='TAREFA' (mesma fila "PARA HOJE" do restante do CRM).
+ */
+async function aplicarCadenciaEntrada(
+  negocioId: string,
+  tipoFunil: 'NOVO' | 'RECORRENCIA',
+  vendedorId: string | null,
+  usuarioId: string,
+): Promise<void> {
+  let cadenciaId: string | null = null
+  if (vendedorId) {
+    const { data: v } = await db().from('toledo_vendedores').select('cadencia_id').eq('user_id', vendedorId).maybeSingle()
+    cadenciaId = (v?.cadencia_id as string | null) ?? null
+  }
+  if (!cadenciaId) {
+    const { data: cads } = await db().from('toledo_cadencias').select('id, tipo_funil, padrao').eq('ativo', true).eq('padrao', true)
+    cadenciaId = escolherCadencia((cads ?? []) as { id: string; tipo_funil: string; padrao?: boolean }[], tipoFunil)
+  }
+  if (!cadenciaId) return
+
+  const { data: cad } = await db().from('toledo_cadencias').select('id, nome, ativo').eq('id', cadenciaId).maybeSingle()
+  if (!cad || cad.ativo === false) return
+  const { data: passos } = await db()
+    .from('toledo_cadencia_passos')
+    .select('ordem, offset_dias, canal, titulo')
+    .eq('cadencia_id', cadenciaId)
+    .order('ordem')
+  const tarefas = gerarTarefasCadencia(
+    (passos ?? []) as { ordem: number; offset_dias: number; canal: string; titulo: string }[],
+    hojeSP(),
+  )
+  if (tarefas.length === 0) return
+
+  await db()
+    .from('toledo_atividades_crm')
+    .insert(tarefas.map((t) => ({ negocio_id: negocioId, tipo: 'TAREFA', texto: t.texto, data_tarefa: t.data_tarefa, usuario_id: vendedorId ?? usuarioId })))
+  await db().from('toledo_atividades_crm').insert({
+    negocio_id: negocioId,
+    tipo: 'NOTA',
+    texto: `Cadência "${cad.nome}" aplicada: ${tarefas.length} tarefa(s) de follow-up agendada(s).`,
+    usuario_id: usuarioId,
+  })
+}
+
+// ── Criar negócio (lead) ────────────────────────────────────────────────────
+
+export async function criarNegocio(payload: NovoNegocioPayload): Promise<ResultadoCRM> {
+  try {
+    const perfil = await guard()
+    // vendedora cria pra si; gestão pode atribuir
+    const vendedorId =
+      perfil.papel === 'vendedor' ? perfil.user_id : payload.vendedor_id || perfil.user_id
+
+    const base = {
+      vendedor_id: vendedorId,
+      tipo_funil: payload.tipo_funil === 'RECORRENCIA' ? 'RECORRENCIA' : 'NOVO',
+      origem: limpo(payload.origem),
+      cidade: limpo(payload.cidade),
+      etapa: 'LEAD' as EtapaFunil,
+    }
+
+    let insert: Record<string, unknown>
+    if ('id' in payload.cliente) {
+      const { data: cli } = await db().from('toledo_clientes').select('id').eq('id', payload.cliente.id).maybeSingle()
+      if (!cli) return { ok: false, erro: 'Cliente não encontrado.' }
+      insert = { ...base, cliente_id: payload.cliente.id }
+    } else {
+      const nome = limpo(payload.cliente.contato.nome)
+      if (!nome) return { ok: false, erro: 'Informe o nome do contato.' }
+      insert = { ...base, contato_nome: nome, contato_telefone: limpo(payload.cliente.contato.telefone) }
+    }
+
+    const { data, error } = await db().from('toledo_negocios').insert(insert).select('id').single()
+    if (error || !data) return { ok: false, erro: `Erro ao criar negócio: ${error?.message ?? 'sem retorno'}` }
+
+    await db().from('toledo_atividades_crm').insert({
+      negocio_id: data.id,
+      tipo: 'NOTA',
+      texto: 'Lead criado no funil.',
+      usuario_id: perfil.user_id,
+    })
+    // Dispara a sequência de tarefas automáticas (cadência de entrada). Best-effort.
+    try {
+      await aplicarCadenciaEntrada(data.id, base.tipo_funil as 'NOVO' | 'RECORRENCIA', vendedorId, perfil.user_id)
+    } catch {
+      // cadência é opcional — nunca derruba a criação do lead
+    }
+    await auditar({ usuario_id: perfil.user_id, acao: 'negocio.criar', entidade: 'negocio', entidade_id: data.id, depois: insert })
+    revalidatePath(ROTA)
+    return { ok: true, id: data.id }
+  } catch (e) {
+    return erro(e, 'Falha ao criar negócio')
+  }
+}
+
+// ── Mover etapa do funil ────────────────────────────────────────────────────
+
+export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCRM> {
+  try {
+    const perfil = await guard()
+    // VENDIDO nunca existe sem pedido: a venda é confirmada SÓ gerando o pedido
+    // (criarPedidoManual — duplo check + gate do PCP). Fecha o furo do KPI.
+    if (payload.para === 'VENDIDO') {
+      return { ok: false, msg: 'A venda só é confirmada gerando o pedido.' }
+    }
+
+    const { data: neg } = await db()
+      .from('toledo_negocios')
+      .select('id, etapa, pedido_id, vendedor_id')
+      .eq('id', payload.negocio_id)
+      .maybeSingle()
+    if (!neg) return { ok: false, msg: 'Negócio não encontrado.' }
+    // Escopo de escrita: vendedora não mexe no funil de outra carteira.
+    if (!ehDono(perfil, neg.vendedor_id)) return { ok: false, msg: 'Negócio não encontrado.' }
+
+    const regra = podeMoverEtapa(neg.etapa as EtapaFunil, payload.para, Boolean(neg.pedido_id))
+    if (!regra.ok) return { ok: false, msg: regra.motivo }
+
+    const patch: Record<string, unknown> = { etapa: payload.para, atualizado_em: new Date().toISOString() }
+    let textoAtiv = `Movido para ${payload.para}.`
+
+    if (payload.para === 'PERDIDO') {
+      const motivo = payload.motivo_perda
+      if (!motivo || !MOTIVOS_PERDA.some((m) => m.valor === motivo)) {
+        return { ok: false, msg: 'Selecione o motivo da perda.' }
+      }
+      patch.motivo_perda = motivo
+      patch.motivo_perda_obs = limpo(payload.motivo_perda_obs)
+      patch.perdido_em = new Date().toISOString()
+      textoAtiv = `Marcado como PERDIDO (${motivo}${payload.motivo_perda_obs ? `: ${payload.motivo_perda_obs}` : ''}).`
+    }
+
+    const { error } = await db().from('toledo_negocios').update(patch).eq('id', payload.negocio_id)
+    if (error) return { ok: false, msg: `Erro ao mover: ${error.message}` }
+
+    await db().from('toledo_atividades_crm').insert({ negocio_id: payload.negocio_id, tipo: 'NOTA', texto: textoAtiv, usuario_id: perfil.user_id })
+    await registrarEventoStatus({ entidade: 'negocio', entidade_id: payload.negocio_id, de: neg.etapa, para: payload.para, usuario_id: perfil.user_id, motivo: payload.para === 'PERDIDO' ? String(patch.motivo_perda) : null })
+    await auditar({ usuario_id: perfil.user_id, acao: 'negocio.mover_etapa', entidade: 'negocio', entidade_id: payload.negocio_id, antes: { etapa: neg.etapa }, depois: { etapa: payload.para } })
+    revalidatePath(ROTA)
+    revalidatePath(`${ROTA}/${payload.negocio_id}`)
+    return { ok: true, msg: `Movido para ${payload.para}.` }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
+    return { ok: false, msg: 'Erro inesperado ao mover etapa.' }
+  }
+}
+
+// ── Atividades / tarefas ────────────────────────────────────────────────────
+
+export async function adicionarAtividade(payload: NovaAtividadePayload): Promise<ResultadoCRM> {
+  try {
+    const perfil = await guard()
+    const tipo = payload.tipo
+    if (tipo === 'TAREFA' && !payload.data_tarefa) return { ok: false, erro: 'Tarefa precisa de uma data.' }
+    if (!limpo(payload.texto) && tipo !== 'ORCAMENTO_ENVIADO') return { ok: false, erro: 'Escreva o conteúdo da atividade.' }
+
+    // Escopo de escrita: vendedora só registra em negócios da própria carteira.
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', payload.negocio_id).maybeSingle()
+    if (!neg) return { ok: false, erro: 'Negócio não encontrado.' }
+    if (!ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+
+    const { data, error } = await db()
+      .from('toledo_atividades_crm')
+      .insert({
+        negocio_id: payload.negocio_id,
+        tipo,
+        texto: limpo(payload.texto),
+        data_tarefa: tipo === 'TAREFA' ? payload.data_tarefa : null,
+        usuario_id: perfil.user_id,
+      })
+      .select('id')
+      .single()
+    if (error || !data) return { ok: false, erro: `Erro ao registrar: ${error?.message ?? 'sem retorno'}` }
+
+    await tocar(payload.negocio_id)
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.atividade', entidade: 'negocio', entidade_id: payload.negocio_id, depois: { tipo } })
+    revalidatePath(`${ROTA}/${payload.negocio_id}`)
+    revalidatePath('/painel/crm/tarefas')
+    return { ok: true, id: data.id }
+  } catch (e) {
+    return erro(e, 'Falha ao registrar atividade')
+  }
+}
+
+// ── Editar / reagendar / excluir tarefa ──────────────────────────────────────
+
+/** Carrega uma TAREFA + o dono do negócio (para o gate de carteira). null se não for tarefa. */
+async function tarefaComDono(atividadeId: string): Promise<{ negocioId: string; dono: string | null } | null> {
+  const { data: t } = await db()
+    .from('toledo_atividades_crm')
+    .select('id, negocio_id, tipo, negocio:negocio_id(vendedor_id)')
+    .eq('id', atividadeId)
+    .maybeSingle()
+  if (!t || t.tipo !== 'TAREFA') return null
+  const dono = (t as unknown as { negocio: { vendedor_id: string | null } | null }).negocio?.vendedor_id ?? null
+  return { negocioId: t.negocio_id as string, dono }
+}
+
+export async function editarTarefa(payload: { atividade_id: string; texto: string | null; data_tarefa: string }): Promise<RespostaCRM> {
+  try {
+    const perfil = await guard()
+    const alvo = await tarefaComDono(payload.atividade_id)
+    if (!alvo || !ehDono(perfil, alvo.dono)) return { ok: false, msg: 'Tarefa não encontrada.' }
+    const texto = limpo(payload.texto)
+    if (!texto) return { ok: false, msg: 'Escreva o que precisa ser feito.' }
+    if (!payload.data_tarefa) return { ok: false, msg: 'Escolha a data da tarefa.' }
+
+    const { error } = await db()
+      .from('toledo_atividades_crm')
+      .update({ texto, data_tarefa: payload.data_tarefa })
+      .eq('id', payload.atividade_id)
+    if (error) return { ok: false, msg: `Erro ao salvar: ${error.message}` }
+
+    await tocar(alvo.negocioId)
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.tarefa_editar', entidade: 'atividade', entidade_id: payload.atividade_id, depois: { texto, data_tarefa: payload.data_tarefa } })
+    revalidatePath(`${ROTA}/${alvo.negocioId}`)
+    revalidatePath('/painel/crm/tarefas')
+    return { ok: true, msg: 'Tarefa atualizada.' }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
+    return { ok: false, msg: 'Erro inesperado ao editar a tarefa.' }
+  }
+}
+
+/** Reagendar (adiar) — só troca a data, mantém o texto. Usado na agenda. */
+export async function reagendarTarefa(payload: { atividade_id: string; data_tarefa: string }): Promise<RespostaCRM> {
+  try {
+    const perfil = await guard()
+    const alvo = await tarefaComDono(payload.atividade_id)
+    if (!alvo || !ehDono(perfil, alvo.dono)) return { ok: false, msg: 'Tarefa não encontrada.' }
+    if (!payload.data_tarefa) return { ok: false, msg: 'Escolha a nova data.' }
+
+    const { error } = await db().from('toledo_atividades_crm').update({ data_tarefa: payload.data_tarefa }).eq('id', payload.atividade_id)
+    if (error) return { ok: false, msg: `Erro ao reagendar: ${error.message}` }
+
+    await tocar(alvo.negocioId)
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.tarefa_reagendar', entidade: 'atividade', entidade_id: payload.atividade_id, depois: { data_tarefa: payload.data_tarefa } })
+    revalidatePath(`${ROTA}/${alvo.negocioId}`)
+    revalidatePath('/painel/crm/tarefas')
+    return { ok: true, msg: 'Tarefa reagendada.' }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
+    return { ok: false, msg: 'Erro inesperado ao reagendar.' }
+  }
+}
+
+export async function excluirTarefa(atividadeId: string): Promise<RespostaCRM> {
+  try {
+    const perfil = await guard()
+    const alvo = await tarefaComDono(atividadeId)
+    if (!alvo || !ehDono(perfil, alvo.dono)) return { ok: false, msg: 'Tarefa não encontrada.' }
+
+    const { error } = await db().from('toledo_atividades_crm').delete().eq('id', atividadeId)
+    if (error) return { ok: false, msg: `Erro ao excluir: ${error.message}` }
+
+    await tocar(alvo.negocioId)
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.tarefa_excluir', entidade: 'atividade', entidade_id: atividadeId })
+    revalidatePath(`${ROTA}/${alvo.negocioId}`)
+    revalidatePath('/painel/crm/tarefas')
+    return { ok: true, msg: 'Tarefa excluída.' }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
+    return { ok: false, msg: 'Erro inesperado ao excluir a tarefa.' }
+  }
+}
+
+export async function alternarTarefa(atividadeId: string): Promise<RespostaCRM> {
+  try {
+    const perfil = await guard()
+    const { data: t } = await db()
+      .from('toledo_atividades_crm')
+      .select('id, negocio_id, concluida, tipo, negocio:negocio_id(vendedor_id)')
+      .eq('id', atividadeId)
+      .maybeSingle()
+    if (!t || t.tipo !== 'TAREFA') return { ok: false, msg: 'Tarefa não encontrada.' }
+    // Escopo de escrita: vendedora só conclui/reabre tarefas da própria carteira.
+    // Embed to-one via FK (negocio_id) → objeto no runtime; cast p/ contornar a
+    // inferência do postgrest-js sem tipos gerados (padrão das pages do módulo).
+    const dono = (t as unknown as { negocio: { vendedor_id: string | null } | null }).negocio?.vendedor_id ?? null
+    if (!ehDono(perfil, dono)) return { ok: false, msg: 'Tarefa não encontrada.' }
+    const nova = !t.concluida
+    const { error } = await db()
+      .from('toledo_atividades_crm')
+      .update({ concluida: nova, concluida_em: nova ? new Date().toISOString() : null })
+      .eq('id', atividadeId)
+    if (error) return { ok: false, msg: `Erro ao atualizar: ${error.message}` }
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.tarefa_toggle', entidade: 'atividade', entidade_id: atividadeId, depois: { concluida: nova } })
+    revalidatePath(`${ROTA}/${t.negocio_id}`)
+    revalidatePath('/painel/crm/tarefas')
+    return { ok: true, msg: nova ? 'Tarefa concluída.' : 'Tarefa reaberta.' }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
+    return { ok: false, msg: 'Erro inesperado.' }
+  }
+}

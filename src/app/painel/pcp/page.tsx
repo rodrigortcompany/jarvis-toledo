@@ -1,0 +1,268 @@
+// Kanban de Produção (PCP) — spec-kanban.md. Server Component: busca OPs via db(),
+// agrupa com src/domain/kanban.ts (puro, testado) e entrega ao board client.
+// KPIs retratam o TODO (não mudam com filtro — comportamento do original, §8.2).
+
+import Link from 'next/link'
+import { db, exigirPapel, fmtNum } from '@/lib/data'
+import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
+import {
+  agruparKanban,
+  calcularKpis,
+  filtrarCards,
+  hojeSP,
+  janelaFinalizados,
+  type CardOP,
+  type ItemCard,
+  type RegraDestaque,
+  type StatusMaquina,
+  type TipoProduto,
+} from '@/domain/kanban'
+import type { StatusOP } from '@/domain/status'
+import { BoardKanban, type MaquinaKanban } from '@/app/painel/pcp/board'
+
+// ── Linhas do PostgREST (joins aninhados) ───────────────────────────────────
+
+interface ItemRow {
+  id: string
+  cor: string | null
+  isolante_espessura_mm: number | string | null
+  pintura_face: string | null
+  pintura_cor: string | null
+  com_filme: boolean
+  area_m2: number | string
+  produto: { nome: string; tipo: string; regras_destaque: unknown } | null
+  medidas: { quantidade: number }[]
+}
+
+interface OpRow {
+  id: string
+  pedido_id: string
+  status: StatusOP
+  entrada_ts: string | null
+  finalizado_ts: string | null
+  maquina_id: string | null
+  pedido: {
+    numero: number
+    prioridade: boolean
+    previsao_producao: string | null
+    cliente: { nome: string } | null
+  } | null
+  op_itens: { item: ItemRow | null }[]
+}
+
+interface MaquinaRow {
+  id: string
+  nome: string
+  tipos_produto: string[] | null
+  status_operacional: string | null
+  status_motivo: string | null
+}
+
+const TIPOS_FILTRO: { valor: TipoProduto; rotulo: string }[] = [
+  { valor: 'TRAPEZIO_100', rotulo: 'Trapézio 100' },
+  { valor: 'TRAPEZIO_25', rotulo: 'Trapézio 25' },
+  { valor: 'TRAPEZIO_40', rotulo: 'Trapézio 40' },
+  { valor: 'SANDUICHE', rotulo: 'Sanduíche' },
+  { valor: 'FORRO', rotulo: 'Forro' },
+  { valor: 'OUTRO', rotulo: 'Outro' },
+]
+
+function paraItemCard(r: ItemRow | null): ItemCard {
+  const regras = Array.isArray(r?.produto?.regras_destaque) ? (r!.produto!.regras_destaque as RegraDestaque[]) : []
+  return {
+    produtoNome: r?.produto?.nome ?? 'SEM PRODUTO',
+    produtoTipo: (r?.produto?.tipo ?? 'OUTRO') as TipoProduto,
+    cor: r?.cor ?? null,
+    isolanteEspessuraMm: r?.isolante_espessura_mm != null ? Number(r.isolante_espessura_mm) : null,
+    pinturaFace: r?.pintura_face ?? null,
+    pinturaCor: r?.pintura_cor ?? null,
+    comFilme: Boolean(r?.com_filme),
+    areaM2: Number(r?.area_m2 ?? 0),
+    telhas: (r?.medidas ?? []).reduce((acc, m) => acc + Number(m.quantidade), 0),
+    regrasDestaque: regras,
+  }
+}
+
+function paraCard(r: OpRow): CardOP {
+  return {
+    id: r.id,
+    pedidoId: r.pedido_id,
+    numero: Number(r.pedido?.numero ?? 0),
+    cliente: r.pedido?.cliente?.nome ?? 'Sem cliente',
+    status: r.status,
+    prioridade: Boolean(r.pedido?.prioridade),
+    previsao: r.pedido?.previsao_producao ?? null,
+    entradaTs: r.entrada_ts,
+    finalizadoTs: r.finalizado_ts,
+    maquinaId: r.maquina_id,
+    itens: r.op_itens.map((oi) => paraItemCard(oi.item)),
+  }
+}
+
+/** Soma dias a uma data 'yyyy-mm-dd' (UTC puro — sem aritmética de Date local). */
+function addDiasISO(iso: string, dias: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + dias)).toISOString().slice(0, 10)
+}
+
+export default async function PcpPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; data?: string; tipo?: string }>
+}) {
+  const { perfil } = await exigirPapel('pcp', 'producao')
+  const podeGerenciar = perfil.papel !== 'producao' // producao só move status (spec §1)
+  const sp = await searchParams
+  const hoje = hojeSP()
+
+  const [rOps, rMaquinas] = await Promise.all([
+    db()
+      .from('toledo_ordens_producao')
+      .select(
+        `id, pedido_id, status, entrada_ts, finalizado_ts, maquina_id,
+         pedido:toledo_pedidos(numero, prioridade, previsao_producao, cliente:toledo_clientes(nome)),
+         op_itens:toledo_op_itens(item:toledo_itens_pedido(id, cor, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2,
+           produto:toledo_produtos(nome, tipo, regras_destaque),
+           medidas:toledo_medidas(quantidade)))`,
+      )
+      .in('status', ['PENDENTE', 'EM_PRODUCAO', 'FINALIZADO']),
+    db()
+      .from('toledo_maquinas')
+      .select('id, nome, tipos_produto, status_operacional, status_motivo')
+      .eq('ativo', true)
+      .order('nome'),
+  ])
+  if (rOps.error) throw new Error(`Erro ao carregar ordens de produção: ${rOps.error.message}`)
+  if (rMaquinas.error) throw new Error(`Erro ao carregar máquinas: ${rMaquinas.error.message}`)
+
+  const cards = ((rOps.data ?? []) as unknown as OpRow[]).map(paraCard)
+  const maquinas: MaquinaKanban[] = ((rMaquinas.data ?? []) as unknown as MaquinaRow[]).map((m) => ({
+    id: m.id,
+    nome: m.nome,
+    tipos: m.tipos_produto ?? [],
+    statusOperacional: (m.status_operacional ?? 'OPERANDO') as StatusMaquina,
+    statusMotivo: m.status_motivo,
+  }))
+
+  // FINALIZADO só aparece no board por 7 dias (spec §3.2); KPIs não têm janela.
+  const visiveis = janelaFinalizados(cards, Date.now())
+  const kpis = calcularKpis(cards, hoje)
+  const filtrados = filtrarCards(visiveis, { q: sp.q, data: sp.data, tipo: sp.tipo })
+  const colunas = agruparKanban(filtrados, hoje)
+
+  const semanaDe = addDiasISO(hoje, -6)
+  const mesDe = `${hoje.slice(0, 8)}01`
+  const anoDe = `${hoje.slice(0, 5)}01-01`
+
+  return (
+    <div>
+      <PageHeader
+        titulo="Produção"
+        sub="Kanban do PCP"
+        acoes={
+          <Link
+            href="/painel/pedidos"
+            className="inline-block rounded-lg bg-orange-500 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-orange-600"
+          >
+            + Adicionar Pedido (PDF)
+          </Link>
+        }
+      />
+
+      {/* KPIs — cruzam colunas; não mudam com filtro (spec §8.1) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <Kpi titulo="Pendentes" valor={String(kpis.pendentes.n)} sub={`${fmtNum(kpis.pendentes.m2)} m²`} />
+        <Kpi titulo="Em produção" valor={String(kpis.emProducao.n)} sub={`${fmtNum(kpis.emProducao.m2)} m²`} v="azul" />
+        <Kpi titulo="Atrasados" valor={String(kpis.atrasados.n)} sub={`${fmtNum(kpis.atrasados.m2)} m²`} v="vermelho" />
+        <Kpi titulo="Para hoje" valor={String(kpis.paraHoje.n)} sub={`${fmtNum(kpis.paraHoje.m2)} m²`} v="amarelo" />
+      </div>
+
+      {/* Filtros por querystring (spec §8.2) */}
+      <Card className="p-4 mb-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <form method="get" action="/painel/pcp" className="flex flex-wrap items-end gap-2">
+            <Input
+              name="q"
+              defaultValue={sp.q ?? ''}
+              placeholder="Buscar nº pedido ou cliente"
+              className="w-56"
+            />
+            <Input type="date" name="data" defaultValue={sp.data ?? ''} className="w-40" />
+            <Select name="tipo" defaultValue={sp.tipo ?? ''} className="w-44">
+              <option value="">Todos os tipos</option>
+              {TIPOS_FILTRO.map((t) => (
+                <option key={t.valor} value={t.valor}>
+                  {t.rotulo}
+                </option>
+              ))}
+            </Select>
+            <Btn variante="secundario">Filtrar</Btn>
+            <Link
+              href="/painel/pcp"
+              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Limpar
+            </Link>
+          </form>
+          <div className="flex items-center gap-2">
+            <span
+              title="Fase 3 — módulo Logística"
+              className="inline-block cursor-not-allowed rounded-lg bg-purple-600/50 px-3.5 py-2 text-sm font-semibold text-white"
+            >
+              Entregas
+            </span>
+            <Link
+              href="/painel/relatorios"
+              className="inline-block rounded-lg bg-green-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-green-700"
+            >
+              Dashboard KPI
+            </Link>
+          </div>
+        </div>
+      </Card>
+
+      <BoardKanban colunas={colunas} maquinas={maquinas} podeGerenciar={podeGerenciar} />
+
+      {/* Rodapé "Relatórios de Produção" (paridade print 029b; F1 = link p/ Dashboard KPI) */}
+      <Card className="p-4 mt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold uppercase tracking-wide text-gray-500 mr-2">
+              Relatórios de Produção
+            </span>
+            {(
+              [
+                ['Dia', hoje],
+                ['Semana', semanaDe],
+                ['Mês', mesDe],
+                ['Ano', anoDe],
+              ] as const
+            ).map(([rotulo, de]) => (
+              <Link
+                key={rotulo}
+                href={`/painel/relatorios?de=${de}&ate=${hoje}`}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+              >
+                {rotulo}
+              </Link>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              title="Exportação na spec do Dashboard KPI (IDEIAS_FUTURAS)"
+              className="inline-block cursor-not-allowed rounded-lg bg-green-600/50 px-3 py-1.5 text-sm font-semibold text-white"
+            >
+              Exportar Excel
+            </span>
+            <span
+              title="Exportação na spec do Dashboard KPI (IDEIAS_FUTURAS)"
+              className="inline-block cursor-not-allowed rounded-lg bg-red-600/50 px-3 py-1.5 text-sm font-semibold text-white"
+            >
+              Exportar PDF
+            </span>
+          </div>
+        </div>
+      </Card>
+    </div>
+  )
+}
