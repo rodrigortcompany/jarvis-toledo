@@ -138,6 +138,11 @@ export default async function EstoquePage({
       <PageHeader
         titulo="Estoque MP"
         sub="Bobinas, isolantes e insumos — saldo, mínimo, status e movimentações"
+        acoes={
+          <a href="/painel/estoque/capacidade" className="inline-block rounded-lg bg-verde px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-verde-escuro">
+            📦 Capacidade de produção
+          </a>
+        }
       />
 
       {sp.erro && (
