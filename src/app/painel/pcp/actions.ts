@@ -8,6 +8,7 @@ import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { podeTransicionarOP, type StatusOP } from '@/domain/status'
 import { MOTIVOS_CANCELAMENTO, STATUS_MAQUINA_LABEL, maquinaPrecisaAviso, type StatusMaquina } from '@/domain/kanban'
+import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
 import type { Perfil } from '@/lib/supabase/server'
 
 export interface RespostaAcao {
@@ -84,6 +85,10 @@ async function moverUmaOP(perfil: Perfil, opId: string, para: StatusOP): Promise
     antes: { status: op.status },
     depois: { status: para },
   })
+  // Aviso automático ao cliente: pedido ENTROU EM PRODUÇÃO (best-effort, não derruba a OP).
+  if (para === 'EM_PRODUCAO') {
+    await dispararNotificacao('PRODUCAO', op.pedido_id, { usuarioId: perfil.user_id })
+  }
   // PENDÊNCIA (spec §7.1): FINALIZADO deve disparar consumo teórico — spec de estoque.
   return { ok: true, numero, msg: `Pedido ${numero ?? '?'} → ${ROTULO[para]}` }
 }

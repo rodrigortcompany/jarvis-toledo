@@ -16,6 +16,7 @@ const NAV: { href: string; titulo: string; papeis: (Papel | 'admin')[] }[] = [
   { href: '/painel/estoque', titulo: 'Estoque MP', papeis: ['pcp'] },
   { href: '/painel/cadastros', titulo: 'Cadastros', papeis: ['pcp'] },
   { href: '/painel/relatorios', titulo: 'Relatórios', papeis: ['financeiro', 'pcp'] },
+  { href: '/painel/notificacoes', titulo: 'Notificações', papeis: ['admin'] },
   { href: '/painel/equipe', titulo: 'Equipe', papeis: ['admin'] },
 ]
 
