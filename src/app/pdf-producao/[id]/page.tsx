@@ -377,7 +377,7 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
                 </div>
               )}
 
-              <div style={{ fontSize: '17.5pt', fontWeight: 700, lineHeight: 1.2 }}>
+              <div style={{ fontSize: '22pt', fontWeight: 800, lineHeight: 1.15, letterSpacing: '0.01em' }}>
                 {(produtoPorId.get(item.produto_id) ?? 'PRODUTO').toUpperCase()}
               </div>
 
@@ -400,18 +400,23 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
               <Linha />
 
               <TituloSecao>MEDIDAS PARA PRODUÇÃO</TituloSecao>
-              <div style={{ marginTop: '2mm' }}>
+              <div style={{ marginTop: '2.5mm' }}>
                 {medidas.map((m, i) => (
-                  // A LINHA INTEIRA na cor da pingadeira (spec §2.3.6)
+                  // A LINHA INTEIRA na cor da pingadeira (spec §2.3.6), GRIFADA (marca-texto)
+                  // e em fonte maior — é o que o chão de fábrica lê primeiro.
                   <div
                     key={i}
                     style={{
                       display: 'flex',
                       alignItems: 'baseline',
                       color: m.pingadeira ? VERDE : VERMELHO,
-                      fontWeight: 700,
-                      fontSize: '13pt',
-                      lineHeight: 1.8,
+                      fontWeight: 800,
+                      fontSize: '15.5pt',
+                      lineHeight: 1.5,
+                      background: '#FFF3C4',
+                      padding: '1mm 3mm',
+                      marginBottom: '1.5mm',
+                      borderLeft: `3mm solid ${m.pingadeira ? VERDE : VERMELHO}`,
                     }}
                   >
                     <span>
