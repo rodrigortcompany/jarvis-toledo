@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { intervaloMesAtual, pct, somar, contarPor } from './dashboard'
+import { intervaloMesAtual, pct, somar, contarPor, intervaloPeriodo, dentroDoIntervalo } from './dashboard'
 
 describe('intervaloMesAtual', () => {
   it('mês normal', () => {
@@ -32,5 +32,39 @@ describe('somar', () => {
 describe('contarPor', () => {
   it('agrupa contagem por chave', () => {
     expect(contarPor([{ s: 'A' }, { s: 'B' }, { s: 'A' }], (x) => x.s)).toEqual({ A: 2, B: 1 })
+  })
+})
+
+describe('intervaloPeriodo', () => {
+  const hoje = '2026-07-20'
+  it('default 30 dias inclui hoje (fim exclusivo = amanhã)', () => {
+    const r = intervaloPeriodo('30d', hoje)
+    expect(r).toMatchObject({ inicio: '2026-06-21', fim: '2026-07-21', tipo: '30d' })
+  })
+  it('mês atual', () => {
+    expect(intervaloPeriodo('mes_atual', hoje)).toMatchObject({ inicio: '2026-07-01', fim: '2026-08-01', tipo: 'mes_atual' })
+  })
+  it('mês passado', () => {
+    expect(intervaloPeriodo('mes_passado', hoje)).toMatchObject({ inicio: '2026-06-01', fim: '2026-07-01' })
+  })
+  it('mês passado atravessa a virada do ano', () => {
+    expect(intervaloPeriodo('mes_passado', '2026-01-10')).toMatchObject({ inicio: '2025-12-01', fim: '2026-01-01' })
+  })
+  it('custom usa de/ate (fim exclusivo = ate+1) e ordena', () => {
+    expect(intervaloPeriodo('custom', hoje, '2026-07-25', '2026-07-05')).toMatchObject({ inicio: '2026-07-05', fim: '2026-07-26', tipo: 'custom' })
+  })
+  it('custom sem datas cai no default 30d', () => {
+    expect(intervaloPeriodo('custom', hoje).tipo).toBe('30d')
+  })
+})
+
+describe('dentroDoIntervalo', () => {
+  const r = intervaloPeriodo('mes_atual', '2026-07-20')
+  it('inclui inicio, exclui fim', () => {
+    expect(dentroDoIntervalo('2026-07-01', r)).toBe(true)
+    expect(dentroDoIntervalo('2026-07-31T23:00:00Z', r)).toBe(true)
+    expect(dentroDoIntervalo('2026-08-01', r)).toBe(false)
+    expect(dentroDoIntervalo('2026-06-30', r)).toBe(false)
+    expect(dentroDoIntervalo(null, r)).toBe(false)
   })
 })

@@ -1,18 +1,18 @@
 // Dashboard da área ESTOQUE MP — só leitura. Server Component (sem 'use client').
 // KPIs prontos de dashboardEstoque() + detalhe: materiais abaixo do mínimo,
-// contagem por categoria e valor em estoque. Acesso: pcp (admin sempre passa).
+// materiais por categoria (gráfico) e valor em estoque. Ponto-no-tempo: SEM
+// filtro de período (é a foto do momento). Acesso: pcp (admin sempre passa).
 
 import Link from 'next/link'
 import { fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
+import { BarrasH } from '@/components/graficos'
 import { dashboardEstoque } from '@/app/painel/dashboards/metricas'
 import { guardArea, AREA_TITULO } from '@/app/painel/dashboards/shared'
 
 export default async function DashboardEstoquePage() {
   await guardArea('pcp')
   const dash = await dashboardEstoque()
-
-  const categorias = Object.entries(dash.porCategoria).sort((a, b) => b[1] - a[1])
 
   return (
     <div>
@@ -79,22 +79,20 @@ export default async function DashboardEstoquePage() {
           )}
         </div>
 
-        {/* Lateral: categorias + valor em estoque (1/3) */}
+        {/* Lateral: categorias (gráfico) + valor em estoque (1/3) */}
         <div className="space-y-6">
           <Card className="p-5">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500">Por categoria</h2>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500">
+              Materiais por categoria
+            </h2>
             <div className="mt-1 h-0.5 w-9 rounded-full bg-verde" />
-            {categorias.length === 0 ? (
-              <p className="mt-4 text-sm text-gray-400">Nenhum material ativo.</p>
-            ) : (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {categorias.map(([cat, n]) => (
-                  <Badge key={cat} v="azul">
-                    {cat} · {fmtNum(n, 0)}
-                  </Badge>
-                ))}
-              </div>
-            )}
+            <div className="mt-4">
+              {dash.graficoCategoria.length === 0 ? (
+                <p className="text-sm text-gray-400">Nenhum material ativo.</p>
+              ) : (
+                <BarrasH dados={dash.graficoCategoria} formato={(n) => fmtNum(n, 0)} />
+              )}
+            </div>
             <p className="mt-4 text-xs text-gray-400">
               {fmtNum(dash.total, 0)} materiais ativos no total
             </p>

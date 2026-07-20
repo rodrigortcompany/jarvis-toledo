@@ -1,18 +1,29 @@
 // Dashboard da área FINANCEIRO — só leitura. Server Component (sem 'use client').
-// Números vêm de dashboardFinanceiro(); a página apenas exibe. Guard no topo:
-// admin sempre passa; senão exige papel pcp ou financeiro.
+// Números vêm de dashboardFinanceiro(range); a página apenas exibe. Guard no topo:
+// admin sempre passa; senão exige papel pcp ou financeiro. Filtro de período no
+// topo (Client Component autossuficiente) navega por searchParams.
 
 import Link from 'next/link'
 import { fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
+import { Rosca } from '@/components/graficos'
 import { dashboardFinanceiro } from '@/app/painel/dashboards/metricas'
+import { FiltroPeriodo } from '@/app/painel/dashboards/filtro-periodo'
 import { AREA_TITULO, guardArea } from '@/app/painel/dashboards/shared'
+import { intervaloPeriodo } from '@/domain/dashboard'
+import { hojeSP } from '@/domain/kanban'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
 
-export default async function FinanceiroDashboardPage() {
+export default async function FinanceiroDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>
+}) {
   await guardArea('pcp', 'financeiro')
-  const dash = await dashboardFinanceiro()
+  const sp = await searchParams
+  const range = intervaloPeriodo(sp.periodo ?? '30d', hojeSP(), sp.de, sp.ate)
+  const dash = await dashboardFinanceiro(range)
 
   const statuses = [
     { chave: 'PENDENTE', rotulo: 'Sem pagamento', n: dash.pagamento.pendente, v: 'vermelho' as const },
@@ -25,7 +36,7 @@ export default async function FinanceiroDashboardPage() {
     <div>
       <PageHeader
         titulo={AREA_TITULO.financeiro}
-        sub={`Faturamento e recebíveis — ${dash.mesRotulo}`}
+        sub={`Faturamento e recebíveis — ${dash.periodoRotulo}`}
         acoes={
           <Link
             href="/painel/pedidos"
@@ -35,6 +46,14 @@ export default async function FinanceiroDashboardPage() {
           </Link>
         }
       />
+
+      {/* Filtro de período */}
+      <Card className="mb-6 p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <FiltroPeriodo />
+          <span className="text-xs text-gray-400">Período: {dash.periodoRotulo}</span>
+        </div>
+      </Card>
 
       {/* KPIs da área */}
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -80,9 +99,9 @@ export default async function FinanceiroDashboardPage() {
           </div>
         </Card>
 
-        {/* Resumo financeiro do mês */}
+        {/* Resumo financeiro do período */}
         <Card className="p-4">
-          <h2 className="text-sm font-bold text-grafite">Resumo do mês</h2>
+          <h2 className="text-sm font-bold text-grafite">Resumo do período</h2>
           <div className="mt-1 h-0.5 w-9 rounded-full bg-verde" />
 
           <dl className="mt-4 space-y-4">
@@ -91,8 +110,8 @@ export default async function FinanceiroDashboardPage() {
               <dd className="tnum text-lg font-extrabold text-orange-600">{reais(dash.valorEmAberto)}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-2 border-t border-gray-100 pt-4">
-              <dt className="text-sm text-gray-500">Faturado no mês</dt>
-              <dd className="tnum text-lg font-extrabold text-verde-escuro">{reais(dash.faturadoMes)}</dd>
+              <dt className="text-sm text-gray-500">Faturado ({dash.periodoRotulo})</dt>
+              <dd className="tnum text-lg font-extrabold text-verde-escuro">{reais(dash.faturado)}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-2 border-t border-gray-100 pt-4">
               <dt className="text-sm text-gray-500">Pedidos prioritários</dt>
@@ -104,11 +123,19 @@ export default async function FinanceiroDashboardPage() {
           </dl>
 
           <p className="mt-5 text-xs text-gray-400">
-            A receber soma os pedidos com pagamento pendente ou parcial. Faturado considera pedidos pagos no mês
-            corrente.
+            A receber soma os pedidos com pagamento pendente ou parcial. Faturado considera pedidos pagos no período
+            selecionado.
           </p>
         </Card>
       </div>
+
+      {/* Gráfico: distribuição por status de pagamento */}
+      <Card className="mt-4 p-4">
+        <h2 className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Pedidos por pagamento</h2>
+        <div className="mt-4">
+          <Rosca dados={dash.graficoPagamento} />
+        </div>
+      </Card>
     </div>
   )
 }

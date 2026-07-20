@@ -1,22 +1,32 @@
 // Dashboard da área PRODUÇÃO (PCP) — só leitura. Server Component, sem interação.
-// KPIs prontos + detalhe: OPs por status, m² produzidos no mês e máquinas fora de operação.
-// Acesso: pcp / producao (admin sempre passa).
+// KPIs prontos + filtro de período + gráfico de OPs por status + m² produzidos e
+// máquinas fora de operação. Acesso: pcp / producao (admin sempre passa).
 
 import Link from 'next/link'
 import { fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
+import { BarrasH } from '@/components/graficos'
+import { FiltroPeriodo } from '@/app/painel/dashboards/filtro-periodo'
 import { dashboardProducao } from '@/app/painel/dashboards/metricas'
 import { AREA_TITULO, guardArea } from '@/app/painel/dashboards/shared'
+import { intervaloPeriodo } from '@/domain/dashboard'
+import { hojeSP } from '@/domain/kanban'
 
-export default async function DashboardProducaoPage() {
+export default async function DashboardProducaoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>
+}) {
   await guardArea('pcp', 'producao')
-  const dash = await dashboardProducao()
+  const sp = await searchParams
+  const range = intervaloPeriodo(sp.periodo ?? '30d', hojeSP(), sp.de, sp.ate)
+  const dash = await dashboardProducao(range)
 
   return (
     <div>
       <PageHeader
         titulo={AREA_TITULO.producao}
-        sub="Visão da fábrica — ordens de produção, metragem do mês e máquinas paradas"
+        sub="Visão da fábrica — ordens de produção, metragem do período e máquinas paradas"
         acoes={
           <Link
             href="/painel/pcp"
@@ -27,6 +37,14 @@ export default async function DashboardProducaoPage() {
         }
       />
 
+      {/* Filtro de período */}
+      <Card className="mb-6 p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <FiltroPeriodo />
+          <p className="text-xs uppercase tracking-wide text-gray-400">Período: {dash.periodoRotulo}</p>
+        </div>
+      </Card>
+
       {/* KPIs */}
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {dash.kpis.map((k, i) => (
@@ -35,6 +53,15 @@ export default async function DashboardProducaoPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
+        {/* Gráfico: ordens por status */}
+        <Card className="p-5 lg:col-span-1">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500">Ordens por status</h2>
+          <div className="mt-1 h-0.5 w-9 rounded-full bg-verde" />
+          <div className="mt-4">
+            <BarrasH dados={dash.graficoOps} formato={(n) => fmtNum(n, 0)} />
+          </div>
+        </Card>
+
         {/* OPs por status */}
         <Card className="p-5">
           <h2 className="font-bold text-grafite">Ordens de produção</h2>
@@ -64,16 +91,18 @@ export default async function DashboardProducaoPage() {
           </dl>
         </Card>
 
-        {/* Produção do mês */}
+        {/* Produção do período */}
         <Card className="p-5">
-          <h2 className="font-bold text-grafite">Produzido no mês</h2>
+          <h2 className="font-bold text-grafite">Produzido no período</h2>
           <div className="mt-1 h-0.5 w-9 rounded-full bg-verde" />
-          <p className="mt-4 tnum text-4xl font-extrabold text-verde-escuro">{fmtNum(dash.producaoMesM2, 0)} m²</p>
-          <p className="mt-1 text-xs uppercase tracking-wide text-gray-400">{dash.mesRotulo}</p>
-          <p className="mt-3 text-sm text-gray-500">Metragem das ordens finalizadas dentro do mês corrente.</p>
+          <p className="mt-4 tnum text-4xl font-extrabold text-verde-escuro">{fmtNum(dash.producaoM2, 0)} m²</p>
+          <p className="mt-1 text-xs uppercase tracking-wide text-gray-400">{dash.periodoRotulo}</p>
+          <p className="mt-3 text-sm text-gray-500">Metragem das ordens finalizadas dentro do período selecionado.</p>
         </Card>
+      </div>
 
-        {/* Resumo das máquinas */}
+      {/* Resumo das máquinas */}
+      <div className="mt-4">
         <Card className="p-5">
           <h2 className="font-bold text-grafite">Máquinas</h2>
           <div className="mt-1 h-0.5 w-9 rounded-full bg-verde" />
