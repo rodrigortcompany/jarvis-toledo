@@ -50,3 +50,28 @@ export interface MotoristaOpcao {
   user_id: string
   nome: string
 }
+
+// ── Romaneio (a carga de um caminhão) ────────────────────────────────────────
+export interface RomaneioPayload {
+  veiculo_id: string | null
+  motorista_id: string | null
+  data_prevista: string | null
+  observacoes: string | null
+  pedido_ids: string[]
+}
+
+export interface VeiculoOpcao {
+  id: string
+  identificacao: string
+  capacidade_peso_kg: number | string | null
+}
+
+/** Pedido pronto para carga (OP finalizada), disponível pra montar romaneio. */
+export interface PedidoProntoOpcao {
+  id: string
+  numero: number
+  cliente: string
+  cidade: string | null
+  peso_kg: number
+  area_m2: number
+}

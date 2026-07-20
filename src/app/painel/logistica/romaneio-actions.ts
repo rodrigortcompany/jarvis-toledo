@@ -1,0 +1,123 @@
+'use server'
+
+// Romaneio (Fase 3) — server actions. Montar a carga, mover status (que DISPARA a
+// notificação do cliente correspondente) e gerir os pedidos da carga. Admin/logística/PCP.
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { AcessoNegado, auditar, db } from '@/lib/data'
+import { guardLogistica } from '@/app/painel/logistica/shared'
+import { podeAvancarRomaneio, eventoNotifDoStatus, type StatusRomaneio } from '@/domain/romaneio'
+import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
+import { hojeSP } from '@/domain/kanban'
+import type { RomaneioPayload, ResultadoLog } from '@/app/painel/logistica/tipos'
+
+const ROTA = '/painel/logistica/romaneios'
+
+/** Pedidos já presos em algum romaneio ATIVO (não entregue/cancelado). */
+async function pedidosBloqueados(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const { data } = await db().from('toledo_romaneio_pedidos').select('pedido_id, romaneio:romaneio_id(status)').in('pedido_id', ids)
+  const bloq = new Set<string>()
+  for (const r of data ?? []) {
+    const st = (r as unknown as { romaneio: { status: string } | null }).romaneio?.status
+    if (st && st !== 'ENTREGUE' && st !== 'CANCELADO') bloq.add(r.pedido_id as string)
+  }
+  return bloq
+}
+
+export async function criarRomaneio(payload: RomaneioPayload): Promise<ResultadoLog> {
+  try {
+    const { perfil } = await guardLogistica()
+    const { data, error } = await db()
+      .from('toledo_romaneios')
+      .insert({
+        veiculo_id: payload.veiculo_id || null,
+        motorista_id: payload.motorista_id || null,
+        data_prevista: payload.data_prevista || null,
+        observacoes: (payload.observacoes ?? '').trim() || null,
+        criado_por: perfil.user_id,
+        status: 'MONTANDO',
+      })
+      .select('id')
+      .single()
+    if (error || !data) return { ok: false, erro: `Erro ao criar romaneio: ${error?.message ?? 'sem retorno'}` }
+    const romaneioId = data.id as string
+
+    const ids = [...new Set((payload.pedido_ids ?? []).filter(Boolean))]
+    const bloq = await pedidosBloqueados(ids)
+    const livres = ids.filter((id) => !bloq.has(id))
+    if (livres.length > 0) {
+      await db().from('toledo_romaneio_pedidos').insert(livres.map((pedido_id, i) => ({ romaneio_id: romaneioId, pedido_id, ordem: i })))
+    }
+    await auditar({ usuario_id: perfil.user_id, acao: 'romaneio.criar', entidade: 'romaneio', entidade_id: romaneioId, depois: { pedidos: livres.length } })
+    revalidatePath(ROTA)
+    return { ok: true, id: romaneioId }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, erro: e.message }
+    return { ok: false, erro: `Falha ao montar romaneio: ${e instanceof Error ? e.message : 'erro'}` }
+  }
+}
+
+export async function adicionarPedidoRomaneio(fd: FormData): Promise<void> {
+  const { perfil } = await guardLogistica()
+  const romaneioId = String(fd.get('romaneio_id') ?? '')
+  const pedidoId = String(fd.get('pedido_id') ?? '')
+  const back = `${ROTA}/${romaneioId}`
+  if (!pedidoId) redirect(`${back}?erro=${encodeURIComponent('Escolha um pedido.')}`)
+  if ((await pedidosBloqueados([pedidoId])).has(pedidoId)) redirect(`${back}?erro=${encodeURIComponent('Esse pedido já está em outra carga ativa.')}`)
+  const { error } = await db().from('toledo_romaneio_pedidos').insert({ romaneio_id: romaneioId, pedido_id: pedidoId })
+  if (error) redirect(`${back}?erro=${encodeURIComponent('Erro: ' + error.message)}`)
+  await auditar({ usuario_id: perfil.user_id, acao: 'romaneio.add_pedido', entidade: 'romaneio', entidade_id: romaneioId, depois: { pedido_id: pedidoId } })
+  revalidatePath(back)
+  redirect(`${back}?ok=${encodeURIComponent('Pedido adicionado à carga.')}`)
+}
+
+export async function removerPedidoRomaneio(fd: FormData): Promise<void> {
+  const { perfil } = await guardLogistica()
+  const romaneioId = String(fd.get('romaneio_id') ?? '')
+  const pedidoId = String(fd.get('pedido_id') ?? '')
+  const back = `${ROTA}/${romaneioId}`
+  await db().from('toledo_romaneio_pedidos').delete().eq('romaneio_id', romaneioId).eq('pedido_id', pedidoId)
+  await auditar({ usuario_id: perfil.user_id, acao: 'romaneio.remover_pedido', entidade: 'romaneio', entidade_id: romaneioId })
+  revalidatePath(back)
+  redirect(`${back}?ok=${encodeURIComponent('Pedido removido da carga.')}`)
+}
+
+/**
+ * Avança o status do romaneio. Ao entrar em CARREGANDO/EM_ROTA/ENTREGUE, dispara
+ * a notificação do evento a TODOS os pedidos da carga (best-effort). ENTREGUE
+ * também agenda o D+7 e marca os pedidos como entregues.
+ */
+export async function moverStatusRomaneio(fd: FormData): Promise<void> {
+  const { perfil } = await guardLogistica()
+  const id = String(fd.get('id') ?? '')
+  const para = String(fd.get('para') ?? '') as StatusRomaneio
+  const back = `${ROTA}/${id}`
+
+  const { data: rom } = await db().from('toledo_romaneios').select('id, status').eq('id', id).maybeSingle()
+  if (!rom) redirect(`${ROTA}?erro=${encodeURIComponent('Romaneio não encontrado.')}`)
+  if (!podeAvancarRomaneio(rom.status as StatusRomaneio, para)) redirect(`${back}?erro=${encodeURIComponent('Transição de status inválida.')}`)
+
+  const patch: Record<string, unknown> = { status: para }
+  if (para === 'CARREGANDO') patch.carregado_em = new Date().toISOString()
+  if (para === 'EM_ROTA') patch.em_rota_em = new Date().toISOString()
+  if (para === 'ENTREGUE') patch.entregue_em = new Date().toISOString()
+  const { error } = await db().from('toledo_romaneios').update(patch).eq('id', id)
+  if (error) redirect(`${back}?erro=${encodeURIComponent('Erro ao atualizar: ' + error.message)}`)
+
+  const evento = eventoNotifDoStatus(para)
+  if (evento) {
+    const { data: peds } = await db().from('toledo_romaneio_pedidos').select('pedido_id').eq('romaneio_id', id)
+    const base = hojeSP()
+    for (const p of peds ?? []) {
+      await dispararNotificacao(evento, p.pedido_id as string, { usuarioId: perfil.user_id })
+      if (para === 'ENTREGUE') await dispararNotificacao('POS_ENTREGA_D7', p.pedido_id as string, { usuarioId: perfil.user_id, baseEntregaISO: base })
+    }
+    if (para === 'ENTREGUE') await db().from('toledo_romaneio_pedidos').update({ entregue: true }).eq('romaneio_id', id)
+  }
+  await auditar({ usuario_id: perfil.user_id, acao: 'romaneio.status', entidade: 'romaneio', entidade_id: id, antes: { status: rom.status }, depois: { status: para } })
+  revalidatePath(back)
+  revalidatePath(ROTA)
+  redirect(`${back}?ok=${encodeURIComponent('Status atualizado — cliente avisado.')}`)
+}
