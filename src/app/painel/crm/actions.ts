@@ -416,6 +416,60 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
   }
 }
 
+export async function editarProdutoNegocio(produtoNegocioId: string, payload: ProdutoNegocioPayload): Promise<ResultadoCRM> {
+  try {
+    const perfil = await guard()
+    const { data: pn } = await db().from('toledo_negocio_produtos').select('negocio_id').eq('id', produtoNegocioId).maybeSingle()
+    if (!pn) return { ok: false, erro: 'Produto não encontrado.' }
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', pn.negocio_id).maybeSingle()
+    if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+
+    if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
+    const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
+    if (medidas.length === 0) return { ok: false, erro: 'Adicione ao menos uma medida (quantidade × comprimento).' }
+    let larguraUtil = 1
+    if (payload.produto_id) {
+      const { data: prod } = await db().from('toledo_produtos').select('largura_util_m').eq('id', payload.produto_id).maybeSingle()
+      if (!prod) return { ok: false, erro: 'Produto não encontrado.' }
+      larguraUtil = Number(prod.largura_util_m) || 1
+    }
+    const qtdM2 = areaItem(medidas.map((m) => ({ quantidade: Number(m.quantidade), comprimento_m: Number(m.comprimento_m) })), larguraUtil)
+    if (qtdM2 <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m² — confira quantidade e comprimento.' }
+    const preco = payload.preco_m2 != null && Number.isFinite(payload.preco_m2) ? Number(payload.preco_m2) : null
+    const desconto = Number.isFinite(payload.desconto_pct) ? Math.min(Math.max(payload.desconto_pct, 0), 100) : 0
+    const subtotal = subtotalProdutoCRM(qtdM2, preco, desconto)
+    const medidasLimpa = medidas.map((m) => ({
+      quantidade: Number(m.quantidade),
+      comprimento_m: Number(m.comprimento_m),
+      pingadeira: Boolean(m.pingadeira),
+      tamanho_pingadeira_cm:
+        m.pingadeira && m.tamanho_pingadeira_cm != null && Number.isFinite(Number(m.tamanho_pingadeira_cm)) ? Number(m.tamanho_pingadeira_cm) : null,
+    }))
+
+    const { error } = await db()
+      .from('toledo_negocio_produtos')
+      .update({
+        produto_id: payload.produto_id,
+        descricao: limpo(payload.descricao),
+        acabamento: limpo(payload.acabamento),
+        medidas: medidasLimpa,
+        quantidade_m2: qtdM2,
+        preco_m2: preco,
+        desconto_pct: desconto,
+        subtotal,
+      })
+      .eq('id', produtoNegocioId)
+    if (error) return { ok: false, erro: `Erro ao salvar: ${error.message}` }
+
+    await recomputarValorEstimado(pn.negocio_id)
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_editar', entidade: 'negocio', entidade_id: pn.negocio_id, depois: { produto_negocio_id: produtoNegocioId, m2: qtdM2, subtotal } })
+    revalidatePath(`${ROTA}/${pn.negocio_id}`)
+    return { ok: true, id: produtoNegocioId }
+  } catch (e) {
+    return erro(e, 'Falha ao editar produto')
+  }
+}
+
 export async function removerProdutoNegocio(negocioId: string, produtoNegocioId: string): Promise<RespostaCRM> {
   try {
     const perfil = await guard()

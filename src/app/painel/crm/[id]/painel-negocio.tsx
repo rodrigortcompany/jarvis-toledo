@@ -30,6 +30,7 @@ import {
   editarTarefa,
   excluirTarefa,
   adicionarProdutoNegocio,
+  editarProdutoNegocio,
   removerProdutoNegocio,
   editarNegocio,
 } from '@/app/painel/crm/actions'
@@ -82,6 +83,7 @@ interface NegocioResumo {
 /** Produto anexado ao negócio (view client — espelha ProdutoNegocioRow do shared). */
 export interface ProdutoNegocioView {
   id: string
+  produto_id: string | null
   produtoNome: string | null
   descricao: string | null
   acabamento: string | null
@@ -162,6 +164,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
   const [perdendo, setPerdendo] = useState(false)
   const [editando, setEditando] = useState<AtividadeView | null>(null)
   const [editandoNegocio, setEditandoNegocio] = useState(false)
+  const [editandoProduto, setEditandoProduto] = useState<ProdutoNegocioView | null>(null)
 
   const temProdutos = produtos.length > 0
   const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
@@ -230,6 +233,29 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
     aplicar(async () => {
       const r = await removerProdutoNegocio(negocio.id, produtoNegocioId)
       return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  function salvarEdicaoProduto(
+    id: string,
+    entrada: {
+      produto_id: string | null
+      descricao: string | null
+      acabamento: string | null
+      medidas: MedidaNegocio[]
+      preco_m2: number | null
+      desconto_pct: number
+    },
+    aoSucesso: () => void,
+  ) {
+    aplicar(async () => {
+      const r = await editarProdutoNegocio(id, { negocio_id: negocio.id, ...entrada })
+      if (r.ok) {
+        setEditandoProduto(null)
+        aoSucesso()
+        return { ok: true, texto: 'Produto atualizado.' }
+      }
+      return { ok: false, texto: r.erro }
     })
   }
 
@@ -353,6 +379,15 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
                   <button
                     type="button"
                     disabled={pendente}
+                    onClick={() => setEditandoProduto(p)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 transition hover:text-verde-escuro disabled:opacity-50"
+                  >
+                    <Icone d={ICONE.nota} className="h-3.5 w-3.5" />
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pendente}
                     onClick={() => {
                       if (window.confirm('Remover este produto do negócio?')) removerProduto(p.id)
                     }}
@@ -430,6 +465,22 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
           onFechar={() => setEditandoNegocio(false)}
           onSalvar={salvarNegocio}
         />
+      )}
+
+      {editandoProduto && (
+        <Modal onFechar={() => setEditandoProduto(null)}>
+          <h3 className="text-base font-bold text-grafite">Editar produto</h3>
+          <p className="mt-1 text-sm text-gray-500">Ajuste medidas, acabamento, preço ou desconto.</p>
+          <div className="mt-3">
+            <FormProduto
+              catalogo={catalogo}
+              pendente={pendente}
+              inicial={produtoParaInicial(editandoProduto)}
+              rotuloBotao="Salvar produto"
+              onAdicionar={(entrada, aoSucesso) => salvarEdicaoProduto(editandoProduto.id, entrada, aoSucesso)}
+            />
+          </div>
+        </Modal>
       )}
     </div>
   )
@@ -735,13 +786,45 @@ function novaLinha(): LinhaMedida {
   return { quantidade: '', comprimento: '', pingadeira: false, tamanhoPing: '' }
 }
 
+interface InicialProduto {
+  produtoId: string
+  descricao: string
+  acabamento: string
+  preco: string
+  desconto: string
+  linhas: LinhaMedida[]
+}
+
+/** ProdutoNegocioView → estado inicial do FormProduto (modo edição). */
+function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
+  return {
+    produtoId: p.produto_id ?? ITEM_LIVRE,
+    descricao: p.descricao ?? '',
+    acabamento: p.acabamento ?? '',
+    preco: p.preco_m2 != null ? String(p.preco_m2) : '',
+    desconto: p.desconto_pct > 0 ? String(p.desconto_pct) : '',
+    linhas: p.medidas.length
+      ? p.medidas.map((m) => ({
+          quantidade: String(m.quantidade),
+          comprimento: String(m.comprimento_m),
+          pingadeira: Boolean(m.pingadeira),
+          tamanhoPing: m.tamanho_pingadeira_cm != null ? String(m.tamanho_pingadeira_cm) : '',
+        }))
+      : [novaLinha()],
+  }
+}
+
 function FormProduto({
   catalogo,
   pendente,
   onAdicionar,
+  inicial = null,
+  rotuloBotao = 'Adicionar produto',
 }: {
   catalogo: CatalogoProdutoView[]
   pendente: boolean
+  inicial?: InicialProduto | null
+  rotuloBotao?: string
   onAdicionar: (
     entrada: {
       produto_id: string | null
@@ -754,12 +837,12 @@ function FormProduto({
     aoSucesso: () => void,
   ) => void
 }) {
-  const [produtoId, setProdutoId] = useState('') // '' = escolher, ITEM_LIVRE = item livre
-  const [descricao, setDescricao] = useState('')
-  const [acabamento, setAcabamento] = useState('')
-  const [preco, setPreco] = useState('') // R$/m² editável
-  const [desconto, setDesconto] = useState('')
-  const [linhas, setLinhas] = useState<LinhaMedida[]>([novaLinha()])
+  const [produtoId, setProdutoId] = useState(inicial?.produtoId ?? '') // '' = escolher, ITEM_LIVRE = item livre
+  const [descricao, setDescricao] = useState(inicial?.descricao ?? '')
+  const [acabamento, setAcabamento] = useState(inicial?.acabamento ?? '')
+  const [preco, setPreco] = useState(inicial?.preco ?? '') // R$/m² editável
+  const [desconto, setDesconto] = useState(inicial?.desconto ?? '')
+  const [linhas, setLinhas] = useState<LinhaMedida[]>(inicial?.linhas?.length ? inicial.linhas : [novaLinha()])
   const [erroLocal, setErroLocal] = useState<string | null>(null)
 
   const ehLivre = produtoId === ITEM_LIVRE
@@ -905,7 +988,7 @@ function FormProduto({
       {erroLocal && <p className="mt-2 text-sm text-red-700">{erroLocal}</p>}
       <div className="mt-3 flex justify-end">
         <Btn type="submit" disabled={pendente}>
-          Adicionar produto
+          {rotuloBotao}
         </Btn>
       </div>
     </form>
