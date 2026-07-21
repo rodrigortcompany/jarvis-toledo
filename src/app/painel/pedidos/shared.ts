@@ -249,6 +249,9 @@ export function montarPesoInfo(
 export interface ItemPreparado {
   produto_id: string
   cor: string | null
+  cor_superior: string | null
+  cor_inferior: string | null
+  acabamento_forro: string | null
   isolante_tipo: string | null
   isolante_espessura_mm: number | null
   pintura_face: string | null
@@ -261,7 +264,7 @@ export interface ItemPreparado {
   peso_kg: number
   valor: number
   complementos: unknown[]
-  medidas: { quantidade: number; comprimento_m: number; largura_especial_cm: number | null; pingadeira: boolean; ordem: number }[]
+  medidas: { quantidade: number; comprimento_m: number; largura_especial_cm: number | null; pingadeira: boolean; pingadeira_tamanho_cm: number | null; ordem: number }[]
 }
 
 export type ResultadoPreparo = { ok: true; itens: ItemPreparado[]; avisos: string[] } | { ok: false; erro: string }
@@ -381,6 +384,9 @@ export async function prepararItens(
     preparados.push({
       produto_id: produto.id,
       cor: item.cor,
+      cor_superior: item.cor_superior ?? null,
+      cor_inferior: item.cor_inferior ?? null,
+      acabamento_forro: item.acabamento_forro ?? null,
       isolante_tipo: item.isolante_tipo,
       isolante_espessura_mm: item.isolante_espessura_mm,
       pintura_face: item.pintura_face,
@@ -398,6 +404,7 @@ export async function prepararItens(
         comprimento_m: md.comprimento_m,
         largura_especial_cm: md.largura_especial_cm,
         pingadeira: md.pingadeira,
+        pingadeira_tamanho_cm: md.pingadeira_tamanho_cm ?? null,
         ordem: i,
       })),
     })
@@ -464,6 +471,9 @@ export async function inserirPedidoCompleto(args: {
         pedido_id: pedidoId,
         produto_id: i.produto_id,
         cor: i.cor,
+        cor_superior: i.cor_superior,
+        cor_inferior: i.cor_inferior,
+        acabamento_forro: i.acabamento_forro,
         isolante_tipo: i.isolante_tipo,
         isolante_espessura_mm: i.isolante_espessura_mm,
         pintura_face: i.pintura_face,
@@ -490,6 +500,7 @@ export async function inserirPedidoCompleto(args: {
       comprimento_m: md.comprimento_m,
       largura_especial_cm: md.largura_especial_cm,
       pingadeira: md.pingadeira,
+      pingadeira_tamanho_cm: md.pingadeira_tamanho_cm,
       ordem: md.ordem,
     })),
   )

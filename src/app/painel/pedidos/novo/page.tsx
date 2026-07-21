@@ -109,13 +109,15 @@ export default async function NovoPedidoPage({
           ? meds.map((m) => ({
               quantidade: String(m.quantidade ?? ''),
               comprimento: String(m.comprimento_m ?? ''),
-              largura_cm: '',
               pingadeira: (m.pingadeira ? 'COM' : 'SEM') as 'SEM' | 'COM',
+              pingadeira_tamanho: '',
             }))
-          : [{ quantidade: '', comprimento: '', largura_cm: '', pingadeira: 'SEM' as 'SEM' | 'COM' }]
+          : [{ quantidade: '', comprimento: '', pingadeira: 'SEM' as 'SEM' | 'COM', pingadeira_tamanho: '' }]
       return {
         produto_id: np.produto_id as string,
-        cor: '',
+        cor_superior: '',
+        cor_inferior: '',
+        acabamento_forro: '',
         isolante: '',
         pintura_face: '' as '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA',
         pintura_cor: '',

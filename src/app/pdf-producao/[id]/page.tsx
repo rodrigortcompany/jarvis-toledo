@@ -49,6 +49,9 @@ interface EnderecoRow {
 interface ItemRow {
   id: string
   produto_id: string
+  cor_superior: string | null
+  cor_inferior: string | null
+  acabamento_forro: string | null
   isolante_tipo: string | null
   isolante_espessura_mm: number | null
   pintura_face: 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA' | null
@@ -64,6 +67,7 @@ interface MedidaRow {
   comprimento_m: number
   largura_especial_cm: number | null
   pingadeira: boolean
+  pingadeira_tamanho_cm: number | null
   ordem: number
 }
 
@@ -177,7 +181,7 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
     db()
       .from('toledo_itens_pedido')
       .select(
-        'id, produto_id, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, complementos, observacoes, area_m2',
+        'id, produto_id, cor_superior, cor_inferior, acabamento_forro, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, complementos, observacoes, area_m2',
       )
       .eq('pedido_id', pedido.id)
       .order('id'),
@@ -213,7 +217,7 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
     itemIds.length
       ? db()
           .from('toledo_medidas')
-          .select('item_id, quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem')
+          .select('item_id, quantidade, comprimento_m, largura_especial_cm, pingadeira, pingadeira_tamanho_cm, ordem')
           .in('item_id', itemIds)
           .order('ordem', { ascending: true })
       : Promise.resolve({ data: [] }),
@@ -295,9 +299,9 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
         {/* Cabeçalho (spec §2.1) */}
         <header style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'start', columnGap: '6mm' }}>
           {/* Logo oficial da Toledo Metais (colorida — para o fundo branco do papel) */}
-          <div style={{ paddingTop: '1mm' }}>
+          <div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '15mm', width: 'auto', display: 'block' }} />
+            <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '20mm', width: 'auto', display: 'block' }} />
           </div>
 
           <div style={{ textAlign: 'center' }}>
@@ -381,6 +385,26 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
                 {(produtoPorId.get(item.produto_id) ?? 'PRODUTO').toUpperCase()}
               </div>
 
+              {(item.cor_superior || item.cor_inferior || item.acabamento_forro) && (
+                <div style={{ marginTop: '2.5mm', display: 'flex', flexWrap: 'wrap', gap: '3mm' }}>
+                  {item.cor_superior && (
+                    <span style={{ border: '1px solid #000', fontWeight: 700, fontSize: '13pt', padding: '1.5mm 5mm', display: 'inline-block' }}>
+                      COR SUP.: {item.cor_superior.toUpperCase()}
+                    </span>
+                  )}
+                  {item.cor_inferior && (
+                    <span style={{ border: '1px solid #000', fontWeight: 700, fontSize: '13pt', padding: '1.5mm 5mm', display: 'inline-block' }}>
+                      COR INF.: {item.cor_inferior.toUpperCase()}
+                    </span>
+                  )}
+                  {item.acabamento_forro && (
+                    <span style={{ border: '1px solid #000', fontWeight: 700, fontSize: '13pt', padding: '1.5mm 5mm', display: 'inline-block' }}>
+                      FORRO: {item.acabamento_forro.toUpperCase()}
+                    </span>
+                  )}
+                </div>
+              )}
+
               {caixaIsolante && (
                 <div style={{ marginTop: '2.5mm' }}>
                   <span
@@ -425,7 +449,11 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
                     {m.largura_especial_cm != null && (
                       <span style={{ marginLeft: '12mm' }}>DE {fmtInteiro(Number(m.largura_especial_cm))} CM</span>
                     )}
-                    <span style={{ marginLeft: 'auto' }}>{m.pingadeira ? 'COM PINGADEIRA' : 'SEM PINGADEIRA'}</span>
+                    <span style={{ marginLeft: 'auto' }}>
+                      {m.pingadeira
+                        ? `COM PINGADEIRA${m.pingadeira_tamanho_cm != null ? ` ${fmtInteiro(Number(m.pingadeira_tamanho_cm))} CM` : ''}`
+                        : 'SEM PINGADEIRA'}
+                    </span>
                   </div>
                 ))}
               </div>

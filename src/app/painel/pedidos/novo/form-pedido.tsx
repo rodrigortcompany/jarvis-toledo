@@ -22,13 +22,15 @@ import {
 interface MedidaForm {
   quantidade: string
   comprimento: string
-  largura_cm: string
   pingadeira: 'SEM' | 'COM'
+  pingadeira_tamanho: string
 }
 
 interface ItemForm {
   produto_id: string
-  cor: string
+  cor_superior: string
+  cor_inferior: string
+  acabamento_forro: string
   isolante: string // "TIPO|ESPESSURA" ou ''
   pintura_face: '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA'
   pintura_cor: string
@@ -39,12 +41,14 @@ interface ItemForm {
   medidas: MedidaForm[]
 }
 
-const MEDIDA_VAZIA: MedidaForm = { quantidade: '', comprimento: '', largura_cm: '', pingadeira: 'SEM' }
+const MEDIDA_VAZIA: MedidaForm = { quantidade: '', comprimento: '', pingadeira: 'SEM', pingadeira_tamanho: '' }
 
 function itemVazio(produtoId: string): ItemForm {
   return {
     produto_id: produtoId,
-    cor: '',
+    cor_superior: '',
+    cor_inferior: '',
+    acabamento_forro: '',
     isolante: '',
     pintura_face: '',
     pintura_cor: '',
@@ -133,7 +137,6 @@ export function FormPedido({
     for (const m of item.medidas) {
       const q = numForm(m.quantidade)
       const c = numForm(m.comprimento)
-      const lg = numForm(m.largura_cm)
       let erroC: string | null = null
       if (c != null && produto) {
         const v = validarComprimento(c, { comprimento_max_produto_m: produto.comprimento_max_m, maior_carroceria_ativa_m: null })
@@ -141,7 +144,7 @@ export function FormPedido({
       }
       errosComprimento.push(erroC)
       if (q != null && q > 0 && c != null && c > 0 && produto) {
-        const medida: Medida = { quantidade: q, comprimento_m: c, largura_especial_cm: lg }
+        const medida: Medida = { quantidade: q, comprimento_m: c, largura_especial_cm: null }
         area = round2(area + areaMedida(medida, produto.largura_util_m))
         telhas += q
       }
@@ -186,13 +189,22 @@ export function FormPedido({
         const c = numForm(m.comprimento)
         if (q == null || q <= 0 || !Number.isInteger(q)) return setErro(`Item ${i + 1}, medida ${j + 1}: quantidade de telhas inválida.`)
         if (c == null || c <= 0) return setErro(`Item ${i + 1}, medida ${j + 1}: comprimento inválido.`)
-        medidas.push({ quantidade: q, comprimento_m: c, largura_especial_cm: numForm(m.largura_cm), pingadeira: m.pingadeira === 'COM' })
+        medidas.push({
+          quantidade: q,
+          comprimento_m: c,
+          largura_especial_cm: null,
+          pingadeira: m.pingadeira === 'COM',
+          pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+        })
       }
       if (medidas.length === 0) return setErro(`Item ${i + 1}: adicione ao menos uma medida (quantidade × comprimento).`)
       const [tipoIso, espIso] = item.isolante ? item.isolante.split('|') : [null, null]
       itensPayload.push({
         produto_id: item.produto_id,
-        cor: item.cor.trim() || null,
+        cor: item.cor_superior.trim() || null,
+        cor_superior: item.cor_superior.trim() || null,
+        cor_inferior: item.cor_inferior.trim() || null,
+        acabamento_forro: item.acabamento_forro.trim() || null,
         isolante_tipo: tipoIso,
         isolante_espessura_mm: espIso != null ? Number(espIso) : null,
         pintura_face: item.pintura_face || null,
@@ -346,7 +358,7 @@ export function FormPedido({
                 <Label>Produto *</Label>
                 <Select
                   value={item.produto_id}
-                  onChange={(e) => mudarItem(idx, { produto_id: e.target.value, cor: '', isolante: '' })}
+                  onChange={(e) => mudarItem(idx, { produto_id: e.target.value, cor_superior: '', cor_inferior: '', isolante: '' })}
                 >
                   {produtos.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -361,9 +373,9 @@ export function FormPedido({
                 )}
               </div>
               <div>
-                <Label>Cor</Label>
+                <Label>Cor superior</Label>
                 {produto && produto.cores.length > 0 ? (
-                  <Select value={item.cor} onChange={(e) => mudarItem(idx, { cor: e.target.value })}>
+                  <Select value={item.cor_superior} onChange={(e) => mudarItem(idx, { cor_superior: e.target.value })}>
                     <option value="">— sem cor —</option>
                     {produto.cores.map((cor) => (
                       <option key={cor} value={cor}>
@@ -372,8 +384,27 @@ export function FormPedido({
                     ))}
                   </Select>
                 ) : (
-                  <Input value={item.cor} onChange={(e) => mudarItem(idx, { cor: e.target.value })} placeholder="Natural" />
+                  <Input value={item.cor_superior} onChange={(e) => mudarItem(idx, { cor_superior: e.target.value })} placeholder="Ex.: BRANCO" />
                 )}
+              </div>
+              <div>
+                <Label>Cor inferior</Label>
+                {produto && produto.cores.length > 0 ? (
+                  <Select value={item.cor_inferior} onChange={(e) => mudarItem(idx, { cor_inferior: e.target.value })}>
+                    <option value="">— sem cor —</option>
+                    {produto.cores.map((cor) => (
+                      <option key={cor} value={cor}>
+                        {cor}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Input value={item.cor_inferior} onChange={(e) => mudarItem(idx, { cor_inferior: e.target.value })} placeholder="Ex.: BRANCO" />
+                )}
+              </div>
+              <div>
+                <Label>Acabamento forro</Label>
+                <Input value={item.acabamento_forro} onChange={(e) => mudarItem(idx, { acabamento_forro: e.target.value })} placeholder="Ex.: LISO / FRISADO" />
               </div>
               <div>
                 <Label>Isolante (único por item)</Label>
@@ -422,7 +453,7 @@ export function FormPedido({
                   const comp = numForm(m.comprimento)
                   const areaLinha =
                     q != null && q > 0 && comp != null && comp > 0 && produto
-                      ? areaMedida({ quantidade: q, comprimento_m: comp, largura_especial_cm: numForm(m.largura_cm) }, produto.largura_util_m)
+                      ? areaMedida({ quantidade: q, comprimento_m: comp, largura_especial_cm: null }, produto.largura_util_m)
                       : null
                   const erroC = c.errosComprimento[mIdx]
                   return (
@@ -444,18 +475,29 @@ export function FormPedido({
                           inputMode="decimal"
                         />
                         <span className="text-gray-400 text-sm">m</span>
-                        <Input
-                          className="!w-28"
-                          value={m.largura_cm}
-                          onChange={(e) => mudarMedida(idx, mIdx, { largura_cm: e.target.value })}
-                          placeholder="larg. cm"
-                          inputMode="decimal"
-                          title="Largura especial em cm (raro — deixe vazio para usar a largura útil)"
-                        />
-                        <Select className="!w-44" value={m.pingadeira} onChange={(e) => mudarMedida(idx, mIdx, { pingadeira: e.target.value as 'COM' | 'SEM' })}>
+                        <Select
+                          className="!w-44"
+                          value={m.pingadeira}
+                          onChange={(e) =>
+                            mudarMedida(idx, mIdx, {
+                              pingadeira: e.target.value as 'COM' | 'SEM',
+                              ...(e.target.value === 'SEM' ? { pingadeira_tamanho: '' } : {}),
+                            })
+                          }
+                        >
                           <option value="SEM">SEM pingadeira</option>
                           <option value="COM">COM pingadeira</option>
                         </Select>
+                        {m.pingadeira === 'COM' && (
+                          <Input
+                            className="!w-32"
+                            value={m.pingadeira_tamanho}
+                            onChange={(e) => mudarMedida(idx, mIdx, { pingadeira_tamanho: e.target.value })}
+                            placeholder="pingadeira cm"
+                            inputMode="decimal"
+                            title="Tamanho da pingadeira em cm"
+                          />
+                        )}
                         <span className={`text-sm font-semibold ${m.pingadeira === 'COM' ? 'text-green-700' : 'text-red-700'}`}>
                           {areaLinha != null ? `${fmt(areaLinha)} m²` : '—'}
                         </span>

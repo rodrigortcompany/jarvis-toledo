@@ -120,6 +120,7 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
   const itensPorPedido = new Map<string, ItemRow[]>()
   const enderecoPorPedido = new Map<string, EnderecoRow | null>()
   const telhasPorItem = new Map<string, number>()
+  const medidasPorItem = new Map<string, { quantidade: number; comprimento_m: number; pingadeira: boolean }[]>()
   const produtoPorId = new Map<string, string>()
 
   if (pedidoIds.length > 0) {
@@ -142,14 +143,17 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
     const produtoIds = [...new Set((itens ?? []).map((i) => i.produto_id as string))]
     const [medidasQ, produtosQ] = await Promise.all([
       itemIds.length
-        ? db().from('toledo_medidas').select('item_id, quantidade').in('item_id', itemIds)
+        ? db().from('toledo_medidas').select('item_id, quantidade, comprimento_m, pingadeira').in('item_id', itemIds)
         : Promise.resolve({ data: [] }),
       produtoIds.length
         ? db().from('toledo_produtos').select('id, nome').in('id', produtoIds)
         : Promise.resolve({ data: [] }),
     ])
-    for (const m of (medidasQ.data ?? []) as { item_id: string; quantidade: number }[]) {
+    for (const m of (medidasQ.data ?? []) as { item_id: string; quantidade: number; comprimento_m: number; pingadeira: boolean }[]) {
       telhasPorItem.set(m.item_id, (telhasPorItem.get(m.item_id) ?? 0) + Number(m.quantidade ?? 0))
+      const lista = medidasPorItem.get(m.item_id) ?? []
+      lista.push({ quantidade: Number(m.quantidade ?? 0), comprimento_m: Number(m.comprimento_m ?? 0), pingadeira: Boolean(m.pingadeira) })
+      medidasPorItem.set(m.item_id, lista)
     }
     for (const pr of (produtosQ.data ?? []) as { id: string; nome: string }[]) produtoPorId.set(pr.id, pr.nome)
 
@@ -354,12 +358,19 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
                         const telhas = telhasPorItem.get(it.id) ?? 0
                         const nome = (produtoPorId.get(it.produto_id) ?? 'PRODUTO').toUpperCase()
                         return (
-                          <div key={it.id} style={{ fontSize: '13.5pt', fontWeight: 700, lineHeight: 1.5 }}>
-                            • {nome}
-                            {telhas > 0 ? ` — ${telhas} TELHA${telhas === 1 ? '' : 'S'}` : ''}
-                            <span style={{ fontWeight: 400, color: '#555' }}>
-                              {'  '}({fmtNum(Number(it.area_m2), 2)} m²)
-                            </span>
+                          <div key={it.id} style={{ marginBottom: '1.5mm' }}>
+                            <div style={{ fontSize: '13.5pt', fontWeight: 700, lineHeight: 1.4 }}>
+                              • {nome}
+                              {telhas > 0 ? ` — ${telhas} TELHA${telhas === 1 ? '' : 'S'}` : ''}
+                              <span style={{ fontWeight: 400, color: '#555' }}>
+                                {'  '}({fmtNum(Number(it.area_m2), 2)} m²)
+                              </span>
+                            </div>
+                            {(medidasPorItem.get(it.id) ?? []).map((m, k) => (
+                              <div key={k} style={{ fontSize: '12pt', fontWeight: 700, color: '#333', marginLeft: '5mm', lineHeight: 1.4 }}>
+                                — {String(m.quantidade).padStart(2, '0')} × {fmtNum(m.comprimento_m, 2)} m{m.pingadeira ? ' · COM PINGADEIRA' : ''}
+                              </div>
+                            ))}
                           </div>
                         )
                       })

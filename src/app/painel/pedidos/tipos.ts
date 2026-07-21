@@ -6,11 +6,17 @@ export interface MedidaPayload {
   comprimento_m: number
   largura_especial_cm: number | null
   pingadeira: boolean
+  /** Tamanho da pingadeira em cm (só quando pingadeira = true). */
+  pingadeira_tamanho_cm?: number | null
 }
 
 export interface ItemPayload {
   produto_id: string
+  /** Legado (fica = cor_superior p/ telas que ainda leem um campo só). */
   cor: string | null
+  cor_superior?: string | null
+  cor_inferior?: string | null
+  acabamento_forro?: string | null
   isolante_tipo: string | null
   isolante_espessura_mm: number | null
   pintura_face: 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA' | null

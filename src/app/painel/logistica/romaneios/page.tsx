@@ -116,23 +116,6 @@ export default async function RomaneiosPage({
         <Kpi titulo="Entregues" valor={String(entregues)} sub="cargas concluídas" v="verde" />
       </div>
 
-      {pinsMapa.length > 0 && (
-        <Card className="mb-6 p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-bold text-grafite">Mapa de entregas</h2>
-            <div className="flex items-center gap-3 text-xs text-gray-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: '#23803e' }} /> pra entrega
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: '#9ca3af' }} /> sem carga
-              </span>
-            </div>
-          </div>
-          <MapaEntregas pins={pinsMapa} />
-        </Card>
-      )}
-
       {romaneios.length === 0 ? (
         <Card>
           <Vazio msg="Nenhum romaneio ainda. Clique em “＋ Novo romaneio” para montar a primeira carga." />
@@ -157,7 +140,11 @@ export default async function RomaneiosPage({
               return (
                 <tr key={r.id}>
                   <Td className="whitespace-nowrap text-gray-600">{fmtData(r.created_at)}</Td>
-                  <Td className="font-medium text-grafite">{r.veiculo?.identificacao ?? '—'}</Td>
+                  <Td className="font-medium">
+                    <Link href={`/painel/logistica/romaneios/${r.id}`} className="text-grafite transition hover:text-verde-escuro hover:underline">
+                      {r.veiculo?.identificacao ?? 'Abrir carga'}
+                    </Link>
+                  </Td>
                   <Td className="text-gray-600">{r.motorista?.nome ?? '—'}</Td>
                   <Td>
                     <Badge v={qtd > 0 ? 'azul' : 'cinza'}>{qtd} pedido{qtd === 1 ? '' : 's'}</Badge>
@@ -178,6 +165,23 @@ export default async function RomaneiosPage({
             })}
           </tbody>
         </Tabela>
+      )}
+
+      {pinsMapa.length > 0 && (
+        <Card className="mt-6 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="font-bold text-grafite">Mapa de entregas</h2>
+            <div className="flex items-center gap-3 text-xs text-gray-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: '#23803e' }} /> pra entrega
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: '#9ca3af' }} /> sem carga
+              </span>
+            </div>
+          </div>
+          <MapaEntregas pins={pinsMapa} />
+        </Card>
       )}
     </div>
   )
