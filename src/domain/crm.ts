@@ -143,6 +143,8 @@ export interface CardNegocio {
   vendedor: string | null
   origem: string | null
   valorEstimado: number | null
+  /** Resumo do produto pro card (nome do 1º produto + "+N"). */
+  produtoResumo?: string | null
   atualizadoISO: string
   temPedido: boolean
 }

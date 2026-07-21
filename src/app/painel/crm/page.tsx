@@ -153,6 +153,29 @@ export default async function CrmPage({
   // ESTREITA o que já está no escopo; jamais afrouxa (anti-IDOR preservado).
   const cardsEscopo = ((rBoard.data ?? []) as unknown as NegocioBoardRow[]).map(paraCard)
 
+  // Produto no card (destaque pedido pelo Rodrigo): 1 query sobre os negócios do
+  // escopo → resumo curto ("Telha Trapézio 40 +1"). Só estreita o já carregado.
+  const idsBoard = cardsEscopo.map((c) => c.id)
+  if (idsBoard.length > 0) {
+    const { data: prods } = await db()
+      .from('toledo_negocio_produtos')
+      .select('negocio_id, descricao, produto:produto_id(nome)')
+      .in('negocio_id', idsBoard)
+      .order('created_at')
+    const porNegocio = new Map<string, string[]>()
+    for (const p of (prods ?? []) as unknown as { negocio_id: string; descricao: string | null; produto: { nome: string } | null }[]) {
+      const nome = p.produto?.nome ?? p.descricao
+      if (!nome) continue
+      const lista = porNegocio.get(p.negocio_id) ?? []
+      lista.push(nome)
+      porNegocio.set(p.negocio_id, lista)
+    }
+    for (const c of cardsEscopo) {
+      const lista = porNegocio.get(c.id)
+      if (lista?.length) c.produtoResumo = lista.length === 1 ? lista[0] : `${lista[0]} +${lista.length - 1}`
+    }
+  }
+
   // Opções de origem: distintas dentro do escopo carregado (uma vendedora nunca
   // enxerga origens de carteira alheia — elas nem chegam no payload dela).
   const origensDisponiveis = Array.from(

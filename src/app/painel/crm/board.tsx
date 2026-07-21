@@ -1,19 +1,16 @@
 'use client'
 
-// Board do Funil comercial (Client Component — precisa de quick-add, mover etapa,
-// mini-form de perda e toasts). Toda mutação vai pelas server actions de
-// ./actions.ts (exigirPapel + auditar no topo). Estilo espelha pcp/board.tsx.
+// Board do Funil comercial (Client Component). ARRASTA-E-SOLTA entre as colunas
+// (HTML5 nativo, sem libs), CARD TODO CLICÁVEL abre o detalhe, e VALOR + PRODUTO
+// em destaque. Toda mutação vai pelas server actions de ./actions.ts.
 //
-// Regras do movimento (src/domain/crm):
-//  ← / → andam pelas colunas ativas do funil.
-//  Ao AVANÇAR para VENDIDO não mexemos no negócio aqui: mandamos pra criação do
-//  pedido (/painel/pedidos/novo?negocio=<id>) — é lá que a venda é confirmada
-//  (duplo check) e o pedido_id é amarrado, caindo no PCP.
-//  Ao PERDER, abrimos o mini-form com MOTIVOS_PERDA + obs e chamamos moverEtapa.
+// Movimento (src/domain/crm):
+//  Arraste o card pra outra coluna → moverEtapa. Soltar em VENDIDO manda pra
+//  criação do pedido (/painel/pedidos/novo?negocio=<id>) — a venda é confirmada lá
+//  (duplo check) e o pedido_id é amarrado, caindo no PCP. Perder abre o mini-form.
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { Badge, Btn, Card, Input, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
 import {
   COLUNAS_FUNIL,
@@ -62,10 +59,6 @@ function proximaEtapa(etapa: EtapaFunil): EtapaFunil | null {
   const i = COLUNAS_FUNIL.indexOf(etapa)
   return i >= 0 && i < COLUNAS_FUNIL.length - 1 ? COLUNAS_FUNIL[i + 1] : null
 }
-function etapaAnterior(etapa: EtapaFunil): EtapaFunil | null {
-  const i = COLUNAS_FUNIL.indexOf(etapa)
-  return i > 0 ? COLUNAS_FUNIL[i - 1] : null
-}
 
 // ── Board ───────────────────────────────────────────────────────────────────
 
@@ -75,15 +68,21 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [novo, setNovo] = useState(false)
   const [perdendo, setPerdendo] = useState<CardNegocio | null>(null)
+  const [arrastando, setArrastando] = useState<CardNegocio | null>(null)
+  const [sobre, setSobre] = useState<EtapaFunil | null>(null)
   const hoje = hojeLocalSP()
 
   function avisar(ok: boolean, texto: string) {
     setAviso({ ok, texto })
   }
 
-  function avancar(card: CardNegocio) {
-    const para = proximaEtapa(card.etapa)
-    if (!para) return
+  function abrir(card: CardNegocio) {
+    router.push(`/painel/crm/${card.id}`)
+  }
+
+  /** Mover para uma etapa (por drag-and-drop OU pelo botão Avançar). */
+  function moverPara(card: CardNegocio, para: EtapaFunil) {
+    if (para === card.etapa) return
     // VENDIDO é confirmado na criação do pedido (duplo check), não aqui.
     if (para === 'VENDIDO') {
       router.push(`/painel/pedidos/novo?negocio=${card.id}`)
@@ -95,13 +94,16 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
     })
   }
 
-  function voltar(card: CardNegocio) {
-    const para = etapaAnterior(card.etapa)
-    if (!para) return
-    iniciar(async () => {
-      const r = await moverEtapa({ negocio_id: card.id, para })
-      avisar(r.ok, r.msg)
-    })
+  function avancar(card: CardNegocio) {
+    const para = proximaEtapa(card.etapa)
+    if (para) moverPara(card, para)
+  }
+
+  function soltarEm(etapa: EtapaFunil) {
+    const card = arrastando
+    setArrastando(null)
+    setSobre(null)
+    if (card) moverPara(card, etapa)
   }
 
   function perder(motivo: MotivoPerda, obs: string) {
@@ -158,7 +160,7 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
           + Novo lead
         </Btn>
         <span className="hidden text-xs text-gray-400 sm:inline">
-          Arraste o lead pelas etapas com ← e →. Ao ganhar, gere o pedido.
+          Arraste o card entre as colunas · clique nele pra abrir · ao ganhar, gere o pedido.
         </span>
       </div>
 
@@ -170,9 +172,18 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
             coluna={col}
             hoje={hoje}
             pendente={pendente}
+            arrastando={arrastando}
+            sobre={sobre}
+            onAbrir={abrir}
             onAvancar={avancar}
-            onVoltar={voltar}
             onPerder={setPerdendo}
+            onArrastarInicio={setArrastando}
+            onArrastarFim={() => {
+              setArrastando(null)
+              setSobre(null)
+            }}
+            onSobre={setSobre}
+            onSoltar={soltarEm}
           />
         ))}
       </div>
@@ -195,25 +206,52 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
   )
 }
 
-// ── Coluna ──────────────────────────────────────────────────────────────────
+// ── Coluna (alvo de soltar) ──────────────────────────────────────────────────
 
 function ColunaFunilBoard({
   coluna,
   hoje,
   pendente,
+  arrastando,
+  sobre,
+  onAbrir,
   onAvancar,
-  onVoltar,
   onPerder,
+  onArrastarInicio,
+  onArrastarFim,
+  onSobre,
+  onSoltar,
 }: {
   coluna: ColunaFunil
   hoje: string
   pendente: boolean
+  arrastando: CardNegocio | null
+  sobre: EtapaFunil | null
+  onAbrir: (c: CardNegocio) => void
   onAvancar: (c: CardNegocio) => void
-  onVoltar: (c: CardNegocio) => void
   onPerder: (c: CardNegocio) => void
+  onArrastarInicio: (c: CardNegocio) => void
+  onArrastarFim: () => void
+  onSobre: (e: EtapaFunil) => void
+  onSoltar: (e: EtapaFunil) => void
 }) {
+  const podeSoltar = arrastando != null && arrastando.etapa !== coluna.etapa
+  const destaque = podeSoltar && sobre === coluna.etapa
+
   return (
-    <div className={BOARD.coluna}>
+    <div
+      className={cls(BOARD.coluna, destaque && 'rounded-xl ring-2 ring-verde ring-offset-2')}
+      onDragOver={(e) => {
+        if (podeSoltar) {
+          e.preventDefault()
+          if (sobre !== coluna.etapa) onSobre(coluna.etapa)
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        onSoltar(coluna.etapa)
+      }}
+    >
       <div className={BOARD.header}>
         <div className={BOARD.headerAcento} />
         <div className={BOARD.headerConteudo}>
@@ -225,9 +263,15 @@ function ColunaFunilBoard({
         </div>
       </div>
 
+      {destaque && (
+        <div className="mb-2 rounded-lg border-2 border-dashed border-verde/60 bg-verde-claro/50 py-3 text-center text-xs font-bold text-verde-escuro">
+          Soltar em {coluna.rotulo}
+        </div>
+      )}
+
       {coluna.n === 0 ? (
         <Card>
-          <Vazio msg="Sem negócios aqui" />
+          <Vazio msg={podeSoltar ? 'Solte aqui' : 'Sem negócios aqui'} />
         </Card>
       ) : (
         <div className="space-y-2.5">
@@ -237,9 +281,12 @@ function ColunaFunilBoard({
               card={card}
               hoje={hoje}
               pendente={pendente}
+              arrastandoId={arrastando?.id ?? null}
+              onAbrir={onAbrir}
               onAvancar={onAvancar}
-              onVoltar={onVoltar}
               onPerder={onPerder}
+              onArrastarInicio={onArrastarInicio}
+              onArrastarFim={onArrastarFim}
             />
           ))}
         </div>
@@ -248,80 +295,104 @@ function ColunaFunilBoard({
   )
 }
 
-// ── Card ────────────────────────────────────────────────────────────────────
+// ── Card (arrastável + clicável) ─────────────────────────────────────────────
 
 function CardFunil({
   card,
   hoje,
   pendente,
+  arrastandoId,
+  onAbrir,
   onAvancar,
-  onVoltar,
   onPerder,
+  onArrastarInicio,
+  onArrastarFim,
 }: {
   card: CardNegocio
   hoje: string
   pendente: boolean
+  arrastandoId: string | null
+  onAbrir: (c: CardNegocio) => void
   onAvancar: (c: CardNegocio) => void
-  onVoltar: (c: CardNegocio) => void
   onPerder: (c: CardNegocio) => void
+  onArrastarInicio: (c: CardNegocio) => void
+  onArrastarFim: () => void
 }) {
   const temp = temperatura(card.atualizadoISO, hoje, card.etapa)
   const estilo = temp ? TEMP_ESTILO[temp] : null
   const prox = proximaEtapa(card.etapa)
-  const ant = etapaAnterior(card.etapa)
   const frio = temp === 'FRIO'
   const vendido = card.etapa === 'VENDIDO'
+  const temValor = card.valorEstimado != null && card.valorEstimado > 0
 
   return (
     <div
+      draggable={!pendente}
+      onDragStart={() => onArrastarInicio(card)}
+      onDragEnd={onArrastarFim}
+      onClick={() => onAbrir(card)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onAbrir(card)
+        }
+      }}
       className={cls(
-        'rounded-lg border bg-white p-3 shadow-sm transition',
+        'group cursor-pointer rounded-lg border bg-white p-3 shadow-sm transition hover:-translate-y-px hover:border-verde/50 hover:shadow-md active:cursor-grabbing',
+        arrastandoId === card.id && 'opacity-40 ring-2 ring-verde',
         vendido ? 'border-verde/40 ring-1 ring-verde/20' : frio ? 'border-red-200' : 'border-gray-200',
       )}
     >
-      {/* Nome (link para o detalhe) + valor */}
-      <div className="flex items-start justify-between gap-2">
-        <Link
-          href={`/painel/crm/${card.id}`}
-          className="min-w-0 truncate text-sm font-bold text-grafite hover:text-verde-escuro hover:underline"
-        >
-          {card.cliente}
-        </Link>
-        {card.valorEstimado != null ? (
-          <span className="shrink-0 text-sm font-bold text-verde-escuro tnum">{BRL.format(card.valorEstimado)}</span>
+      {/* Cliente */}
+      <div className="truncate text-sm font-bold text-grafite group-hover:text-verde-escuro">{card.cliente}</div>
+
+      {/* VALOR na cara */}
+      <div className="mt-0.5">
+        {temValor ? (
+          <span className="text-lg font-extrabold text-verde-escuro tnum">{BRL.format(card.valorEstimado!)}</span>
         ) : (
-          <span className="shrink-0 text-[11px] font-medium text-gray-400">sem orçamento</span>
+          <span className="text-xs font-semibold text-gray-400">sem valor — anexe produtos</span>
         )}
       </div>
 
-      {/* Cidade + vendedor */}
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
-        {card.cidade && <span>{card.cidade}</span>}
-        {card.cidade && card.vendedor && <span className="text-gray-300">·</span>}
-        {card.vendedor && <span>{card.vendedor}</span>}
-      </div>
+      {/* PRODUTO na cara */}
+      {card.produtoResumo && (
+        <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+          <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-verde" />
+          <span className="truncate">{card.produtoResumo}</span>
+        </div>
+      )}
+
+      {/* Cidade · vendedor */}
+      {(card.cidade || card.vendedor) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
+          {card.cidade && <span>{card.cidade}</span>}
+          {card.cidade && card.vendedor && <span className="text-gray-300">·</span>}
+          {card.vendedor && <span>{card.vendedor}</span>}
+        </div>
+      )}
 
       {/* Temperatura (esfriamento) + origem */}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {estilo && (
-          <span className={cls('inline-flex items-center gap-1 text-[11px] font-bold', estilo.classe)}>
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" />
-            {estilo.rotulo} · {textoDiasParado(diasParado(card.atualizadoISO, hoje))}
-          </span>
-        )}
-        {card.origem && (
-          <span className="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-            {card.origem}
-          </span>
-        )}
-      </div>
+      {(estilo || card.origem) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {estilo && (
+            <span className={cls('inline-flex items-center gap-1 text-[11px] font-bold', estilo.classe)}>
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" />
+              {estilo.rotulo} · {textoDiasParado(diasParado(card.atualizadoISO, hoje))}
+            </span>
+          )}
+          {card.origem && (
+            <span className="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+              {card.origem}
+            </span>
+          )}
+        </div>
+      )}
 
-      {/* Ações: ← voltar · avançar/ganhar · perder */}
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <BotaoMini onClick={() => onVoltar(card)} disabled={!ant || pendente} titulo="Voltar etapa" className="text-gray-500 hover:bg-gray-100">
-          ←
-        </BotaoMini>
-
+      {/* Ações — stopPropagation pra não abrir o card ao clicar */}
+      <div className="mt-2.5 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
         {prox === 'VENDIDO' ? (
           <BotaoMini
             onClick={() => onAvancar(card)}
@@ -332,13 +403,23 @@ function CardFunil({
             Ganhar venda
           </BotaoMini>
         ) : prox ? (
-          <BotaoMini onClick={() => onAvancar(card)} disabled={pendente} titulo="Avançar etapa" className="bg-grafite text-white hover:bg-grafite-800">
+          <BotaoMini
+            onClick={() => onAvancar(card)}
+            disabled={pendente}
+            titulo="Avançar etapa"
+            className="bg-grafite text-white hover:bg-grafite-800"
+          >
             Avançar →
           </BotaoMini>
         ) : null}
 
         {!vendido && (
-          <BotaoMini onClick={() => onPerder(card)} disabled={pendente} titulo="Marcar como perdido" className="ml-auto text-red-600 hover:bg-red-50">
+          <BotaoMini
+            onClick={() => onPerder(card)}
+            disabled={pendente}
+            titulo="Marcar como perdido"
+            className="ml-auto text-red-600 hover:bg-red-50"
+          >
             Perder
           </BotaoMini>
         )}
