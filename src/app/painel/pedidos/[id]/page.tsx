@@ -6,9 +6,11 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
-import { enviarParaProducao, marcarPagamento } from '@/app/painel/pedidos/actions'
+import { enviarParaProducao, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
+import { somaPagamentos, percentualPago, saldoAReceber } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
+import RegistrarPagamento from '@/app/painel/pedidos/[id]/registrar-pagamento'
 
 interface MedidaRow {
   quantidade: number
@@ -65,7 +67,7 @@ export default async function PedidoDetalhePage({
     .maybeSingle()
   if (!pedido) notFound()
 
-  const [{ data: itensData }, { data: opsData }] = await Promise.all([
+  const [{ data: itensData }, { data: opsData }, { data: pagData }] = await Promise.all([
     db()
       .from('toledo_itens_pedido')
       .select(
@@ -75,9 +77,11 @@ export default async function PedidoDetalhePage({
       )
       .eq('pedido_id', id),
     db().from('toledo_ordens_producao').select('id, status').eq('pedido_id', id),
+    db().from('toledo_pedido_pagamentos').select('id, valor, tipo, data, observacoes, created_at').eq('pedido_id', id).order('created_at'),
   ])
   const itens = (itensData ?? []) as unknown as ItemRow[]
   const ops = (opsData ?? []) as { id: string; status: string }[]
+  const pagamentos = (pagData ?? []) as { id: string; valor: number | string; tipo: string; data: string | null; observacoes: string | null; created_at: string }[]
   const emProducao = ops.filter((o) => o.status !== 'CANCELADO').length > 0
 
   const cliente = pedido.cliente as unknown as { nome: string; telefones: string[]; cpf_cnpj: string | null } | null
@@ -91,6 +95,11 @@ export default async function PedidoDetalhePage({
   const pago = pedido.status_pagamento === 'PAGO'
   const podeAgirPagamento = perfil.papel === 'admin' || perfil.papel === 'financeiro' || perfil.papel === 'pcp'
   const podeProduzir = perfil.papel === 'admin' || perfil.papel === 'pcp' || perfil.papel === 'financeiro'
+
+  const totalPed = Number(pedido.valor_total)
+  const totalPago = somaPagamentos(pagamentos.map((p) => ({ valor: Number(p.valor) })))
+  const pctPago = percentualPago(totalPago, totalPed)
+  const saldo = saldoAReceber(totalPago, totalPed)
 
   const enderecoTxt = endereco
     ? [endereco.logradouro, endereco.numero && `Nº ${endereco.numero}`, endereco.bairro && `Bairro: ${endereco.bairro}`, [endereco.cep, endereco.cidade].filter(Boolean).join(' - '), endereco.uf].filter(Boolean).join(', ')
@@ -183,22 +192,60 @@ export default async function PedidoDetalhePage({
       {/* AÇÕES: pagamento (gate) + produção */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="p-4">
-          <h2 className="font-semibold mb-1">Pagamento</h2>
-          <p className="text-sm text-gray-500 mb-3">O pedido só entra na fila do PCP após <b>PAGO</b> (ou liberação registrada).</p>
+          <h2 className="font-semibold mb-2">Pagamento</h2>
+
+          {/* Resumo: total · pago (%) · saldo a receber */}
+          <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+              <span className="text-gray-500">Total <b className="text-grafite">R$ {fmtNum(totalPed)}</b></span>
+              <span className="text-gray-500">Pago <b className="text-verde-escuro">R$ {fmtNum(totalPago)}</b> · {fmtNum(pctPago, 0)}%</span>
+              <span className="text-gray-500">Saldo <b className={saldo > 0 ? 'text-amber-700' : 'text-verde-escuro'}>R$ {fmtNum(saldo)}</b></span>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
+              <div className="h-full rounded-full bg-verde transition-all" style={{ width: `${pctPago}%` }} />
+            </div>
+          </div>
+
+          {/* Pagamentos registrados */}
+          {pagamentos.length > 0 && (
+            <ul className="mb-3 divide-y divide-gray-100 text-sm">
+              {pagamentos.map((p) => (
+                <li key={p.id} className="flex items-center justify-between py-1.5">
+                  <span className="text-gray-600">
+                    {p.tipo === 'ENTRADA' ? 'Entrada' : 'Parcela'}
+                    {p.data ? ` · ${fmtDataSo(p.data)}` : ''}
+                    {p.observacoes ? ` · ${p.observacoes}` : ''}
+                  </span>
+                  <span className="font-semibold text-gray-800">R$ {fmtNum(Number(p.valor))}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
           {podeAgirPagamento ? (
-            <PagamentoAcoes
-              pedidoId={pedido.id}
-              numero={pedido.numero}
-              valorTotal={`R$ ${fmtNum(Number(pedido.valor_total))}`}
-              opcoes={(['PENDENTE', 'PARCIAL', 'PAGO'] as const).map((s) => ({
-                status: s,
-                label: PAGAMENTO_BADGE[s].label,
-                atual: pedido.status_pagamento === s,
-              }))}
-              action={marcarPagamento}
-            />
+            <>
+              <RegistrarPagamento pedidoId={pedido.id} saldo={saldo} action={registrarPagamento} />
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-semibold text-gray-500 hover:text-gray-700">
+                  Ajustar status manualmente
+                </summary>
+                <div className="mt-2">
+                  <PagamentoAcoes
+                    pedidoId={pedido.id}
+                    numero={pedido.numero}
+                    valorTotal={`R$ ${fmtNum(Number(pedido.valor_total))}`}
+                    opcoes={(['PENDENTE', 'PARCIAL', 'PAGO'] as const).map((s) => ({
+                      status: s,
+                      label: PAGAMENTO_BADGE[s].label,
+                      atual: pedido.status_pagamento === s,
+                    }))}
+                    action={marcarPagamento}
+                  />
+                </div>
+              </details>
+            </>
           ) : (
-            <p className="text-sm text-gray-400">Somente financeiro/PCP marcam pagamento.</p>
+            <p className="text-sm text-gray-400">Somente financeiro/PCP registram pagamento.</p>
           )}
         </Card>
 

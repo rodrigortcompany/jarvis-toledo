@@ -15,6 +15,7 @@ import {
   inserirPedidoCompleto,
   prepararItens,
 } from '@/app/painel/pedidos/shared'
+import { somaPagamentos, statusPagamento } from '@/domain/pagamento'
 import type {
   EnderecoPayload,
   ImportacaoPayload,
@@ -375,4 +376,78 @@ export async function enviarParaProducao(formData: FormData): Promise<void> {
   revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
   const n = r.opIds.length
   irCom(pedido_id, 'ok', `Pedido enviado para produção (${n} OP${n > 1 ? 's' : ''})${r.overrideUsado ? ' com override registrado' : ''}.`)
+}
+
+/**
+ * Registra um PAGAMENTO (entrada/parcela) do pedido. Recalcula o total pago, deriva
+ * o status_pagamento (PENDENTE/PARCIAL/PAGO) e, quando QUITA agora, dispara a
+ * produção sozinho (mesma cascata do PAGO). Financeiro/PCP.
+ */
+export async function registrarPagamento(formData: FormData): Promise<void> {
+  const pedido_id = String(formData.get('pedido_id') ?? '')
+  const valor = Number(String(formData.get('valor') ?? '').replace(',', '.'))
+  const tipo = String(formData.get('tipo') ?? 'PARCELA') === 'ENTRADA' ? 'ENTRADA' : 'PARCELA'
+  const dataPg = String(formData.get('data') ?? '').trim()
+  const obs = String(formData.get('observacoes') ?? '').trim()
+  if (!pedido_id) redirect(ROTA_LISTA)
+
+  let perfil: Perfil
+  try {
+    perfil = (await exigirPapel('financeiro', 'pcp')).perfil
+  } catch {
+    irCom(pedido_id, 'erro', 'Sem permissão: só financeiro/PCP registram pagamento.')
+  }
+  if (!Number.isFinite(valor) || valor <= 0) irCom(pedido_id, 'erro', 'Informe um valor de pagamento maior que zero.')
+
+  const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento, valor_total').eq('id', pedido_id).maybeSingle()
+  if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
+
+  const { error: eIns } = await db().from('toledo_pedido_pagamentos').insert({
+    pedido_id,
+    valor,
+    tipo,
+    data: /^\d{4}-\d{2}-\d{2}$/.test(dataPg) ? dataPg : null,
+    observacoes: obs || null,
+    usuario_id: perfil.user_id,
+  })
+  if (eIns) irCom(pedido_id, 'erro', `Erro ao registrar pagamento: ${eIns.message}`)
+
+  const { data: pgs } = await db().from('toledo_pedido_pagamentos').select('valor').eq('pedido_id', pedido_id)
+  const pago = somaPagamentos((pgs ?? []).map((p) => ({ valor: Number(p.valor) })))
+  const total = Number(pedido.valor_total)
+  const antes = pedido.status_pagamento as string
+  const novoStatus = statusPagamento(pago, total)
+
+  if (novoStatus !== antes) {
+    await db().from('toledo_pedidos').update({ status_pagamento: novoStatus }).eq('id', pedido_id)
+    await registrarEventoStatus({ entidade: 'pedido_pagamento', entidade_id: pedido_id, de: antes, para: novoStatus, usuario_id: perfil.user_id })
+  }
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.registrar_pagamento',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedido_id,
+    depois: { valor, tipo, pago, status: novoStatus },
+  })
+
+  // Quitou agora → dispara a produção sozinho (mesma cascata do PAGO).
+  let extra = ''
+  if (novoStatus === 'PAGO' && antes !== 'PAGO') {
+    const r = await gerarOrdensProducao(pedido_id, perfil, {})
+    if (r.ok) {
+      revalidatePath('/painel/pcp')
+      extra = ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
+    } else if (!r.jaExiste) {
+      extra = r.tipo === 'gate' ? ' ⚠️ Produção não iniciou (falta receita/cadastro).' : ` ⚠️ Falha ao iniciar produção: ${r.motivo}`
+    }
+  }
+
+  revalidatePath(ROTA_LISTA)
+  revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
+  const saldo = Math.max(0, Math.round((total - pago) * 100) / 100)
+  irCom(
+    pedido_id,
+    'ok',
+    `Pagamento de R$ ${valor.toFixed(2)} registrado. Pago R$ ${pago.toFixed(2)} de R$ ${total.toFixed(2)}${saldo > 0 ? ` · saldo R$ ${saldo.toFixed(2)}` : ' · QUITADO'}.${extra}`,
+  )
 }
