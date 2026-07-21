@@ -10,6 +10,7 @@ import { podeTransicionarOP, type StatusOP } from '@/domain/status'
 import { MOTIVOS_CANCELAMENTO, STATUS_MAQUINA_LABEL, maquinaPrecisaAviso, type StatusMaquina } from '@/domain/kanban'
 import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
 import { alocarPedidoEmCarga } from '@/app/painel/logistica/auto'
+import { aplicarConsumoTeorico } from '@/app/painel/estoque/actions'
 import type { Perfil } from '@/lib/supabase/server'
 
 export interface RespostaAcao {
@@ -68,8 +69,20 @@ async function moverUmaOP(perfil: Perfil, opId: string, para: StatusOP): Promise
   if (para === 'FINALIZADO') patch.finalizado_ts = new Date().toISOString()
   if (para === 'PENDENTE') patch.entrada_ts = null // voltou pra fila: some o carimbo
 
-  const { error } = await db().from('toledo_ordens_producao').update(patch).eq('id', opId)
+  // Guard ATÔMICO de corrida (mesmo espírito do claim da migration 011): casa o
+  // status lido. Se a OP mudou entre a leitura e o update (duplo-clique, 2 abas,
+  // 2 operadores), a 2ª chamada casa 0 linhas e aborta — nada de evento, consumo
+  // (baixa de estoque) nem carga em DOBRO.
+  const { data: mudou, error } = await db()
+    .from('toledo_ordens_producao')
+    .update(patch)
+    .eq('id', opId)
+    .eq('status', op.status)
+    .select('id')
   if (error) return { ok: false, numero, msg: `Pedido ${numero ?? '?'}: erro ao gravar (${error.message})` }
+  if (!mudou || mudou.length === 0) {
+    return { ok: false, numero, msg: `Pedido ${numero ?? '?'} já mudou de status — recarregue a tela.` }
+  }
 
   await registrarEventoStatus({
     entidade: ENTIDADE,
@@ -90,12 +103,20 @@ async function moverUmaOP(perfil: Perfil, opId: string, para: StatusOP): Promise
   if (para === 'EM_PRODUCAO') {
     await dispararNotificacao('PRODUCAO', op.pedido_id, { usuarioId: perfil.user_id })
   }
-  // Encadeamento automático: OP finalizada → se o pedido inteiro finalizou, entra
-  // sozinho numa carga automática (sem montar romaneio na mão). Best-effort.
+  // OP finalizada dispara dois encadeamentos automáticos (ambos best-effort — nunca
+  // derrubam a transição de status já gravada):
   if (para === 'FINALIZADO') {
+    // (1) baixa do estoque o consumo teórico da OP (idempotente por ref 'OP:<id>').
+    // Sem isto, estoque de bobina, custo médio/CMV e a tela de Capacidade são ficção.
+    try {
+      const rc = await aplicarConsumoTeorico(opId)
+      if (!rc.ok) console.warn('[consumo-teorico] OP', opId, '—', rc.mensagem)
+    } catch (e) {
+      console.error('[consumo-teorico] falhou', opId, e)
+    }
+    // (2) se o pedido inteiro finalizou, entra sozinho numa carga automática por cidade.
     await alocarPedidoEmCarga(op.pedido_id)
   }
-  // PENDÊNCIA (spec §7.1): FINALIZADO deve disparar consumo teórico — spec de estoque.
   return { ok: true, numero, msg: `Pedido ${numero ?? '?'} → ${ROTULO[para]}` }
 }
 
@@ -209,6 +230,12 @@ export async function cancelarOP(opId: string, motivo: string, detalhe: string):
       antes: { status: op.status },
       depois: { status: 'CANCELADO', motivo: motivoCompleto },
     })
+    // Cancelar a última OP bloqueadora pode tornar o pedido "totalmente finalizado"
+    // (as OPs ativas restantes já em FINALIZADO). Como o gatilho normal da carga é só
+    // o ramo FINALIZADO de moverUmaOP, disparamos aqui também — senão o pedido ficaria
+    // preso fora da logística. Best-effort: auto.ts é try/catch e reavalia pronto+carga.
+    await alocarPedidoEmCarga(op.pedido_id)
+
     revalidatePath(ROTA)
     return { ok: true, msg: `Pedido ${op.pedido?.numero ?? '?'} cancelado (${motivo})` }
   } catch (e) {

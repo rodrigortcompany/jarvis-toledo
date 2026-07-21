@@ -12,7 +12,7 @@ const NAV: { href: string; titulo: string; papeis: (Papel | 'admin')[] }[] = [
   { href: '/painel/crm', titulo: 'CRM · Comercial', papeis: ['vendedor', 'pcp', 'financeiro'] },
   { href: '/painel/comercial', titulo: 'Comercial', papeis: ['pcp'] },
   { href: '/painel/pcp', titulo: 'PCP · Produção', papeis: ['pcp', 'producao'] },
-  { href: '/painel/logistica/veiculos', titulo: 'Logística', papeis: ['logistica', 'pcp'] },
+  { href: '/painel/logistica/romaneios', titulo: 'Logística', papeis: ['logistica', 'pcp'] },
   { href: '/painel/pedidos', titulo: 'Pedidos', papeis: ['pcp', 'vendedor', 'financeiro'] },
   { href: '/painel/estoque', titulo: 'Estoque MP', papeis: ['pcp'] },
   { href: '/painel/cadastros', titulo: 'Cadastros', papeis: ['pcp'] },

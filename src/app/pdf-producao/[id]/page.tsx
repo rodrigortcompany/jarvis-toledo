@@ -294,10 +294,10 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
       <div className="pdfprod-folha">
         {/* Cabeçalho (spec §2.1) */}
         <header style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'start', columnGap: '6mm' }}>
-          {/* Logo — Q1 da spec: arte final da Toledo Metais pendente; texto por enquanto */}
+          {/* Logo oficial da Toledo Metais (colorida — para o fundo branco do papel) */}
           <div style={{ paddingTop: '1mm' }}>
-            <div style={{ fontSize: '19pt', fontWeight: 800, lineHeight: 1, letterSpacing: '0.02em' }}>TOLEDO</div>
-            <div style={{ fontSize: '10pt', fontWeight: 700, letterSpacing: '0.42em', color: '#b91c1c' }}>METAIS</div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '15mm', width: 'auto', display: 'block' }} />
           </div>
 
           <div style={{ textAlign: 'center' }}>

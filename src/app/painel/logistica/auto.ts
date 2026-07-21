@@ -15,8 +15,10 @@ async function cidadeDoPedido(pedidoId: string): Promise<string> {
 
 async function pedidoTotalmenteFinalizado(pedidoId: string): Promise<boolean> {
   const { data } = await db().from('toledo_ordens_producao').select('status').eq('pedido_id', pedidoId)
-  const ops = data ?? []
-  return ops.length > 0 && ops.every((o) => o.status === 'FINALIZADO')
+  // OPs canceladas NÃO contam: um item cancelado não pode prender o pedido inteiro
+  // fora da carga para sempre. Pronto = todas as OPs ATIVAS finalizaram (e há ≥1).
+  const ativas = (data ?? []).filter((o) => o.status !== 'CANCELADO')
+  return ativas.length > 0 && ativas.every((o) => o.status === 'FINALIZADO')
 }
 
 async function jaEmCargaAtiva(pedidoId: string): Promise<boolean> {

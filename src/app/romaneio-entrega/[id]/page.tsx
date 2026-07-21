@@ -237,10 +237,16 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
       <div className="rom-folha">
         {/* Cabeçalho em caixa */}
         <header style={{ border: '2px solid #000', padding: '5mm 6mm' }}>
-          <div style={{ fontSize: '26pt', fontWeight: 800, lineHeight: 1.05, letterSpacing: '0.01em' }}>
-            ROMANEIO DE ENTREGA
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6mm' }}>
+            <div>
+              <div style={{ fontSize: '26pt', fontWeight: 800, lineHeight: 1.05, letterSpacing: '0.01em' }}>
+                ROMANEIO DE ENTREGA
+              </div>
+              <div style={{ fontSize: '20pt', fontWeight: 700, marginTop: '1mm' }}>Nº {numeroRomaneio(romaneio.id)}</div>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '14mm', width: 'auto', flexShrink: 0 }} />
           </div>
-          <div style={{ fontSize: '20pt', fontWeight: 700, marginTop: '1mm' }}>Nº {numeroRomaneio(romaneio.id)}</div>
           <div
             style={{
               display: 'grid',

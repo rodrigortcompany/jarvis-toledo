@@ -54,12 +54,20 @@ export default async function RomaneiosPage({
         titulo="Romaneios"
         sub="Cargas dos caminhões — cada avanço de status avisa o cliente"
         acoes={
-          <Link
-            href="/painel/logistica/romaneios/nova"
-            className="inline-block rounded-lg bg-verde px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-verde-escuro"
-          >
-            ＋ Novo romaneio
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/painel/logistica/veiculos"
+              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Frota
+            </Link>
+            <Link
+              href="/painel/logistica/romaneios/nova"
+              className="inline-block rounded-lg bg-verde px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-verde-escuro"
+            >
+              ＋ Novo romaneio
+            </Link>
+          </div>
         }
       />
 

@@ -8,6 +8,7 @@ import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
 import { enviarParaProducao, marcarPagamento } from '@/app/painel/pedidos/actions'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
+import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
 
 interface MedidaRow {
   quantidade: number
@@ -185,24 +186,17 @@ export default async function PedidoDetalhePage({
           <h2 className="font-semibold mb-1">Pagamento</h2>
           <p className="text-sm text-gray-500 mb-3">O pedido só entra na fila do PCP após <b>PAGO</b> (ou liberação registrada).</p>
           {podeAgirPagamento ? (
-            <div className="flex flex-wrap gap-2">
-              {(['PENDENTE', 'PARCIAL', 'PAGO'] as const).map((s) => {
-                const b = PAGAMENTO_BADGE[s]
-                const atual = pedido.status_pagamento === s
-                return (
-                  <form key={s} action={marcarPagamento}>
-                    <input type="hidden" name="pedido_id" value={pedido.id} />
-                    <input type="hidden" name="status" value={s} />
-                    <button
-                      disabled={atual}
-                      className={`rounded-lg px-3.5 py-2 text-sm font-semibold border transition ${atual ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-default' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}
-                    >
-                      {atual ? `● ${b.label}` : `Marcar ${b.label}`}
-                    </button>
-                  </form>
-                )
-              })}
-            </div>
+            <PagamentoAcoes
+              pedidoId={pedido.id}
+              numero={pedido.numero}
+              valorTotal={`R$ ${fmtNum(Number(pedido.valor_total))}`}
+              opcoes={(['PENDENTE', 'PARCIAL', 'PAGO'] as const).map((s) => ({
+                status: s,
+                label: PAGAMENTO_BADGE[s].label,
+                atual: pedido.status_pagamento === s,
+              }))}
+              action={marcarPagamento}
+            />
           ) : (
             <p className="text-sm text-gray-400">Somente financeiro/PCP marcam pagamento.</p>
           )}
