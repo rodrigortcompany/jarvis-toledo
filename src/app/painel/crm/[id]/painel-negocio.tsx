@@ -16,12 +16,31 @@ import {
   rotuloEtapa,
   statusTarefa,
   dataCurta,
+  subtotalProdutoCRM,
+  somaSubtotais,
   type EtapaFunil,
   type MotivoPerda,
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
-import { moverEtapa, adicionarAtividade, alternarTarefa, editarTarefa, excluirTarefa } from '@/app/painel/crm/actions'
+import {
+  moverEtapa,
+  adicionarAtividade,
+  alternarTarefa,
+  editarTarefa,
+  excluirTarefa,
+  adicionarProdutoNegocio,
+  removerProdutoNegocio,
+  editarNegocio,
+} from '@/app/painel/crm/actions'
 import type { NovaAtividadePayload } from '@/app/painel/crm/tipos'
+
+// Formatação de R$ no client (helper local — sem importar server-only utils).
+const NUM_BR = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function reais(n: number): string {
+  return `R$ ${NUM_BR.format(Number.isFinite(n) ? n : 0)}`
+}
+// Marcador do Select para "item fora do catálogo" (descrição livre).
+const ITEM_LIVRE = '__livre__'
 
 export interface AtividadeView {
   id: string
@@ -38,10 +57,37 @@ interface NegocioResumo {
   id: string
   etapa: EtapaFunil
   temPedido: boolean
+  origem: string | null
+  cidade: string | null
+  contatoNome: string | null
+  contatoTelefone: string | null
+  valorEstimado: number | null
+  previsaoFechamento: string | null
+}
+
+/** Produto anexado ao negócio (view client — espelha ProdutoNegocioRow do shared). */
+export interface ProdutoNegocioView {
+  id: string
+  produtoNome: string | null
+  descricao: string | null
+  quantidade_m2: number
+  preco_m2: number | null
+  desconto_pct: number
+  subtotal: number
+}
+
+/** Item do catálogo com o preço vigente hoje (view client — espelha CatalogoProdutoCRM). */
+export interface CatalogoProdutoView {
+  id: string
+  nome: string
+  tipo: string
+  precoM2: number | null
 }
 
 interface Props {
   negocio: NegocioResumo
+  produtos: ProdutoNegocioView[]
+  catalogo: CatalogoProdutoView[]
   atividades: AtividadeView[]
   hoje: string
 }
@@ -92,12 +138,16 @@ const STATUS_TAREFA = {
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export function PainelNegocio({ negocio, atividades, hoje }: Props) {
+export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
   const [perdendo, setPerdendo] = useState(false)
   const [editando, setEditando] = useState<AtividadeView | null>(null)
+  const [editandoNegocio, setEditandoNegocio] = useState(false)
+
+  const temProdutos = produtos.length > 0
+  const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
 
   function aplicar(fn: () => Promise<{ ok: boolean; texto: string }>) {
     iniciar(async () => {
@@ -138,6 +188,48 @@ export function PainelNegocio({ negocio, atividades, hoje }: Props) {
     })
   }
 
+  function adicionarProduto(
+    entrada: {
+      produto_id: string | null
+      descricao: string | null
+      quantidade_m2: number
+      preco_m2: number | null
+      desconto_pct: number
+    },
+    aoSucesso: () => void,
+  ) {
+    aplicar(async () => {
+      const r = await adicionarProdutoNegocio({ negocio_id: negocio.id, ...entrada })
+      if (r.ok) {
+        aoSucesso()
+        return { ok: true, texto: 'Produto adicionado.' }
+      }
+      return { ok: false, texto: r.erro }
+    })
+  }
+
+  function removerProduto(produtoNegocioId: string) {
+    aplicar(async () => {
+      const r = await removerProdutoNegocio(negocio.id, produtoNegocioId)
+      return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  function salvarNegocio(dados: {
+    origem: string | null
+    cidade: string | null
+    contato_nome: string | null
+    contato_telefone: string | null
+    valor_estimado: number | null
+    previsao_fechamento: string | null
+  }) {
+    setEditandoNegocio(false)
+    aplicar(async () => {
+      const r = await editarNegocio({ negocio_id: negocio.id, ...dados })
+      return { ok: r.ok, texto: r.msg }
+    })
+  }
+
   return (
     <div className="space-y-6">
       {msg && (
@@ -153,6 +245,13 @@ export function PainelNegocio({ negocio, atividades, hoje }: Props) {
           </button>
         </div>
       )}
+
+      {/* Editar os dados comerciais do negócio (abre o Modal local) */}
+      <div className="flex justify-end">
+        <Btn type="button" variante="secundario" disabled={pendente} onClick={() => setEditandoNegocio(true)}>
+          Editar dados
+        </Btn>
+      </div>
 
       {/* Barra de etapa */}
       <Card className="p-4">
@@ -205,6 +304,52 @@ export function PainelNegocio({ negocio, atividades, hoje }: Props) {
         )}
       </Card>
 
+      {/* Produtos do negócio — compõem o valor estimado (soma dos subtotais) */}
+      <Card className="p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Produtos do negócio</h2>
+          <span className="text-sm font-bold text-grafite">
+            Total: <span className="text-verde-escuro">{reais(totalProdutos)}</span>
+          </span>
+        </div>
+
+        {produtos.length === 0 ? (
+          <Vazio msg="Nenhum produto anexado. Adicione abaixo para compor o valor do negócio." />
+        ) : (
+          <ul className="mb-4 divide-y divide-gray-100">
+            {produtos.map((p) => (
+              <li key={p.id} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-gray-800">
+                    {p.produtoNome ?? p.descricao ?? 'Item'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    {NUM_BR.format(p.quantidade_m2)} m² × {p.preco_m2 != null ? reais(p.preco_m2) : '—'}/m²
+                    {p.desconto_pct > 0 ? ` · ${NUM_BR.format(p.desconto_pct)}% desc.` : ''}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="text-sm font-semibold text-gray-800">{reais(p.subtotal)}</span>
+                  <button
+                    type="button"
+                    disabled={pendente}
+                    onClick={() => {
+                      if (window.confirm('Remover este produto do negócio?')) removerProduto(p.id)
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-gray-400 transition hover:text-red-600 disabled:opacity-50"
+                  >
+                    <Icone d={ICONE.fechar} className="h-3.5 w-3.5" />
+                    Remover
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <FormProduto catalogo={catalogo} pendente={pendente} onAdicionar={adicionarProduto} />
+      </Card>
+
       {/* Registrar atividade */}
       <FormAtividade
         negocioId={negocio.id}
@@ -254,6 +399,16 @@ export function PainelNegocio({ negocio, atividades, hoje }: Props) {
           pendente={pendente}
           onFechar={() => setEditando(null)}
           onSalvar={salvarEdicao}
+        />
+      )}
+
+      {editandoNegocio && (
+        <ModalEditarNegocio
+          negocio={negocio}
+          temProdutos={temProdutos}
+          pendente={pendente}
+          onFechar={() => setEditandoNegocio(false)}
+          onSalvar={salvarNegocio}
         />
       )}
     </div>
@@ -537,6 +692,241 @@ function ModalEditarTarefa({
       </label>
       {erroLocal && <p className="mt-2 text-sm text-red-700">{erroLocal}</p>}
       <div className="mt-4 flex justify-end gap-2">
+        <Btn type="button" variante="fantasma" onClick={onFechar}>
+          Cancelar
+        </Btn>
+        <Btn type="button" disabled={pendente} onClick={salvar}>
+          Salvar
+        </Btn>
+      </div>
+    </Modal>
+  )
+}
+
+// ── Formulário: anexar produto (catálogo ou item livre) ──────────────────────
+
+function FormProduto({
+  catalogo,
+  pendente,
+  onAdicionar,
+}: {
+  catalogo: CatalogoProdutoView[]
+  pendente: boolean
+  onAdicionar: (
+    entrada: {
+      produto_id: string | null
+      descricao: string | null
+      quantidade_m2: number
+      preco_m2: number | null
+      desconto_pct: number
+    },
+    aoSucesso: () => void,
+  ) => void
+}) {
+  const [produtoId, setProdutoId] = useState('') // '' = escolher, ITEM_LIVRE = item livre
+  const [descricao, setDescricao] = useState('')
+  const [preco, setPreco] = useState('') // R$/m² editável
+  const [quantidade, setQuantidade] = useState('')
+  const [desconto, setDesconto] = useState('')
+  const [erroLocal, setErroLocal] = useState<string | null>(null)
+
+  const ehLivre = produtoId === ITEM_LIVRE
+
+  function escolherProduto(valor: string) {
+    setProdutoId(valor)
+    setErroLocal(null)
+    // Ao escolher um produto do catálogo, puxa o preço vigente para o Input editável.
+    if (valor && valor !== ITEM_LIVRE) {
+      const item = catalogo.find((c) => c.id === valor)
+      setPreco(item?.precoM2 != null ? String(item.precoM2) : '')
+    } else if (valor === ITEM_LIVRE) {
+      setPreco('')
+    }
+  }
+
+  const qtdNum = Number(quantidade.replace(',', '.'))
+  const precoNum = preco.trim() ? Number(preco.replace(',', '.')) : null
+  const descNum = desconto.trim() ? Number(desconto.replace(',', '.')) : 0
+  const subtotalVivo = subtotalProdutoCRM(
+    Number.isFinite(qtdNum) ? qtdNum : 0,
+    precoNum != null && Number.isFinite(precoNum) ? precoNum : null,
+    Number.isFinite(descNum) ? descNum : 0,
+  )
+
+  function limpar() {
+    setProdutoId('')
+    setDescricao('')
+    setPreco('')
+    setQuantidade('')
+    setDesconto('')
+  }
+
+  function enviar(e: React.FormEvent) {
+    e.preventDefault()
+    setErroLocal(null)
+    if (!produtoId) {
+      setErroLocal('Escolha um produto do catálogo ou "Item livre".')
+      return
+    }
+    if (ehLivre && !descricao.trim()) {
+      setErroLocal('Descreva o item livre.')
+      return
+    }
+    if (!Number.isFinite(qtdNum) || qtdNum <= 0) {
+      setErroLocal('Informe a quantidade em m².')
+      return
+    }
+    onAdicionar(
+      {
+        produto_id: ehLivre ? null : produtoId,
+        descricao: ehLivre ? descricao.trim() : null,
+        quantidade_m2: qtdNum,
+        preco_m2: precoNum != null && Number.isFinite(precoNum) ? precoNum : null,
+        desconto_pct: Number.isFinite(descNum) ? descNum : 0,
+      },
+      limpar,
+    )
+  }
+
+  return (
+    <form onSubmit={enviar} className="rounded-xl border border-dashed border-gray-200 p-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block sm:col-span-2">
+          <Label>Produto</Label>
+          <Select value={produtoId} onChange={(e) => escolherProduto(e.target.value)}>
+            <option value="">Escolha um produto…</option>
+            {catalogo.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+                {c.precoM2 != null ? ` — ${reais(c.precoM2)}/m²` : ' — sem preço'}
+              </option>
+            ))}
+            <option value={ITEM_LIVRE}>Item livre (fora do catálogo)</option>
+          </Select>
+        </label>
+
+        {ehLivre && (
+          <label className="block sm:col-span-2">
+            <Label>Descrição do item</Label>
+            <Input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: telha especial sob medida" />
+          </label>
+        )}
+
+        <label className="block">
+          <Label>Quantidade (m²)</Label>
+          <Input type="number" inputMode="decimal" min="0" step="0.01" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} placeholder="0,00" />
+        </label>
+        <label className="block">
+          <Label>Preço R$/m²</Label>
+          <Input type="number" inputMode="decimal" min="0" step="0.01" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="0,00" />
+        </label>
+        <label className="block">
+          <Label>Desconto (%)</Label>
+          <Input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} placeholder="0" />
+        </label>
+        <div className="flex flex-col justify-end">
+          <Label>Subtotal</Label>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-verde-escuro">
+            {reais(subtotalVivo)}
+          </div>
+        </div>
+      </div>
+
+      {erroLocal && <p className="mt-2 text-sm text-red-700">{erroLocal}</p>}
+      <div className="mt-3 flex justify-end">
+        <Btn type="submit" disabled={pendente}>
+          Adicionar produto
+        </Btn>
+      </div>
+    </form>
+  )
+}
+
+// ── Modal: editar os dados comerciais do negócio ─────────────────────────────
+
+function ModalEditarNegocio({
+  negocio,
+  temProdutos,
+  pendente,
+  onFechar,
+  onSalvar,
+}: {
+  negocio: NegocioResumo
+  temProdutos: boolean
+  pendente: boolean
+  onFechar: () => void
+  onSalvar: (dados: {
+    origem: string | null
+    cidade: string | null
+    contato_nome: string | null
+    contato_telefone: string | null
+    valor_estimado: number | null
+    previsao_fechamento: string | null
+  }) => void
+}) {
+  const [origem, setOrigem] = useState(negocio.origem ?? '')
+  const [cidade, setCidade] = useState(negocio.cidade ?? '')
+  const [contatoNome, setContatoNome] = useState(negocio.contatoNome ?? '')
+  const [contatoTelefone, setContatoTelefone] = useState(negocio.contatoTelefone ?? '')
+  const [previsao, setPrevisao] = useState(negocio.previsaoFechamento ? String(negocio.previsaoFechamento).slice(0, 10) : '')
+  const [valor, setValor] = useState(negocio.valorEstimado != null ? String(negocio.valorEstimado) : '')
+
+  function salvar() {
+    const valorNum = valor.trim() ? Number(valor.replace(',', '.')) : null
+    onSalvar({
+      origem: origem.trim() || null,
+      cidade: cidade.trim() || null,
+      contato_nome: contatoNome.trim() || null,
+      contato_telefone: contatoTelefone.trim() || null,
+      // valor_estimado é ignorado no server quando há produtos (calculado por eles)
+      valor_estimado: temProdutos ? null : valorNum != null && Number.isFinite(valorNum) ? valorNum : null,
+      previsao_fechamento: previsao || null,
+    })
+  }
+
+  return (
+    <Modal onFechar={onFechar}>
+      <h3 className="text-base font-bold text-grafite">Editar negócio</h3>
+      <p className="mt-1 text-sm text-gray-500">Ajuste os dados comerciais do negócio.</p>
+
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block">
+          <Label>Contato</Label>
+          <Input value={contatoNome} onChange={(e) => setContatoNome(e.target.value)} placeholder="Nome do contato" />
+        </label>
+        <label className="block">
+          <Label>Telefone</Label>
+          <Input value={contatoTelefone} onChange={(e) => setContatoTelefone(e.target.value)} placeholder="(00) 00000-0000" />
+        </label>
+        <label className="block">
+          <Label>Origem</Label>
+          <Input value={origem} onChange={(e) => setOrigem(e.target.value)} placeholder="Ex.: indicação, Google" />
+        </label>
+        <label className="block">
+          <Label>Cidade</Label>
+          <Input value={cidade} onChange={(e) => setCidade(e.target.value)} placeholder="Cidade" />
+        </label>
+        <label className="block">
+          <Label>Previsão de fechamento</Label>
+          <Input type="date" value={previsao} onChange={(e) => setPrevisao(e.target.value)} />
+        </label>
+        <label className="block">
+          <Label>Valor estimado (R$)</Label>
+          <Input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            value={temProdutos ? '' : valor}
+            onChange={(e) => setValor(e.target.value)}
+            disabled={temProdutos}
+            placeholder="0,00"
+          />
+          {temProdutos && <p className="mt-1 text-xs text-gray-400">Calculado pelos produtos anexados.</p>}
+        </label>
+      </div>
+
+      <div className="mt-5 flex justify-end gap-2">
         <Btn type="button" variante="fantasma" onClick={onFechar}>
           Cancelar
         </Btn>

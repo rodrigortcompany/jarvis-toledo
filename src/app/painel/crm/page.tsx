@@ -7,7 +7,7 @@
 
 import Link from 'next/link'
 import { db, fmtNum } from '@/lib/data'
-import { Btn, Card, Kpi, PageHeader, Select } from '@/components/ui'
+import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
 import {
   agruparFunil,
   contarTarefasAbertas,
@@ -60,10 +60,19 @@ function paraCard(r: NegocioBoardRow): CardNegocio {
 
 const FUNIS_VALIDOS = new Set(TIPOS_FUNIL.map((t) => t.valor))
 
+/** Normaliza texto para busca tolerante a acentos/caixa. */
+function semAcento(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim()
+}
+
 export default async function CrmPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vendedor?: string; funil?: string }>
+  searchParams: Promise<{ vendedor?: string; funil?: string; busca?: string; origem?: string; valorMin?: string }>
 }) {
   const { perfil } = await guardCRM()
   const gestao = podeGerirFunil(perfil)
@@ -140,8 +149,31 @@ export default async function CrmPage({
   ])
   if (rBoard.error) throw new Error(`Erro ao carregar o funil: ${rBoard.error.message}`)
 
-  const cards = ((rBoard.data ?? []) as unknown as NegocioBoardRow[]).map(paraCard)
-  const colunas = agruparFunil(cards, hoje)
+  // Escopo já travado na query (filtroVendedor) — a busca/origem/valor abaixo só
+  // ESTREITA o que já está no escopo; jamais afrouxa (anti-IDOR preservado).
+  const cardsEscopo = ((rBoard.data ?? []) as unknown as NegocioBoardRow[]).map(paraCard)
+
+  // Opções de origem: distintas dentro do escopo carregado (uma vendedora nunca
+  // enxerga origens de carteira alheia — elas nem chegam no payload dela).
+  const origensDisponiveis = Array.from(
+    new Set(cardsEscopo.map((c) => c.origem).filter((o): o is string => !!o && o.trim() !== '')),
+  ).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+
+  // Filtros leves aplicados em memória sobre o escopo (sem tocar nos KPIs, que
+  // seguem refletindo o escopo inteiro — vendedor/funil).
+  const busca = (sp.busca ?? '').trim()
+  const buscaNorm = semAcento(busca)
+  const filtroOrigem = sp.origem && origensDisponiveis.includes(sp.origem) ? sp.origem : null
+  const valorMinNum = sp.valorMin != null && sp.valorMin.trim() !== '' ? Number(sp.valorMin) : NaN
+  const filtroValorMin = Number.isFinite(valorMinNum) && valorMinNum > 0 ? valorMinNum : null
+
+  const cardsFiltrados = cardsEscopo.filter((c) => {
+    if (buscaNorm && !semAcento(`${c.cliente} ${c.telefone ?? ''}`).includes(buscaNorm)) return false
+    if (filtroOrigem && c.origem !== filtroOrigem) return false
+    if (filtroValorMin != null && (c.valorEstimado ?? 0) < filtroValorMin) return false
+    return true
+  })
+  const colunas = agruparFunil(cardsFiltrados, hoje)
 
   const vendedoras: VendedoraRow[] = ((rVendedoras.data ?? []) as unknown as VendedoraRow[]).map((v) => ({
     user_id: v.user_id,
@@ -155,7 +187,7 @@ export default async function CrmPage({
   }))
 
   // KPIs — ativos = tudo que está no board menos os já vendidos.
-  const ativos = cards.filter((c) => c.etapa !== 'VENDIDO')
+  const ativos = cardsEscopo.filter((c) => c.etapa !== 'VENDIDO')
   const leadsAbertos = ativos.length
   const valorFunil = ativos.reduce((s, c) => s + (c.valorEstimado ?? 0), 0)
   const vendidosMes = rVendidos.count ?? 0
@@ -170,23 +202,31 @@ export default async function CrmPage({
         titulo="Funil de Vendas"
         sub={gestao ? 'CRM comercial — todas as vendedoras' : 'CRM comercial — minha carteira'}
         acoes={
-          <Link
-            href="/painel/crm/tarefas"
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-          >
-            Tarefas do dia
-            {fila.hoje > 0 && (
-              <span className="inline-flex items-center rounded bg-verde-claro px-1.5 py-0.5 text-[11px] font-bold text-verde-escuro tnum">
-                {fila.hoje} hoje
-              </span>
-            )}
-            {fila.atrasadas > 0 && (
-              <span className="inline-flex items-center rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-700 tnum">
-                {fila.atrasadas} atrasada{fila.atrasadas === 1 ? '' : 's'}
-              </span>
-            )}
-            {totalTarefas === 0 && <span className="text-[11px] font-bold text-gray-400">em dia</span>}
-          </Link>
+          <>
+            <Link
+              href="/painel/crm/produtos"
+              className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Produtos
+            </Link>
+            <Link
+              href="/painel/crm/tarefas"
+              className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Tarefas
+              {fila.hoje > 0 && (
+                <span className="inline-flex items-center rounded bg-verde-claro px-1.5 py-0.5 text-[11px] font-bold text-verde-escuro tnum">
+                  {fila.hoje} hoje
+                </span>
+              )}
+              {fila.atrasadas > 0 && (
+                <span className="inline-flex items-center rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-700 tnum">
+                  {fila.atrasadas} atrasada{fila.atrasadas === 1 ? '' : 's'}
+                </span>
+              )}
+              {totalTarefas === 0 && <span className="text-[11px] font-bold text-gray-400">em dia</span>}
+            </Link>
+          </>
         }
       />
 
@@ -198,44 +238,80 @@ export default async function CrmPage({
         <Kpi titulo="Perdidos no mês" valor={String(perdidosMes)} v="vermelho" />
       </div>
 
-      {/* Filtros de gestão (por vendedora) + funil (novo x recorrência) */}
-      {(gestao || filtroFunil) && (
-        <Card className="mb-6 p-4">
-          <form method="get" action="/painel/crm" className="flex flex-wrap items-end gap-2">
-            {gestao && (
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Vendedora</span>
-                <Select name="vendedor" defaultValue={sp.vendedor ?? ''} className="w-52">
-                  <option value="">Todas as vendedoras</option>
-                  {vendedoras.map((v) => (
-                    <option key={v.user_id} value={v.user_id}>
-                      {v.nome}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-            )}
+      {/* Busca + filtros. A busca por texto/origem/valor é pra todos; o filtro por
+          vendedora só aparece pra gestão (escopoVendedor === null) — a vendedora
+          fica travada na própria carteira (anti-IDOR). Tudo via GET (searchParams). */}
+      <Card className="mb-6 p-4">
+        <form method="get" action="/painel/crm" className="flex flex-wrap items-end gap-2">
+          <label className="block grow">
+            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Buscar</span>
+            <Input
+              name="busca"
+              defaultValue={sp.busca ?? ''}
+              placeholder="Cliente, contato ou telefone…"
+              className="min-w-52"
+              autoComplete="off"
+            />
+          </label>
+          {gestao && (
             <label className="block">
-              <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Funil</span>
-              <Select name="funil" defaultValue={sp.funil ?? ''} className="w-48">
-                <option value="">Os dois funis</option>
-                {TIPOS_FUNIL.map((t) => (
-                  <option key={t.valor} value={t.valor}>
-                    {t.rotulo}
+              <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Vendedora</span>
+              <Select name="vendedor" defaultValue={sp.vendedor ?? ''} className="w-52">
+                <option value="">Todas as vendedoras</option>
+                {vendedoras.map((v) => (
+                  <option key={v.user_id} value={v.user_id}>
+                    {v.nome}
                   </option>
                 ))}
               </Select>
             </label>
-            <Btn variante="secundario">Filtrar</Btn>
-            <Link
-              href="/painel/crm"
-              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-            >
-              Limpar
-            </Link>
-          </form>
-        </Card>
-      )}
+          )}
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Funil</span>
+            <Select name="funil" defaultValue={sp.funil ?? ''} className="w-48">
+              <option value="">Os dois funis</option>
+              {TIPOS_FUNIL.map((t) => (
+                <option key={t.valor} value={t.valor}>
+                  {t.rotulo}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {origensDisponiveis.length > 0 && (
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Origem</span>
+              <Select name="origem" defaultValue={filtroOrigem ?? ''} className="w-44">
+                <option value="">Todas as origens</option>
+                {origensDisponiveis.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Valor mínimo</span>
+            <Input
+              name="valorMin"
+              type="number"
+              min={0}
+              step={100}
+              inputMode="numeric"
+              defaultValue={sp.valorMin ?? ''}
+              placeholder="R$ 0"
+              className="w-32"
+            />
+          </label>
+          <Btn variante="secundario">Filtrar</Btn>
+          <Link
+            href="/painel/crm"
+            className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+          >
+            Limpar
+          </Link>
+        </form>
+      </Card>
 
       <FunilBoard colunas={colunas} vendedoras={vendedoras} clientes={clientes} podeGerir={gestao} />
     </div>

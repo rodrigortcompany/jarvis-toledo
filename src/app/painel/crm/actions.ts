@@ -7,10 +7,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
-import { podeMoverEtapa, MOTIVOS_PERDA, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
+import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
-import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ResultadoCRM, RespostaCRM } from './tipos'
+import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
 import type { Perfil } from '@/lib/supabase/server'
 
 const ROTA = '/painel/crm'
@@ -340,5 +340,108 @@ export async function alternarTarefa(atividadeId: string): Promise<RespostaCRM> 
   } catch (e) {
     if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
     return { ok: false, msg: 'Erro inesperado.' }
+  }
+}
+
+// ── Produtos do negócio (compõem o valor estimado a partir do catálogo) ──────
+
+/** Recalcula valor_estimado = soma dos subtotais dos produtos anexados. */
+async function recomputarValorEstimado(negocioId: string): Promise<void> {
+  const { data } = await db().from('toledo_negocio_produtos').select('subtotal').eq('negocio_id', negocioId)
+  const total = somaSubtotais((data ?? []).map((r) => Number(r.subtotal)))
+  await db().from('toledo_negocios').update({ valor_estimado: total, atualizado_em: new Date().toISOString() }).eq('id', negocioId)
+}
+
+export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): Promise<ResultadoCRM> {
+  try {
+    const perfil = await guard()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', payload.negocio_id).maybeSingle()
+    if (!neg) return { ok: false, erro: 'Negócio não encontrado.' }
+    if (!ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+
+    const qtd = Number(payload.quantidade_m2)
+    if (!Number.isFinite(qtd) || qtd <= 0) return { ok: false, erro: 'Informe a quantidade em m².' }
+    if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
+    const preco = payload.preco_m2 != null && Number.isFinite(payload.preco_m2) ? Number(payload.preco_m2) : null
+    const desconto = Number.isFinite(payload.desconto_pct) ? Math.min(Math.max(payload.desconto_pct, 0), 100) : 0
+    const subtotal = subtotalProdutoCRM(qtd, preco, desconto)
+
+    const { data, error } = await db()
+      .from('toledo_negocio_produtos')
+      .insert({
+        negocio_id: payload.negocio_id,
+        produto_id: payload.produto_id,
+        descricao: limpo(payload.descricao),
+        quantidade_m2: qtd,
+        preco_m2: preco,
+        desconto_pct: desconto,
+        subtotal,
+      })
+      .select('id')
+      .single()
+    if (error || !data) return { ok: false, erro: `Erro ao adicionar produto: ${error?.message ?? 'sem retorno'}` }
+
+    await recomputarValorEstimado(payload.negocio_id)
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_add', entidade: 'negocio', entidade_id: payload.negocio_id, depois: { produto_id: payload.produto_id, subtotal } })
+    revalidatePath(`${ROTA}/${payload.negocio_id}`)
+    return { ok: true, id: data.id }
+  } catch (e) {
+    return erro(e, 'Falha ao adicionar produto')
+  }
+}
+
+export async function removerProdutoNegocio(negocioId: string, produtoNegocioId: string): Promise<RespostaCRM> {
+  try {
+    const perfil = await guard()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', negocioId).maybeSingle()
+    if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, msg: 'Negócio não encontrado.' }
+
+    const { error } = await db().from('toledo_negocio_produtos').delete().eq('id', produtoNegocioId).eq('negocio_id', negocioId)
+    if (error) return { ok: false, msg: `Erro ao remover: ${error.message}` }
+
+    await recomputarValorEstimado(negocioId)
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_remover', entidade: 'negocio', entidade_id: negocioId, depois: { item: produtoNegocioId } })
+    revalidatePath(`${ROTA}/${negocioId}`)
+    return { ok: true, msg: 'Produto removido.' }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
+    return { ok: false, msg: 'Erro inesperado ao remover produto.' }
+  }
+}
+
+// ── Editar dados do negócio ──────────────────────────────────────────────────
+
+export async function editarNegocio(payload: EditarNegocioPayload): Promise<RespostaCRM> {
+  try {
+    const perfil = await guard()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', payload.negocio_id).maybeSingle()
+    if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, msg: 'Negócio não encontrado.' }
+
+    const patch: Record<string, unknown> = {
+      origem: limpo(payload.origem),
+      cidade: limpo(payload.cidade),
+      contato_nome: limpo(payload.contato_nome),
+      contato_telefone: limpo(payload.contato_telefone),
+      previsao_fechamento:
+        payload.previsao_fechamento && /^\d{4}-\d{2}-\d{2}$/.test(payload.previsao_fechamento) ? payload.previsao_fechamento : null,
+      atualizado_em: new Date().toISOString(),
+    }
+    // valor_estimado manual só vale quando NÃO há produtos anexados (senão é calculado).
+    const { count } = await db().from('toledo_negocio_produtos').select('id', { count: 'exact', head: true }).eq('negocio_id', payload.negocio_id)
+    if (!count || count === 0) {
+      const v = payload.valor_estimado
+      patch.valor_estimado = v != null && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : null
+    }
+
+    const { error } = await db().from('toledo_negocios').update(patch).eq('id', payload.negocio_id)
+    if (error) return { ok: false, msg: `Erro ao salvar: ${error.message}` }
+
+    await auditar({ usuario_id: perfil.user_id, acao: 'negocio.editar', entidade: 'negocio', entidade_id: payload.negocio_id, depois: patch })
+    revalidatePath(ROTA)
+    revalidatePath(`${ROTA}/${payload.negocio_id}`)
+    return { ok: true, msg: 'Negócio atualizado.' }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
+    return { ok: false, msg: 'Erro inesperado ao editar o negócio.' }
   }
 }

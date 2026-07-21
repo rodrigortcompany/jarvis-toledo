@@ -7,7 +7,14 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader } from '@/components/ui'
-import { guardCRM, badgeEtapa, escopoVendedor, TEMP_ESTILO } from '@/app/painel/crm/shared'
+import {
+  guardCRM,
+  badgeEtapa,
+  escopoVendedor,
+  TEMP_ESTILO,
+  catalogoProdutosCRM,
+  produtosDoNegocio,
+} from '@/app/painel/crm/shared'
 import {
   nomeNegocio,
   rotuloEtapa,
@@ -37,6 +44,7 @@ interface NegocioDetalhe {
   origem: string | null
   cidade: string | null
   valor_estimado: number | string | null
+  previsao_fechamento: string | null
   motivo_perda: string | null
   motivo_perda_obs: string | null
   pedido_id: string | null
@@ -76,7 +84,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
     .from('toledo_negocios')
     .select(
       `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade,
-       valor_estimado, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
+       valor_estimado, previsao_fechamento, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
@@ -89,7 +97,9 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
   const escopo = escopoVendedor(perfil)
   if (escopo && neg.vendedor_id !== escopo) notFound()
 
-  const [{ data: ativData }, pedido] = await Promise.all([
+  // Produtos anexados + catálogo (com preço vigente) alimentam o Card de produtos
+  // do painel client, que compõe o valor estimado do negócio.
+  const [{ data: ativData }, pedido, produtos, catalogo] = await Promise.all([
     db()
       .from('toledo_atividades_crm')
       .select('id, tipo, texto, data_tarefa, concluida, concluida_em, usuario_id, ts, autor:usuario_id(nome)')
@@ -98,6 +108,8 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
     neg.pedido_id
       ? db().from('toledo_pedidos').select('numero').eq('id', neg.pedido_id).maybeSingle()
       : Promise.resolve({ data: null }),
+    produtosDoNegocio(id),
+    catalogoProdutosCRM(),
   ])
 
   const atividades: AtividadeView[] = ((ativData ?? []) as unknown as AtividadeRaw[]).map((a) => ({
@@ -214,9 +226,21 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         </Card>
       )}
 
-      {/* Ações interativas: mover etapa, registrar atividade, timeline */}
+      {/* Ações interativas: mover etapa, produtos, editar dados, atividade, timeline */}
       <PainelNegocio
-        negocio={{ id: neg.id, etapa: neg.etapa, temPedido }}
+        negocio={{
+          id: neg.id,
+          etapa: neg.etapa,
+          temPedido,
+          origem: neg.origem,
+          cidade: neg.cidade,
+          contatoNome: neg.contato_nome,
+          contatoTelefone: neg.contato_telefone,
+          valorEstimado: neg.valor_estimado != null ? Number(neg.valor_estimado) : null,
+          previsaoFechamento: neg.previsao_fechamento,
+        }}
+        produtos={produtos}
+        catalogo={catalogo}
         atividades={atividades}
         hoje={hoje}
       />

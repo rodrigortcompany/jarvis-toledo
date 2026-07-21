@@ -27,7 +27,7 @@ import {
   type EtapaFunil,
   type MotivoPerda,
 } from '@/domain/crm'
-import { TEMP_ESTILO } from './estilos'
+import { BOARD, TEMP_ESTILO } from './estilos'
 import type { VendedoraRow } from './shared'
 import { criarNegocio, moverEtapa } from './actions'
 import type { NovoNegocioPayload } from './tipos'
@@ -213,13 +213,16 @@ function ColunaFunilBoard({
   onPerder: (c: CardNegocio) => void
 }) {
   return (
-    <div className="w-72 shrink-0">
-      <div className="mb-3 rounded-xl bg-grafite px-3.5 py-2.5 text-white">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-bold uppercase tracking-wide">{coluna.rotulo}</span>
-          <Badge v={coluna.cor}>{coluna.n}</Badge>
+    <div className={BOARD.coluna}>
+      <div className={BOARD.header}>
+        <div className={BOARD.headerAcento} />
+        <div className={BOARD.headerConteudo}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={BOARD.headerTitulo}>{coluna.rotulo}</span>
+            <Badge v={coluna.cor}>{coluna.n}</Badge>
+          </div>
+          <div className={BOARD.headerValor}>{BRL.format(coluna.valor)}</div>
         </div>
-        <div className="mt-0.5 text-[11px] text-white/60 tnum">{BRL.format(coluna.valor)}</div>
       </div>
 
       {coluna.n === 0 ? (

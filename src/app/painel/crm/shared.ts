@@ -3,7 +3,7 @@
 // e actions do módulo. Regra pura vive em src/domain/crm.ts.
 
 import { redirect } from 'next/navigation'
-import { exigirPapel } from '@/lib/data'
+import { db, exigirPapel } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import type { BadgeVariante } from '@/components/ui'
 import { corEtapa, type EtapaFunil } from '@/domain/crm'
@@ -87,4 +87,74 @@ export interface VendedoraRow {
   nome: string
   papel: string
   ativo: boolean
+}
+
+// ── Catálogo de produtos + produtos do negócio (Onda 1: valor por produto) ───
+
+export interface CatalogoProdutoCRM {
+  id: string
+  nome: string
+  tipo: string
+  precoM2: number | null
+}
+
+/** Hoje no fuso da fábrica (YYYY-MM-DD) — vigência da tabela de preço. */
+function diaSPcrm(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+}
+
+/** Catálogo de produtos com o preço VIGENTE hoje (para anexar ao negócio). */
+export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
+  const hoje = diaSPcrm()
+  const [{ data: prods }, { data: precos }] = await Promise.all([
+    db().from('toledo_produtos').select('id, nome, tipo').order('nome'),
+    db()
+      .from('toledo_tabela_preco')
+      .select('produto_id, preco_m2, vigencia_inicio, vigencia_fim')
+      .lte('vigencia_inicio', hoje)
+      .order('vigencia_inicio', { ascending: false }),
+  ])
+  const precoPorProduto = new Map<string, number>()
+  for (const p of precos ?? []) {
+    if (p.vigencia_fim != null && String(p.vigencia_fim) < hoje) continue
+    if (!precoPorProduto.has(p.produto_id as string)) precoPorProduto.set(p.produto_id as string, Number(p.preco_m2))
+  }
+  return (prods ?? []).map((p) => ({
+    id: p.id as string,
+    nome: p.nome as string,
+    tipo: p.tipo as string,
+    precoM2: precoPorProduto.get(p.id as string) ?? null,
+  }))
+}
+
+export interface ProdutoNegocioRow {
+  id: string
+  produto_id: string | null
+  produtoNome: string | null
+  descricao: string | null
+  quantidade_m2: number
+  preco_m2: number | null
+  desconto_pct: number
+  subtotal: number
+}
+
+/** Produtos anexados a um negócio (com o nome do produto do catálogo). */
+export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
+  const { data } = await db()
+    .from('toledo_negocio_produtos')
+    .select('id, produto_id, descricao, quantidade_m2, preco_m2, desconto_pct, subtotal, produto:produto_id(nome)')
+    .eq('negocio_id', negocioId)
+    .order('created_at')
+  return (
+    (data ?? []) as unknown as (Omit<ProdutoNegocioRow, 'produtoNome'> & { produto: { nome: string } | null })[]
+  ).map((r) => ({
+    id: r.id,
+    produto_id: r.produto_id,
+    produtoNome: r.produto?.nome ?? null,
+    descricao: r.descricao,
+    quantidade_m2: Number(r.quantidade_m2),
+    preco_m2: r.preco_m2 != null ? Number(r.preco_m2) : null,
+    desconto_pct: Number(r.desconto_pct),
+    subtotal: Number(r.subtotal),
+  }))
 }

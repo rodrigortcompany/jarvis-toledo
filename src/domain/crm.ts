@@ -188,4 +188,19 @@ export function nomeNegocio(c: { cliente: string | null; contatoNome: string | n
   return c.cliente || c.contatoNome || 'Sem nome'
 }
 
+// ─── Produtos do negócio (estimativa de valor a partir do catálogo) ──────────
+
+/** Subtotal de um produto anexado ao negócio: m² × preço × (1 − desconto%). Robusto a nulos. */
+export function subtotalProdutoCRM(quantidadeM2: number, precoM2: number | null, descontoPct: number): number {
+  const q = Number.isFinite(quantidadeM2) ? Math.max(0, quantidadeM2) : 0
+  const p = precoM2 != null && Number.isFinite(precoM2) ? Math.max(0, precoM2) : 0
+  const d = Number.isFinite(descontoPct) ? Math.min(Math.max(descontoPct, 0), 100) : 0
+  return Math.round(q * p * (1 - d / 100) * 100) / 100
+}
+
+/** Soma os subtotais dos produtos → valor estimado do negócio (2 casas). */
+export function somaSubtotais(subtotais: number[]): number {
+  return Math.round(subtotais.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0) * 100) / 100
+}
+
 export { dataCurta }

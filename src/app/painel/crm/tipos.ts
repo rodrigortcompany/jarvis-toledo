@@ -37,3 +37,24 @@ export interface NovaVendedoraPayload {
   senha: string
   papel: 'vendedor' | 'pcp' | 'producao' | 'logistica' | 'financeiro' | 'admin'
 }
+
+/** Anexar um produto do catálogo (ou item livre) ao negócio. */
+export interface ProdutoNegocioPayload {
+  negocio_id: string
+  produto_id: string | null
+  descricao: string | null
+  quantidade_m2: number
+  preco_m2: number | null
+  desconto_pct: number
+}
+
+/** Editar campos do negócio (dados comerciais, valor manual, previsão). */
+export interface EditarNegocioPayload {
+  negocio_id: string
+  origem: string | null
+  cidade: string | null
+  contato_nome: string | null
+  contato_telefone: string | null
+  valor_estimado: number | null
+  previsao_fechamento: string | null
+}
