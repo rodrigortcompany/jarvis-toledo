@@ -79,7 +79,6 @@ export const SETORES: SetorNav[] = [
     label: 'Logística',
     icon: IC.caminhao,
     itens: [
-      { href: '/painel/logistica/mapa', label: 'Mapa de entregas', icon: IC.mapa, papeis: ['logistica', 'pcp'] },
       { href: '/painel/logistica/romaneios', label: 'Romaneios', icon: IC.romaneio, papeis: ['logistica', 'pcp'] },
       { href: '/painel/logistica/veiculos', label: 'Frota', icon: IC.caminhao, papeis: ['logistica', 'pcp'] },
     ],

@@ -22,6 +22,7 @@ import {
   type StatusRomaneio,
 } from '@/domain/romaneio'
 import { sugerirVeiculo, type VeiculoCapacidade } from '@/domain/carga'
+import MapaEntregas from '@/app/painel/logistica/mapa-entregas'
 
 interface RomaneioDetalhe {
   id: string
@@ -40,7 +41,7 @@ interface PedidoCargaRow {
   pedido: {
     numero: number
     cliente: { nome: string } | null
-    endereco: { cidade: string | null } | null
+    endereco: { cidade: string | null; lat: number | string | null; lng: number | string | null } | null
   } | null
 }
 
@@ -68,11 +69,22 @@ export default async function RomaneioDetalhePage({
   const { data: pedData } = await db()
     .from('toledo_romaneio_pedidos')
     .select(
-      'pedido_id, ordem, pedido:pedido_id(numero, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade))',
+      'pedido_id, ordem, pedido:pedido_id(numero, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade, lat, lng))',
     )
     .eq('romaneio_id', id)
     .order('ordem')
   const pedidos = (pedData ?? []) as unknown as PedidoCargaRow[]
+
+  // Mapa da carga: um pino VERDE por entrega localizada (já está na carga = pra entrega).
+  const pinsCarga = pedidos
+    .filter((p) => p.pedido?.endereco?.lat != null && p.pedido?.endereco?.lng != null)
+    .map((p) => ({
+      lat: Number(p.pedido!.endereco!.lat),
+      lng: Number(p.pedido!.endereco!.lng),
+      cor: '#23803e',
+      titulo: `Pedido Nº ${p.pedido!.numero} — ${p.pedido!.cliente?.nome ?? '—'}`,
+      sub: p.pedido!.endereco!.cidade ?? 'Sem cidade',
+    }))
 
   const info = statusInfo(rom.status)
   const proximo = proximoStatus(rom.status)
@@ -278,6 +290,17 @@ export default async function RomaneioDetalhePage({
           </Tabela>
         )}
       </Card>
+
+      {/* ── Mapa da carga ── */}
+      {pinsCarga.length > 0 && (
+        <Card className="mb-6 p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-bold text-grafite">Mapa da carga</h2>
+            <span className="text-xs text-gray-400">{pinsCarga.length} entrega(s) localizada(s)</span>
+          </div>
+          <MapaEntregas pins={pinsCarga} />
+        </Card>
+      )}
 
       {/* ── Adicionar pedido (só enquanto MONTANDO) ── */}
       {montando && (

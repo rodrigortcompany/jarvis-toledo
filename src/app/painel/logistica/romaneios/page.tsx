@@ -7,6 +7,7 @@ import { db, fmtData } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
 import { guardLogistica } from '@/app/painel/logistica/shared'
 import { statusInfo } from '@/domain/romaneio'
+import MapaEntregas from '@/app/painel/logistica/mapa-entregas'
 
 interface RomaneioLinha {
   id: string
@@ -48,6 +49,37 @@ export default async function RomaneiosPage({
   const emRota = romaneios.filter((r) => r.status === 'EM_ROTA').length
   const entregues = romaneios.filter((r) => r.status === 'ENTREGUE').length
 
+  // Mapa de entregas: verde = já numa carga ativa (pra entrega), cinza = sem carga.
+  const CARGA_ATIVA = ['MONTANDO', 'CARREGANDO', 'EM_ROTA']
+  const [rPedGeo, rVincMapa] = await Promise.all([
+    db()
+      .from('toledo_pedidos')
+      .select('id, numero, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade, lat, lng)')
+      .not('endereco_entrega_id', 'is', null),
+    db().from('toledo_romaneio_pedidos').select('pedido_id, romaneio:romaneio_id(status)'),
+  ])
+  const emCargaMapa = new Set<string>()
+  for (const v of (rVincMapa.data ?? []) as unknown as { pedido_id: string; romaneio: { status: string } | null }[]) {
+    if (v.romaneio && CARGA_ATIVA.includes(v.romaneio.status)) emCargaMapa.add(v.pedido_id)
+  }
+  const pinsMapa = ((rPedGeo.data ?? []) as unknown as {
+    id: string
+    numero: number
+    cliente: { nome: string } | null
+    endereco: { cidade: string | null; lat: number | string | null; lng: number | string | null } | null
+  }[])
+    .filter((p) => p.endereco?.lat != null && p.endereco?.lng != null)
+    .map((p) => {
+      const pra = emCargaMapa.has(p.id)
+      return {
+        lat: Number(p.endereco!.lat),
+        lng: Number(p.endereco!.lng),
+        cor: pra ? '#23803e' : '#9ca3af',
+        titulo: `Pedido Nº ${p.numero} — ${p.cliente?.nome ?? '—'}`,
+        sub: `${p.endereco!.cidade ?? 'Sem cidade'} · ${pra ? 'pra entrega' : 'sem carga'}`,
+      }
+    })
+
   return (
     <div>
       <PageHeader
@@ -83,6 +115,23 @@ export default async function RomaneiosPage({
         <Kpi titulo="Em rota" valor={String(emRota)} sub="a caminho do cliente" v="azul" />
         <Kpi titulo="Entregues" valor={String(entregues)} sub="cargas concluídas" v="verde" />
       </div>
+
+      {pinsMapa.length > 0 && (
+        <Card className="mb-6 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="font-bold text-grafite">Mapa de entregas</h2>
+            <div className="flex items-center gap-3 text-xs text-gray-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: '#23803e' }} /> pra entrega
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: '#9ca3af' }} /> sem carga
+              </span>
+            </div>
+          </div>
+          <MapaEntregas pins={pinsMapa} />
+        </Card>
+      )}
 
       {romaneios.length === 0 ? (
         <Card>
