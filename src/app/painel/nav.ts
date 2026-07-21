@@ -1,0 +1,111 @@
+// Navegação lateral (sidebar premium por setor, com cascata). Estrutura de dados
+// PURA e client-safe: o layout (Server Component) filtra por papel e passa o
+// resultado pro <Sidebar> (Client). Ícones = strings de path SVG (line icons),
+// serializáveis. Permissões por usuário (Onda seguinte) plugam neste mesmo filtro.
+
+export type PapelNav = 'admin' | 'vendedor' | 'pcp' | 'producao' | 'logistica' | 'financeiro'
+
+export interface ItemNav {
+  href: string
+  label: string
+  icon: string
+  /** [] = todos os papéis. admin sempre enxerga tudo. */
+  papeis: PapelNav[]
+}
+export interface SetorNav {
+  key: string
+  label: string
+  icon: string
+  itens: ItemNav[]
+}
+
+/** Line icons (viewBox 24, stroke). Um `d` por ícone (pode ter subpaths). */
+export const IC = {
+  inicio: 'M3 10.5 12 3l9 7.5M5 9.5V20a1 1 0 0 0 1 1h3v-6h6v6h3a1 1 0 0 0 1-1V9.5',
+  funil: 'M3 5h18l-7 8v6l-4 2v-8L3 5z',
+  produto: 'M21 8 12 3 3 8l9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8',
+  tarefa: 'M9 11l3 3 8-8M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  grafico: 'M3 3v18h18M8 17V9m5 8V5m5 12v-6',
+  fabrica: 'M2 20h20M4 20V10l5 3V10l5 3V6l5 3v11M8 20v-4h3v4',
+  estoque: 'M12 2 2 7l10 5 10-5-10-5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  caminhao: 'M1 4h13v10H1zM14 8h4l4 4v2h-8zM5.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+  romaneio: 'M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2M9 4h6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 12h8M8 16h5',
+  pedido: 'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4H6zM3 6h18M16 10a4 4 0 0 1-8 0',
+  upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 8l5-5 5 5M12 3v12',
+  relatorio: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM14 2v6h6M9 13h6M9 17h4',
+  dinheiro: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  config:
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a1.65 1.65 0 0 0 .33 1.82l.05.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.1A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.1A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.1a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.1a1.65 1.65 0 0 0-1.5 1z',
+  cadastro: 'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
+  sino: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+} as const
+
+export const SETORES: SetorNav[] = [
+  {
+    key: 'inicio',
+    label: 'Início',
+    icon: IC.inicio,
+    itens: [{ href: '/painel', label: 'Visão geral', icon: IC.inicio, papeis: [] }],
+  },
+  {
+    key: 'comercial',
+    label: 'Comercial',
+    icon: IC.funil,
+    itens: [
+      { href: '/painel/crm', label: 'Funil de vendas', icon: IC.funil, papeis: ['vendedor', 'pcp', 'financeiro'] },
+      { href: '/painel/crm/produtos', label: 'Produtos', icon: IC.produto, papeis: ['vendedor', 'pcp', 'financeiro'] },
+      { href: '/painel/crm/tarefas', label: 'Tarefas', icon: IC.tarefa, papeis: ['vendedor', 'pcp', 'financeiro'] },
+      { href: '/painel/comercial', label: 'Cadências & Vendedoras', icon: IC.users, papeis: ['pcp'] },
+      { href: '/painel/dashboards/comercial', label: 'Painel comercial', icon: IC.grafico, papeis: ['pcp', 'financeiro'] },
+    ],
+  },
+  {
+    key: 'producao',
+    label: 'Produção',
+    icon: IC.fabrica,
+    itens: [
+      { href: '/painel/pcp', label: 'Kanban PCP', icon: IC.fabrica, papeis: ['pcp', 'producao'] },
+      { href: '/painel/estoque', label: 'Estoque MP', icon: IC.estoque, papeis: ['pcp'] },
+      { href: '/painel/dashboards/producao', label: 'Painel produção', icon: IC.grafico, papeis: ['pcp', 'producao'] },
+      { href: '/painel/dashboards/estoque', label: 'Painel estoque', icon: IC.grafico, papeis: ['pcp'] },
+    ],
+  },
+  {
+    key: 'logistica',
+    label: 'Logística',
+    icon: IC.caminhao,
+    itens: [
+      { href: '/painel/logistica/romaneios', label: 'Romaneios', icon: IC.romaneio, papeis: ['logistica', 'pcp'] },
+      { href: '/painel/logistica/veiculos', label: 'Frota', icon: IC.caminhao, papeis: ['logistica', 'pcp'] },
+    ],
+  },
+  {
+    key: 'pedidos',
+    label: 'Pedidos',
+    icon: IC.pedido,
+    itens: [
+      { href: '/painel/pedidos', label: 'Pedidos', icon: IC.pedido, papeis: ['pcp', 'vendedor', 'financeiro'] },
+      { href: '/painel/pedidos/importar', label: 'Importar', icon: IC.upload, papeis: ['pcp', 'financeiro'] },
+    ],
+  },
+  {
+    key: 'financeiro',
+    label: 'Financeiro',
+    icon: IC.dinheiro,
+    itens: [
+      { href: '/painel/relatorios', label: 'Relatórios', icon: IC.relatorio, papeis: ['financeiro', 'pcp'] },
+      { href: '/painel/dashboards/financeiro', label: 'Painel financeiro', icon: IC.dinheiro, papeis: ['financeiro', 'pcp'] },
+    ],
+  },
+  {
+    key: 'config',
+    label: 'Configurações',
+    icon: IC.config,
+    itens: [
+      { href: '/painel/cadastros', label: 'Cadastros', icon: IC.cadastro, papeis: ['pcp'] },
+      { href: '/painel/notificacoes', label: 'Notificações', icon: IC.sino, papeis: ['admin'] },
+      { href: '/painel/equipe', label: 'Equipe & Permissões', icon: IC.users, papeis: ['admin'] },
+    ],
+  },
+]
