@@ -287,7 +287,7 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
           </Link>
           <span className="font-semibold truncate">PDF de Produção — Pedido Nº {pedido.numero}</span>
         </div>
-        <BotaoImprimir />
+        <BotaoImprimir pedidoId={pedido.id} />
       </div>
 
       {/* ── Folha A4 ── */}

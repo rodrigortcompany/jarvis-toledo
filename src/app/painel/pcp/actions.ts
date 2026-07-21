@@ -133,6 +133,32 @@ export async function moverStatusOP(opId: string, para: StatusOP): Promise<Respo
   }
 }
 
+/**
+ * Impressão da folha do PCP → o pedido entra "Em produção" sozinho: avança TODAS
+ * as OPs PENDENTE do pedido para EM_PRODUCAO (reusa moverUmaOP: guard atômico +
+ * evento + auditoria + aviso PRODUÇÃO ao cliente). Best-effort — nunca bloqueia a
+ * impressão; se quem imprime não for PCP/produção, apenas não move.
+ */
+export async function marcarPedidoEmProducao(pedidoId: string): Promise<RespostaAcao> {
+  try {
+    const { perfil } = await exigirPapel('pcp', 'producao')
+    const { data: ops } = await db()
+      .from('toledo_ordens_producao')
+      .select('id')
+      .eq('pedido_id', pedidoId)
+      .eq('status', 'PENDENTE')
+    let n = 0
+    for (const op of ops ?? []) {
+      const r = await moverUmaOP(perfil, op.id as string, 'EM_PRODUCAO')
+      if (r.ok) n += 1
+    }
+    revalidatePath(ROTA)
+    return { ok: n > 0, msg: n > 0 ? `${n} ordem(ns) em produção.` : 'Nenhuma ordem pendente para iniciar.' }
+  } catch (e) {
+    return tratarErro(e)
+  }
+}
+
 /** Ação em massa: "todas as <tipo> → produção" (call 08:03, spec §7.2). */
 export async function moverEmMassaOP(opIds: string[], para: StatusOP): Promise<RespostaAcao> {
   try {
