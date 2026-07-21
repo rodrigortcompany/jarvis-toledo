@@ -13,10 +13,13 @@ export interface StatusInfo {
   acao: string
 }
 
+// Régua de status (4 fases + cancelado). Rótulos pedidos pelo Rodrigo: o 1º passo
+// é SEPARAR a carga, depois CARREGAR o caminhão, EM ROTA e ENTREGUE. Os valores do
+// banco (MONTANDO/CARREGANDO/…) seguem os mesmos — mudou só o texto exibido.
 export const STATUS_ROMANEIO: StatusInfo[] = [
-  { valor: 'MONTANDO', rotulo: 'Montando', cor: 'cinza', evento: null, acao: 'Montar carga' },
-  { valor: 'CARREGANDO', rotulo: 'Carregando', cor: 'amarelo', evento: 'CARREGAMENTO', acao: 'Iniciar carregamento' },
-  { valor: 'EM_ROTA', rotulo: 'Saiu para entrega', cor: 'azul', evento: 'ROTA', acao: 'Sair para entrega' },
+  { valor: 'MONTANDO', rotulo: 'Separação', cor: 'cinza', evento: null, acao: 'Separar carga' },
+  { valor: 'CARREGANDO', rotulo: 'Carregamento', cor: 'amarelo', evento: 'CARREGAMENTO', acao: 'Iniciar carregamento' },
+  { valor: 'EM_ROTA', rotulo: 'Em rota', cor: 'azul', evento: 'ROTA', acao: 'Colocar em rota' },
   { valor: 'ENTREGUE', rotulo: 'Entregue', cor: 'verde', evento: 'ENTREGUE', acao: 'Confirmar entrega' },
   { valor: 'CANCELADO', rotulo: 'Cancelado', cor: 'vermelho', evento: null, acao: 'Cancelar' },
 ]
