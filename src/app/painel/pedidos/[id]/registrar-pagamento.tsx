@@ -3,7 +3,8 @@
 // registrarPagamento recalcula % pago/saldo, deriva o status e dispara a cascata
 // quando quita.
 
-import { Btn, Input, Label, Select } from '@/components/ui'
+import { Input, Label, Select } from '@/components/ui'
+import { BtnSubmit } from '@/components/btn-submit'
 
 export default function RegistrarPagamento({
   pedidoId,
@@ -40,7 +41,7 @@ export default function RegistrarPagamento({
         </label>
       </div>
       <div className="mt-3 flex justify-end">
-        <Btn type="submit">Registrar pagamento</Btn>
+        <BtnSubmit pendingText="Registrando…">Registrar pagamento</BtnSubmit>
       </div>
     </form>
   )

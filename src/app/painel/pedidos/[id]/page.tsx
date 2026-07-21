@@ -5,7 +5,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
-import { Badge, Btn, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
+import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
+import { BtnSubmit } from '@/components/btn-submit'
 import { enviarParaProducao, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, percentualPago, saldoAReceber } from '@/domain/pagamento'
@@ -262,7 +263,7 @@ export default async function PedidoDetalhePage({
             <form action={enviarParaProducao}>
               <input type="hidden" name="pedido_id" value={pedido.id} />
               <p className="text-sm text-gray-500 mb-3">Pagamento confirmado. Pronto para a fila do PCP.</p>
-              <Btn>Enviar para produção</Btn>
+              <BtnSubmit pendingText="Enviando…">Enviar para produção</BtnSubmit>
             </form>
           ) : (
             <form action={enviarParaProducao}>
@@ -270,7 +271,7 @@ export default async function PedidoDetalhePage({
               <input type="hidden" name="override" value="1" />
               <p className="text-sm text-amber-700 mb-2">Pagamento ainda não é <b>PAGO</b>. Para liberar mesmo assim, registre o motivo:</p>
               <Textarea name="motivo" required placeholder="Ex.: cliente pagou por PIX, comprovante conferido pelo financeiro" className="mb-3" />
-              <Btn variante="perigo">Liberar para produção sem pagamento</Btn>
+              <BtnSubmit variante="perigo" pendingText="Liberando…">Liberar para produção sem pagamento</BtnSubmit>
             </form>
           )}
         </Card>

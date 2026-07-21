@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cls } from '@/components/ui'
+import { VERSAO } from '@/lib/versao'
 import { type SetorNav } from './nav'
 
 function Icone({ d, className }: { d: string; className?: string }) {
@@ -151,6 +152,7 @@ function Conteudo({
             Sair
           </button>
         </form>
+        <p className="mt-2 text-center text-[10px] font-medium tracking-wide text-white/30">Toledo OS {VERSAO}</p>
       </div>
     </div>
   )
