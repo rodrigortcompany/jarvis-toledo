@@ -5,12 +5,13 @@
 
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { db, fmtData } from '@/lib/data'
-import { Badge, Btn, Card, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
+import { db, fmtData, fmtNum } from '@/lib/data'
+import { Badge, Btn, Card, Label, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { guardLogistica } from '@/app/painel/logistica/shared'
 import { listarPedidosProntos } from '@/app/painel/logistica/dados'
 import {
   adicionarPedidoRomaneio,
+  atribuirVeiculoRomaneio,
   moverStatusRomaneio,
   removerPedidoRomaneio,
 } from '@/app/painel/logistica/romaneio-actions'
@@ -20,12 +21,15 @@ import {
   statusInfo,
   type StatusRomaneio,
 } from '@/domain/romaneio'
+import { sugerirVeiculo, type VeiculoCapacidade } from '@/domain/carga'
 
 interface RomaneioDetalhe {
   id: string
   status: StatusRomaneio
   data_prevista: string | null
   observacoes: string | null
+  veiculo_id: string | null
+  motorista_id: string | null
   veiculo: { identificacao: string; capacidade_peso_kg: number | string | null } | null
   motorista: { nome: string } | null
 }
@@ -54,7 +58,7 @@ export default async function RomaneioDetalhePage({
   const { data: romData } = await db()
     .from('toledo_romaneios')
     .select(
-      'id, status, data_prevista, observacoes, veiculo:veiculo_id(identificacao, capacidade_peso_kg), motorista:motorista_id(nome)',
+      'id, status, data_prevista, observacoes, veiculo_id, motorista_id, veiculo:veiculo_id(identificacao, capacidade_peso_kg), motorista:motorista_id(nome)',
     )
     .eq('id', id)
     .maybeSingle()
@@ -79,6 +83,22 @@ export default async function RomaneioDetalhePage({
   // Pedidos prontos disponíveis (só faz sentido enquanto MONTANDO).
   // Sem passar o id: exclui os pedidos que JÁ estão nesta carga (evita duplicar no dropdown).
   const disponiveis = montando ? await listarPedidosProntos() : []
+
+  // A4 — peso da carga + frota + motoristas p/ atribuir o caminhão (com sugestão).
+  const pedidoIds = pedidos.map((p) => p.pedido_id)
+  const [frotaRes, motoristasRes, itensRes] = await Promise.all([
+    db().from('toledo_veiculos').select('id, identificacao, capacidade_peso_kg').eq('ativo', true).order('identificacao'),
+    db().from('toledo_profiles').select('user_id, nome').eq('papel', 'motorista').eq('ativo', true).order('nome'),
+    pedidoIds.length ? db().from('toledo_itens_pedido').select('peso_kg').in('pedido_id', pedidoIds) : Promise.resolve({ data: [] as { peso_kg: number | string | null }[] }),
+  ])
+  const frota: VeiculoCapacidade[] = ((frotaRes.data ?? []) as { id: string; identificacao: string; capacidade_peso_kg: number | string | null }[]).map((v) => ({
+    id: v.id,
+    identificacao: v.identificacao,
+    capacidadeKg: v.capacidade_peso_kg != null ? Number(v.capacidade_peso_kg) : null,
+  }))
+  const motoristas = (motoristasRes.data ?? []) as { user_id: string; nome: string }[]
+  const pesoTotal = ((itensRes.data ?? []) as { peso_kg: number | string | null }[]).reduce((s, i) => s + Number(i.peso_kg ?? 0), 0)
+  const sugestao = montando ? sugerirVeiculo(pesoTotal, frota) : null
 
   return (
     <div>
@@ -157,6 +177,57 @@ export default async function RomaneioDetalhePage({
           <p className="mt-4 border-t border-gray-100 pt-4 text-sm text-gray-600">{rom.observacoes}</p>
         )}
       </Card>
+
+      {/* ── A4: atribuir veículo (com sugestão do sistema) — só enquanto MONTANDO ── */}
+      {montando && (
+        <Card className="mb-6 p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-bold text-grafite">Veículo & motorista</h2>
+            <span className="tnum text-xs text-gray-400">carga ~{fmtNum(pesoTotal, 0)} kg</span>
+          </div>
+          {sugestao && (
+            <div
+              className={
+                'mb-3 rounded-lg border px-3 py-2 text-sm ' +
+                (sugestao.cabe ? 'border-verde/40 bg-verde-claro text-verde-escuro' : 'border-amber-300 bg-amber-50 text-amber-800')
+              }
+            >
+              💡 Sugestão do sistema: <b>{sugestao.veiculo.identificacao}</b>{' '}
+              {sugestao.cabe ? '— comporta a carga.' : '— a carga passa da capacidade; considere dividir ou usar um maior.'}
+            </div>
+          )}
+          {frota.length === 0 ? (
+            <p className="text-sm text-gray-400">Nenhum veículo cadastrado. Cadastre a frota em Logística › Veículos.</p>
+          ) : (
+            <form action={atribuirVeiculoRomaneio} className="flex flex-wrap items-end gap-3">
+              <input type="hidden" name="id" value={rom.id} />
+              <label className="block">
+                <Label>Caminhão</Label>
+                <Select name="veiculo_id" defaultValue={rom.veiculo_id ?? sugestao?.veiculo.id ?? ''} className="w-56">
+                  <option value="">Sem veículo</option>
+                  {frota.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.identificacao}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <label className="block">
+                <Label>Motorista</Label>
+                <Select name="motorista_id" defaultValue={rom.motorista_id ?? ''} className="w-56">
+                  <option value="">Sem motorista</option>
+                  {motoristas.map((m) => (
+                    <option key={m.user_id} value={m.user_id}>
+                      {m.nome}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <Btn variante="secundario">Atribuir</Btn>
+            </form>
+          )}
+        </Card>
+      )}
 
       {/* ── Pedidos da carga ── */}
       <Card className="mb-6 p-5">

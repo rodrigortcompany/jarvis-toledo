@@ -9,15 +9,11 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { extractText } from 'unpdf'
 import { AcessoNegado, auditar, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
-import { podeEntrarFilaPCP } from '@/domain/status'
-import { consumoTeorico, explodirReceita } from '@/domain/receita'
 import {
-  carregarCatalogoReceitas,
   dataERPParaISO,
+  gerarOrdensProducao,
   inserirPedidoCompleto,
-  opcoesDoItem,
   prepararItens,
-  receitaCobreItem,
 } from '@/app/painel/pedidos/shared'
 import type {
   EnderecoPayload,
@@ -327,16 +323,28 @@ export async function marcarPagamento(formData: FormData): Promise<void> {
     depois: { status_pagamento: para },
   })
 
+  // AUTOMAÇÃO: pedido PAGO → gera as OPs sozinho (elimina o clique "enviar para
+  // produção"). Best-effort — se faltar receita, avisa e deixa pro envio manual.
+  let extra = ''
+  if (para === 'PAGO') {
+    const r = await gerarOrdensProducao(pedido_id, perfil, {})
+    if (r.ok) {
+      revalidatePath('/painel/pcp')
+      extra = ` Produção iniciada automaticamente (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
+    } else if (!r.jaExiste) {
+      extra = ' ⚠️ Produção não iniciou sozinha (falta receita/cadastro) — ajuste e envie manualmente.'
+    }
+  }
+
   revalidatePath(ROTA_LISTA)
   revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
-  irCom(pedido_id, 'ok', `Pagamento do Pedido Nº ${pedido.numero} marcado como ${para}.`)
+  irCom(pedido_id, 'ok', `Pagamento do Pedido Nº ${pedido.numero} marcado como ${para}.${extra}`)
 }
 
 /**
- * Enviar para produção — valida podeEntrarFilaPCP (gate de pagamento + receita).
- * Bloqueio com opção de override COM motivo (override_validacao=true no evento).
- * Cria toledo_ordens_producao PENDENTE (uma por grupo de tipo de produto —
- * PLANO 3.2) + toledo_op_itens + consumo_calculado teórico.
+ * Enviar para produção (botão manual / override). Delega a criação das OPs para
+ * gerarOrdensProducao (gate pagamento PAGO + receita). O disparo AUTOMÁTICO
+ * acontece em marcarPagamento quando o pedido é pago.
  */
 export async function enviarParaProducao(formData: FormData): Promise<void> {
   const pedido_id = String(formData.get('pedido_id') ?? '')
@@ -351,134 +359,17 @@ export async function enviarParaProducao(formData: FormData): Promise<void> {
     irCom(pedido_id, 'erro', 'Sem permissão: só PCP/financeiro enviam para produção.')
   }
 
-  const { data: pedido } = await db()
-    .from('toledo_pedidos')
-    .select('id, numero, status_pagamento')
-    .eq('id', pedido_id)
-    .maybeSingle()
-  if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
-
-  const { data: opsExistentes } = await db().from('toledo_ordens_producao').select('id').eq('pedido_id', pedido_id).limit(1)
-  if (opsExistentes && opsExistentes.length > 0) {
-    irCom(pedido_id, 'erro', `Pedido Nº ${pedido.numero} já foi enviado para produção.`)
-  }
-
-  const { data: itensData } = await db()
-    .from('toledo_itens_pedido')
-    .select('id, produto_id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2')
-    .eq('pedido_id', pedido_id)
-    .order('id')
-  const itens = itensData ?? []
-  if (itens.length === 0) irCom(pedido_id, 'erro', 'Pedido sem itens — nada para produzir.')
-
-  // Gate (PLANO 3.4): pagamento PAGO + receita existe p/ produto+variante
-  const cat = await carregarCatalogoReceitas()
-  const semReceita = itens.filter(
-    (i) =>
-      !receitaCobreItem(
-        cat,
-        i.produto_id,
-        i.isolante_tipo && i.isolante_espessura_mm != null
-          ? { tipo: i.isolante_tipo, espessura_mm: Number(i.isolante_espessura_mm) }
-          : null,
-      ),
-  )
-  const gate = podeEntrarFilaPCP({
-    status_pagamento: pedido.status_pagamento as 'PENDENTE' | 'PARCIAL' | 'PAGO',
-    receita_existe: semReceita.length === 0,
-  })
-
-  if (!gate.ok) {
-    if (!gate.permite_override) {
-      irCom(pedido_id, 'erro', `${gate.motivo}. Cadastre a receita antes de enviar para produção.`)
+  const r = await gerarOrdensProducao(pedido_id, perfil, { override, motivoOverride })
+  if (!r.ok) {
+    if (r.permiteOverride && !override) {
+      irCom(pedido_id, 'erro', `${r.motivo}. Para liberar mesmo assim, informe o motivo do override.`)
     }
-    if (!override || !motivoOverride) {
-      irCom(pedido_id, 'erro', `${gate.motivo}. Para liberar mesmo assim, informe o motivo do override.`)
-    }
+    irCom(pedido_id, 'erro', r.motivo)
   }
-
-  // Grupos por tipo de produto (pedido misto → N OPs — PLANO 3.2)
-  const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
-  const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo').in('id', produtoIds)
-  const tipoPorProduto = new Map((produtosData ?? []).map((p) => [p.id as string, p.tipo as string]))
-  const grupos = new Map<string, typeof itens>()
-  for (const item of itens) {
-    const tipo = tipoPorProduto.get(item.produto_id) ?? 'OUTRO'
-    const lista = grupos.get(tipo) ?? []
-    lista.push(item)
-    grupos.set(tipo, lista)
-  }
-
-  const opIds: string[] = []
-  for (const [, grupo] of grupos) {
-    // Consumo teórico do grupo: Σ consumoTeorico(explosão, área) por material
-    const consumo = new Map<string, number>()
-    let consumoCompleto = true
-    for (const item of grupo) {
-      const receita = cat.receitas.get(item.produto_id)
-      if (!receita) {
-        consumoCompleto = false
-        continue
-      }
-      try {
-        const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme)
-        for (const c of consumoTeorico(explodido, Number(item.area_m2))) {
-          consumo.set(c.material_id, (consumo.get(c.material_id) ?? 0) + c.qtd_por_m2)
-        }
-      } catch {
-        consumoCompleto = false
-      }
-    }
-    const consumo_calculado = consumoCompleto
-      ? [...consumo.entries()].map(([material_id, qtd]) => ({ material_id, qtd: Math.round(qtd * 1000) / 1000 }))
-      : null
-
-    const { data: op, error: eOp } = await db()
-      .from('toledo_ordens_producao')
-      .insert({ pedido_id, status: 'PENDENTE', consumo_calculado })
-      .select('id')
-      .maybeSingle()
-    if (eOp || !op) irCom(pedido_id, 'erro', `Erro ao criar a ordem de produção: ${eOp?.message ?? 'sem retorno'}`)
-
-    const { error: eOpItens } = await db()
-      .from('toledo_op_itens')
-      .insert(grupo.map((i) => ({ op_id: op.id, item_id: i.id })))
-    if (eOpItens) irCom(pedido_id, 'erro', `OP criada, mas falhou vincular itens: ${eOpItens.message}`)
-
-    opIds.push(op.id as string)
-    await registrarEventoStatus({
-      entidade: 'ordem_producao',
-      entidade_id: op.id,
-      de: null,
-      para: 'PENDENTE',
-      usuario_id: perfil.user_id,
-    })
-  }
-
-  // Evento do PEDIDO — é aqui que o override fica auditável (quem, quando, por quê)
-  await registrarEventoStatus({
-    entidade: 'pedido',
-    entidade_id: pedido_id,
-    de: 'CRIADO',
-    para: 'ENVIADO_PCP',
-    usuario_id: perfil.user_id,
-    motivo: !gate.ok ? `Override gate PCP (${gate.motivo}): ${motivoOverride}` : null,
-    override_validacao: !gate.ok,
-  })
-  await auditar({
-    usuario_id: perfil.user_id,
-    acao: 'pedido.enviar_producao',
-    entidade: 'toledo_pedidos',
-    entidade_id: pedido_id,
-    depois: { numero: pedido.numero, ops: opIds.length, override: !gate.ok, motivo: motivoOverride || null },
-  })
 
   revalidatePath('/painel/pcp')
   revalidatePath(ROTA_LISTA)
   revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
-  irCom(
-    pedido_id,
-    'ok',
-    `Pedido Nº ${pedido.numero} enviado para produção (${opIds.length} OP${opIds.length > 1 ? 's' : ''})${!gate.ok ? ' com override registrado' : ''}.`,
-  )
+  const n = r.opIds.length
+  irCom(pedido_id, 'ok', `Pedido enviado para produção (${n} OP${n > 1 ? 's' : ''})${r.overrideUsado ? ' com override registrado' : ''}.`)
 }

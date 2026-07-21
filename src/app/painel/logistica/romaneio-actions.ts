@@ -59,6 +59,20 @@ export async function criarRomaneio(payload: RomaneioPayload): Promise<Resultado
   }
 }
 
+/** Atribui/troca o veículo e o motorista da carga (usa a sugestão do A4 como default). */
+export async function atribuirVeiculoRomaneio(fd: FormData): Promise<void> {
+  const { perfil } = await guardLogistica()
+  const id = String(fd.get('id') ?? '')
+  const veiculo_id = String(fd.get('veiculo_id') ?? '') || null
+  const motorista_id = String(fd.get('motorista_id') ?? '') || null
+  const back = `${ROTA}/${id}`
+  const { error } = await db().from('toledo_romaneios').update({ veiculo_id, motorista_id }).eq('id', id)
+  if (error) redirect(`${back}?erro=${encodeURIComponent('Erro ao atribuir: ' + error.message)}`)
+  await auditar({ usuario_id: perfil.user_id, acao: 'romaneio.veiculo', entidade: 'romaneio', entidade_id: id, depois: { veiculo_id, motorista_id } })
+  revalidatePath(back)
+  redirect(`${back}?ok=${encodeURIComponent('Veículo e motorista atribuídos.')}`)
+}
+
 export async function adicionarPedidoRomaneio(fd: FormData): Promise<void> {
   const { perfil } = await guardLogistica()
   const romaneioId = String(fd.get('romaneio_id') ?? '')

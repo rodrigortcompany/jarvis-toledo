@@ -6,8 +6,10 @@ import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel, fmtData, registrarEventoStatus } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import { areaItem, round2, validarComprimento } from '@/domain/area'
+import { podeEntrarFilaPCP } from '@/domain/status'
 import {
   ErroReceita,
+  consumoTeorico,
   explodirReceita,
   type Face,
   type OpcoesItem,
@@ -521,4 +523,101 @@ export async function inserirPedidoCompleto(args: {
   })
 
   return { ok: true, id: pedidoId, numero }
+}
+
+// ── Gerar OPs (extraído de enviarParaProducao p/ reuso automático) ──────────
+export type ResultadoOP =
+  | { ok: true; opIds: string[]; overrideUsado: boolean }
+  | { ok: false; motivo: string; permiteOverride: boolean; jaExiste?: boolean }
+
+/**
+ * Cria as ordens de produção de um pedido (uma por grupo de tipo de produto —
+ * PLANO 3.2), com gate podeEntrarFilaPCP (pagamento PAGO + receita existe) e
+ * consumo teórico. Idempotente: se já há OP, devolve `jaExiste`. Usado pelo botão
+ * manual (com override) E pelo disparo AUTOMÁTICO quando o pedido é pago.
+ */
+export async function gerarOrdensProducao(
+  pedidoId: string,
+  perfil: Perfil,
+  opts: { override?: boolean; motivoOverride?: string } = {},
+): Promise<ResultadoOP> {
+  const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento').eq('id', pedidoId).maybeSingle()
+  if (!pedido) return { ok: false, motivo: 'Pedido não encontrado.', permiteOverride: false }
+
+  const { data: opsExistentes } = await db().from('toledo_ordens_producao').select('id').eq('pedido_id', pedidoId).limit(1)
+  if (opsExistentes && opsExistentes.length > 0) return { ok: false, motivo: 'Pedido já foi enviado para produção.', permiteOverride: false, jaExiste: true }
+
+  const { data: itensData } = await db()
+    .from('toledo_itens_pedido')
+    .select('id, produto_id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2')
+    .eq('pedido_id', pedidoId)
+    .order('id')
+  const itens = itensData ?? []
+  if (itens.length === 0) return { ok: false, motivo: 'Pedido sem itens — nada para produzir.', permiteOverride: false }
+
+  const cat = await carregarCatalogoReceitas()
+  const semReceita = itens.filter(
+    (i) => !receitaCobreItem(cat, i.produto_id, i.isolante_tipo && i.isolante_espessura_mm != null ? { tipo: i.isolante_tipo, espessura_mm: Number(i.isolante_espessura_mm) } : null),
+  )
+  const gate = podeEntrarFilaPCP({ status_pagamento: pedido.status_pagamento as 'PENDENTE' | 'PARCIAL' | 'PAGO', receita_existe: semReceita.length === 0 })
+  if (!gate.ok) {
+    if (!gate.permite_override) return { ok: false, motivo: gate.motivo, permiteOverride: false }
+    if (!opts.override || !opts.motivoOverride) return { ok: false, motivo: gate.motivo, permiteOverride: true }
+  }
+
+  const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
+  const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo').in('id', produtoIds)
+  const tipoPorProduto = new Map((produtosData ?? []).map((p) => [p.id as string, p.tipo as string]))
+  const grupos = new Map<string, typeof itens>()
+  for (const item of itens) {
+    const tipo = tipoPorProduto.get(item.produto_id) ?? 'OUTRO'
+    const lista = grupos.get(tipo) ?? []
+    lista.push(item)
+    grupos.set(tipo, lista)
+  }
+
+  const opIds: string[] = []
+  for (const [, grupo] of grupos) {
+    const consumo = new Map<string, number>()
+    let consumoCompleto = true
+    for (const item of grupo) {
+      const receita = cat.receitas.get(item.produto_id)
+      if (!receita) {
+        consumoCompleto = false
+        continue
+      }
+      try {
+        const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme)
+        for (const c of consumoTeorico(explodido, Number(item.area_m2))) consumo.set(c.material_id, (consumo.get(c.material_id) ?? 0) + c.qtd_por_m2)
+      } catch {
+        consumoCompleto = false
+      }
+    }
+    const consumo_calculado = consumoCompleto ? [...consumo.entries()].map(([material_id, qtd]) => ({ material_id, qtd: Math.round(qtd * 1000) / 1000 })) : null
+
+    const { data: op, error: eOp } = await db().from('toledo_ordens_producao').insert({ pedido_id: pedidoId, status: 'PENDENTE', consumo_calculado }).select('id').maybeSingle()
+    if (eOp || !op) return { ok: false, motivo: `Erro ao criar a ordem de produção: ${eOp?.message ?? 'sem retorno'}`, permiteOverride: false }
+    const { error: eOpItens } = await db().from('toledo_op_itens').insert(grupo.map((i) => ({ op_id: op.id, item_id: i.id })))
+    if (eOpItens) return { ok: false, motivo: `OP criada, mas falhou vincular itens: ${eOpItens.message}`, permiteOverride: false }
+    opIds.push(op.id as string)
+    await registrarEventoStatus({ entidade: 'ordem_producao', entidade_id: op.id as string, de: null, para: 'PENDENTE', usuario_id: perfil.user_id })
+  }
+
+  await registrarEventoStatus({
+    entidade: 'pedido',
+    entidade_id: pedidoId,
+    de: 'CRIADO',
+    para: 'ENVIADO_PCP',
+    usuario_id: perfil.user_id,
+    motivo: !gate.ok ? `Override gate PCP (${gate.motivo}): ${opts.motivoOverride}` : null,
+    override_validacao: !gate.ok,
+  })
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.enviar_producao',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedidoId,
+    depois: { numero: pedido.numero, ops: opIds.length, override: !gate.ok, motivo: opts.motivoOverride || null },
+  })
+  return { ok: true, opIds, overrideUsado: !gate.ok }
 }
