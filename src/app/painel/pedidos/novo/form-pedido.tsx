@@ -68,6 +68,7 @@ export function FormPedido({
   negocioId = null,
   clientePreSelecionadoId = null,
   contatoPreSelecionado = null,
+  itensIniciais = null,
 }: {
   produtos: ProdutoOpcao[]
   clientes: { id: string; nome: string; telefone: string | null }[]
@@ -79,6 +80,8 @@ export function FormPedido({
   clientePreSelecionadoId?: string | null
   /** Sem cliente cadastrado no negócio: pré-preenche o cadastro rápido. */
   contatoPreSelecionado?: { nome: string | null; telefone: string | null; cidade: string | null } | null
+  /** Itens já preenchidos a partir dos produtos do orçamento (Ganhar → pedido). */
+  itensIniciais?: ItemForm[] | null
 }) {
   const router = useRouter()
   const [pendente, startTransition] = useTransition()
@@ -98,7 +101,9 @@ export function FormPedido({
   const [previsao, setPrevisao] = useState('')
   const [frete, setFrete] = useState('')
   const [observacoes, setObservacoes] = useState('')
-  const [itens, setItens] = useState<ItemForm[]>([itemVazio(produtos[0]?.id ?? '')])
+  const [itens, setItens] = useState<ItemForm[]>(
+    itensIniciais && itensIniciais.length > 0 ? itensIniciais : [itemVazio(produtos[0]?.id ?? '')],
+  )
 
   const produtoPorId = useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos])
 

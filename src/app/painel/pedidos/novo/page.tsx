@@ -19,7 +19,7 @@ export default async function NovoPedidoPage({
   const sp = await searchParams
   const negocioId = typeof sp.negocio === 'string' && sp.negocio.trim() ? sp.negocio.trim() : null
 
-  const [rProdutos, rClientes, rPrecos, cat, rNegocio] = await Promise.all([
+  const [rProdutos, rClientes, rPrecos, cat, rNegocio, rNegProd] = await Promise.all([
     db()
       .from('toledo_produtos')
       .select('id, nome, tipo, largura_util_m, comprimento_max_m, peso_extra_fixo_kg_m2, atributos')
@@ -31,6 +31,9 @@ export default async function NovoPedidoPage({
     negocioId
       ? db().from('toledo_negocios').select('cliente_id, contato_nome, contato_telefone, cidade').eq('id', negocioId).maybeSingle()
       : Promise.resolve({ data: null }),
+    negocioId
+      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_m2, desconto_pct').eq('negocio_id', negocioId).order('created_at')
+      : Promise.resolve({ data: [] }),
   ])
 
   const produtos: ProdutoOpcao[] = (rProdutos.data ?? []).map(normalizarProdutoOpcao)
@@ -84,6 +87,46 @@ export default async function NovoPedidoPage({
     ? { nome: negocio.contato_nome, telefone: negocio.contato_telefone, cidade: negocio.cidade }
     : null
 
+  // Produtos do orçamento → itens já preenchidos no pedido (Ganhar → pedido). As
+  // medidas mapeiam limpo; o acabamento (texto livre) vai pra observação do item, pra
+  // vendedora estruturar cor/isolante/pintura no duplo check. Item livre (sem produto
+  // do catálogo) é ignorado — a vendedora adiciona manualmente se precisar.
+  const produtoAtivo = new Set(produtos.map((p) => p.id))
+  const itensIniciais = ((rNegProd.data ?? []) as {
+    produto_id: string | null
+    acabamento: string | null
+    medidas: unknown
+    preco_m2: number | string | null
+    desconto_pct: number | string | null
+  }[])
+    .filter((np) => np.produto_id && produtoAtivo.has(np.produto_id))
+    .map((np) => {
+      const meds = Array.isArray(np.medidas)
+        ? (np.medidas as { quantidade: number; comprimento_m: number; pingadeira: boolean }[])
+        : []
+      const medidas =
+        meds.length > 0
+          ? meds.map((m) => ({
+              quantidade: String(m.quantidade ?? ''),
+              comprimento: String(m.comprimento_m ?? ''),
+              largura_cm: '',
+              pingadeira: (m.pingadeira ? 'COM' : 'SEM') as 'SEM' | 'COM',
+            }))
+          : [{ quantidade: '', comprimento: '', largura_cm: '', pingadeira: 'SEM' as 'SEM' | 'COM' }]
+      return {
+        produto_id: np.produto_id as string,
+        cor: '',
+        isolante: '',
+        pintura_face: '' as '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA',
+        pintura_cor: '',
+        com_filme: false,
+        preco_m2: np.preco_m2 != null ? String(np.preco_m2) : '',
+        desconto: np.desconto_pct != null && Number(np.desconto_pct) > 0 ? String(np.desconto_pct) : '',
+        observacoes: np.acabamento ?? '',
+        medidas,
+      }
+    })
+
   return (
     <>
       <PageHeader
@@ -98,6 +141,9 @@ export default async function NovoPedidoPage({
       {negocioId && (
         <Card className="p-3 mb-4 border-amber-300 bg-amber-50 text-sm text-amber-900">
           <strong>Confirmando a venda do negócio.</strong> Confira o pedido com atenção — este é o duplo check antes de mandar para a produção (PCP).
+          {itensIniciais.length > 0
+            ? ' Os produtos do orçamento já vieram preenchidos — confira o acabamento (cor / isolante / pintura) de cada item.'
+            : ''}
           {negocio?.contato_nome ? ` Contato do negócio: ${negocio.contato_nome}.` : ''}
         </Card>
       )}
@@ -112,6 +158,7 @@ export default async function NovoPedidoPage({
           negocioId={negocioId}
           clientePreSelecionadoId={clientePreSelecionadoId}
           contatoPreSelecionado={contatoPreSelecionado}
+          itensIniciais={itensIniciais.length > 0 ? itensIniciais : null}
         />
       )}
     </>
