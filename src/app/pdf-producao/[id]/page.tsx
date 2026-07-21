@@ -377,7 +377,7 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
                 </div>
               )}
 
-              <div style={{ fontSize: '22pt', fontWeight: 800, lineHeight: 1.15, letterSpacing: '0.01em' }}>
+              <div style={{ fontSize: '27pt', fontWeight: 800, lineHeight: 1.1, letterSpacing: '0.01em' }}>
                 {(produtoPorId.get(item.produto_id) ?? 'PRODUTO').toUpperCase()}
               </div>
 
@@ -446,21 +446,30 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
           </div>
         </section>
 
-        {/* OBSERVAÇÕES (spec §2.5) */}
+        {/* OBSERVAÇÕES (spec §2.5) — DESTAQUE MÁXIMO: fundo preto, letra branca,
+            fonte grande. É o aviso que a produção não pode deixar passar. */}
         <section style={{ marginTop: '7mm' }}>
           <TituloSecao>OBSERVAÇÕES</TituloSecao>
-          <div
-            style={{
-              fontSize: '11pt',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              lineHeight: 1.55,
-              marginTop: '1.5mm',
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {observacoes.length === 0 ? 'NENHUMA' : observacoes.join(' / ')}
-          </div>
+          {observacoes.length === 0 ? (
+            <div style={{ fontSize: '11pt', fontWeight: 700, color: CINZA, marginTop: '1.5mm' }}>NENHUMA</div>
+          ) : (
+            <div
+              style={{
+                marginTop: '2mm',
+                background: '#000',
+                color: '#fff',
+                fontSize: '15.5pt',
+                fontWeight: 800,
+                textTransform: 'uppercase',
+                lineHeight: 1.4,
+                letterSpacing: '0.01em',
+                padding: '3.5mm 4mm',
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              {observacoes.join('  ·  ')}
+            </div>
+          )}
         </section>
 
         {/* Fim da página — sem rodapé, sem assinatura, sem dados fiscais (spec §2.5/§3) */}
