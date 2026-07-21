@@ -7,6 +7,7 @@ import { db, exigirPapel } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import type { BadgeVariante } from '@/components/ui'
 import { corEtapa, type EtapaFunil } from '@/domain/crm'
+import type { MedidaNegocio } from './tipos'
 
 // Estilos de UI vivem em ./estilos (client-safe) e são re-exportados aqui para os
 // Server Components. O Client Component do board importa direto de ./estilos.
@@ -96,6 +97,8 @@ export interface CatalogoProdutoCRM {
   nome: string
   tipo: string
   precoM2: number | null
+  /** Largura útil (m) — usada pra calcular o m² a partir das medidas. */
+  larguraUtilM: number
 }
 
 /** Hoje no fuso da fábrica (YYYY-MM-DD) — vigência da tabela de preço. */
@@ -107,7 +110,7 @@ function diaSPcrm(): string {
 export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
   const hoje = diaSPcrm()
   const [{ data: prods }, { data: precos }] = await Promise.all([
-    db().from('toledo_produtos').select('id, nome, tipo').order('nome'),
+    db().from('toledo_produtos').select('id, nome, tipo, largura_util_m').order('nome'),
     db()
       .from('toledo_tabela_preco')
       .select('produto_id, preco_m2, vigencia_inicio, vigencia_fim')
@@ -124,6 +127,7 @@ export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
     nome: p.nome as string,
     tipo: p.tipo as string,
     precoM2: precoPorProduto.get(p.id as string) ?? null,
+    larguraUtilM: Number(p.largura_util_m) || 1,
   }))
 }
 
@@ -132,6 +136,8 @@ export interface ProdutoNegocioRow {
   produto_id: string | null
   produtoNome: string | null
   descricao: string | null
+  acabamento: string | null
+  medidas: MedidaNegocio[]
   quantidade_m2: number
   preco_m2: number | null
   desconto_pct: number
@@ -142,7 +148,7 @@ export interface ProdutoNegocioRow {
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, quantidade_m2, preco_m2, desconto_pct, subtotal, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m2, preco_m2, desconto_pct, subtotal, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -152,6 +158,8 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     produto_id: r.produto_id,
     produtoNome: r.produto?.nome ?? null,
     descricao: r.descricao,
+    acabamento: r.acabamento ?? null,
+    medidas: Array.isArray(r.medidas) ? (r.medidas as MedidaNegocio[]) : [],
     quantidade_m2: Number(r.quantidade_m2),
     preco_m2: r.preco_m2 != null ? Number(r.preco_m2) : null,
     desconto_pct: Number(r.desconto_pct),

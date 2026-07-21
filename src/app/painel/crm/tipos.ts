@@ -38,12 +38,23 @@ export interface NovaVendedoraPayload {
   papel: 'vendedor' | 'pcp' | 'producao' | 'logistica' | 'financeiro' | 'admin'
 }
 
-/** Anexar um produto do catálogo (ou item livre) ao negócio. */
+/** Uma medida do produto no orçamento (quantidade × comprimento + pingadeira). */
+export interface MedidaNegocio {
+  quantidade: number
+  comprimento_m: number
+  pingadeira: boolean
+  /** Tamanho da pingadeira em cm (só quando pingadeira = true). */
+  tamanho_pingadeira_cm: number | null
+}
+
+/** Anexar um produto do catálogo (ou item livre) ao negócio, por MEDIDAS.
+ *  O m² é calculado no servidor a partir das medidas × largura útil do produto. */
 export interface ProdutoNegocioPayload {
   negocio_id: string
   produto_id: string | null
   descricao: string | null
-  quantidade_m2: number
+  acabamento: string | null
+  medidas: MedidaNegocio[]
   preco_m2: number | null
   desconto_pct: number
 }

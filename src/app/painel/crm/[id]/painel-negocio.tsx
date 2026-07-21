@@ -22,6 +22,7 @@ import {
   type MotivoPerda,
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
+import { areaItem } from '@/domain/area'
 import {
   moverEtapa,
   adicionarAtividade,
@@ -32,7 +33,7 @@ import {
   removerProdutoNegocio,
   editarNegocio,
 } from '@/app/painel/crm/actions'
-import type { NovaAtividadePayload } from '@/app/painel/crm/tipos'
+import type { NovaAtividadePayload, MedidaNegocio } from '@/app/painel/crm/tipos'
 
 // Formatação de R$ no client (helper local — sem importar server-only utils).
 const NUM_BR = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -41,6 +42,17 @@ function reais(n: number): string {
 }
 // Marcador do Select para "item fora do catálogo" (descrição livre).
 const ITEM_LIVRE = '__livre__'
+
+/** Resumo curto das medidas pra exibir no card do produto. */
+function resumoMedidas(medidas: MedidaNegocio[]): string {
+  return medidas
+    .map(
+      (m) =>
+        `${m.quantidade}×${NUM_BR.format(m.comprimento_m)}m` +
+        (m.pingadeira ? ` c/ ping.${m.tamanho_pingadeira_cm ? ` ${m.tamanho_pingadeira_cm}cm` : ''}` : ''),
+    )
+    .join(' · ')
+}
 
 export interface AtividadeView {
   id: string
@@ -70,6 +82,8 @@ export interface ProdutoNegocioView {
   id: string
   produtoNome: string | null
   descricao: string | null
+  acabamento: string | null
+  medidas: MedidaNegocio[]
   quantidade_m2: number
   preco_m2: number | null
   desconto_pct: number
@@ -82,6 +96,7 @@ export interface CatalogoProdutoView {
   nome: string
   tipo: string
   precoM2: number | null
+  larguraUtilM: number
 }
 
 interface Props {
@@ -192,7 +207,8 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
     entrada: {
       produto_id: string | null
       descricao: string | null
-      quantidade_m2: number
+      acabamento: string | null
+      medidas: MedidaNegocio[]
       preco_m2: number | null
       desconto_pct: number
     },
@@ -322,7 +338,9 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-gray-800">
                     {p.produtoNome ?? p.descricao ?? 'Item'}
+                    {p.acabamento ? <span className="font-normal text-gray-500"> · {p.acabamento}</span> : null}
                   </p>
+                  {p.medidas.length > 0 && <p className="mt-0.5 text-xs text-gray-600">{resumoMedidas(p.medidas)}</p>}
                   <p className="mt-0.5 text-xs text-gray-500">
                     {NUM_BR.format(p.quantidade_m2)} m² × {p.preco_m2 != null ? reais(p.preco_m2) : '—'}/m²
                     {p.desconto_pct > 0 ? ` · ${NUM_BR.format(p.desconto_pct)}% desc.` : ''}
@@ -703,7 +721,17 @@ function ModalEditarTarefa({
   )
 }
 
-// ── Formulário: anexar produto (catálogo ou item livre) ──────────────────────
+// ── Formulário: anexar produto por MEDIDAS (spec da telha) ───────────────────
+
+interface LinhaMedida {
+  quantidade: string
+  comprimento: string
+  pingadeira: boolean
+  tamanhoPing: string
+}
+function novaLinha(): LinhaMedida {
+  return { quantidade: '', comprimento: '', pingadeira: false, tamanhoPing: '' }
+}
 
 function FormProduto({
   catalogo,
@@ -716,7 +744,8 @@ function FormProduto({
     entrada: {
       produto_id: string | null
       descricao: string | null
-      quantidade_m2: number
+      acabamento: string | null
+      medidas: MedidaNegocio[]
       preco_m2: number | null
       desconto_pct: number
     },
@@ -725,17 +754,19 @@ function FormProduto({
 }) {
   const [produtoId, setProdutoId] = useState('') // '' = escolher, ITEM_LIVRE = item livre
   const [descricao, setDescricao] = useState('')
+  const [acabamento, setAcabamento] = useState('')
   const [preco, setPreco] = useState('') // R$/m² editável
-  const [quantidade, setQuantidade] = useState('')
   const [desconto, setDesconto] = useState('')
+  const [linhas, setLinhas] = useState<LinhaMedida[]>([novaLinha()])
   const [erroLocal, setErroLocal] = useState<string | null>(null)
 
   const ehLivre = produtoId === ITEM_LIVRE
+  const catItem = produtoId && produtoId !== ITEM_LIVRE ? catalogo.find((c) => c.id === produtoId) : null
+  const larguraUtil = catItem?.larguraUtilM ?? 1
 
   function escolherProduto(valor: string) {
     setProdutoId(valor)
     setErroLocal(null)
-    // Ao escolher um produto do catálogo, puxa o preço vigente para o Input editável.
     if (valor && valor !== ITEM_LIVRE) {
       const item = catalogo.find((c) => c.id === valor)
       setPreco(item?.precoM2 != null ? String(item.precoM2) : '')
@@ -744,21 +775,22 @@ function FormProduto({
     }
   }
 
-  const qtdNum = Number(quantidade.replace(',', '.'))
+  // m² AO VIVO = Σ (quantidade × comprimento) × largura útil do produto.
+  const medidasValidas = linhas
+    .map((l) => ({ quantidade: Number(l.quantidade.replace(',', '.')), comprimento_m: Number(l.comprimento.replace(',', '.')) }))
+    .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
+  const m2 = areaItem(medidasValidas, larguraUtil)
   const precoNum = preco.trim() ? Number(preco.replace(',', '.')) : null
   const descNum = desconto.trim() ? Number(desconto.replace(',', '.')) : 0
-  const subtotalVivo = subtotalProdutoCRM(
-    Number.isFinite(qtdNum) ? qtdNum : 0,
-    precoNum != null && Number.isFinite(precoNum) ? precoNum : null,
-    Number.isFinite(descNum) ? descNum : 0,
-  )
+  const subtotalVivo = subtotalProdutoCRM(m2, precoNum != null && Number.isFinite(precoNum) ? precoNum : null, Number.isFinite(descNum) ? descNum : 0)
 
   function limpar() {
     setProdutoId('')
     setDescricao('')
+    setAcabamento('')
     setPreco('')
-    setQuantidade('')
     setDesconto('')
+    setLinhas([novaLinha()])
   }
 
   function enviar(e: React.FormEvent) {
@@ -772,15 +804,24 @@ function FormProduto({
       setErroLocal('Descreva o item livre.')
       return
     }
-    if (!Number.isFinite(qtdNum) || qtdNum <= 0) {
-      setErroLocal('Informe a quantidade em m².')
+    const medidas: MedidaNegocio[] = linhas
+      .map((l) => ({
+        quantidade: Number(l.quantidade.replace(',', '.')),
+        comprimento_m: Number(l.comprimento.replace(',', '.')),
+        pingadeira: l.pingadeira,
+        tamanho_pingadeira_cm: l.pingadeira && l.tamanhoPing.trim() ? Number(l.tamanhoPing.replace(',', '.')) : null,
+      }))
+      .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
+    if (medidas.length === 0) {
+      setErroLocal('Adicione ao menos uma medida (quantidade × comprimento).')
       return
     }
     onAdicionar(
       {
         produto_id: ehLivre ? null : produtoId,
         descricao: ehLivre ? descricao.trim() : null,
-        quantidade_m2: qtdNum,
+        acabamento: acabamento.trim() || null,
+        medidas,
         preco_m2: precoNum != null && Number.isFinite(precoNum) ? precoNum : null,
         desconto_pct: Number.isFinite(descNum) ? descNum : 0,
       },
@@ -790,8 +831,9 @@ function FormProduto({
 
   return (
     <form onSubmit={enviar} className="rounded-xl border border-dashed border-gray-200 p-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="block sm:col-span-2">
+      {/* Produto + acabamento */}
+      <div className="grid grid-cols-1 gap-3">
+        <label className="block">
           <Label>Produto</Label>
           <Select value={produtoId} onChange={(e) => escolherProduto(e.target.value)}>
             <option value="">Escolha um produto…</option>
@@ -806,16 +848,42 @@ function FormProduto({
         </label>
 
         {ehLivre && (
-          <label className="block sm:col-span-2">
+          <label className="block">
             <Label>Descrição do item</Label>
             <Input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: telha especial sob medida" />
           </label>
         )}
 
         <label className="block">
-          <Label>Quantidade (m²)</Label>
-          <Input type="number" inputMode="decimal" min="0" step="0.01" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} placeholder="0,00" />
+          <Label>Acabamento</Label>
+          <Input value={acabamento} onChange={(e) => setAcabamento(e.target.value)} placeholder="Ex.: Galvalume · pintura branca · EPS 30mm" />
         </label>
+      </div>
+
+      {/* Medidas (repetidor) */}
+      <div className="mt-3">
+        <Label>Medidas</Label>
+        <div className="space-y-2">
+          {linhas.map((l, i) => (
+            <LinhaMedidaInput
+              key={i}
+              linha={l}
+              onChange={(nova) => setLinhas((xs) => xs.map((x, j) => (j === i ? nova : x)))}
+              onRemover={linhas.length > 1 ? () => setLinhas((xs) => xs.filter((_, j) => j !== i)) : null}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setLinhas((xs) => [...xs, novaLinha()])}
+          className="mt-2 text-sm font-semibold text-verde-escuro hover:underline"
+        >
+          + adicionar medida
+        </button>
+      </div>
+
+      {/* Preço + desconto + subtotal */}
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="block">
           <Label>Preço R$/m²</Label>
           <Input type="number" inputMode="decimal" min="0" step="0.01" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="0,00" />
@@ -825,7 +893,7 @@ function FormProduto({
           <Input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} placeholder="0" />
         </label>
         <div className="flex flex-col justify-end">
-          <Label>Subtotal</Label>
+          <Label>Subtotal · {NUM_BR.format(m2)} m²</Label>
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-verde-escuro">
             {reais(subtotalVivo)}
           </div>
@@ -839,6 +907,54 @@ function FormProduto({
         </Btn>
       </div>
     </form>
+  )
+}
+
+/** Uma linha de medida: Quantidade × Comprimento + Pingadeira (Sim/Não → tamanho). */
+function LinhaMedidaInput({
+  linha,
+  onChange,
+  onRemover,
+}: {
+  linha: LinhaMedida
+  onChange: (l: LinhaMedida) => void
+  onRemover: (() => void) | null
+}) {
+  return (
+    <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-semibold text-gray-500">Quantidade</span>
+          <Input type="number" inputMode="numeric" min="0" step="1" value={linha.quantidade} onChange={(e) => onChange({ ...linha, quantidade: e.target.value })} placeholder="0" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-semibold text-gray-500">Comprimento (m)</span>
+          <Input type="number" inputMode="decimal" min="0" step="0.01" value={linha.comprimento} onChange={(e) => onChange({ ...linha, comprimento: e.target.value })} placeholder="0,00" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-semibold text-gray-500">Pingadeira</span>
+          <Select value={linha.pingadeira ? 'sim' : 'nao'} onChange={(e) => onChange({ ...linha, pingadeira: e.target.value === 'sim' })}>
+            <option value="nao">Não</option>
+            <option value="sim">Sim</option>
+          </Select>
+        </label>
+        {linha.pingadeira ? (
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-semibold text-gray-500">Tam. pingadeira (cm)</span>
+            <Input type="number" inputMode="decimal" min="0" step="0.5" value={linha.tamanhoPing} onChange={(e) => onChange({ ...linha, tamanhoPing: e.target.value })} placeholder="0" />
+          </label>
+        ) : (
+          <div className="hidden sm:block" />
+        )}
+      </div>
+      {onRemover && (
+        <div className="mt-1 flex justify-end">
+          <button type="button" onClick={onRemover} className="text-xs font-medium text-gray-400 transition hover:text-red-600">
+            remover medida
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
