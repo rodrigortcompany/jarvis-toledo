@@ -332,7 +332,10 @@ export async function marcarPagamento(formData: FormData): Promise<void> {
       revalidatePath('/painel/pcp')
       extra = ` Produção iniciada automaticamente (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
     } else if (!r.jaExiste) {
-      extra = ' ⚠️ Produção não iniciou sozinha (falta receita/cadastro) — ajuste e envie manualmente.'
+      extra =
+        r.tipo === 'gate'
+          ? ' ⚠️ Produção não iniciou sozinha (falta receita/cadastro) — ajuste e envie manualmente.'
+          : ` ⚠️ Falha ao iniciar a produção: ${r.motivo}`
     }
   }
 
@@ -361,7 +364,7 @@ export async function enviarParaProducao(formData: FormData): Promise<void> {
 
   const r = await gerarOrdensProducao(pedido_id, perfil, { override, motivoOverride })
   if (!r.ok) {
-    if (r.permiteOverride && !override) {
+    if (r.permiteOverride) {
       irCom(pedido_id, 'erro', `${r.motivo}. Para liberar mesmo assim, informe o motivo do override.`)
     }
     irCom(pedido_id, 'erro', r.motivo)

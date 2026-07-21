@@ -4,6 +4,14 @@
 // o caminhão e despacha (avança o status), o que já avisa o cliente.
 import 'server-only'
 import { db } from '@/lib/data'
+import { chaveCidade } from '@/domain/carga'
+
+/** Cidade de entrega do pedido (normalizada) — chave de agrupamento da carga. */
+async function cidadeDoPedido(pedidoId: string): Promise<string> {
+  const { data } = await db().from('toledo_pedidos').select('endereco:endereco_entrega_id(cidade)').eq('id', pedidoId).maybeSingle()
+  const cidade = (data as unknown as { endereco: { cidade: string | null } | null } | null)?.endereco?.cidade ?? null
+  return chaveCidade(cidade)
+}
 
 async function pedidoTotalmenteFinalizado(pedidoId: string): Promise<boolean> {
   const { data } = await db().from('toledo_ordens_producao').select('status').eq('pedido_id', pedidoId)
@@ -29,12 +37,15 @@ export async function alocarPedidoEmCarga(pedidoId: string): Promise<void> {
     if (!(await pedidoTotalmenteFinalizado(pedidoId))) return
     if (await jaEmCargaAtiva(pedidoId)) return
 
-    // Reusa a carga automática em montagem, ou cria uma nova.
+    // Agrupa por CIDADE de destino: reusa a carga automática em montagem daquela
+    // cidade, ou cria uma nova. Tag `[AUTO:<CIDADE>]` no início das observações.
+    const cidade = await cidadeDoPedido(pedidoId)
+    const tag = `[AUTO:${cidade}]`
     const { data: bucket } = await db()
       .from('toledo_romaneios')
       .select('id')
       .eq('status', 'MONTANDO')
-      .ilike('observacoes', '[AUTO]%')
+      .ilike('observacoes', `${tag}%`)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
@@ -43,7 +54,7 @@ export async function alocarPedidoEmCarga(pedidoId: string): Promise<void> {
     if (!romaneioId) {
       const { data: novo } = await db()
         .from('toledo_romaneios')
-        .insert({ status: 'MONTANDO', observacoes: '[AUTO] Carga montada automaticamente — pedidos prontos para entrega.' })
+        .insert({ status: 'MONTANDO', observacoes: `${tag} Carga automática — ${cidade}. Pedidos prontos para entrega.` })
         .select('id')
         .maybeSingle()
       romaneioId = novo?.id as string | undefined

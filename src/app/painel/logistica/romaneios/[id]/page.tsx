@@ -97,7 +97,9 @@ export default async function RomaneioDetalhePage({
     capacidadeKg: v.capacidade_peso_kg != null ? Number(v.capacidade_peso_kg) : null,
   }))
   const motoristas = (motoristasRes.data ?? []) as { user_id: string; nome: string }[]
-  const pesoTotal = ((itensRes.data ?? []) as { peso_kg: number | string | null }[]).reduce((s, i) => s + Number(i.peso_kg ?? 0), 0)
+  const itensCarga = (itensRes.data ?? []) as { peso_kg: number | string | null }[]
+  const pesoTotal = itensCarga.reduce((s, i) => s + Number(i.peso_kg ?? 0), 0)
+  const pesoIncompleto = itensCarga.some((i) => Number(i.peso_kg ?? 0) === 0)
   const sugestao = montando ? sugerirVeiculo(pesoTotal, frota) : null
 
   return (
@@ -195,6 +197,11 @@ export default async function RomaneioDetalhePage({
               💡 Sugestão do sistema: <b>{sugestao.veiculo.identificacao}</b>{' '}
               {sugestao.cabe ? '— comporta a carga.' : '— a carga passa da capacidade; considere dividir ou usar um maior.'}
             </div>
+          )}
+          {pesoIncompleto && (
+            <p className="mb-3 text-xs font-medium text-amber-700">
+              ⚠️ Algum item da carga está sem peso cadastrado (receita/peso) — o peso total pode estar subestimado; confira o caminhão.
+            </p>
           )}
           {frota.length === 0 ? (
             <p className="text-sm text-gray-400">Nenhum veículo cadastrado. Cadastre a frota em Logística › Veículos.</p>
