@@ -24,7 +24,8 @@ describe('escolherMaquina (atribuição automática no PCP)', () => {
     expect(escolherMaquina('FORRO', maquinas)?.id).toBe('c')
   })
 
-  it('cai na 1ª capaz quando nenhuma está OPERANDO', () => {
-    expect(escolherMaquina('FORRO', [M('b', true, ['FORRO'], 'MANUTENCAO')])?.id).toBe('b')
+  it('NÃO aloca em máquina não-operante — retorna null (PCP atribui na mão)', () => {
+    expect(escolherMaquina('FORRO', [M('b', true, ['FORRO'], 'MANUTENCAO')])).toBeNull()
+    expect(escolherMaquina('FORRO', [M('b', true, ['FORRO'], 'QUEBRADA')])).toBeNull()
   })
 })

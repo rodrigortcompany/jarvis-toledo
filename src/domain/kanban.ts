@@ -453,7 +453,11 @@ export interface MaquinaCapaz {
  * null quando nenhuma máquina cobre o tipo (a OP nasce sem máquina — o PCP atribui).
  */
 export function escolherMaquina(tipo: string, maquinas: MaquinaCapaz[]): MaquinaCapaz | null {
-  const capazes = maquinas.filter((m) => m.ativo && (m.tipos_produto ?? []).includes(tipo))
-  if (capazes.length === 0) return null
-  return capazes.find((m) => (m.status_operacional ?? 'OPERANDO') === 'OPERANDO') ?? capazes[0]
+  // Só aloca AUTOMATICAMENTE em máquina OPERANDO — nunca joga a OP numa máquina
+  // parada/quebrada (isso é decisão manual com override, ADENDO A1). Nenhuma
+  // operando → null: a OP nasce sem máquina e o PCP atribui na mão.
+  const capazes = maquinas.filter(
+    (m) => m.ativo && (m.tipos_produto ?? []).includes(tipo) && (m.status_operacional ?? 'OPERANDO') === 'OPERANDO',
+  )
+  return capazes[0] ?? null
 }

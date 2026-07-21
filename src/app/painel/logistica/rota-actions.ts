@@ -33,6 +33,7 @@ export async function otimizarRotaRomaneio(romaneioId: string): Promise<{ ok: bo
     .from('toledo_romaneio_pedidos')
     .select('pedido_id, pedido:pedido_id(endereco:endereco_entrega_id(id, lat, lng, logradouro, numero, bairro, cidade, uf, cep))')
     .eq('romaneio_id', romaneioId)
+    .order('ordem')
   const linhas = (vinc ?? []) as unknown as { pedido_id: string; pedido: { endereco: EnderecoGeo | null } | null }[]
 
   // Geocodifica na hora o que ainda não tem coordenada (e guarda no endereço).

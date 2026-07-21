@@ -15,7 +15,7 @@ import {
   inserirPedidoCompleto,
   prepararItens,
 } from '@/app/painel/pedidos/shared'
-import { somaPagamentos, statusPagamento } from '@/domain/pagamento'
+import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
 import type {
   EnderecoPayload,
   ImportacaoPayload,
@@ -301,7 +301,7 @@ export async function marcarPagamento(formData: FormData): Promise<void> {
 
   if (!['PENDENTE', 'PARCIAL', 'PAGO'].includes(para)) irCom(pedido_id, 'erro', 'Status de pagamento inválido.')
 
-  const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento').eq('id', pedido_id).maybeSingle()
+  const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento, producao_gerada_em').eq('id', pedido_id).maybeSingle()
   if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
   if (pedido.status_pagamento === para) irCom(pedido_id, 'erro', `Pagamento já está ${para}.`)
 
@@ -338,6 +338,10 @@ export async function marcarPagamento(formData: FormData): Promise<void> {
           ? ' ⚠️ Produção não iniciou sozinha (falta receita/cadastro) — ajuste e envie manualmente.'
           : ` ⚠️ Falha ao iniciar a produção: ${r.motivo}`
     }
+  }
+  // Rebaixar o pagamento de um pedido já em produção não para a produção sozinho.
+  if (para !== 'PAGO' && pedido.producao_gerada_em) {
+    extra += ' ⚠️ Atenção: a produção deste pedido já foi iniciada — reverter o pagamento não para a produção automaticamente.'
   }
 
   revalidatePath(ROTA_LISTA)
@@ -402,6 +406,19 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
   const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento, valor_total').eq('id', pedido_id).maybeSingle()
   if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
 
+  const total = Number(pedido.valor_total)
+  const antes = pedido.status_pagamento as string
+  // Guardas do dinheiro: pedido quitado não recebe mais pagamento; e o valor não pode
+  // passar do saldo (um typo — R$ 5000 no lugar de R$ 500 — quitaria e dispararia a
+  // produção de forma irreversível pela tela).
+  if (antes === 'PAGO') irCom(pedido_id, 'erro', 'Pedido já está quitado — não há saldo a registrar.')
+  const { data: pgsAntes } = await db().from('toledo_pedido_pagamentos').select('valor').eq('pedido_id', pedido_id)
+  const pagoAntes = somaPagamentos((pgsAntes ?? []).map((p) => ({ valor: Number(p.valor) })))
+  const saldoAtual = saldoAReceber(pagoAntes, total)
+  if (total > 0 && valor > saldoAtual + 0.005) {
+    irCom(pedido_id, 'erro', `Valor (R$ ${valor.toFixed(2)}) maior que o saldo a receber (R$ ${saldoAtual.toFixed(2)}). Confira o valor.`)
+  }
+
   const { error: eIns } = await db().from('toledo_pedido_pagamentos').insert({
     pedido_id,
     valor,
@@ -412,10 +429,7 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
   })
   if (eIns) irCom(pedido_id, 'erro', `Erro ao registrar pagamento: ${eIns.message}`)
 
-  const { data: pgs } = await db().from('toledo_pedido_pagamentos').select('valor').eq('pedido_id', pedido_id)
-  const pago = somaPagamentos((pgs ?? []).map((p) => ({ valor: Number(p.valor) })))
-  const total = Number(pedido.valor_total)
-  const antes = pedido.status_pagamento as string
+  const pago = somaPagamentos([...(pgsAntes ?? []), { valor }].map((p) => ({ valor: Number(p.valor) })))
   const novoStatus = statusPagamento(pago, total)
 
   if (novoStatus !== antes) {

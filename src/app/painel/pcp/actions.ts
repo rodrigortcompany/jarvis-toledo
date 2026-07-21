@@ -53,7 +53,12 @@ async function buscarOP(opId: string): Promise<OpLinha | null> {
 }
 
 /** Núcleo da transição — usado pelo botão e pela ação em massa. */
-async function moverUmaOP(perfil: Perfil, opId: string, para: StatusOP): Promise<RespostaAcao & { numero?: number }> {
+async function moverUmaOP(
+  perfil: Perfil,
+  opId: string,
+  para: StatusOP,
+  opts: { notificar?: boolean } = {},
+): Promise<RespostaAcao & { numero?: number; pedidoId?: string }> {
   const op = await buscarOP(opId)
   if (!op) return { ok: false, msg: 'Ordem de produção não encontrada' }
   const numero = op.pedido?.numero
@@ -99,8 +104,9 @@ async function moverUmaOP(perfil: Perfil, opId: string, para: StatusOP): Promise
     antes: { status: op.status },
     depois: { status: para },
   })
-  // Aviso automático ao cliente: pedido ENTROU EM PRODUÇÃO (best-effort, não derruba a OP).
-  if (para === 'EM_PRODUCAO') {
+  // Aviso automático ao cliente: pedido ENTROU EM PRODUÇÃO (best-effort). Em loop
+  // (folha/massa) o caller silencia e dispara 1× por PEDIDO (evita spam de N msgs).
+  if (para === 'EM_PRODUCAO' && opts.notificar !== false) {
     await dispararNotificacao('PRODUCAO', op.pedido_id, { usuarioId: perfil.user_id })
   }
   // OP finalizada dispara dois encadeamentos automáticos (ambos best-effort — nunca
@@ -117,7 +123,7 @@ async function moverUmaOP(perfil: Perfil, opId: string, para: StatusOP): Promise
     // (2) se o pedido inteiro finalizou, entra sozinho numa carga automática por cidade.
     await alocarPedidoEmCarga(op.pedido_id)
   }
-  return { ok: true, numero, msg: `Pedido ${numero ?? '?'} → ${ROTULO[para]}` }
+  return { ok: true, numero, pedidoId: op.pedido_id, msg: `Pedido ${numero ?? '?'} → ${ROTULO[para]}` }
 }
 
 /** Botões Aguardando / Produção / Finalizado (pcp e producao). */
@@ -149,9 +155,11 @@ export async function marcarPedidoEmProducao(pedidoId: string): Promise<Resposta
       .eq('status', 'PENDENTE')
     let n = 0
     for (const op of ops ?? []) {
-      const r = await moverUmaOP(perfil, op.id as string, 'EM_PRODUCAO')
+      const r = await moverUmaOP(perfil, op.id as string, 'EM_PRODUCAO', { notificar: false })
       if (r.ok) n += 1
     }
+    // 1 aviso "em produção" pro pedido inteiro (não 1 por OP).
+    if (n > 0) await dispararNotificacao('PRODUCAO', pedidoId, { usuarioId: perfil.user_id })
     revalidatePath(ROTA)
     return { ok: n > 0, msg: n > 0 ? `${n} ordem(ns) em produção.` : 'Nenhuma ordem pendente para iniciar.' }
   } catch (e) {
@@ -169,11 +177,16 @@ export async function moverEmMassaOP(opIds: string[], para: StatusOP): Promise<R
 
     let movidos = 0
     const bloqueios: string[] = []
+    const pedidosProducao = new Set<string>()
     for (const opId of unicos) {
-      const r = await moverUmaOP(perfil, opId, para) // validação individual + evento próprio
-      if (r.ok) movidos += 1
-      else bloqueios.push(r.msg)
+      const r = await moverUmaOP(perfil, opId, para, { notificar: false }) // validação + evento próprio
+      if (r.ok) {
+        movidos += 1
+        if (para === 'EM_PRODUCAO' && r.pedidoId) pedidosProducao.add(r.pedidoId)
+      } else bloqueios.push(r.msg)
     }
+    // 1 aviso "em produção" por PEDIDO (não por OP) — evita spam de WhatsApp.
+    for (const pid of pedidosProducao) await dispararNotificacao('PRODUCAO', pid, { usuarioId: perfil.user_id })
     revalidatePath(ROTA)
     const resumo =
       bloqueios.length === 0
