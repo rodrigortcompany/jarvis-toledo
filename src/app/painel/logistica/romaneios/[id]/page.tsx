@@ -23,6 +23,7 @@ import {
 } from '@/domain/romaneio'
 import { sugerirVeiculo, type VeiculoCapacidade } from '@/domain/carga'
 import MapaEntregas from '@/app/painel/logistica/mapa-entregas'
+import BotaoOtimizarRota from '@/app/painel/logistica/romaneios/[id]/botao-otimizar-rota'
 
 interface RomaneioDetalhe {
   id: string
@@ -33,6 +34,9 @@ interface RomaneioDetalhe {
   motorista_id: string | null
   veiculo: { identificacao: string; capacidade_peso_kg: number | string | null } | null
   motorista: { nome: string } | null
+  rota_km: number | string | null
+  rota_min: number | null
+  rota_otimizada_em: string | null
 }
 
 interface PedidoCargaRow {
@@ -59,7 +63,7 @@ export default async function RomaneioDetalhePage({
   const { data: romData } = await db()
     .from('toledo_romaneios')
     .select(
-      'id, status, data_prevista, observacoes, veiculo_id, motorista_id, veiculo:veiculo_id(identificacao, capacidade_peso_kg), motorista:motorista_id(nome)',
+      'id, status, data_prevista, observacoes, rota_km, rota_min, rota_otimizada_em, veiculo_id, motorista_id, veiculo:veiculo_id(identificacao, capacidade_peso_kg), motorista:motorista_id(nome)',
     )
     .eq('id', id)
     .maybeSingle()
@@ -85,6 +89,17 @@ export default async function RomaneioDetalhePage({
       titulo: `Pedido Nº ${p.pedido!.numero} — ${p.pedido!.cliente?.nome ?? '—'}`,
       sub: p.pedido!.endereco!.cidade ?? 'Sem cidade',
     }))
+
+  // Paradas na ORDEM (já vem ordenado por `ordem`) → link do Google Maps (origem =
+  // onde o motorista estiver) e Waze (1ª parada). A otimização grava essa ordem.
+  const coordsOrdem = pinsCarga.map((p) => ({ lat: p.lat, lng: p.lng }))
+  const mapsUrl =
+    coordsOrdem.length > 0
+      ? `https://www.google.com/maps/dir/?api=1&travelmode=driving${
+          coordsOrdem.length > 1 ? `&waypoints=${coordsOrdem.slice(0, -1).map((c) => `${c.lat},${c.lng}`).join('|')}` : ''
+        }&destination=${coordsOrdem[coordsOrdem.length - 1].lat},${coordsOrdem[coordsOrdem.length - 1].lng}`
+      : null
+  const wazeUrl = coordsOrdem.length > 0 ? `https://waze.com/ul?ll=${coordsOrdem[0].lat},${coordsOrdem[0].lng}&navigate=yes` : null
 
   const info = statusInfo(rom.status)
   const proximo = proximoStatus(rom.status)
@@ -245,6 +260,47 @@ export default async function RomaneioDetalhePage({
               <Btn variante="secundario">Atribuir</Btn>
             </form>
           )}
+        </Card>
+      )}
+
+      {/* ── Rota otimizada (OSRM, grátis) ── */}
+      {coordsOrdem.length >= 2 && (
+        <Card className="mb-6 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-grafite">Rota otimizada</h2>
+              {rom.rota_otimizada_em ? (
+                <p className="mt-0.5 text-sm text-gray-500">
+                  {coordsOrdem.length} paradas · {rom.rota_km != null ? `${fmtNum(Number(rom.rota_km), 0)} km` : '—'} · ~{rom.rota_min ?? '—'} min
+                </p>
+              ) : (
+                <p className="mt-0.5 text-sm text-gray-500">Ordene as entregas pelo melhor caminho — sem desperdício de rota.</p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {mapsUrl && (
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center rounded-lg bg-verde px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-verde-escuro"
+                >
+                  Abrir no Google Maps
+                </a>
+              )}
+              {wazeUrl && (
+                <a
+                  href={wazeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                >
+                  Waze (1ª parada)
+                </a>
+              )}
+              <BotaoOtimizarRota romaneioId={rom.id} label={rom.rota_otimizada_em ? 'Reotimizar' : 'Otimizar rota'} />
+            </div>
+          </div>
         </Card>
       )}
 
