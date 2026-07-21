@@ -54,6 +54,8 @@ export const SETORES: SetorNav[] = [
     icon: IC.funil,
     itens: [
       { href: '/painel/crm', label: 'Funil de vendas', icon: IC.funil, papeis: ['vendedor', 'pcp', 'financeiro'] },
+      { href: '/painel/pedidos', label: 'Pedidos', icon: IC.pedido, papeis: ['pcp', 'vendedor', 'financeiro'] },
+      { href: '/painel/pedidos/importar', label: 'Importar pedido', icon: IC.upload, papeis: ['pcp', 'financeiro'] },
       { href: '/painel/crm/produtos', label: 'Produtos', icon: IC.produto, papeis: ['vendedor', 'pcp', 'financeiro'] },
       { href: '/painel/crm/tarefas', label: 'Tarefas', icon: IC.tarefa, papeis: ['vendedor', 'pcp', 'financeiro'] },
       { href: '/painel/comercial', label: 'Cadências & Vendedoras', icon: IC.users, papeis: ['pcp'] },
@@ -78,15 +80,6 @@ export const SETORES: SetorNav[] = [
     itens: [
       { href: '/painel/logistica/romaneios', label: 'Romaneios', icon: IC.romaneio, papeis: ['logistica', 'pcp'] },
       { href: '/painel/logistica/veiculos', label: 'Frota', icon: IC.caminhao, papeis: ['logistica', 'pcp'] },
-    ],
-  },
-  {
-    key: 'pedidos',
-    label: 'Pedidos',
-    icon: IC.pedido,
-    itens: [
-      { href: '/painel/pedidos', label: 'Pedidos', icon: IC.pedido, papeis: ['pcp', 'vendedor', 'financeiro'] },
-      { href: '/painel/pedidos/importar', label: 'Importar', icon: IC.upload, papeis: ['pcp', 'financeiro'] },
     ],
   },
   {
