@@ -73,6 +73,8 @@ interface NegocioResumo {
   cidade: string | null
   contatoNome: string | null
   contatoTelefone: string | null
+  clienteNome: string | null
+  clienteTelefone: string | null
   valorEstimado: number | null
   previsaoFechamento: string | null
 }
@@ -1006,14 +1008,24 @@ function ModalEditarNegocio({
       <p className="mt-1 text-sm text-gray-500">Ajuste os dados comerciais do negócio.</p>
 
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="block">
-          <Label>Contato</Label>
-          <Input value={contatoNome} onChange={(e) => setContatoNome(e.target.value)} placeholder="Nome do contato" />
-        </label>
-        <label className="block">
-          <Label>Telefone</Label>
-          <Input value={contatoTelefone} onChange={(e) => setContatoTelefone(e.target.value)} placeholder="(00) 00000-0000" />
-        </label>
+        {negocio.clienteNome ? (
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm sm:col-span-2">
+            <span className="font-semibold text-gray-700">Cliente:</span> {negocio.clienteNome}
+            {negocio.clienteTelefone ? ` · ${negocio.clienteTelefone}` : ''}
+            <p className="mt-1 text-xs text-gray-400">Nome e telefone vêm do cadastro do cliente — edite lá se precisar.</p>
+          </div>
+        ) : (
+          <>
+            <label className="block">
+              <Label>Contato</Label>
+              <Input value={contatoNome} onChange={(e) => setContatoNome(e.target.value)} placeholder="Nome do contato" />
+            </label>
+            <label className="block">
+              <Label>Telefone</Label>
+              <Input value={contatoTelefone} onChange={(e) => setContatoTelefone(e.target.value)} placeholder="(00) 00000-0000" />
+            </label>
+          </>
+        )}
         <label className="block">
           <Label>Origem</Label>
           <Input value={origem} onChange={(e) => setOrigem(e.target.value)} placeholder="Ex.: indicação, Google" />

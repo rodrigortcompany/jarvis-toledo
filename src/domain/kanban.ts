@@ -439,3 +439,21 @@ export function maquinasOrdenadas<M extends MaquinaOpcao>(
       return a.nome.localeCompare(b.nome, 'pt-BR')
     })
 }
+
+export interface MaquinaCapaz {
+  id: string
+  ativo: boolean
+  tipos_produto: string[] | null
+  status_operacional?: string | null
+}
+
+/**
+ * Escolhe AUTOMATICAMENTE a máquina que fabrica um tipo de produto (PLANO 3.2):
+ * ativa, que lista o tipo em tipos_produto, preferindo as que estão OPERANDO.
+ * null quando nenhuma máquina cobre o tipo (a OP nasce sem máquina — o PCP atribui).
+ */
+export function escolherMaquina(tipo: string, maquinas: MaquinaCapaz[]): MaquinaCapaz | null {
+  const capazes = maquinas.filter((m) => m.ativo && (m.tipos_produto ?? []).includes(tipo))
+  if (capazes.length === 0) return null
+  return capazes.find((m) => (m.status_operacional ?? 'OPERANDO') === 'OPERANDO') ?? capazes[0]
+}

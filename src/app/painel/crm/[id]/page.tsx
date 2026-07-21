@@ -236,6 +236,8 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           cidade: neg.cidade,
           contatoNome: neg.contato_nome,
           contatoTelefone: neg.contato_telefone,
+          clienteNome: neg.cliente?.nome ?? null,
+          clienteTelefone: neg.cliente?.telefones?.[0] ?? null,
           valorEstimado: neg.valor_estimado != null ? Number(neg.valor_estimado) : null,
           previsaoFechamento: neg.previsao_fechamento,
         }}

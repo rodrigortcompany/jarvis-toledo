@@ -7,6 +7,7 @@ import { auditar, db, exigirPapel, fmtData, registrarEventoStatus } from '@/lib/
 import type { Perfil } from '@/lib/supabase/server'
 import { areaItem, round2, validarComprimento } from '@/domain/area'
 import { podeEntrarFilaPCP } from '@/domain/status'
+import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
 import {
   ErroReceita,
   consumoTeorico,
@@ -579,6 +580,10 @@ export async function gerarOrdensProducao(
   const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
   const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo').in('id', produtoIds)
   const tipoPorProduto = new Map((produtosData ?? []).map((p) => [p.id as string, p.tipo as string]))
+  // Máquina automática (PLANO 3.2): cada OP nasce já com a máquina que fabrica o
+  // tipo do produto (mapa máquina→tipo editável em Cadastros › Máquinas).
+  const { data: maquinasData } = await db().from('toledo_maquinas').select('id, ativo, tipos_produto, status_operacional')
+  const maquinas = (maquinasData ?? []) as MaquinaCapaz[]
   const grupos = new Map<string, typeof itens>()
   for (const item of itens) {
     const tipo = tipoPorProduto.get(item.produto_id) ?? 'OUTRO'
@@ -589,7 +594,7 @@ export async function gerarOrdensProducao(
 
   const opIds: string[] = []
   try {
-    for (const [, grupo] of grupos) {
+    for (const [tipo, grupo] of grupos) {
       const consumo = new Map<string, number>()
       let consumoCompleto = true
       for (const item of grupo) {
@@ -607,7 +612,8 @@ export async function gerarOrdensProducao(
       }
       const consumo_calculado = consumoCompleto ? [...consumo.entries()].map(([material_id, qtd]) => ({ material_id, qtd: Math.round(qtd * 1000) / 1000 })) : null
 
-      const { data: op, error: eOp } = await db().from('toledo_ordens_producao').insert({ pedido_id: pedidoId, status: 'PENDENTE', consumo_calculado }).select('id').maybeSingle()
+      const maquinaId = escolherMaquina(tipo, maquinas)?.id ?? null
+      const { data: op, error: eOp } = await db().from('toledo_ordens_producao').insert({ pedido_id: pedidoId, status: 'PENDENTE', consumo_calculado, maquina_id: maquinaId }).select('id').maybeSingle()
       if (eOp || !op) throw new Error(`Erro ao criar a ordem de produção: ${eOp?.message ?? 'sem retorno'}`)
       const { error: eOpItens } = await db().from('toledo_op_itens').insert(grupo.map((i) => ({ op_id: op.id, item_id: i.id })))
       if (eOpItens) throw new Error(`Falha ao vincular itens da OP: ${eOpItens.message}`)
