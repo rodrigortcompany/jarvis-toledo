@@ -37,7 +37,7 @@ export default async function FluxoCaixaPage() {
 
   const [contasRes, movRes, pagRes, pedRes, recRes, titRes, titPagRes] = await Promise.all([
     db().from('toledo_fin_contas_bancarias').select('id, saldo_inicial, ativo'),
-    db().from('toledo_fin_movimentos_caixa').select('conta_bancaria_id, tipo, valor, data'),
+    db().from('toledo_fin_movimentos_caixa').select('conta_bancaria_id, tipo, valor, data, origem_tipo'),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
     db().from('toledo_pedidos').select('id, valor_total, status_pagamento, previsao_entrega').neq('status_pagamento', 'PAGO').limit(5000),
     db().from('toledo_fin_recebiveis').select('pedido_id, vencimento_previsto, status').limit(20000),
@@ -45,7 +45,7 @@ export default async function FluxoCaixaPage() {
     db().from('toledo_fin_pagamentos').select('titulo_id, valor').limit(20000),
   ])
   const contas = (contasRes.data ?? []) as unknown as { id: string; saldo_inicial: number | string; ativo: boolean }[]
-  const movs = (movRes.data ?? []) as unknown as { conta_bancaria_id: string; tipo: 'ENTRADA' | 'SAIDA'; valor: number; data: string | null }[]
+  const movs = (movRes.data ?? []) as unknown as { conta_bancaria_id: string; tipo: 'ENTRADA' | 'SAIDA'; valor: number; data: string | null; origem_tipo: string }[]
   const pagamentos = (pagRes.data ?? []) as unknown as { pedido_id: string; valor: number; data: string | null }[]
   const pedidos = (pedRes.data ?? []) as unknown as { id: string; valor_total: number | string; previsao_entrega: string | null }[]
   const recebiveis = (recRes.data ?? []) as unknown as { pedido_id: string; vencimento_previsto: string; status: string }[]
@@ -66,8 +66,8 @@ export default async function FluxoCaixaPage() {
   // ── Realizado (últimos 6 meses) ──
   const mesesReal = mesesSequencia(shiftMes(mesAtual, -5), 6)
   const entradasReal: Lancamento[] = [
-    ...pagamentos.map((p) => ({ data: p.data, valor: Number(p.valor) })), // recebimentos de pedidos
-    ...movs.filter((m) => m.tipo === 'ENTRADA').map((m) => ({ data: m.data, valor: Number(m.valor) })), // aportes/ajustes
+    ...pagamentos.map((p) => ({ data: p.data, valor: Number(p.valor) })), // recebimentos de pedidos = fonte única de AR
+    ...movs.filter((m) => m.tipo === 'ENTRADA' && m.origem_tipo !== 'AR').map((m) => ({ data: m.data, valor: Number(m.valor) })), // aportes/ajustes (AR já contado acima → evita dobro)
   ]
   const saidasReal: Lancamento[] = movs.filter((m) => m.tipo === 'SAIDA').map((m) => ({ data: m.data, valor: Number(m.valor) }))
   const resumoReal = resumoMensal(entradasReal, saidasReal, mesesReal)
@@ -185,9 +185,9 @@ export default async function FluxoCaixaPage() {
       </div>
 
       <p className="mt-4 text-xs text-gray-400">
-        O caixa de hoje é o saldo da Tesouraria (contas bancárias + baixas de contas a pagar + ajustes). Os recebimentos
-        de pedidos entram na projeção pelo vencimento; para somarem ao saldo da conta, vincule a conta ao registrar o
-        recebimento (integração automática em breve).
+        O caixa de hoje é o saldo da Tesouraria. Recebimentos de pedidos e baixas de contas a pagar entram
+        automaticamente na 1ª conta ativa; a projeção usa os vencimentos de a-receber e a-pagar. Cadastre ao menos uma
+        conta na Tesouraria para o caixa refletir os recebimentos.
       </p>
     </div>
   )

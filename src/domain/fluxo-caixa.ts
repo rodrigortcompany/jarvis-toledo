@@ -93,13 +93,19 @@ export function menorSaldo(proj: ProjecaoMes[]): { mes: string; saldo: number } 
  * caixa) → null (fôlego indefinido).
  */
 export function runwayMeses(saldoAtual: number, queimaMensal: number): number | null {
-  if (queimaMensal <= 0) return null
+  if (queimaMensal <= 0) return null // não queima → fôlego indefinido
+  if (saldoAtual <= 0) return 0 // já no vermelho → sem fôlego (nunca meses negativos)
   return Math.floor(saldoAtual / queimaMensal)
 }
 
-/** Queima média mensal (saídas − entradas) do realizado; 0 se não queima. */
+/**
+ * Queima média mensal (saídas − entradas) do realizado; 0 se não queima.
+ * Divide só pelos meses COM movimento — meses zerados não diluem a média
+ * (senão o runway infla no começo, quando quase todo mês está vazio).
+ */
 export function queimaMedia(resumo: ResumoMes[]): number {
-  if (resumo.length === 0) return 0
-  const total = resumo.reduce((a, r) => a + (r.saidas - r.entradas), 0)
-  return round2(Math.max(0, total / resumo.length))
+  const ativos = resumo.filter((r) => r.entradas !== 0 || r.saidas !== 0)
+  if (ativos.length === 0) return 0
+  const total = ativos.reduce((a, r) => a + (r.saidas - r.entradas), 0)
+  return round2(Math.max(0, total / ativos.length))
 }

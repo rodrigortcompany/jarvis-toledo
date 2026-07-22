@@ -95,9 +95,11 @@ export async function registrarBaixaTitulo(fd: FormData): Promise<void> {
   const novoStatus = statusPorPago(pago, total)
   await db().from('toledo_fin_titulos_pagar').update({ status: novoStatus }).eq('id', titulo_id)
 
-  // Tesouraria: baixa com conta escolhida vira SAÍDA de caixa.
+  // Tesouraria: baixa com conta escolhida vira SAÍDA de caixa (checa o erro —
+  // senão a despesa some do caixa em silêncio e o fluxo fica otimista).
+  let avisoCaixa = ''
   if (conta_bancaria_id) {
-    await db().from('toledo_fin_movimentos_caixa').insert({
+    const { error: eMov } = await db().from('toledo_fin_movimentos_caixa').insert({
       conta_bancaria_id,
       tipo: 'SAIDA',
       valor,
@@ -107,13 +109,44 @@ export async function registrarBaixaTitulo(fd: FormData): Promise<void> {
       descricao: `Pagamento: ${titulo.descricao}`,
       usuario_id: perfil.user_id,
     })
+    if (eMov) avisoCaixa = ' ⚠️ Baixa OK, mas não lancei no caixa — ajuste manual na Tesouraria.'
   }
 
   await auditar({ usuario_id: perfil.user_id, acao: 'baixar', entidade: 'toledo_fin_titulos_pagar', entidade_id: titulo_id, depois: { valor, pago, status: novoStatus } })
   revalidatePath(RAIZ)
   revalidatePath(volta)
   const saldoDepois = saldoAPagar(pago, total)
-  concluir(volta, `Baixa de R$ ${valor.toFixed(2)} registrada.${saldoDepois > 0 ? ` Saldo: R$ ${saldoDepois.toFixed(2)}.` : ' Título QUITADO.'}`)
+  concluir(volta, `Baixa de R$ ${valor.toFixed(2)} registrada.${saldoDepois > 0 ? ` Saldo: R$ ${saldoDepois.toFixed(2)}.` : ' Título QUITADO.'}${avisoCaixa}`)
+}
+
+/** Estorna uma baixa: remove o movimento de caixa vinculado + a baixa e
+ * recomputa o status do título (o caminho de correção que faltava). */
+export async function estornarBaixa(fd: FormData): Promise<void> {
+  const { perfil } = await guardFinanceiro()
+  const baixa_id = texto(fd.get('baixa_id'))
+  const titulo_id = texto(fd.get('titulo_id'))
+  if (!baixa_id || !titulo_id) falhar(RAIZ, 'Baixa não informada.')
+  const volta = `${RAIZ}/${titulo_id}`
+
+  const { data: baixa } = await db().from('toledo_fin_pagamentos').select('id, valor').eq('id', baixa_id).maybeSingle()
+  if (!baixa) falhar(volta, 'Baixa não encontrada.')
+
+  // Reverte o caixa (se houve) e apaga a baixa.
+  await db().from('toledo_fin_movimentos_caixa').delete().eq('origem_tipo', 'AP').eq('origem_id', baixa_id)
+  const { error: eDel } = await db().from('toledo_fin_pagamentos').delete().eq('id', baixa_id)
+  if (eDel) falhar(volta, `Erro ao estornar: ${eDel.message}`)
+
+  // Recomputa o status pelo que sobrou (CANCELADO permanece).
+  const { data: titulo } = await db().from('toledo_fin_titulos_pagar').select('valor, status').eq('id', titulo_id).maybeSingle()
+  const { data: restantes } = await db().from('toledo_fin_pagamentos').select('valor').eq('titulo_id', titulo_id)
+  const pago = somaBaixas((restantes ?? []).map((b) => ({ valor: Number(b.valor) })))
+  const novoStatus = titulo?.status === 'CANCELADO' ? 'CANCELADO' : statusPorPago(pago, Number(titulo?.valor ?? 0))
+  await db().from('toledo_fin_titulos_pagar').update({ status: novoStatus }).eq('id', titulo_id)
+
+  await auditar({ usuario_id: perfil.user_id, acao: 'estornar_baixa', entidade: 'toledo_fin_titulos_pagar', entidade_id: titulo_id, depois: { baixa_id, valor: Number(baixa.valor), novoStatus } })
+  revalidatePath(RAIZ)
+  revalidatePath(volta)
+  concluir(volta, `Baixa de R$ ${Number(baixa.valor).toFixed(2)} estornada.`)
 }
 
 export async function cancelarTitulo(fd: FormData): Promise<void> {

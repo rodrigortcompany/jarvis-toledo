@@ -65,8 +65,20 @@ describe('fluxo-caixa — runway', () => {
   it('sem queima → null (fôlego indefinido)', () => {
     expect(runwayMeses(10000, 0)).toBeNull()
   })
+  it('caixa já negativo → runway 0 (nunca meses negativos)', () => {
+    expect(runwayMeses(-5000, 2500)).toBe(0)
+  })
   it('queimaMedia só conta quando sai mais do que entra', () => {
     expect(queimaMedia([{ mes: 'a', entradas: 100, saidas: 400, liquido: -300 }])).toBe(300)
     expect(queimaMedia([{ mes: 'a', entradas: 400, saidas: 100, liquido: 300 }])).toBe(0)
+  })
+  it('queimaMedia ignora meses zerados na média (não dilui)', () => {
+    expect(
+      queimaMedia([
+        { mes: 'a', entradas: 100, saidas: 400, liquido: -300 },
+        { mes: 'b', entradas: 0, saidas: 0, liquido: 0 },
+        { mes: 'c', entradas: 0, saidas: 0, liquido: 0 },
+      ]),
+    ).toBe(300)
   })
 })

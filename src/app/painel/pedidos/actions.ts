@@ -16,6 +16,8 @@ import {
   prepararItens,
 } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
+import { num } from '@/app/painel/cadastros/shared'
+import { diaSP } from '@/app/painel/estoque/apoio'
 import type {
   EnderecoPayload,
   ImportacaoPayload,
@@ -389,7 +391,7 @@ export async function enviarParaProducao(formData: FormData): Promise<void> {
  */
 export async function registrarPagamento(formData: FormData): Promise<void> {
   const pedido_id = String(formData.get('pedido_id') ?? '')
-  const valor = Number(String(formData.get('valor') ?? '').replace(',', '.'))
+  const valor = num(formData.get('valor')) ?? NaN
   const tipo = String(formData.get('tipo') ?? 'PARCELA') === 'ENTRADA' ? 'ENTRADA' : 'PARCELA'
   const dataPg = String(formData.get('data') ?? '').trim()
   const obs = String(formData.get('observacoes') ?? '').trim()
@@ -419,15 +421,36 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
     irCom(pedido_id, 'erro', `Valor (R$ ${valor.toFixed(2)}) maior que o saldo a receber (R$ ${saldoAtual.toFixed(2)}). Confira o valor.`)
   }
 
-  const { error: eIns } = await db().from('toledo_pedido_pagamentos').insert({
-    pedido_id,
-    valor,
-    tipo,
-    data: /^\d{4}-\d{2}-\d{2}$/.test(dataPg) ? dataPg : null,
-    observacoes: obs || null,
-    usuario_id: perfil.user_id,
-  })
-  if (eIns) irCom(pedido_id, 'erro', `Erro ao registrar pagamento: ${eIns.message}`)
+  const dataCaixa = /^\d{4}-\d{2}-\d{2}$/.test(dataPg) ? dataPg : diaSP()
+  const { data: baixaPed, error: eIns } = await db()
+    .from('toledo_pedido_pagamentos')
+    .insert({
+      pedido_id,
+      valor,
+      tipo,
+      data: /^\d{4}-\d{2}-\d{2}$/.test(dataPg) ? dataPg : null,
+      observacoes: obs || null,
+      usuario_id: perfil.user_id,
+    })
+    .select('id')
+    .maybeSingle()
+  if (eIns || !baixaPed) irCom(pedido_id, 'erro', `Erro ao registrar pagamento: ${eIns?.message ?? 'sem retorno'}`)
+
+  // Tesouraria: o recebimento ENTRA no caixa (conta padrão = 1ª conta ativa). Sem
+  // conta cadastrada, o valor ainda entra na projeção pelo recebível (ledger).
+  const { data: contaPadrao } = await db().from('toledo_fin_contas_bancarias').select('id').eq('ativo', true).order('created_at').limit(1).maybeSingle()
+  if (contaPadrao) {
+    await db().from('toledo_fin_movimentos_caixa').insert({
+      conta_bancaria_id: contaPadrao.id,
+      tipo: 'ENTRADA',
+      valor,
+      data: dataCaixa,
+      origem_tipo: 'AR',
+      origem_id: baixaPed.id as string,
+      descricao: `Recebimento Pedido Nº ${pedido.numero}`,
+      usuario_id: perfil.user_id,
+    })
+  }
 
   const pago = somaPagamentos([...(pgsAntes ?? []), { valor }].map((p) => ({ valor: Number(p.valor) })))
   const novoStatus = statusPagamento(pago, total)

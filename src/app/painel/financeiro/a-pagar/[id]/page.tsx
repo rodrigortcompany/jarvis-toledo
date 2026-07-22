@@ -7,7 +7,7 @@ import { Badge, Btn, Card, Input, Label, PageHeader, Select, Tabela, Td, Th, Vaz
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
 import { somaBaixas, saldoAPagar, statusTitulo, estaEmAberto } from '@/domain/conta-pagar'
-import { registrarBaixaTitulo, cancelarTitulo } from '../actions'
+import { registrarBaixaTitulo, cancelarTitulo, estornarBaixa } from '../actions'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 2)}`
 function dataBR(ymd: string | null): string {
@@ -122,6 +122,7 @@ export default async function TituloPage({
                     <Th>Forma</Th>
                     <Th>Observação</Th>
                     <Th className="text-right">Valor</Th>
+                    <Th></Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -131,6 +132,13 @@ export default async function TituloPage({
                       <Td className="text-gray-600">{b.forma ?? '—'}</Td>
                       <Td className="text-gray-500">{b.observacoes ?? '—'}</Td>
                       <Td className="tnum text-right font-semibold text-grafite">{reais(Number(b.valor))}</Td>
+                      <Td className="text-right">
+                        <form action={estornarBaixa}>
+                          <input type="hidden" name="baixa_id" value={b.id} />
+                          <input type="hidden" name="titulo_id" value={t.id} />
+                          <button className="text-xs text-gray-400 underline hover:text-red-700">estornar</button>
+                        </form>
+                      </Td>
                     </tr>
                   ))}
                 </tbody>
@@ -155,17 +163,17 @@ export default async function TituloPage({
                 </div>
                 <div>
                   <Label>Conta / caixa</Label>
-                  <Select name="conta_bancaria_id" defaultValue="">
-                    <option value="">— não movimentar caixa —</option>
+                  <Select name="conta_bancaria_id" defaultValue={contasBancarias[0]?.id ?? ''}>
                     {contasBancarias.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nome}
                         {c.banco ? ` · ${c.banco}` : ''}
                       </option>
                     ))}
+                    <option value="">— não movimentar caixa —</option>
                   </Select>
                   {contasBancarias.length === 0 && (
-                    <p className="mt-1 text-xs text-gray-400">Cadastre contas na Tesouraria para mover o caixa na baixa.</p>
+                    <p className="mt-1 text-xs text-gray-400">Cadastre contas na Tesouraria para o pagamento debitar o caixa.</p>
                   )}
                 </div>
                 <div>

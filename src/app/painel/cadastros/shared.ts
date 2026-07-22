@@ -61,7 +61,16 @@ export type FaceValor = 'FACE_SUPERIOR' | 'FACE_INFERIOR'
 export function num(v: FormDataEntryValue | null): number | null {
   const s = String(v ?? '').trim()
   if (!s) return null
-  const norm = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s
+  let norm: string
+  if (s.includes(',')) {
+    // Vírgula = decimal pt-BR; pontos são separador de milhar ("1.500,00").
+    norm = s.replace(/\./g, '').replace(',', '.')
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) {
+    // Só pontos agrupando milhares ("1.500", "1.234.567") = inteiro — NUNCA 1,5.
+    norm = s.replace(/\./g, '')
+  } else {
+    norm = s
+  }
   const n = Number(norm)
   return Number.isFinite(n) ? n : null
 }
