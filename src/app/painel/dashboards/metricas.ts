@@ -7,6 +7,7 @@ import { db, fmtNum } from '@/lib/data'
 import { hojeSP } from '@/domain/kanban'
 import { statusTarefa } from '@/domain/crm'
 import { intervaloPeriodo, dentroDoIntervalo, pct, somar, contarPor, type Intervalo, type Kpi } from '@/domain/dashboard'
+import { saldoAReceber } from '@/domain/pagamento'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
 const m2 = (v: number) => `${fmtNum(v, 0)} m²`
@@ -144,12 +145,32 @@ export interface DashFinanceiro {
 
 export async function dashboardFinanceiro(range?: Intervalo): Promise<DashFinanceiro> {
   const r = range ?? periodoPadrao()
-  const { data } = await db().from('toledo_pedidos').select('status_pagamento, valor_total, prioridade, criado_em').limit(5000)
-  const pedidos = (data ?? []) as { status_pagamento: string; valor_total: number | string | null; prioridade: boolean; criado_em: string }[]
+  const [{ data: pedData }, { data: pagData }] = await Promise.all([
+    db().from('toledo_pedidos').select('id, status_pagamento, valor_total, prioridade').limit(5000),
+    db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
+  ])
+  const pedidos = (pedData ?? []) as { id: string; status_pagamento: string; valor_total: number | string | null; prioridade: boolean }[]
+  const pagamentos = (pagData ?? []) as { pedido_id: string; valor: number | string; data: string | null }[]
+
+  // Pago por pedido (ledger real) → o saldo a receber CORRETO (não o valor_total,
+  // que ignora entradas/parcelas já quitadas e superestima a carteira).
+  const pagoPorPedido = new Map<string, number>()
+  for (const p of pagamentos) pagoPorPedido.set(p.pedido_id, (pagoPorPedido.get(p.pedido_id) ?? 0) + Number(p.valor))
 
   const porPag = contarPor(pedidos, (p) => p.status_pagamento)
-  const valorEmAberto = somar(pedidos.filter((p) => p.status_pagamento !== 'PAGO'), (p) => p.valor_total)
-  const faturado = somar(pedidos.filter((p) => p.status_pagamento === 'PAGO' && dentroDoIntervalo(p.criado_em, r)), (p) => p.valor_total)
+  const valorEmAberto =
+    Math.round(
+      pedidos
+        .filter((p) => p.status_pagamento !== 'PAGO')
+        .reduce((a, p) => a + saldoAReceber(pagoPorPedido.get(p.id) ?? 0, Number(p.valor_total ?? 0)), 0) * 100,
+    ) / 100
+  // Recebido no período = pagamentos pela DATA DE CAIXA (não a data de criação do pedido).
+  const faturado =
+    Math.round(
+      pagamentos
+        .filter((p) => p.data && dentroDoIntervalo(`${p.data}T12:00:00-03:00`, r))
+        .reduce((a, p) => a + Number(p.valor), 0) * 100,
+    ) / 100
   const prioritarios = pedidos.filter((p) => p.prioridade && p.status_pagamento !== 'PAGO').length
 
   const graficoPagamento: PontoGrafico[] = [
@@ -159,8 +180,8 @@ export async function dashboardFinanceiro(range?: Intervalo): Promise<DashFinanc
   ]
   const kpis: Kpi[] = [
     { titulo: 'Sem pagamento', valor: String(porPag.PENDENTE ?? 0), sub: 'pedidos pendentes', tom: (porPag.PENDENTE ?? 0) > 0 ? 'vermelho' : 'cinza' },
-    { titulo: 'A receber', valor: reais(valorEmAberto), sub: 'em aberto (agora)', tom: 'laranja' },
-    { titulo: 'Faturado', valor: reais(faturado), sub: r.rotulo, tom: 'verde' },
+    { titulo: 'A receber', valor: reais(valorEmAberto), sub: 'saldo real em aberto', tom: 'laranja' },
+    { titulo: 'Recebido', valor: reais(faturado), sub: `${r.rotulo} · caixa`, tom: 'verde' },
     { titulo: 'Prioritários', valor: String(prioritarios), sub: 'aguardando', tom: prioritarios > 0 ? 'amarelo' : 'cinza' },
   ]
   return { kpis, pagamento: { pendente: porPag.PENDENTE ?? 0, parcial: porPag.PARCIAL ?? 0, pago: porPag.PAGO ?? 0 }, graficoPagamento, valorEmAberto, faturado, prioritarios, periodoRotulo: r.rotulo }

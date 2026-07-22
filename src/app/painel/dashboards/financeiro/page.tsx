@@ -110,7 +110,7 @@ export default async function FinanceiroDashboardPage({
               <dd className="tnum text-lg font-extrabold text-orange-600">{reais(dash.valorEmAberto)}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-2 border-t border-gray-100 pt-4">
-              <dt className="text-sm text-gray-500">Faturado ({dash.periodoRotulo})</dt>
+              <dt className="text-sm text-gray-500">Recebido ({dash.periodoRotulo})</dt>
               <dd className="tnum text-lg font-extrabold text-verde-escuro">{reais(dash.faturado)}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-2 border-t border-gray-100 pt-4">
@@ -123,8 +123,8 @@ export default async function FinanceiroDashboardPage({
           </dl>
 
           <p className="mt-5 text-xs text-gray-400">
-            A receber soma os pedidos com pagamento pendente ou parcial. Faturado considera pedidos pagos no período
-            selecionado.
+            A receber = saldo real (valor do pedido menos o que já foi pago), não o total bruto. Recebido = pagamentos
+            que entraram no caixa no período (pela data do pagamento).
           </p>
         </Card>
       </div>

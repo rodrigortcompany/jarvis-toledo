@@ -40,6 +40,7 @@ export const IC = {
   cadastro: 'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
   sino: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
   mapa: 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  banco: 'M3 21h18M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8',
 } as const
 
 export const SETORES: SetorNav[] = [
@@ -90,6 +91,7 @@ export const SETORES: SetorNav[] = [
     itens: [
       { href: '/painel/dashboards/financeiro', label: 'Painel financeiro', icon: IC.grafico, papeis: ['financeiro', 'pcp'] },
       { href: '/painel/financeiro/a-pagar', label: 'Contas a pagar', icon: IC.dinheiro, papeis: ['financeiro'] },
+      { href: '/painel/financeiro/contas', label: 'Tesouraria', icon: IC.banco, papeis: ['financeiro'] },
       { href: '/painel/financeiro/fornecedores', label: 'Fornecedores', icon: IC.users, papeis: ['financeiro'] },
       { href: '/painel/financeiro/plano-contas', label: 'Plano de contas', icon: IC.cadastro, papeis: ['financeiro'] },
       { href: '/painel/relatorios', label: 'Relatórios', icon: IC.relatorio, papeis: ['financeiro', 'pcp'] },
