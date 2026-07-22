@@ -88,8 +88,11 @@ export const SETORES: SetorNav[] = [
     label: 'Financeiro',
     icon: IC.dinheiro,
     itens: [
+      { href: '/painel/dashboards/financeiro', label: 'Painel financeiro', icon: IC.grafico, papeis: ['financeiro', 'pcp'] },
+      { href: '/painel/financeiro/a-pagar', label: 'Contas a pagar', icon: IC.dinheiro, papeis: ['financeiro'] },
+      { href: '/painel/financeiro/fornecedores', label: 'Fornecedores', icon: IC.users, papeis: ['financeiro'] },
+      { href: '/painel/financeiro/plano-contas', label: 'Plano de contas', icon: IC.cadastro, papeis: ['financeiro'] },
       { href: '/painel/relatorios', label: 'Relatórios', icon: IC.relatorio, papeis: ['financeiro', 'pcp'] },
-      { href: '/painel/dashboards/financeiro', label: 'Painel financeiro', icon: IC.dinheiro, papeis: ['financeiro', 'pcp'] },
     ],
   },
   {
