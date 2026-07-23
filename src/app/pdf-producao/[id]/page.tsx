@@ -297,11 +297,17 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
       {/* ── Folha A4 ── */}
       <div className="pdfprod-folha">
         {/* Cabeçalho (spec §2.1) */}
-        <header style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'start', columnGap: '6mm' }}>
-          {/* Logo oficial da Toledo Metais (colorida — para o fundo branco do papel) */}
+        <header style={{ display: 'grid', gridTemplateColumns: '1.4fr auto 1fr', alignItems: 'center', columnGap: '6mm' }}>
+          {/* Logo oficial da Toledo Metais (colorida — para o fundo branco do papel).
+              object-fit contain: mostra a logo INTEIRA no aspecto certo (nunca esmaga,
+              mesmo na célula estreita do grid — o reset do Tailwind capa a largura). */}
           <div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '20mm', width: 'auto', display: 'block' }} />
+            <img
+              src="/toledo-logo.png"
+              alt="Toledo Metais"
+              style={{ height: '20mm', width: '100%', maxWidth: '75mm', objectFit: 'contain', objectPosition: 'left center', display: 'block' }}
+            />
           </div>
 
           <div style={{ textAlign: 'center' }}>

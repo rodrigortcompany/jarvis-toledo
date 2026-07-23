@@ -5,6 +5,7 @@
 // Visual: spec-kanban.md §3–§7 e §9 (hex dos prints do TELHAS PRIME).
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
 import {
@@ -428,7 +429,13 @@ function CardBoard({ card, maquinas, podeGerenciar, pendente, selecao, onSelecio
             className="h-3.5 w-3.5 accent-blue-600"
             aria-label={`Selecionar pedido ${card.numero}`}
           />
-          <span className="text-sm font-bold text-slate-800 whitespace-nowrap">Pedido {card.numero}</span>
+          <Link
+            href={`/painel/pedidos/${card.pedidoId}`}
+            target="_blank"
+            className="text-sm font-bold text-slate-800 whitespace-nowrap hover:text-verde-escuro hover:underline"
+          >
+            Pedido {card.numero}
+          </Link>
           <Badge v="cinza">{categoria}</Badge>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
@@ -533,6 +540,14 @@ function CardBoard({ card, maquinas, podeGerenciar, pendente, selecao, onSelecio
             </BotaoCard>
           </>
         )}
+        <Link
+          href={`/painel/pedidos/${card.pedidoId}`}
+          target="_blank"
+          title="Abrir o pedido completo em nova aba"
+          className="ml-auto inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100"
+        >
+          <Icone d={ICONE.caixa} className="h-3 w-3" /> Ver pedido
+        </Link>
       </div>
     </div>
   )
