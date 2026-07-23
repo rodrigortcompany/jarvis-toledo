@@ -10,6 +10,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel } from '@/lib/data'
 import {
+  custoEfetivo,
   custoMedioPonderado,
   deltaEstoque,
   normalizarConsumoCalculado,
@@ -146,18 +147,30 @@ export async function aplicarConsumoTeorico(op_id: string): Promise<ResultadoCon
     return { ok: false, mensagem: 'OP sem consumo_calculado — nada para baixar do estoque.', lancamentos: 0 }
   }
 
-  const { error: eIns } = await db()
-    .from('toledo_movimentacao_estoque')
-    .insert(consumos.map((c) => ({ material_id: c.material_id, tipo: 'CONSUMO', qtd: c.qtd, ref, usuario_id: perfil.user_id })))
-  if (eIns) return { ok: false, mensagem: `Erro ao gravar consumo: ${eIns.message}`, lancamentos: 0 }
-
-  // Baixa nos saldos
+  // Custo ATUAL dos materiais → snapshot no momento do consumo (CMV histórico
+  // fiel; o custo_medio pode driftar depois com novas entradas — capturar aqui é
+  // a única janela).
   const { data: mats, error: eMats } = await db()
     .from('toledo_materiais')
-    .select('id, estoque_atual')
+    .select('id, estoque_atual, custo_medio, custo_referencia')
     .in('id', consumos.map((c) => c.material_id))
-  if (eMats) return { ok: false, mensagem: `Consumo gravado, mas falhou ler saldos: ${eMats.message}`, lancamentos: 0 }
+  if (eMats) return { ok: false, mensagem: `Falha ao ler materiais: ${eMats.message}`, lancamentos: 0 }
+  const matById = new Map((mats ?? []).map((m) => [m.id as string, m]))
 
+  const { error: eIns } = await db()
+    .from('toledo_movimentacao_estoque')
+    .insert(
+      consumos.map((c) => {
+        const m = matById.get(c.material_id)
+        const custo = m
+          ? custoEfetivo({ custo_medio: (m.custo_medio as number | null) ?? null, custo_referencia: (m.custo_referencia as number | null) ?? null }).valor
+          : null
+        return { material_id: c.material_id, tipo: 'CONSUMO', qtd: c.qtd, ref, usuario_id: perfil.user_id, custo_unit_snapshot: custo }
+      }),
+    )
+  if (eIns) return { ok: false, mensagem: `Erro ao gravar consumo: ${eIns.message}`, lancamentos: 0 }
+
+  // Baixa nos saldos (reusa mats já lidos)
   const saldo = new Map((mats ?? []).map((m) => [m.id as string, Number(m.estoque_atual)]))
   for (const c of consumos) {
     const atual = saldo.get(c.material_id)
