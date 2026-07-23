@@ -297,31 +297,27 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
       {/* ── Folha A4 ── */}
       <div className="pdfprod-folha">
         {/* Cabeçalho (spec §2.1) */}
-        <header style={{ display: 'grid', gridTemplateColumns: '1.4fr auto 1fr', alignItems: 'center', columnGap: '6mm' }}>
-          {/* Logo oficial da Toledo Metais (colorida — para o fundo branco do papel).
-              object-fit contain: mostra a logo INTEIRA no aspecto certo (nunca esmaga,
-              mesmo na célula estreita do grid — o reset do Tailwind capa a largura). */}
-          <div>
+        <header>
+          {/* Linha 1: logo GRANDE à esquerda (tamanho natural, sem esmagar — a logo
+              é larga 3,66:1) + caixa de previsão à direita. */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6mm' }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/toledo-logo.png"
               alt="Toledo Metais"
-              style={{ height: '20mm', width: '100%', maxWidth: '75mm', objectFit: 'contain', objectPosition: 'left center', display: 'block' }}
+              style={{ height: '22mm', width: 'auto', maxWidth: 'none', flexShrink: 0, display: 'block' }}
             />
-          </div>
-
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '25pt', fontWeight: 700, lineHeight: 1.15 }}>PEDIDO DE PRODUÇÃO</div>
-            <div style={{ fontSize: '22pt', fontWeight: 700 }}>Nº {pedido.numero}</div>
-          </div>
-
-          <div style={{ justifySelf: 'end' }}>
-            <div style={{ border: '1px solid #000', minWidth: '58mm', padding: '2mm 4mm', textAlign: 'center' }}>
+            <div style={{ flexShrink: 0, border: '1px solid #000', minWidth: '52mm', padding: '2mm 4mm', textAlign: 'center' }}>
               <div style={{ fontSize: '10pt', fontWeight: 700 }}>PREVISÃO</div>
               <div style={{ fontSize: '16pt', fontWeight: 700 }}>
                 {fmtDataSo(pedido.previsao_entrega ?? pedido.previsao_producao)}
               </div>
             </div>
+          </div>
+          {/* Linha 2: título centralizado (linha própria — não disputa espaço com a logo). */}
+          <div style={{ textAlign: 'center', marginTop: '4mm' }}>
+            <div style={{ fontSize: '25pt', fontWeight: 700, lineHeight: 1.1 }}>PEDIDO DE PRODUÇÃO</div>
+            <div style={{ fontSize: '20pt', fontWeight: 700 }}>Nº {pedido.numero}</div>
           </div>
         </header>
 
