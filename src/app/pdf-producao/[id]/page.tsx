@@ -305,7 +305,7 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
             <img
               src="/toledo-logo.png"
               alt="Toledo Metais"
-              style={{ height: '22mm', width: 'auto', maxWidth: 'none', flexShrink: 0, display: 'block' }}
+              style={{ height: '15mm', width: 'auto', maxWidth: 'none', flexShrink: 0, display: 'block' }}
             />
             <div style={{ flexShrink: 0, border: '1px solid #000', minWidth: '52mm', padding: '2mm 4mm', textAlign: 'center' }}>
               <div style={{ fontSize: '10pt', fontWeight: 700 }}>PREVISÃO</div>
