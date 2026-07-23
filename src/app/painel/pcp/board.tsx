@@ -430,7 +430,7 @@ function CardBoard({ card, maquinas, podeGerenciar, pendente, selecao, onSelecio
             aria-label={`Selecionar pedido ${card.numero}`}
           />
           <Link
-            href={`/pdf-producao/${card.pedidoId}`}
+            href={`/pdf-producao/${card.pedidoId}?from=pcp`}
             target="_blank"
             title="Abrir a folha de produção (impresso, sem valores)"
             className="text-sm font-bold text-slate-800 whitespace-nowrap hover:text-verde-escuro hover:underline"
@@ -542,7 +542,7 @@ function CardBoard({ card, maquinas, podeGerenciar, pendente, selecao, onSelecio
           </>
         )}
         <Link
-          href={`/pdf-producao/${card.pedidoId}`}
+          href={`/pdf-producao/${card.pedidoId}?from=pcp`}
           target="_blank"
           title="Abrir a folha de produção (impresso, SEM valores) em nova aba"
           className="ml-auto inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100"

@@ -148,8 +148,18 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: 'Pedido de Produção' }
 }
 
-export default async function PdfProducaoPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PdfProducaoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ from?: string }>
+}) {
   const { id } = await params
+  const { from } = await searchParams
+  // Voltar contextual: quem veio do PCP volta pro Kanban (não pode ver a lista de
+  // Pedidos — tela de Comercial, com valores). Demais voltam para Pedidos.
+  const voltar = from === 'pcp' ? { href: '/painel/pcp', label: '← Kanban PCP' } : { href: '/painel/pedidos', label: '← Pedidos' }
 
   let usuario: Awaited<ReturnType<typeof exigirPapel>>
   try {
@@ -286,8 +296,8 @@ export default async function PdfProducaoPage({ params }: { params: Promise<{ id
       {/* Barra da tela — some na impressão */}
       <div className="pdfprod-toolbar sticky top-0 z-40 bg-gray-900 text-white px-4 lg:px-6 py-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0 text-sm">
-          <Link href="/painel/pedidos" className="text-gray-300 hover:text-white whitespace-nowrap transition">
-            ← Pedidos
+          <Link href={voltar.href} className="text-gray-300 hover:text-white whitespace-nowrap transition">
+            {voltar.label}
           </Link>
           <span className="font-semibold truncate">PDF de Produção — Pedido Nº {pedido.numero}</span>
         </div>
