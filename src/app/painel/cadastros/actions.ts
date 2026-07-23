@@ -230,6 +230,7 @@ export async function alternarAtivoMaterial(fd: FormData) {
 interface DadosMaquina {
   nome: string
   tipos_produto: string[]
+  largura_util_m: number | null
   largura_bobina_aceita: number | null
   capacidade_m2_dia: number | null
 }
@@ -245,6 +246,7 @@ function lerMaquina(fd: FormData, volta: string): DadosMaquina {
   return {
     nome,
     tipos_produto: tipos,
+    largura_util_m: num(fd.get('largura_util_m')),
     largura_bobina_aceita: num(fd.get('largura_bobina_aceita')),
     capacidade_m2_dia: num(fd.get('capacidade_m2_dia')),
   }

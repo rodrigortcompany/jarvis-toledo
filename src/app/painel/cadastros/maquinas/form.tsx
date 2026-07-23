@@ -24,13 +24,23 @@ export function FormMaquina({
           <Input name="nome" required defaultValue={maquina?.nome} placeholder="ex.: Perfiladeira Trapézio 25/40" />
         </label>
 
-        <label className="md:col-span-2 block">
-          <Label>Largura de bobina aceita (m)</Label>
+        <label className="block">
+          <Label>Largura útil da telha (m)</Label>
+          <Input
+            name="largura_util_m"
+            inputMode="decimal"
+            defaultValue={maquina?.largura_util_m != null ? String(maquina.largura_util_m) : ''}
+            placeholder="ex.: 0,98"
+          />
+        </label>
+
+        <label className="block">
+          <Label>Largura de bobina (m)</Label>
           <Input
             name="largura_bobina_aceita"
             inputMode="decimal"
             defaultValue={maquina?.largura_bobina_aceita != null ? String(maquina.largura_bobina_aceita) : ''}
-            placeholder="ex.: 1,20"
+            placeholder="ex.: 1,19"
           />
         </label>
 

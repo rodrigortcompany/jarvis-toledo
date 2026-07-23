@@ -181,6 +181,7 @@ export interface MaquinaRow {
   id: string
   nome: string
   tipos_produto: string[]
+  largura_util_m: number | null
   largura_bobina_aceita: number | null
   capacidade_m2_dia: number | null
   status_operacional: string
