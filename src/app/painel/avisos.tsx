@@ -1,0 +1,188 @@
+// PILHA DE AVISOS DO CANTO SUPERIOR DIREITO.
+//
+// Dois avisos do mapa mental moram aqui, empilhados (não podem brigar pelo mesmo
+// canto da tela):
+//   1.3 — "PEDIDO XXXX PENDENTE DE LIBERAÇÃO" (financeiro/admin)
+//   6.1 — pedidos saindo para entrega com pagamento em aberto (financeiro/admin)
+//   6.2 — pop-up de saldo para o VENDEDOR responsável (só os pedidos dele)
+//
+// Server Component: as consultas rodam no servidor e o recorte por papel/vendedor
+// vem do perfil autenticado — nada de esconder no CSS.
+
+import Link from 'next/link'
+import { db } from '@/lib/data'
+import type { Perfil } from '@/lib/supabase/server'
+import { saldoAReceber } from '@/domain/pagamento'
+import { STATUS_EM_LOGISTICA, avisoFinanceiro, avisoVendedor, type PedidoSaindo } from '@/domain/aviso-saldo'
+
+const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+
+/** Papéis que liberam pedido / confirmam recebimento (mapa: financeiro, Kaique, Jefferson). */
+function ehFinanceiro(papel: string): boolean {
+  return papel === 'financeiro' || papel === 'admin'
+}
+
+// ── Consultas ───────────────────────────────────────────────────────────────
+
+/** Pedidos aguardando liberação do financeiro (mapa 1.2/1.3). */
+async function pendentesDeLiberacao() {
+  const { data } = await db()
+    .from('toledo_pedidos')
+    .select('id, numero')
+    .is('liberado_em', null)
+    .order('criado_em', { ascending: true })
+    .limit(20)
+  return (data ?? []) as { id: string; numero: number }[]
+}
+
+/**
+ * Pedidos que já estão em carga/rota e ainda têm saldo a receber.
+ * Saldo vem do LEDGER (toledo_pedido_pagamentos), fonte única da verdade — não do
+ * status_pagamento, que é só um rótulo.
+ */
+async function pedidosSaindoComSaldo(): Promise<PedidoSaindo[]> {
+  const { data: romaneios } = await db()
+    .from('toledo_romaneios')
+    .select('id')
+    .in('status', STATUS_EM_LOGISTICA)
+  const romIds = (romaneios ?? []).map((r) => r.id as string)
+  if (romIds.length === 0) return []
+
+  const { data: vinculos } = await db()
+    .from('toledo_romaneio_pedidos')
+    .select('pedido_id')
+    .in('romaneio_id', romIds)
+  const pedidoIds = [...new Set((vinculos ?? []).map((v) => v.pedido_id as string))]
+  if (pedidoIds.length === 0) return []
+
+  const [{ data: peds }, { data: pagts }] = await Promise.all([
+    db().from('toledo_pedidos').select('id, numero, valor_total, vendedor_id, cliente:cliente_id(nome)').in('id', pedidoIds),
+    db().from('toledo_pedido_pagamentos').select('pedido_id, valor').in('pedido_id', pedidoIds),
+  ])
+
+  const pagoPorPedido = new Map<string, number>()
+  for (const p of pagts ?? []) {
+    pagoPorPedido.set(p.pedido_id as string, (pagoPorPedido.get(p.pedido_id as string) ?? 0) + Number(p.valor))
+  }
+
+  type Linha = { id: string; numero: number; valor_total: number | string; vendedor_id: string | null; cliente: { nome: string } | null }
+  return ((peds ?? []) as unknown as Linha[]).map((p) => ({
+    pedido_id: p.id,
+    numero: p.numero,
+    cliente: p.cliente?.nome ?? null,
+    vendedor_id: p.vendedor_id,
+    saldo: saldoAReceber(pagoPorPedido.get(p.id) ?? 0, Number(p.valor_total ?? 0)),
+  }))
+}
+
+// ── Cartão de aviso ─────────────────────────────────────────────────────────
+
+function Cartao({
+  href,
+  emoji,
+  titulo,
+  linha,
+  tom,
+}: {
+  href: string
+  emoji: string
+  titulo: string
+  linha: string
+  tom: 'ambar' | 'vermelho'
+}) {
+  const cores =
+    tom === 'ambar'
+      ? 'border-amber-400 bg-amber-50 ring-amber-200 hover:bg-amber-100'
+      : 'border-red-400 bg-red-50 ring-red-200 hover:bg-red-100'
+  const textoTitulo = tom === 'ambar' ? 'text-amber-700' : 'text-red-700'
+  const textoLinha = tom === 'ambar' ? 'text-amber-900' : 'text-red-900'
+
+  return (
+    <Link
+      href={href}
+      className={`pointer-events-auto flex max-w-[min(92vw,26rem)] items-center gap-2.5 rounded-xl border px-3.5 py-2 text-left shadow-lg ring-1 transition ${cores}`}
+    >
+      <span className="text-lg leading-none" aria-hidden>
+        {emoji}
+      </span>
+      <span className="min-w-0">
+        <span className={`block text-[11px] font-bold uppercase tracking-wide ${textoTitulo}`}>{titulo}</span>
+        <span className={`block truncate text-sm font-bold ${textoLinha}`}>{linha}</span>
+      </span>
+    </Link>
+  )
+}
+
+// ── Pilha ───────────────────────────────────────────────────────────────────
+
+export default async function Avisos({ perfil }: { perfil: Perfil }) {
+  const financeiro = ehFinanceiro(perfil.papel)
+  const vendedor = perfil.papel === 'vendedor' || perfil.papel === 'admin'
+  if (!financeiro && !vendedor) return null
+
+  const [liberacao, saindo] = await Promise.all([
+    financeiro ? pendentesDeLiberacao() : Promise.resolve([]),
+    financeiro || vendedor ? pedidosSaindoComSaldo() : Promise.resolve([]),
+  ])
+
+  const cartoes: React.ReactNode[] = []
+
+  // 1.3 — pendente de liberação
+  if (financeiro && liberacao.length > 0) {
+    const resto = liberacao.length - 1
+    cartoes.push(
+      <Cartao
+        key="liberacao"
+        href="/painel/pedidos"
+        emoji="⏳"
+        tom="ambar"
+        titulo={liberacao.length === 1 ? 'Pendente de liberação' : `${liberacao.length} pendentes de liberação`}
+        linha={`PEDIDO ${liberacao[0].numero}${resto > 0 ? ` e mais ${resto}` : ''}`}
+      />,
+    )
+  }
+
+  // 6.1 — financeiro: confirmar os recebimentos das entregas de hoje
+  if (financeiro) {
+    const a = avisoFinanceiro(saindo)
+    if (a.pedidos.length > 0) {
+      cartoes.push(
+        <Cartao
+          key="fin-saldo"
+          href="/painel/financeiro/a-receber"
+          emoji="💰"
+          tom="vermelho"
+          titulo={`${a.pedidos.length} ${a.pedidos.length === 1 ? 'entrega' : 'entregas'} com pagamento em aberto`}
+          linha={`Confirmar ${BRL.format(a.totalSaldo)}`}
+        />,
+      )
+    }
+  }
+
+  // 6.2 — vendedor: cobrar o saldo do SEU cliente, com link direto pro pedido
+  if (vendedor) {
+    const a = avisoVendedor(saindo, perfil.user_id)
+    if (a.pedidos.length > 0) {
+      const p = a.pedidos[0]
+      const resto = a.pedidos.length - 1
+      cartoes.push(
+        <Cartao
+          key="vend-saldo"
+          href={`/painel/pedidos/${p.pedido_id}`}
+          emoji="📞"
+          tom="vermelho"
+          titulo="Cobre seu cliente — saiu para entrega"
+          linha={`PEDIDO ${p.numero}: falta ${BRL.format(p.saldo)}${resto > 0 ? ` · e mais ${resto}` : ''}`}
+        />,
+      )
+    }
+  }
+
+  if (cartoes.length === 0) return null
+
+  return (
+    <div className="pointer-events-none fixed right-3 top-3 z-50 flex flex-col items-end gap-2 lg:right-6 lg:top-4">
+      {cartoes}
+    </div>
+  )
+}

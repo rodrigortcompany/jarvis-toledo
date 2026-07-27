@@ -6,13 +6,15 @@ import Link from 'next/link'
 import { db, fmtData } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
 import { guardLogistica } from '@/app/painel/logistica/shared'
-import { statusInfo } from '@/domain/romaneio'
+import { agruparPorDataPrevista, statusInfo } from '@/domain/romaneio'
+import { dataPorExtenso } from '@/domain/entrega'
 import MapaEntregas from '@/app/painel/logistica/mapa-entregas'
 
 interface RomaneioLinha {
   id: string
   status: string
   created_at: string
+  data_prevista: string | null
   veiculo: { identificacao: string } | null
   motorista: { nome: string } | null
 }
@@ -27,7 +29,7 @@ export default async function RomaneiosPage({
 
   const { data, error } = await db()
     .from('toledo_romaneios')
-    .select('id, status, created_at, veiculo:veiculo_id(identificacao), motorista:motorista_id(nome)')
+    .select('id, status, created_at, data_prevista, veiculo:veiculo_id(identificacao), motorista:motorista_id(nome)')
     .order('created_at', { ascending: false })
   if (error) throw new Error(`Erro ao carregar os romaneios: ${error.message}`)
   const romaneios = (data ?? []) as unknown as RomaneioLinha[]
@@ -44,6 +46,9 @@ export default async function RomaneiosPage({
       contagem.set(rid, (contagem.get(rid) ?? 0) + 1)
     }
   }
+
+  // Agrupamento por data prevista (mapa mental 7.2).
+  const grupos = agruparPorDataPrevista(romaneios)
 
   const total = romaneios.length
   const emRota = romaneios.filter((r) => r.status === 'EM_ROTA').length
@@ -121,6 +126,16 @@ export default async function RomaneiosPage({
           <Vazio msg="Nenhum romaneio ainda. Clique em “＋ Novo romaneio” para montar a primeira carga." />
         </Card>
       ) : (
+        /* Agrupado por DATA PREVISTA (mapa mental 7.2) — é como a logística pensa:
+           "quem que vai na quarta-feira?". Cargas sem data ficam num grupo no fim. */
+        grupos.map((g) => (
+        <div key={g.data ?? 'sem-data'} className="mb-6">
+          <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-grafite">
+            {g.data ? dataPorExtenso(g.data) : 'Sem data prevista'}
+            <span className="ml-2 font-semibold text-gray-400">
+              {g.itens.length} carga{g.itens.length === 1 ? '' : 's'}
+            </span>
+          </h2>
         <Tabela>
           <thead>
             <tr>
@@ -133,7 +148,7 @@ export default async function RomaneiosPage({
             </tr>
           </thead>
           <tbody>
-            {romaneios.map((r) => {
+            {g.itens.map((r) => {
               const info = statusInfo(r.status)
               const cor: BadgeVariante = info?.cor ?? 'cinza'
               const qtd = contagem.get(r.id) ?? 0
@@ -165,6 +180,8 @@ export default async function RomaneiosPage({
             })}
           </tbody>
         </Tabela>
+        </div>
+        ))
       )}
 
       {pinsMapa.length > 0 && (

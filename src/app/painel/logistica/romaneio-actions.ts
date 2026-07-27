@@ -7,8 +7,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db } from '@/lib/data'
 import { guardLogistica } from '@/app/painel/logistica/shared'
-import { podeAvancarRomaneio, eventoNotifDoStatus, type StatusRomaneio } from '@/domain/romaneio'
+import { podeAvancarRomaneio, eventoNotifDoStatus, type StatusRomaneio, moverParada } from '@/domain/romaneio'
 import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
+import { tarefaPosEntrega } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
 import type { RomaneioPayload, ResultadoLog } from '@/app/painel/logistica/tipos'
 
@@ -126,7 +127,12 @@ export async function moverStatusRomaneio(fd: FormData): Promise<void> {
     const base = hojeSP()
     for (const p of peds ?? []) {
       await dispararNotificacao(evento, p.pedido_id as string, { usuarioId: perfil.user_id })
-      if (para === 'ENTREGUE') await dispararNotificacao('POS_ENTREGA_D7', p.pedido_id as string, { usuarioId: perfil.user_id, baseEntregaISO: base })
+      if (para === 'ENTREGUE') {
+        await dispararNotificacao('POS_ENTREGA_D7', p.pedido_id as string, { usuarioId: perfil.user_id, baseEntregaISO: base })
+        // TAREFA INTERNA D+3 pro vendedor (mapa mental 1.6) — diferente da mensagem
+        // D+7 acima, que fala com o CLIENTE. Best-effort: nunca derruba a entrega.
+        await agendarFollowUpPosEntrega(p.pedido_id as string, base, perfil.user_id)
+      }
     }
     if (para === 'ENTREGUE') await db().from('toledo_romaneio_pedidos').update({ entregue: true }).eq('romaneio_id', id)
   }
@@ -134,4 +140,98 @@ export async function moverStatusRomaneio(fd: FormData): Promise<void> {
   revalidatePath(back)
   revalidatePath(ROTA)
   redirect(`${back}?ok=${encodeURIComponent('Status atualizado — cliente avisado.')}`)
+}
+
+
+/**
+ * Agenda o follow-up pós-entrega (mapa mental 1.6): "após 3 dias da ENTREGA,
+ * entrar um AVISO/TAREFA para fazer o follow-up e perguntar como foi, avaliar".
+ *
+ * A tarefa é pendurada no NEGÓCIO que originou o pedido — é lá que a agenda do
+ * CRM lê. Pedido sem negócio vinculado (manual/importado do ERP) não tem onde
+ * pendurar: sai sem tarefa, em silêncio, em vez de inventar um negócio.
+ *
+ * Idempotente: se já existe follow-up em aberto para o negócio, não duplica —
+ * reentregar ou reprocessar o romaneio não enche a agenda da vendedora.
+ */
+async function agendarFollowUpPosEntrega(pedidoId: string, entregaISO: string, usuarioId: string): Promise<void> {
+  try {
+    const { data: negocio } = await db()
+      .from('toledo_negocios')
+      .select('id')
+      .eq('pedido_id', pedidoId)
+      .maybeSingle()
+    if (!negocio) return // pedido sem origem no CRM — nada a agendar
+
+    const { data: pedido } = await db().from('toledo_pedidos').select('numero').eq('id', pedidoId).maybeSingle()
+    const tarefa = tarefaPosEntrega(entregaISO, (pedido?.numero as number | null) ?? null)
+
+    const { data: jaTem } = await db()
+      .from('toledo_atividades_crm')
+      .select('id')
+      .eq('negocio_id', negocio.id)
+      .eq('tipo', 'TAREFA')
+      .eq('concluida', false)
+      .ilike('texto', 'Follow-up pós-entrega%')
+      .limit(1)
+    if (jaTem && jaTem.length > 0) return
+
+    await db().from('toledo_atividades_crm').insert({
+      negocio_id: negocio.id,
+      tipo: 'TAREFA',
+      texto: tarefa.texto,
+      data_tarefa: tarefa.data_tarefa,
+      usuario_id: usuarioId,
+    })
+  } catch (e) {
+    console.error('[follow-up-pos-entrega] falhou para o pedido', pedidoId, e)
+  }
+}
+
+/**
+ * ORDEM DE ENTREGA MANUAL (mapa mental 7.1: "A PESSOA PODE ESCOLHER OS PEDIDOS E
+ * A ORDEM DE ENTREGA").
+ *
+ * Kaique explicou por que a mão vence o otimizador: "telha de 9m pra Jaguariúna e
+ * telha de 3m pra Campinas — a de 3m vai por cima, tenho que ir em Campinas
+ * primeiro. Não tem como fazer invertido." A ordem é ditada pelo CARREGAMENTO.
+ * O botão "Otimizar rota" continua existindo; esta ação deixa a pessoa mandar.
+ */
+export async function reordenarParada(fd: FormData): Promise<void> {
+  const { perfil } = await guardLogistica()
+  const romaneioId = String(fd.get('romaneio_id') ?? '')
+  const pedidoId = String(fd.get('pedido_id') ?? '')
+  const direcao = String(fd.get('direcao') ?? '') === 'cima' ? 'cima' : 'baixo'
+  const back = `${ROTA}/${romaneioId}`
+  if (!romaneioId || !pedidoId) redirect(ROTA)
+
+  const { data: atuais } = await db()
+    .from('toledo_romaneio_pedidos')
+    .select('pedido_id, ordem')
+    .eq('romaneio_id', romaneioId)
+    .order('ordem')
+  const paradas = (atuais ?? []) as { pedido_id: string; ordem: number | null }[]
+
+  const r = moverParada(paradas, pedidoId, direcao)
+  if (!r.mudou) redirect(back) // já era a primeira/última parada
+
+  // Renumera 0..n-1 — a ordem passa a ser densa, sem buracos de edições anteriores.
+  for (let i = 0; i < r.itens.length; i++) {
+    await db()
+      .from('toledo_romaneio_pedidos')
+      .update({ ordem: i })
+      .eq('romaneio_id', romaneioId)
+      .eq('pedido_id', r.itens[i].pedido_id)
+  }
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'romaneio.reordenar',
+    entidade: 'romaneio',
+    entidade_id: romaneioId,
+    antes: { ordem: paradas.map((p) => p.pedido_id) },
+    depois: { ordem: r.itens.map((p) => p.pedido_id) },
+  })
+  revalidatePath(back)
+  redirect(`${back}?ok=${encodeURIComponent('Ordem de entrega atualizada.')}`)
 }

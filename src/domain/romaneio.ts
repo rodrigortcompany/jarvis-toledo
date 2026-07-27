@@ -57,3 +57,69 @@ export function ocupacaoPeso(pesoTotalKg: number, capacidadeKg: number | null): 
   const pct = Math.round((pesoTotalKg / capacidadeKg) * 1000) / 10
   return { pct, excedido: pesoTotalKg > capacidadeKg }
 }
+
+// ─── Agrupamento por data prevista (mapa mental 7.2) ───────────────────────
+
+/**
+ * "ROMANEIO É AGRUPADO POR DATA PREVISTA" (mapa mental, literal).
+ *
+ * A lista era ordenada por data de criação, que não é como a logística pensa.
+ * A Celeste organiza por DIA de entrega: "quem que vai na quarta-feira? pedido
+ * 234 é o Vital, pedido 56 é o Elton". Agrupar por data espelha isso.
+ *
+ * Cargas SEM data prevista vão para um grupo próprio no fim — não somem da tela.
+ */
+export interface GrupoRomaneios<T> {
+  /** ISO 'YYYY-MM-DD', ou null para o grupo "sem data". */
+  data: string | null
+  itens: T[]
+}
+
+export function agruparPorDataPrevista<T extends { data_prevista?: string | null }>(
+  romaneios: T[],
+): GrupoRomaneios<T>[] {
+  const porData = new Map<string, T[]>()
+  const semData: T[] = []
+  for (const r of romaneios) {
+    const d = r.data_prevista
+    if (!d) semData.push(r)
+    else {
+      const lista = porData.get(d)
+      if (lista) lista.push(r)
+      else porData.set(d, [r])
+    }
+  }
+  // Datas em ordem cronológica; comparação lexicográfica de ISO já é cronológica.
+  const grupos: GrupoRomaneios<T>[] = [...porData.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([data, itens]) => ({ data, itens }))
+  if (semData.length > 0) grupos.push({ data: null, itens: semData })
+  return grupos
+}
+
+// ─── Ordem de entrega manual (mapa mental 7.1) ─────────────────────────────
+
+/**
+ * "A PESSOA PODE ESCOLHER OS PEDIDOS E A ORDEM DE ENTREGA" (mapa mental).
+ *
+ * Por que a ordem manual importa mais que a rota ótima (Kaique, na call):
+ *   "Telha de 9m pra Jaguariúna e telha de 3m pra Campinas: a de 3m vai por cima,
+ *    tenho que ir em Campinas primeiro. Não tem como fazer invertido."
+ * Ou seja: a ordem é ditada pelo CARREGAMENTO, não só pela distância. O otimizador
+ * de rota continua existindo — mas a pessoa manda.
+ *
+ * Move um item para cima/baixo e devolve a lista já renumerada (ordem 0..n-1).
+ */
+export function moverParada<T extends { pedido_id: string }>(
+  paradas: T[],
+  pedidoId: string,
+  direcao: 'cima' | 'baixo',
+): { itens: T[]; mudou: boolean } {
+  const i = paradas.findIndex((p) => p.pedido_id === pedidoId)
+  if (i < 0) return { itens: paradas, mudou: false }
+  const j = direcao === 'cima' ? i - 1 : i + 1
+  if (j < 0 || j >= paradas.length) return { itens: paradas, mudou: false } // já é a ponta
+  const itens = [...paradas]
+  ;[itens[i], itens[j]] = [itens[j], itens[i]]
+  return { itens, mudou: true }
+}

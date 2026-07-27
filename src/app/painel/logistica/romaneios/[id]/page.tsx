@@ -15,6 +15,7 @@ import {
   atribuirVeiculoRomaneio,
   moverStatusRomaneio,
   removerPedidoRomaneio,
+  reordenarParada,
 } from '@/app/painel/logistica/romaneio-actions'
 import {
   podeAvancarRomaneio,
@@ -318,6 +319,9 @@ export default async function RomaneioDetalhePage({
           <Tabela>
             <thead>
               <tr>
+                {/* Ordem de ENTREGA — a pessoa manda (mapa mental 7.1). O
+                    carregamento dita a sequência, não só a distância. */}
+                <Th className="w-24">Ordem</Th>
                 <Th>Nº</Th>
                 <Th>Cliente</Th>
                 <Th>Cidade</Th>
@@ -325,8 +329,43 @@ export default async function RomaneioDetalhePage({
               </tr>
             </thead>
             <tbody>
-              {pedidos.map((p) => (
+              {pedidos.map((p, i) => (
                 <tr key={p.pedido_id}>
+                  <Td>
+                    <div className="flex items-center gap-1">
+                      <span className="tnum w-5 font-bold text-grafite">{i + 1}º</span>
+                      {montando && (
+                        <>
+                          <form action={reordenarParada} className="inline-block">
+                            <input type="hidden" name="romaneio_id" value={rom.id} />
+                            <input type="hidden" name="pedido_id" value={p.pedido_id} />
+                            <input type="hidden" name="direcao" value="cima" />
+                            <button
+                              type="submit"
+                              disabled={i === 0}
+                              aria-label="Subir na ordem de entrega"
+                              className="rounded border border-gray-300 px-1.5 py-0.5 text-xs font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-30"
+                            >
+                              ↑
+                            </button>
+                          </form>
+                          <form action={reordenarParada} className="inline-block">
+                            <input type="hidden" name="romaneio_id" value={rom.id} />
+                            <input type="hidden" name="pedido_id" value={p.pedido_id} />
+                            <input type="hidden" name="direcao" value="baixo" />
+                            <button
+                              type="submit"
+                              disabled={i === pedidos.length - 1}
+                              aria-label="Descer na ordem de entrega"
+                              className="rounded border border-gray-300 px-1.5 py-0.5 text-xs font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-30"
+                            >
+                              ↓
+                            </button>
+                          </form>
+                        </>
+                      )}
+                    </div>
+                  </Td>
                   <Td className="font-medium text-grafite">{p.pedido?.numero ?? '—'}</Td>
                   <Td>{p.pedido?.cliente?.nome ?? '—'}</Td>
                   <Td>{p.pedido?.endereco?.cidade ?? '—'}</Td>

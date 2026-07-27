@@ -115,3 +115,30 @@ export function validarPassos(passos: PassoCadencia[]): ErroPasso[] {
 export function reindexar(passos: PassoCadencia[]): PassoCadencia[] {
   return passos.map((p, i) => ({ ...p, ordem: i + 1 }))
 }
+
+// ─── Follow-up pós-entrega (mapa mental 1.6) ───────────────────────────────
+
+/**
+ * "Após 3 dias da ENTREGA do pedido, entrar um AVISO/TAREFA para fazer o
+ *  Follow-up e perguntar como foi, avaliar, etc" (mapa mental, literal).
+ *
+ * ⚠️ Não confundir com a mensagem POS_ENTREGA_D7 do WhatsApp, que já existia:
+ * aquela fala com o CLIENTE em D+7; esta é uma TAREFA INTERNA para o VENDEDOR
+ * em D+3. São coisas diferentes, com dono e prazo diferentes.
+ */
+export const DIAS_FOLLOWUP_POS_ENTREGA = 3
+
+export interface TarefaPosEntrega {
+  data_tarefa: string
+  texto: string
+}
+
+/** Tarefa de follow-up a partir da data de entrega (ISO 'YYYY-MM-DD'). */
+export function tarefaPosEntrega(entregaISO: string, numeroPedido?: number | null): TarefaPosEntrega {
+  return {
+    data_tarefa: somarDias(entregaISO, DIAS_FOLLOWUP_POS_ENTREGA),
+    texto:
+      `Follow-up pós-entrega${numeroPedido != null ? ` do pedido ${numeroPedido}` : ''}: ` +
+      'ligar para o cliente, perguntar como foi a entrega e pedir a avaliação.',
+  }
+}

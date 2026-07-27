@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   somarDias,
+  tarefaPosEntrega,
   gerarTarefasCadencia,
   escolherCadencia,
   validarPassos,
@@ -102,5 +103,34 @@ describe('validarPassos / reindexar', () => {
   it('canalValido', () => {
     expect(canalValido('LIGACAO')).toBe(true)
     expect(canalValido('nope')).toBe(false)
+  })
+})
+
+describe('tarefaPosEntrega — follow-up D+3 (mapa mental 1.6)', () => {
+  it('cai 3 dias depois da entrega', () => {
+    expect(tarefaPosEntrega('2026-07-27').data_tarefa).toBe('2026-07-30')
+  })
+
+  it('atravessa mês sem escorregar', () => {
+    expect(tarefaPosEntrega('2026-07-30').data_tarefa).toBe('2026-08-02')
+  })
+
+  it('atravessa ano', () => {
+    expect(tarefaPosEntrega('2026-12-30').data_tarefa).toBe('2027-01-02')
+  })
+
+  it('cita o número do pedido quando existe', () => {
+    expect(tarefaPosEntrega('2026-07-27', 10001).texto).toContain('pedido 10001')
+  })
+
+  it('sem número, o texto ainda faz sentido', () => {
+    const t = tarefaPosEntrega('2026-07-27', null)
+    expect(t.texto).toContain('Follow-up pós-entrega')
+    expect(t.texto).not.toContain('undefined')
+    expect(t.texto).not.toContain('null')
+  })
+
+  it('pede a avaliação, que é o pedido do mapa', () => {
+    expect(tarefaPosEntrega('2026-07-27').texto).toContain('avaliação')
   })
 })
