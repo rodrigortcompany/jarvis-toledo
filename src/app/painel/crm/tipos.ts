@@ -57,6 +57,12 @@ export interface ProdutoNegocioPayload {
   medidas: MedidaNegocio[]
   preco_metro: number | null
   desconto_pct: number
+  /** Cascata do mapa mental 2.1 — resolve a linha da matriz de preço. */
+  tipo_telha?: string | null
+  maquina?: string | null
+  espessura_mm?: number | null
+  cor_interna?: string | null
+  cor_externa?: string | null
 }
 
 /** Editar campos do negócio (dados comerciais, valor manual, previsão). */

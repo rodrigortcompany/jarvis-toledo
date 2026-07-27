@@ -8,6 +8,7 @@
 import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { validarDesconto } from '@/domain/alcada'
+import { precoDoItem, validarPrecoPraticado } from '@/domain/precificacao'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { comprimentoTotal } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
@@ -381,6 +382,15 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
     const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
     if (!vd.ok) return { ok: false, erro: vd.motivo }
+
+    // TRAVA DO MÍNIMO no servidor. O formulário já barra, mas o cliente é
+    // sugestão: quem chamar a action direto tem que bater na mesma trava.
+    const tab = await precoDaMatriz(payload, qtdM)
+    if (tab) {
+      const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
+      const vp = validarPrecoPraticado(praticado, tab.piso)
+      if (!vp.ok) return { ok: false, erro: vp.motivo }
+    }
     const desconto = vd.desconto_pct
     const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
@@ -403,6 +413,13 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
         medidas: medidasLimpa,
         quantidade_m: qtdM,
         preco_metro: preco,
+        tipo_telha: limpo(payload.tipo_telha),
+        maquina: limpo(payload.maquina),
+        espessura_mm: payload.espessura_mm ?? null,
+        cor_interna: limpo(payload.cor_interna),
+        cor_externa: limpo(payload.cor_externa),
+        preco_cheio: tab?.cheio ?? null,
+        preco_piso: tab?.piso ?? null,
         desconto_pct: desconto,
         subtotal,
       })
@@ -445,6 +462,15 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
     const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
     if (!vd.ok) return { ok: false, erro: vd.motivo }
+
+    // TRAVA DO MÍNIMO no servidor. O formulário já barra, mas o cliente é
+    // sugestão: quem chamar a action direto tem que bater na mesma trava.
+    const tab = await precoDaMatriz(payload, qtdM)
+    if (tab) {
+      const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
+      const vp = validarPrecoPraticado(praticado, tab.piso)
+      if (!vp.ok) return { ok: false, erro: vp.motivo }
+    }
     const desconto = vd.desconto_pct
     const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
@@ -464,6 +490,13 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
         medidas: medidasLimpa,
         quantidade_m: qtdM,
         preco_metro: preco,
+        tipo_telha: limpo(payload.tipo_telha),
+        maquina: limpo(payload.maquina),
+        espessura_mm: payload.espessura_mm ?? null,
+        cor_interna: limpo(payload.cor_interna),
+        cor_externa: limpo(payload.cor_externa),
+        preco_cheio: tab?.cheio ?? null,
+        preco_piso: tab?.piso ?? null,
         desconto_pct: desconto,
         subtotal,
       })
@@ -533,4 +566,36 @@ export async function editarNegocio(payload: EditarNegocioPayload): Promise<Resp
     if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
     return { ok: false, msg: 'Erro inesperado ao editar o negócio.' }
   }
+}
+
+
+/**
+ * Preço de tabela do item a partir da cascata escolhida (mapa mental 2.1).
+ * Devolve null quando a combinação não foi informada ou não existe na matriz —
+ * aí o preço segue manual, como era antes, e quem segura é a alçada.
+ */
+async function precoDaMatriz(
+  p: ProdutoNegocioPayload,
+  metros: number,
+): Promise<{ cheio: number; piso: number | null } | null> {
+  if (!p.tipo_telha || !p.maquina) return null
+  let q = db()
+    .from('toledo_precos_matriz')
+    .select('preco_cheio_base, preco_piso_base')
+    .eq('ativo', true)
+    .eq('tipo', p.tipo_telha)
+    .eq('maquina', p.maquina)
+  q = p.espessura_mm != null ? q.eq('espessura_mm', p.espessura_mm) : q.is('espessura_mm', null)
+  q = p.cor_interna ? q.eq('cor_interna', p.cor_interna) : q.is('cor_interna', null)
+  q = p.cor_externa ? q.eq('cor_externa', p.cor_externa) : q.is('cor_externa', null)
+  const { data } = await q.maybeSingle()
+  if (!data) return null
+  const r = precoDoItem(
+    {
+      preco_cheio_base: Number(data.preco_cheio_base),
+      preco_piso_base: data.preco_piso_base != null ? Number(data.preco_piso_base) : null,
+    },
+    metros,
+  )
+  return { cheio: r.cheio, piso: r.piso }
 }

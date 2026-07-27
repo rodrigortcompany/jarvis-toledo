@@ -3,6 +3,7 @@
 // e actions do módulo. Regra pura vive em src/domain/crm.ts.
 
 import { redirect } from 'next/navigation'
+import type { LinhaMatriz } from '@/domain/precificacao'
 import { db, exigirPapel } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import type { BadgeVariante } from '@/components/ui'
@@ -164,5 +165,28 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     preco_metro: r.preco_metro != null ? Number(r.preco_metro) : null,
     desconto_pct: Number(r.desconto_pct),
     subtotal: Number(r.subtotal),
+  }))
+}
+
+
+/**
+ * Matriz de preço (planilha do Kaique) no formato enxuto que a cascata do
+ * orçamento precisa. 437 linhas × poucos campos — vai inteira para o client,
+ * que filtra em memória sem round-trip a cada passo da cascata.
+ */
+export async function matrizPrecoCRM(): Promise<LinhaMatriz[]> {
+  const { data } = await db()
+    .from('toledo_precos_matriz')
+    .select('tipo, maquina, espessura_mm, cor_interna, cor_externa, preco_cheio_base, preco_piso_base')
+    .eq('ativo', true)
+    .limit(2000)
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    tipo: String(r.tipo),
+    maquina: String(r.maquina),
+    espessura_mm: r.espessura_mm != null ? Number(r.espessura_mm) : null,
+    cor_interna: (r.cor_interna as string | null) ?? null,
+    cor_externa: (r.cor_externa as string | null) ?? null,
+    preco_cheio_base: Number(r.preco_cheio_base),
+    preco_piso_base: r.preco_piso_base != null ? Number(r.preco_piso_base) : null,
   }))
 }

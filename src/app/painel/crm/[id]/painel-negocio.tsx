@@ -6,7 +6,7 @@
 // pelas server actions de ../actions.ts (exigirPapel/auditar no topo delas).
 // Só importa domínio PURO (crm/kanban) — nada de @/lib/data ou ../shared (server).
 
-import { useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Btn, Card, Input, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
 import {
@@ -23,6 +23,14 @@ import {
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
 import { comprimentoTotal } from '@/domain/area'
+import {
+  ROTULO_FAIXA,
+  exigeEspessura,
+  opcoesCascata,
+  precoDoItem,
+  validarPrecoPraticado,
+  type LinhaMatriz,
+} from '@/domain/precificacao'
 import {
   moverEtapa,
   adicionarAtividade,
@@ -107,6 +115,7 @@ interface Props {
   negocio: NegocioResumo
   produtos: ProdutoNegocioView[]
   catalogo: CatalogoProdutoView[]
+  matriz: LinhaMatriz[]
   atividades: AtividadeView[]
   hoje: string
 }
@@ -157,7 +166,7 @@ const STATUS_TAREFA = {
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }: Props) {
+export function PainelNegocio({ negocio, produtos, catalogo, matriz, atividades, hoje }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
@@ -216,6 +225,11 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
       medidas: MedidaNegocio[]
       preco_metro: number | null
       desconto_pct: number
+      tipo_telha: string | null
+      maquina: string | null
+      espessura_mm: number | null
+      cor_interna: string | null
+      cor_externa: string | null
     },
     aoSucesso: () => void,
   ) {
@@ -245,6 +259,11 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
       medidas: MedidaNegocio[]
       preco_metro: number | null
       desconto_pct: number
+      tipo_telha: string | null
+      maquina: string | null
+      espessura_mm: number | null
+      cor_interna: string | null
+      cor_externa: string | null
     },
     aoSucesso: () => void,
   ) {
@@ -416,7 +435,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
           </ul>
         )}
 
-        <FormProduto catalogo={catalogo} pendente={pendente} onAdicionar={adicionarProduto} />
+        <FormProduto catalogo={catalogo} matriz={matriz} pendente={pendente} onAdicionar={adicionarProduto} />
       </Card>
 
       {/* Registrar atividade */}
@@ -488,6 +507,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
           <div className="mt-3">
             <FormProduto
               catalogo={catalogo}
+              matriz={matriz}
               pendente={pendente}
               inicial={produtoParaInicial(editandoProduto)}
               rotuloBotao="Salvar produto"
@@ -830,12 +850,14 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
 
 function FormProduto({
   catalogo,
+  matriz,
   pendente,
   onAdicionar,
   inicial = null,
   rotuloBotao = 'Adicionar produto',
 }: {
   catalogo: CatalogoProdutoView[]
+  matriz: LinhaMatriz[]
   pendente: boolean
   inicial?: InicialProduto | null
   rotuloBotao?: string
@@ -847,6 +869,11 @@ function FormProduto({
       medidas: MedidaNegocio[]
       preco_metro: number | null
       desconto_pct: number
+      tipo_telha: string | null
+      maquina: string | null
+      espessura_mm: number | null
+      cor_interna: string | null
+      cor_externa: string | null
     },
     aoSucesso: () => void,
   ) => void
@@ -859,17 +886,26 @@ function FormProduto({
   const [linhas, setLinhas] = useState<LinhaMedida[]>(inicial?.linhas?.length ? inicial.linhas : [novaLinha()])
   const [erroLocal, setErroLocal] = useState<string | null>(null)
 
+  // ── Cascata de seleção (mapa mental 2.1), dirigida pela matriz de preço ──
+  // Cada passo só oferece o que EXISTE na tabela do Kaique. A regra do 0,50 mm
+  // (chapa 0,50 não tem pré-pintada) cai fora sozinha: a cor não aparece.
+  const [tipoTelha, setTipoTelha] = useState('')
+  const [maquina, setMaquina] = useState('')
+  const [espessura, setEspessura] = useState('')
+  const [corInterna, setCorInterna] = useState('')
+  const [corExterna, setCorExterna] = useState('')
+
   const ehLivre = produtoId === ITEM_LIVRE
   const catItem = produtoId && produtoId !== ITEM_LIVRE ? catalogo.find((c) => c.id === produtoId) : null
 
   function escolherProduto(valor: string) {
     setProdutoId(valor)
     setErroLocal(null)
-    if (valor && valor !== ITEM_LIVRE) {
+    // NÃO mexe no preço: quando a cascata resolve, o valor vem da tabela. Só
+    // preenche o preço legado quando não há tabela e o campo está vazio.
+    if (valor && valor !== ITEM_LIVRE && !preco.trim()) {
       const item = catalogo.find((c) => c.id === valor)
-      setPreco(item?.precoM2 != null ? String(item.precoM2) : '')
-    } else if (valor === ITEM_LIVRE) {
-      setPreco('')
+      if (item?.precoM2 != null) setPreco(String(item.precoM2))
     }
   }
 
@@ -881,7 +917,38 @@ function FormProduto({
   const m2 = comprimentoTotal(medidasValidas)
   const precoNum = preco.trim() ? Number(preco.replace(',', '.')) : null
   const descNum = desconto.trim() ? Number(desconto.replace(',', '.')) : 0
-  const subtotalVivo = subtotalProdutoCRM(m2, precoNum != null && Number.isFinite(precoNum) ? precoNum : null, Number.isFinite(descNum) ? descNum : 0)
+  const subtotalVivo = 0 // recalculado abaixo, após resolver a tabela
+
+  const selecao = {
+    tipo: tipoTelha || null,
+    maquina: maquina || null,
+    espessura_mm: espessura ? Number(espessura) : null,
+    cor_interna: corInterna || null,
+    cor_externa: corExterna || null,
+  }
+  const casc = opcoesCascata(matriz, selecao)
+  const usaEspessura = exigeEspessura(matriz, tipoTelha || null)
+  // Preço da faixa: quem leva mais metro paga menos por metro.
+  const precoTabela = casc.linha ? precoDoItem(casc.linha, m2) : null
+  // Com a tabela resolvida, o preço por metro NÃO é estado editável: é derivado.
+  // Sincronizar um input com a tabela dava bug silencioso (escolher o produto do
+  // catálogo depois da cascata zerava o preço). A negociação acontece pelo
+  // DESCONTO, que é onde ela deve aparecer — e é o que o mínimo trava.
+  const precoBase = precoTabela ? precoTabela.cheio : precoNum != null && Number.isFinite(precoNum) ? precoNum : null
+  const descPct = Number.isFinite(descNum) ? descNum : 0
+  const precoFinal = precoBase != null ? precoBase * (1 - descPct / 100) : null
+  const abaixoDoMinimo = precoTabela && precoFinal != null ? !validarPrecoPraticado(precoFinal, precoTabela.piso).ok : false
+  const subtotal = subtotalProdutoCRM(m2, precoBase, descPct)
+
+  /** Reinicia os passos seguintes da cascata — senão sobra escolha inválida. */
+  function escolherCascata(campo: 'tipo' | 'maquina' | 'espessura' | 'interna' | 'externa', valor: string) {
+    setErroLocal(null)
+    if (campo === 'tipo') { setTipoTelha(valor); setMaquina(''); setEspessura(''); setCorInterna(''); setCorExterna('') }
+    if (campo === 'maquina') { setMaquina(valor); setEspessura(''); setCorInterna(''); setCorExterna('') }
+    if (campo === 'espessura') { setEspessura(valor); setCorInterna(''); setCorExterna('') }
+    if (campo === 'interna') { setCorInterna(valor); setCorExterna('') }
+    if (campo === 'externa') setCorExterna(valor)
+  }
 
   function limpar() {
     setProdutoId('')
@@ -903,6 +970,16 @@ function FormProduto({
       setErroLocal('Descreva o item livre.')
       return
     }
+    // Trava do mínimo (decisão do Rodrigo): a venda não fecha abaixo do valor
+    // mínimo do produto. Produto sem mínimo na tabela passa — quem segura aí é a
+    // alçada da vendedora, verificada no servidor.
+    if (precoTabela && precoFinal != null) {
+      const v = validarPrecoPraticado(precoFinal, precoTabela.piso)
+      if (!v.ok) {
+        setErroLocal(v.motivo)
+        return
+      }
+    }
     const medidas: MedidaNegocio[] = linhas
       .map((l) => ({
         quantidade: Number(l.quantidade.replace(',', '.')),
@@ -921,8 +998,13 @@ function FormProduto({
         descricao: ehLivre ? descricao.trim() : null,
         acabamento: acabamento.trim() || null,
         medidas,
-        preco_metro: precoNum != null && Number.isFinite(precoNum) ? precoNum : null,
+        preco_metro: precoBase,
         desconto_pct: Number.isFinite(descNum) ? descNum : 0,
+        tipo_telha: tipoTelha || null,
+        maquina: maquina || null,
+        espessura_mm: espessura ? Number(espessura) : null,
+        cor_interna: corInterna || null,
+        cor_externa: corExterna || null,
       },
       limpar,
     )
@@ -957,6 +1039,100 @@ function FormProduto({
           <Label>Acabamento</Label>
           <Input value={acabamento} onChange={(e) => setAcabamento(e.target.value)} placeholder="Ex.: Galvalume · pintura branca · EPS 30mm" />
         </label>
+      </div>
+
+      {/* ── Cascata: modelo → máquina → EPS → cores (mapa mental 2.1) ──
+          Cada passo só mostra o que existe na tabela de preços. */}
+      <div className="mt-3 rounded-lg border border-verde/25 bg-verde/[0.03] p-3">
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Especificação e preço</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block">
+            <Label>Modelo da telha</Label>
+            <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
+              <option value="">Escolha o modelo…</option>
+              {casc.tipos.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </Select>
+          </label>
+
+          {tipoTelha && (
+            <label className="block">
+              <Label>Máquina / perfil</Label>
+              <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
+                <option value="">Escolha…</option>
+                {casc.maquinas.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </Select>
+            </label>
+          )}
+
+          {maquina && usaEspessura && (
+            <label className="block">
+              <Label>EPS</Label>
+              <Select value={espessura} onChange={(e) => escolherCascata('espessura', e.target.value)}>
+                <option value="">Escolha…</option>
+                {casc.espessuras.map((e2) => (
+                  <option key={e2} value={String(e2)}>{e2} mm</option>
+                ))}
+              </Select>
+            </label>
+          )}
+
+          {maquina && (!usaEspessura || espessura) && casc.coresInternas.length > 0 && (
+            <label className="block">
+              <Label>Cor interna</Label>
+              <Select value={corInterna} onChange={(e) => escolherCascata('interna', e.target.value)}>
+                <option value="">Escolha…</option>
+                {casc.coresInternas.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </Select>
+            </label>
+          )}
+
+          {corInterna && casc.coresExternas.length > 0 && (
+            <label className="block">
+              <Label>Cor externa</Label>
+              <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>
+                <option value="">Escolha…</option>
+                {casc.coresExternas.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </Select>
+            </label>
+          )}
+        </div>
+
+        {/* Preço resolvido: valor de tabela + mínimo da negociação */}
+        {precoTabela && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md bg-white px-3 py-2 text-sm">
+            <span className="text-gray-500">
+              Faixa: <strong className="text-grafite">{ROTULO_FAIXA[precoTabela.faixa]}</strong>
+            </span>
+            <span className="text-gray-500">
+              Valor: <strong className="text-grafite">{reais(precoTabela.cheio)}</strong>/m
+            </span>
+            <span className="text-gray-500">
+              Mínimo:{' '}
+              {precoTabela.piso != null ? (
+                <strong className="text-verde-escuro">{reais(precoTabela.piso)}</strong>
+              ) : (
+                <strong className="text-amber-600">não definido</strong>
+              )}
+              {precoTabela.piso != null && <span>/m</span>}
+            </span>
+            {precoTabela.descontoMaximoPct != null && (
+              <span className="text-gray-400">desconto máx. {NUM_BR.format(precoTabela.descontoMaximoPct)}%</span>
+            )}
+          </div>
+        )}
+        {tipoTelha && casc.candidatas === 0 && (
+          <p className="mt-2 text-sm text-amber-700">
+            Essa combinação não existe na tabela de preços — confira o modelo e as cores.
+          </p>
+        )}
       </div>
 
       {/* Medidas (repetidor) */}
@@ -994,11 +1170,17 @@ function FormProduto({
         <div className="flex flex-col justify-end">
           <Label>Subtotal · {NUM_BR.format(m2)} m</Label>
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-verde-escuro">
-            {reais(subtotalVivo)}
+            {reais(subtotal)}
           </div>
         </div>
       </div>
 
+      {abaixoDoMinimo && precoTabela?.piso != null && (
+        <p className="mt-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">
+          Esse desconto passa do mínimo. O menor valor permitido é {reais(precoTabela.piso)}/m
+          {precoTabela.descontoMaximoPct != null && ` — no máximo ${NUM_BR.format(precoTabela.descontoMaximoPct)}% de desconto`}.
+        </p>
+      )}
       {erroLocal && <p className="mt-2 text-sm text-red-700">{erroLocal}</p>}
       <div className="mt-3 flex justify-end">
         <Btn type="submit" disabled={pendente}>

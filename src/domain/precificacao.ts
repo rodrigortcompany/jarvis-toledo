@@ -186,3 +186,79 @@ export function bloqueiaPrePintada(cores: CorDisponivel[], espessuraChapa: numbe
   const disponiveis = coresParaEspessura(cores, espessuraChapa)
   return cores.some((c) => c.tipo === 'PP') && !disponiveis.some((c) => c.tipo === 'PP')
 }
+
+// ─── Cascata de seleção (mapa mental 2.1) ───────────────────────────────────
+
+/**
+ * "Filtros dos produtos: 1- Modelo da telha → se for termoacústica, precisa saber
+ *  o EPS (30 ou 50) → 2- Pintura: interna e externa" (mapa mental).
+ *
+ * A cascata é dirigida pela PRÓPRIA matriz de preço: cada passo só oferece o que
+ * existe de verdade na planilha. Isso mata duas classes de erro de uma vez —
+ * combinação inexistente e combinação sem preço.
+ *
+ * A regra do 0,50 mm cai fora de graça: se não existe linha com chapa 0,50 e cor
+ * pré-pintada, a cor simplesmente não aparece.
+ */
+export interface LinhaMatriz {
+  tipo: string
+  maquina: string
+  espessura_mm: number | null
+  cor_interna: string | null
+  cor_externa: string | null
+  preco_cheio_base: number
+  preco_piso_base: number | null
+}
+
+export interface SelecaoCascata {
+  tipo?: string | null
+  maquina?: string | null
+  espessura_mm?: number | null
+  cor_interna?: string | null
+  cor_externa?: string | null
+}
+
+export interface OpcoesCascata {
+  tipos: string[]
+  maquinas: string[]
+  espessuras: number[]
+  coresInternas: string[]
+  coresExternas: string[]
+  /** Linha resolvida quando a seleção chega a uma combinação única. */
+  linha: LinhaMatriz | null
+  /** Quantas linhas ainda casam — 0 = combinação inexistente. */
+  candidatas: number
+}
+
+function casa(v: unknown, escolhido: unknown): boolean {
+  if (escolhido === null || escolhido === undefined || escolhido === '') return true
+  return String(v ?? '') === String(escolhido)
+}
+
+function unicos<T>(vs: T[]): T[] {
+  return [...new Set(vs)]
+}
+
+export function opcoesCascata(linhas: LinhaMatriz[], sel: SelecaoCascata = {}): OpcoesCascata {
+  const porTipo = linhas.filter((l) => casa(l.tipo, sel.tipo))
+  const porMaquina = porTipo.filter((l) => casa(l.maquina, sel.maquina))
+  const porEspessura = porMaquina.filter((l) => casa(l.espessura_mm, sel.espessura_mm))
+  const porInterna = porEspessura.filter((l) => casa(l.cor_interna, sel.cor_interna))
+  const finais = porInterna.filter((l) => casa(l.cor_externa, sel.cor_externa))
+
+  return {
+    tipos: unicos(linhas.map((l) => l.tipo)).sort(),
+    maquinas: unicos(porTipo.map((l) => l.maquina)).sort(),
+    espessuras: unicos(porMaquina.map((l) => l.espessura_mm).filter((e): e is number => e != null)).sort((a, b) => a - b),
+    coresInternas: unicos(porEspessura.map((l) => l.cor_interna).filter((c): c is string => !!c)).sort(),
+    coresExternas: unicos(porInterna.map((l) => l.cor_externa).filter((c): c is string => !!c)).sort(),
+    linha: finais.length === 1 ? finais[0] : null,
+    candidatas: finais.length,
+  }
+}
+
+/** O tipo escolhido usa EPS? (TELHA SIMPLES não usa) */
+export function exigeEspessura(linhas: LinhaMatriz[], tipo: string | null | undefined): boolean {
+  if (!tipo) return false
+  return linhas.some((l) => l.tipo === tipo && l.espessura_mm != null)
+}

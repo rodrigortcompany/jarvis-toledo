@@ -5,6 +5,8 @@ import {
   chavePreco,
   coresParaEspessura,
   faixaDeMetragem,
+  opcoesCascata,
+  exigeEspessura,
   precoComDesconto,
   precoDoItem,
   precoNaFaixa,
@@ -189,5 +191,72 @@ describe('chavePreco', () => {
     const a = chavePreco({ tipo: 'T', maquina: 'M', espessura_mm: 30, cor_interna: 'Branco', cor_externa: null })
     const b = chavePreco({ tipo: 'T', maquina: 'M', espessura_mm: 30, cor_interna: null, cor_externa: 'Branco' })
     expect(a).not.toBe(b)
+  })
+})
+
+describe('opcoesCascata — a cascata do mapa mental, dirigida pela matriz', () => {
+  const M = [
+    { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', espessura_mm: null, cor_interna: 'Branco', cor_externa: null, preco_cheio_base: 53.12, preco_piso_base: 41.26 },
+    { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', espessura_mm: null, cor_interna: 'Natural 0,50', cor_externa: null, preco_cheio_base: 45, preco_piso_base: 35 },
+    { tipo: 'TELHA SIMPLES', maquina: 'TM40/980', espessura_mm: null, cor_interna: 'Branco', cor_externa: null, preco_cheio_base: 55, preco_piso_base: 43 },
+    { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura_mm: 30, cor_interna: 'Branco', cor_externa: 'Preto', preco_cheio_base: 120, preco_piso_base: 100 },
+    { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura_mm: 50, cor_interna: 'Branco', cor_externa: 'Preto', preco_cheio_base: 140, preco_piso_base: 118 },
+  ]
+
+  it('sem escolha nenhuma, oferece os tipos', () => {
+    const o = opcoesCascata(M)
+    expect(o.tipos).toEqual(['TELHA SIMPLES', 'TELHA TERMO'])
+    expect(o.linha).toBeNull()
+  })
+
+  it('escolher o tipo estreita as máquinas', () => {
+    expect(opcoesCascata(M, { tipo: 'TELHA TERMO' }).maquinas).toEqual(['TM40/980'])
+    expect(opcoesCascata(M, { tipo: 'TELHA SIMPLES' }).maquinas).toEqual(['TM25/1020', 'TM40/980'])
+  })
+
+  it('TELHA SIMPLES não oferece EPS; TERMO oferece 30 e 50', () => {
+    expect(opcoesCascata(M, { tipo: 'TELHA SIMPLES' }).espessuras).toEqual([])
+    expect(opcoesCascata(M, { tipo: 'TELHA TERMO', maquina: 'TM40/980' }).espessuras).toEqual([30, 50])
+  })
+
+  it('exigeEspessura distingue os tipos', () => {
+    expect(exigeEspessura(M, 'TELHA SIMPLES')).toBe(false)
+    expect(exigeEspessura(M, 'TELHA TERMO')).toBe(true)
+    expect(exigeEspessura(M, null)).toBe(false)
+  })
+
+  it('a cascata só oferece cor que EXISTE naquela combinação', () => {
+    const o = opcoesCascata(M, { tipo: 'TELHA SIMPLES', maquina: 'TM40/980' })
+    expect(o.coresInternas).toEqual(['Branco'])
+  })
+
+  it('resolve a linha única quando a seleção fecha', () => {
+    const o = opcoesCascata(M, { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura_mm: 30, cor_interna: 'Branco', cor_externa: 'Preto' })
+    expect(o.candidatas).toBe(1)
+    expect(o.linha?.preco_cheio_base).toBe(120)
+    expect(o.linha?.preco_piso_base).toBe(100)
+  })
+
+  it('EPS diferente resolve preço diferente', () => {
+    const base = { tipo: 'TELHA TERMO', maquina: 'TM40/980', cor_interna: 'Branco', cor_externa: 'Preto' }
+    expect(opcoesCascata(M, { ...base, espessura_mm: 50 }).linha?.preco_cheio_base).toBe(140)
+  })
+
+  it('combinação inexistente devolve 0 candidatas e nenhuma linha', () => {
+    const o = opcoesCascata(M, { tipo: 'TELHA TERMO', maquina: 'TM25/1020' })
+    expect(o.candidatas).toBe(0)
+    expect(o.linha).toBeNull()
+  })
+
+  it('a regra do 0,50 sai de graça: chapa natural 0,50 só existe onde a matriz tem', () => {
+    const o = opcoesCascata(M, { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020' })
+    expect(o.coresInternas).toContain('Natural 0,50')
+    const so980 = opcoesCascata(M, { tipo: 'TELHA SIMPLES', maquina: 'TM40/980' })
+    expect(so980.coresInternas).not.toContain('Natural 0,50')
+  })
+
+  it('matriz vazia não quebra', () => {
+    const o = opcoesCascata([], { tipo: 'X' })
+    expect(o).toMatchObject({ tipos: [], candidatas: 0, linha: null })
   })
 })
