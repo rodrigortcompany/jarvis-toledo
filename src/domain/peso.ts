@@ -1,5 +1,5 @@
 // Peso da carga — PLANO 4.3.
-// peso_kg = área_m2 × Σ(qtd_por_m2 × peso_kg_por_unidade dos materiais da receita)
+// peso_kg = área_m2 × Σ(qtd_por_metro × peso_kg_por_unidade dos materiais da receita)
 // Sem peso_kg_por_unidade no MATERIAL o peso da carga NÃO FECHA (revisão do agente 2).
 
 import type { MaterialExplodido } from './receita'
@@ -17,14 +17,15 @@ export class ErroPeso extends Error {
 }
 
 /** Peso de um item em kg. Lança erro se algum material não tem peso cadastrado. */
-export function pesoItemKg(areaM2: number, explodido: MaterialExplodido[], pesos: Map<string, number>): number {
-  let kgPorM2 = 0
+/** Peso do item: consumo por metro × metros lineares (mesma base do consumo). */
+export function pesoItemKg(metros: number, explodido: MaterialExplodido[], pesos: Map<string, number>): number {
+  let kgPorMetro = 0
   for (const m of explodido) {
     const peso = pesos.get(m.material_id)
     if (peso == null) throw new ErroPeso(m.material_id)
-    kgPorM2 += m.qtd_por_m2 * peso
+    kgPorMetro += m.qtd_por_metro * peso
   }
-  return round2(areaM2 * kgPorM2)
+  return round2(metros * kgPorMetro)
 }
 
 export interface ValidacaoRomaneio {

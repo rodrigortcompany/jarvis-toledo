@@ -35,14 +35,14 @@ import {
 
 interface ItemQtd {
   material_id: string
-  qtd_por_m2: number
+  qtd_por_metro: number
 }
 
 /** Consolida base + itens da variante por material (só exibição — a explosão real vive em src/domain/receita.ts). */
 function consolidarPorMaterial(itens: ItemQtd[]): ItemQtd[] {
   const mapa = new Map<string, number>()
-  for (const i of itens) mapa.set(i.material_id, (mapa.get(i.material_id) ?? 0) + Number(i.qtd_por_m2))
-  return [...mapa.entries()].map(([material_id, qtd_por_m2]) => ({ material_id, qtd_por_m2 }))
+  for (const i of itens) mapa.set(i.material_id, (mapa.get(i.material_id) ?? 0) + Number(i.qtd_por_metro))
+  return [...mapa.entries()].map(([material_id, qtd_por_metro]) => ({ material_id, qtd_por_metro }))
 }
 
 function ResumoConsumo({ itens, materiais }: { itens: ItemQtd[]; materiais: Map<string, MaterialRow> }) {
@@ -52,7 +52,7 @@ function ResumoConsumo({ itens, materiais }: { itens: ItemQtd[]; materiais: Map<
   for (const c of consolidado) {
     const peso = materiais.get(c.material_id)?.peso_kg_por_unidade
     if (peso == null || kgPorM2 == null) kgPorM2 = null
-    else kgPorM2 += c.qtd_por_m2 * Number(peso)
+    else kgPorM2 += c.qtd_por_metro * Number(peso)
   }
   return (
     <div className="mt-3 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-xs text-gray-600">
@@ -60,7 +60,7 @@ function ResumoConsumo({ itens, materiais }: { itens: ItemQtd[]; materiais: Map<
       {consolidado
         .map((c) => {
           const m = materiais.get(c.material_id)
-          return `${fmtNum(c.qtd_por_m2)} ${rotuloUnidade(m?.unidade ?? '?')} ${m?.nome ?? '?'}`
+          return `${fmtNum(c.qtd_por_metro)} ${rotuloUnidade(m?.unidade ?? '?')} ${m?.nome ?? '?'}`
         })
         .join(' + ')}
       {' · '}
@@ -210,7 +210,7 @@ export default async function EditorReceitaPage({
                 </label>
                 <label className="block w-32">
                   <Label>Qtd / m²</Label>
-                  <Input name="qtd_por_m2" inputMode="decimal" required defaultValue={String(item.qtd_por_m2)} />
+                  <Input name="qtd_por_metro" inputMode="decimal" required defaultValue={String(item.qtd_por_metro)} />
                 </label>
                 <label className="block w-44">
                   <Label>Face (papel)</Label>
@@ -247,7 +247,7 @@ export default async function EditorReceitaPage({
           </label>
           <label className="block w-32">
             <Label>Qtd / m²</Label>
-            <Input name="qtd_por_m2" inputMode="decimal" required placeholder="ex.: 3,7" />
+            <Input name="qtd_por_metro" inputMode="decimal" required placeholder="ex.: 3,7" />
           </label>
           <label className="block w-44">
             <Label>Face (papel)</Label>
@@ -331,7 +331,7 @@ export default async function EditorReceitaPage({
                     </label>
                     <label className="block w-32">
                       <Label>Qtd / m²</Label>
-                      <Input name="qtd_por_m2" inputMode="decimal" required defaultValue={String(it.qtd_por_m2)} />
+                      <Input name="qtd_por_metro" inputMode="decimal" required defaultValue={String(it.qtd_por_metro)} />
                     </label>
                     <Btn variante="secundario" className="px-3 py-2">
                       Salvar
@@ -357,7 +357,7 @@ export default async function EditorReceitaPage({
               </label>
               <label className="block w-32">
                 <Label>Qtd / m²</Label>
-                <Input name="qtd_por_m2" inputMode="decimal" required placeholder="ex.: 1" />
+                <Input name="qtd_por_metro" inputMode="decimal" required placeholder="ex.: 1" />
               </label>
               <Btn>Adicionar item</Btn>
             </form>

@@ -219,7 +219,7 @@ export interface ReceitaBaseItemRow {
   id: string
   receita_id: string
   material_id: string
-  qtd_por_m2: number
+  qtd_por_metro: number
   papel: FaceValor | null
 }
 
@@ -235,7 +235,7 @@ export interface ReceitaVarianteItemRow {
   id: string
   variante_id: string
   material_id: string
-  qtd_por_m2: number
+  qtd_por_metro: number
 }
 
 export interface PinturaRow {

@@ -1,6 +1,6 @@
 // ADENDO A2 — bobinas (kg em estoque) → m² PRODUZÍVEL por produto.
 // "Com as bobinas no chão dá pra produzir X m² de Trapézio 40." Regra PURA.
-// Cada produto consome bobina(s) a `qtd_por_m2` kg/m² (vem da receita/BOM). O m²
+// Cada produto consome bobina(s) a `qtd_por_metro` kg/m² (vem da receita/BOM). O m²
 // produzível é limitado pela bobina mais escassa (gargalo).
 
 export interface BobinaDoProduto {
@@ -25,7 +25,7 @@ export interface CapacidadeProduto {
   limitante: { materialNome: string; estoqueKg: number; qtdPorM2: number } | null
 }
 
-/** Para cada produto, m² produzível = menor (estoqueKg / qtd_por_m2) entre as bobinas. */
+/** Para cada produto, m² produzível = menor (estoqueKg / qtd_por_metro) entre as bobinas. */
 export function capacidadeProducao(produtos: ProdutoBobinas[]): CapacidadeProduto[] {
   return produtos.map((p) => {
     const validas = p.bobinas.filter((b) => b.qtdPorM2 > 0)

@@ -9,7 +9,7 @@ import { capacidadeProducao, ordenarPorCapacidade, type ProdutoBobinas } from '@
 
 interface ReceitaRow {
   produto: { id: string; nome: string; ativo: boolean } | null
-  itens: { qtd_por_m2: number | string; material: { id: string; nome: string; categoria: string; estoque_atual: number | string | null } | null }[]
+  itens: { qtd_por_metro: number | string; material: { id: string; nome: string; categoria: string; estoque_atual: number | string | null } | null }[]
 }
 
 export default async function CapacidadePage() {
@@ -21,7 +21,7 @@ export default async function CapacidadePage() {
 
   const { data, error } = await db()
     .from('toledo_receitas')
-    .select('produto:produto_id(id, nome, ativo), itens:toledo_receita_base_itens(qtd_por_m2, material:material_id(id, nome, categoria, estoque_atual))')
+    .select('produto:produto_id(id, nome, ativo), itens:toledo_receita_base_itens(qtd_por_metro, material:material_id(id, nome, categoria, estoque_atual))')
   if (error) throw new Error(`Erro ao carregar receitas: ${error.message}`)
 
   const rows = (data ?? []) as unknown as ReceitaRow[]
@@ -35,7 +35,7 @@ export default async function CapacidadePage() {
         .map((i) => ({
           materialId: i.material!.id,
           materialNome: i.material!.nome,
-          qtdPorM2: Number(i.qtd_por_m2),
+          qtdPorM2: Number(i.qtd_por_metro),
           estoqueKg: Number(i.material!.estoque_atual ?? 0),
         })),
     }))

@@ -42,20 +42,20 @@ describe('área', () => {
 const RECEITA_SANDUICHE: Receita = {
   produto_id: 'sanduiche',
   base: [
-    { material_id: 'bobina-galvalume-sup', qtd_por_m2: 1, papel: 'FACE_SUPERIOR' },
-    { material_id: 'bobina-galvalume-inf', qtd_por_m2: 1, papel: 'FACE_INFERIOR' },
-    { material_id: 'cola', qtd_por_m2: 0.2 },
+    { material_id: 'bobina-galvalume-sup', qtd_por_metro: 1, papel: 'FACE_SUPERIOR' },
+    { material_id: 'bobina-galvalume-inf', qtd_por_metro: 1, papel: 'FACE_INFERIOR' },
+    { material_id: 'cola', qtd_por_metro: 0.2 },
   ],
   variantes: [
-    { nome: 'EPS 30', tipo_isolante: 'EPS', espessura_mm: 30, itens: [{ material_id: 'eps-30', qtd_por_m2: 1 }] },
-    { nome: 'EPS 50', tipo_isolante: 'EPS', espessura_mm: 50, itens: [{ material_id: 'eps-50', qtd_por_m2: 1 }] },
+    { nome: 'EPS 30', tipo_isolante: 'EPS', espessura_mm: 30, itens: [{ material_id: 'eps-30', qtd_por_metro: 1 }] },
+    { nome: 'EPS 50', tipo_isolante: 'EPS', espessura_mm: 50, itens: [{ material_id: 'eps-50', qtd_por_metro: 1 }] },
     {
       nome: 'EPS 30 + FILME',
       tipo_isolante: 'EPS',
       espessura_mm: 30,
       itens: [
-        { material_id: 'eps-30', qtd_por_m2: 1 },
-        { material_id: 'filme-plastico', qtd_por_m2: 1 },
+        { material_id: 'eps-30', qtd_por_metro: 1 },
+        { material_id: 'filme-plastico', qtd_por_metro: 1 },
       ],
     },
   ],
@@ -127,7 +127,7 @@ describe('explosão de receita', () => {
     const exp = explodirReceita(RECEITA_SANDUICHE, { isolante: { tipo: 'EPS', espessura_mm: 30 } }, resolverPintura, FILMES)
     const consumo = consumoTeorico(exp, 29.1)
     const eps = consumo.find((c) => c.material_id === 'eps-30')!
-    expect(round2(eps.qtd_por_m2)).toBe(29.1)
+    expect(round2(eps.qtd_por_metro)).toBe(29.1)
   })
 })
 
@@ -147,7 +147,7 @@ describe('peso da carga', () => {
   })
 
   it('material sem peso cadastrado lança erro (peso da carga não fecha)', () => {
-    expect(() => pesoItemKg(10, [{ material_id: 'misterio', qtd_por_m2: 1 }], PESOS)).toThrow(ErroPeso)
+    expect(() => pesoItemKg(10, [{ material_id: 'misterio', qtd_por_metro: 1 }], PESOS)).toThrow(ErroPeso)
   })
 
   it('validador de romaneio: peso, comprimento de peça e m² prático', () => {
@@ -244,5 +244,32 @@ describe('comprimentoTotal — a metragem de VENDA (metro linear)', () => {
 
   it('arredonda a 2 casas', () => {
     expect(comprimentoTotal([{ quantidade: 3, comprimento_m: 1.111 }])).toBe(3.33)
+  })
+})
+
+describe('consumo NÃO depende da largura útil (Rodrigo, 27/07/2026)', () => {
+  // "Largura útil não afeta consumo de material, apenas a largura final da telha.
+  //  Consumo sempre vai ser o mesmo, da chapa de aço igual a volume."
+  // A chapa entra plana com largura fixa na perfiladeira; o perfil só decide
+  // quanto daquele metro vira cobertura. Antes isto multiplicava pela ÁREA e o
+  // aço saía subestimado nos perfis mais estreitos.
+  const explodido = [{ material_id: 'bobina', qtd_por_metro: 4.5 }]
+
+  it('50 m de telha consomem o mesmo, seja o perfil largo ou estreito', () => {
+    const consumo = consumoTeorico(explodido, 50)
+    expect(consumo[0].qtd_por_metro).toBe(225) // 50 m × 4,5 kg/m
+  })
+
+  it('o cálculo recebe METROS, não área — dobrar o comprimento dobra o aço', () => {
+    expect(consumoTeorico(explodido, 100)[0].qtd_por_metro).toBe(450)
+  })
+
+  it('peso segue a mesma base do consumo', () => {
+    const kg = pesoItemKg(50, [{ material_id: 'bobina', qtd_por_metro: 4.5 }], new Map([['bobina', 1]]))
+    expect(kg).toBe(225)
+  })
+
+  it('metragem zero não consome nada', () => {
+    expect(consumoTeorico(explodido, 0)[0].qtd_por_metro).toBe(0)
   })
 })

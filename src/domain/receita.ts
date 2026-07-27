@@ -10,7 +10,7 @@ export type Face = 'FACE_SUPERIOR' | 'FACE_INFERIOR'
 
 export interface ItemReceita {
   material_id: string
-  qtd_por_m2: number
+  qtd_por_metro: number
   papel?: Face | null
 }
 
@@ -40,7 +40,7 @@ export type ResolverMaterialPintura = (face: Face, cor: string) => string | null
 
 export interface MaterialExplodido {
   material_id: string
-  qtd_por_m2: number
+  qtd_por_metro: number
 }
 
 export class ErroReceita extends Error {
@@ -110,12 +110,22 @@ export function explodirReceita(
   // 4) Consolida por material
   const mapa = new Map<string, number>()
   for (const i of itens) {
-    mapa.set(i.material_id, (mapa.get(i.material_id) ?? 0) + i.qtd_por_m2)
+    mapa.set(i.material_id, (mapa.get(i.material_id) ?? 0) + i.qtd_por_metro)
   }
-  return [...mapa.entries()].map(([material_id, qtd_por_m2]) => ({ material_id, qtd_por_m2 }))
+  return [...mapa.entries()].map(([material_id, qtd_por_metro]) => ({ material_id, qtd_por_metro }))
 }
 
-/** Consumo teórico de um item: materiais × área. */
-export function consumoTeorico(explodido: MaterialExplodido[], areaM2: number): MaterialExplodido[] {
-  return explodido.map((m) => ({ material_id: m.material_id, qtd_por_m2: m.qtd_por_m2 * areaM2 }))
+/**
+ * Consumo teórico de um item: materiais × METROS LINEARES de telha.
+ *
+ * ORIGEM (Rodrigo, 27/07/2026): "largura útil não afeta consumo de material,
+ * apenas a largura final da telha. Consumo sempre vai ser o mesmo, da chapa de
+ * aço igual a volume."
+ *
+ * A chapa entra plana com largura fixa na perfiladeira — o perfil só decide
+ * quanto daquele metro vira cobertura. Antes isto multiplicava pela ÁREA, então
+ * o consumo mudava com a largura útil: subestimava o aço nos perfis mais estreitos.
+ */
+export function consumoTeorico(explodido: MaterialExplodido[], metros: number): MaterialExplodido[] {
+  return explodido.map((m) => ({ material_id: m.material_id, qtd_por_metro: m.qtd_por_metro * metros }))
 }

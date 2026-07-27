@@ -108,30 +108,30 @@ function chaveCor(s: string): string {
 export async function carregarCatalogoReceitas(): Promise<CatalogoReceitas> {
   const [rReceitas, rBase, rVariantes, rVarItens, rMateriais, rPintura] = await Promise.all([
     db().from('toledo_receitas').select('id, produto_id'),
-    db().from('toledo_receita_base_itens').select('receita_id, material_id, qtd_por_m2, papel'),
+    db().from('toledo_receita_base_itens').select('receita_id, material_id, qtd_por_metro, papel'),
     db().from('toledo_receita_variantes').select('id, receita_id, nome, tipo_isolante, espessura_mm'),
-    db().from('toledo_receita_variante_itens').select('variante_id, material_id, qtd_por_m2'),
+    db().from('toledo_receita_variante_itens').select('variante_id, material_id, qtd_por_metro'),
     db().from('toledo_materiais').select('id, categoria, peso_kg_por_unidade'),
     db().from('toledo_materiais_pintura').select('cor, face, material_id'),
   ])
 
-  const basePorReceita = new Map<string, { material_id: string; qtd_por_m2: number; papel: Face | null }[]>()
+  const basePorReceita = new Map<string, { material_id: string; qtd_por_metro: number; papel: Face | null }[]>()
   for (const b of rBase.data ?? []) {
     const lista = basePorReceita.get(b.receita_id) ?? []
-    lista.push({ material_id: b.material_id, qtd_por_m2: Number(b.qtd_por_m2), papel: (b.papel ?? null) as Face | null })
+    lista.push({ material_id: b.material_id, qtd_por_metro: Number(b.qtd_por_metro), papel: (b.papel ?? null) as Face | null })
     basePorReceita.set(b.receita_id, lista)
   }
 
-  const itensPorVariante = new Map<string, { material_id: string; qtd_por_m2: number }[]>()
+  const itensPorVariante = new Map<string, { material_id: string; qtd_por_metro: number }[]>()
   for (const vi of rVarItens.data ?? []) {
     const lista = itensPorVariante.get(vi.variante_id) ?? []
-    lista.push({ material_id: vi.material_id, qtd_por_m2: Number(vi.qtd_por_m2) })
+    lista.push({ material_id: vi.material_id, qtd_por_metro: Number(vi.qtd_por_metro) })
     itensPorVariante.set(vi.variante_id, lista)
   }
 
   const variantesPorReceita = new Map<
     string,
-    { nome: string; tipo_isolante: string | null; espessura_mm: number | null; itens: { material_id: string; qtd_por_m2: number }[] }[]
+    { nome: string; tipo_isolante: string | null; espessura_mm: number | null; itens: { material_id: string; qtd_por_metro: number }[] }[]
   >()
   for (const v of rVariantes.data ?? []) {
     const lista = variantesPorReceita.get(v.receita_id) ?? []
@@ -202,13 +202,13 @@ export function pesoM2Item(
   cat: CatalogoReceitas,
   produto: { id: string; peso_extra_fixo_kg_m2: number | null },
   opcoes: OpcoesItem,
-): { ok: true; kg_m2: number } | { ok: false; erro: string } {
+): { ok: true; kg_por_metro: number } | { ok: false; erro: string } {
   const receita = cat.receitas.get(produto.id)
   if (!receita) return { ok: false, erro: 'Produto sem receita cadastrada' }
   try {
     const explodido = explodirReceita(receita, opcoes, cat.resolverPintura, cat.materiaisFilme)
     const kg = pesoItemKg(1, explodido, cat.pesos)
-    return { ok: true, kg_m2: round2(kg + Number(produto.peso_extra_fixo_kg_m2 ?? 0)) }
+    return { ok: true, kg_por_metro: round2(kg + Number(produto.peso_extra_fixo_kg_m2 ?? 0)) }
   } catch (e) {
     if (e instanceof ErroReceita) return { ok: false, erro: e.message }
     if (e instanceof ErroPeso) return { ok: false, erro: 'Material da receita sem peso cadastrado' }
@@ -240,9 +240,9 @@ export function montarPesoInfo(
     .filter((v) => v.tipo_isolante && v.espessura_mm != null)
     .map((v) => {
       const r = pesoM2Item(cat, produto, { isolante: { tipo: v.tipo_isolante!, espessura_mm: v.espessura_mm! } })
-      return { tipo: v.tipo_isolante!, espessura_mm: v.espessura_mm!, kg_m2: r.ok ? r.kg_m2 : null }
+      return { tipo: v.tipo_isolante!, espessura_mm: v.espessura_mm!, kg_m2: r.ok ? r.kg_por_metro : null }
     })
-  return { base_kg_m2: semIsolante.ok ? semIsolante.kg_m2 : null, variantes }
+  return { base_kg_m2: semIsolante.ok ? semIsolante.kg_por_metro : null, variantes }
 }
 
 // ── Preparo de itens (validação + área + peso + valor) ──────────────────────
@@ -406,7 +406,7 @@ export async function prepararItens(
       preco_m2: preco,
       desconto_pct: desconto,
       area_m2: area,
-      peso_kg: peso.ok ? round2(peso.kg_m2 * area) : 0,
+      peso_kg: peso.ok ? round2(peso.kg_por_metro * metros) : 0,
       valor,
       complementos: n === 0 ? complementosPrimeiroItem : [],
       medidas: item.medidas.map((md, i) => ({
@@ -575,7 +575,7 @@ export async function gerarOrdensProducao(
 
   const { data: itensData } = await db()
     .from('toledo_itens_pedido')
-    .select('id, produto_id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2')
+    .select('id, produto_id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2, medidas:toledo_medidas(quantidade, comprimento_m)')
     .eq('pedido_id', pedidoId)
     .order('id')
   const itens = itensData ?? []
@@ -633,7 +633,11 @@ export async function gerarOrdensProducao(
         }
         try {
           const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme)
-          for (const c of consumoTeorico(explodido, Number(item.area_m2))) consumo.set(c.material_id, (consumo.get(c.material_id) ?? 0) + c.qtd_por_m2)
+          // METROS LINEARES, não área: a chapa entra plana com largura fixa, então
+          // o consumo por metro de telha independe do perfil (Rodrigo, 27/07/2026).
+          const medidasItem = ((item as { medidas?: { quantidade: number; comprimento_m: number }[] }).medidas ?? [])
+          const metrosItem = comprimentoTotal(medidasItem.map((md) => ({ quantidade: Number(md.quantidade), comprimento_m: Number(md.comprimento_m) })))
+          for (const c of consumoTeorico(explodido, metrosItem)) consumo.set(c.material_id, (consumo.get(c.material_id) ?? 0) + c.qtd_por_metro)
         } catch {
           consumoCompleto = false
         }

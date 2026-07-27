@@ -64,7 +64,7 @@ export interface ConsumoMaterial {
 /**
  * Normaliza o `consumo_calculado` (JSONB) gravado na OP pelo Kanban ao finalizar.
  * Formato tolerante: array direto ou objeto com `itens`/`materiais`/`consumo`;
- * quantidade em `qtd` | `qtd_total` | `qtd_por_m2` (nome que o domain
+ * quantidade em `qtd` | `qtd_total` | `qtd_por_metro` (nome que o domain
  * `consumoTeorico()` devolve já multiplicado pela área) | `quantidade`.
  * Consolida por material e descarta qtd ≤ 0.
  */
@@ -81,7 +81,7 @@ export function normalizarConsumoCalculado(raw: unknown): ConsumoMaterial[] {
     const o = e as Record<string, unknown>
     const id =
       typeof o.material_id === 'string' ? o.material_id : typeof o.materialId === 'string' ? o.materialId : null
-    const qtd = Number(o.qtd ?? o.qtd_total ?? o.qtd_por_m2 ?? o.quantidade ?? NaN)
+    const qtd = Number(o.qtd ?? o.qtd_total ?? o.qtd_por_metro ?? o.quantidade ?? NaN)
     if (!id || !Number.isFinite(qtd) || qtd <= 0) continue
     mapa.set(id, (mapa.get(id) ?? 0) + qtd)
   }

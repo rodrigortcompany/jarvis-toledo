@@ -514,14 +514,14 @@ export async function adicionarItemBase(fd: FormData) {
   const produtoId = str(fd, 'produto_id')
   const receitaId = str(fd, 'receita_id')
   const materialId = str(fd, 'material_id')
-  const qtd = num(fd.get('qtd_por_m2'))
+  const qtd = num(fd.get('qtd_por_metro'))
   const papel = str(fd, 'papel') || null
   const volta = `${RAIZ}/receitas/${produtoId}`
   if (!receitaId || !materialId) falhar(volta, 'Escolha o material.')
   if (qtd == null || qtd <= 0) falhar(volta, 'Quantidade por m² deve ser maior que zero.')
   if (papel && !FACES.some((f) => f.valor === papel)) falhar(volta, 'Face inválida.')
   await exigirMaterialComPeso(materialId, volta)
-  const dados = { receita_id: receitaId, material_id: materialId, qtd_por_m2: qtd, papel }
+  const dados = { receita_id: receitaId, material_id: materialId, qtd_por_metro: qtd, papel }
   const { data, error } = await db().from('toledo_receita_base_itens').insert(dados).select('id').single()
   if (error) falhar(volta, `Erro ao adicionar item: ${error.message}`)
   await auditar({ usuario_id: perfil.user_id, acao: 'criar', entidade: 'toledo_receita_base_itens', entidade_id: data.id, depois: dados })
@@ -534,7 +534,7 @@ export async function atualizarItemBase(fd: FormData) {
   const produtoId = str(fd, 'produto_id')
   const itemId = str(fd, 'item_id')
   const materialId = str(fd, 'material_id')
-  const qtd = num(fd.get('qtd_por_m2'))
+  const qtd = num(fd.get('qtd_por_metro'))
   const papel = str(fd, 'papel') || null
   const volta = `${RAIZ}/receitas/${produtoId}`
   if (qtd == null || qtd <= 0) falhar(volta, 'Quantidade por m² deve ser maior que zero.')
@@ -543,7 +543,7 @@ export async function atualizarItemBase(fd: FormData) {
   const svc = db()
   const { data: antes } = await svc.from('toledo_receita_base_itens').select('*').eq('id', itemId).maybeSingle()
   if (!antes) falhar(volta, 'Item da base não encontrado.')
-  const dados = { material_id: materialId, qtd_por_m2: qtd, papel }
+  const dados = { material_id: materialId, qtd_por_metro: qtd, papel }
   const { error } = await svc.from('toledo_receita_base_itens').update(dados).eq('id', itemId)
   if (error) falhar(volta, `Erro ao salvar item: ${error.message}`)
   await auditar({ usuario_id: perfil.user_id, acao: 'atualizar', entidade: 'toledo_receita_base_itens', entidade_id: itemId, antes, depois: dados })
@@ -646,12 +646,12 @@ export async function adicionarItemVariante(fd: FormData) {
   const produtoId = str(fd, 'produto_id')
   const varianteId = str(fd, 'variante_id')
   const materialId = str(fd, 'material_id')
-  const qtd = num(fd.get('qtd_por_m2'))
+  const qtd = num(fd.get('qtd_por_metro'))
   const volta = `${RAIZ}/receitas/${produtoId}`
   if (!varianteId || !materialId) falhar(volta, 'Escolha o material.')
   if (qtd == null || qtd <= 0) falhar(volta, 'Quantidade por m² deve ser maior que zero.')
   await exigirMaterialComPeso(materialId, volta)
-  const dados = { variante_id: varianteId, material_id: materialId, qtd_por_m2: qtd }
+  const dados = { variante_id: varianteId, material_id: materialId, qtd_por_metro: qtd }
   const { data, error } = await db().from('toledo_receita_variante_itens').insert(dados).select('id').single()
   if (error) falhar(volta, `Erro ao adicionar item: ${error.message}`)
   await auditar({ usuario_id: perfil.user_id, acao: 'criar', entidade: 'toledo_receita_variante_itens', entidade_id: data.id, depois: dados })
@@ -664,14 +664,14 @@ export async function atualizarItemVariante(fd: FormData) {
   const produtoId = str(fd, 'produto_id')
   const itemId = str(fd, 'item_id')
   const materialId = str(fd, 'material_id')
-  const qtd = num(fd.get('qtd_por_m2'))
+  const qtd = num(fd.get('qtd_por_metro'))
   const volta = `${RAIZ}/receitas/${produtoId}`
   if (qtd == null || qtd <= 0) falhar(volta, 'Quantidade por m² deve ser maior que zero.')
   await exigirMaterialComPeso(materialId, volta)
   const svc = db()
   const { data: antes } = await svc.from('toledo_receita_variante_itens').select('*').eq('id', itemId).maybeSingle()
   if (!antes) falhar(volta, 'Item da variante não encontrado.')
-  const dados = { material_id: materialId, qtd_por_m2: qtd }
+  const dados = { material_id: materialId, qtd_por_metro: qtd }
   const { error } = await svc.from('toledo_receita_variante_itens').update(dados).eq('id', itemId)
   if (error) falhar(volta, `Erro ao salvar item: ${error.message}`)
   await auditar({ usuario_id: perfil.user_id, acao: 'atualizar', entidade: 'toledo_receita_variante_itens', entidade_id: itemId, antes, depois: dados })
