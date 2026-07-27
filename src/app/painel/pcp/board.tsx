@@ -31,14 +31,21 @@ import {
   type StatusMaquina,
 } from '@/domain/kanban'
 import type { StatusOP } from '@/domain/status'
+import { avaliarPrazo, dataPorExtenso } from '@/domain/entrega'
 import {
   alternarPrioridade,
   atribuirMaquina,
   cancelarOP,
   moverEmMassaOP,
   moverStatusOP,
+  programarEIniciarProducao,
   type RespostaAcao,
 } from '@/app/painel/pcp/actions'
+
+export interface VeiculoKanban {
+  id: string
+  nome: string
+}
 
 export interface MaquinaKanban {
   id: string
@@ -51,6 +58,7 @@ export interface MaquinaKanban {
 interface Props {
   colunas: Coluna[]
   maquinas: MaquinaKanban[]
+  veiculos: VeiculoKanban[]
   podeGerenciar: boolean
 }
 
@@ -81,13 +89,15 @@ const ICONE = {
 
 // ── Board ───────────────────────────────────────────────────────────────────
 
-export function BoardKanban({ colunas, maquinas, podeGerenciar }: Props) {
+export function BoardKanban({ colunas, maquinas, veiculos, podeGerenciar }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<RespostaAcao | null>(null)
   const [selecao, setSelecao] = useState<ReadonlySet<string>>(new Set())
   const [cancelando, setCancelando] = useState<CardOP | null>(null)
   const [overrideMaquina, setOverrideMaquina] = useState<{ card: CardOP; maquina: MaquinaKanban } | null>(null)
+  // Programação obrigatória antes de produzir (mapa mental 5.4).
+  const [programando, setProgramando] = useState<CardOP | null>(null)
 
   const todosCards = useMemo(() => {
     const mapa = new Map<string, CardOP>()
@@ -99,7 +109,7 @@ export function BoardKanban({ colunas, maquinas, podeGerenciar }: Props) {
   }, [colunas])
 
   // Refresh automático 30 s (Fase 1 — SEM SSE); pausa com modal/seleção/ação em voo.
-  const pausado = pendente || cancelando !== null || overrideMaquina !== null || selecao.size > 0
+  const pausado = pendente || cancelando !== null || overrideMaquina !== null || programando !== null || selecao.size > 0
   useEffect(() => {
     if (pausado) return
     const t = setInterval(() => {
@@ -113,6 +123,23 @@ export function BoardKanban({ colunas, maquinas, podeGerenciar }: Props) {
       const r = await fn()
       setMsg(r)
     })
+  }
+
+  /**
+   * Mover card. Ir para EM_PRODUCAO exige programação (data prevista + caminhão,
+   * ou retirada pelo cliente) — mapa mental 5.4. Se faltar, abre o modal em vez
+   * de mandar uma chamada que o servidor recusaria.
+   */
+  function moverCard(id: string, para: StatusOP) {
+    if (para === 'EM_PRODUCAO') {
+      const card = todosCards.get(id)
+      const programado = card?.dataPrevistaPcp && (card.veiculoPrevistoId || card.retiradaCliente)
+      if (card && !programado) {
+        setProgramando(card)
+        return
+      }
+    }
+    rodar(() => moverStatusOP(id, para))
   }
 
   function alternarSelecao(id: string) {
@@ -186,7 +213,7 @@ export function BoardKanban({ colunas, maquinas, podeGerenciar }: Props) {
             selecao={selecao}
             onSelecionar={alternarSelecao}
             onSelecionarGrupo={selecionarGrupo}
-            onMover={(id, para) => rodar(() => moverStatusOP(id, para))}
+            onMover={moverCard}
             onPrioridade={(id) => rodar(() => alternarPrioridade(id))}
             onCancelar={setCancelando}
             onMaquina={escolherMaquina}
@@ -235,6 +262,20 @@ export function BoardKanban({ colunas, maquinas, podeGerenciar }: Props) {
             const id = cancelando.id
             setCancelando(null)
             rodar(() => cancelarOP(id, motivo, detalhe))
+          }}
+        />
+      )}
+
+      {programando && (
+        <ModalProgramacao
+          card={programando}
+          veiculos={veiculos}
+          pendente={pendente}
+          onFechar={() => setProgramando(null)}
+          onConfirmar={(dados) => {
+            const pedidoId = programando.pedidoId
+            setProgramando(null)
+            rodar(() => programarEIniciarProducao({ pedidoId, ...dados }))
           }}
         />
       )}
@@ -473,6 +514,34 @@ function CardBoard({ card, maquinas, podeGerenciar, pendente, selecao, onSelecio
           <ItemBoard key={i} item={item} />
         ))}
       </div>
+
+      {/* ENTREGA PROGRAMADA (mapa mental 5.3/5.4): a data real e o caminhão que a
+          Celeste definiu. Quem lê o card sabe quando sai e em que veículo. */}
+      {(card.dataPrevistaPcp || card.dataMaximaEntrega) && (
+        <div className="mt-2 rounded-md bg-slate-50 px-2 py-1.5">
+          {card.dataPrevistaPcp ? (
+            <p className="text-[11px] font-bold text-slate-700">
+              🚚 Entrega {dataPorExtenso(card.dataPrevistaPcp)}
+              {card.retiradaCliente ? (
+                <span className="ml-1 font-semibold text-slate-500">· retirada pelo cliente</span>
+              ) : (
+                card.veiculoPrevistoNome && <span className="ml-1 font-semibold text-slate-500">· {card.veiculoPrevistoNome}</span>
+              )}
+            </p>
+          ) : (
+            <p className="text-[11px] font-semibold text-amber-700">🚚 Sem data programada</p>
+          )}
+          {card.dataMaximaEntrega && (
+            <p className="text-[10px] text-gray-500">
+              Prometido ao cliente: {dataPorExtenso(card.dataMaximaEntrega)}
+              {(() => {
+                const p = avaliarPrazo({ data_maxima: card.dataMaximaEntrega, data_prevista: card.dataPrevistaPcp ?? null })
+                return p.situacao === 'ESTOURA' ? <span className="ml-1 font-bold text-red-600">⚠️ atrasa {p.atraso_dias}d</span> : null
+              })()}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Carimbos */}
       {card.entradaTs && (
@@ -715,6 +784,112 @@ function ModalOverrideMaquina({
         >
           Atribuir mesmo assim
         </button>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * PROGRAMAÇÃO DO PCP — mapa mental 5.4, literal:
+ *   "Quando Passar do Status -> Pendente para EM Produção: quem é do PCP tem que
+ *    colocar QUAL DATA PREVISTA DE ENTREGA, E QUAL CAMINHÃO VAI CARREGAR"
+ *   "Opção de RETIRADA PELO CLIENTE (quando selecionar Caminhão)"
+ *
+ * É o gesto que a Celeste já faz no papel: "pedido 234 é o Vital, pedido 56 é o
+ * Elton". A data lançada aqui é a REAL — vira o aviso ao cliente e volta para o
+ * vendedor acompanhar.
+ */
+function ModalProgramacao({
+  card,
+  veiculos,
+  pendente,
+  onFechar,
+  onConfirmar,
+}: {
+  card: CardOP
+  veiculos: VeiculoKanban[]
+  pendente: boolean
+  onFechar: () => void
+  onConfirmar: (dados: { data_prevista: string; veiculo_id: string | null; retirada_cliente: boolean }) => void
+}) {
+  const [data, setData] = useState(card.dataPrevistaPcp ?? '')
+  const [veiculoId, setVeiculoId] = useState(card.veiculoPrevistoId ?? '')
+  const [retirada, setRetirada] = useState(Boolean(card.retiradaCliente))
+
+  const prazo = avaliarPrazo({ data_maxima: card.dataMaximaEntrega ?? null, data_prevista: data || null })
+  const incompleto = !data || (!retirada && !veiculoId)
+
+  return (
+    <Modal onFechar={onFechar}>
+      <h3 className="text-base font-bold text-slate-900">Programar Pedido {card.numero}</h3>
+      <p className="mt-1 text-sm text-gray-500">
+        O pedido só entra em produção com a data de entrega e o caminhão definidos.
+      </p>
+
+      {card.dataMaximaEntrega && (
+        <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
+          Prazo prometido ao cliente: <strong className="text-gray-900">{dataPorExtenso(card.dataMaximaEntrega)}</strong>
+        </p>
+      )}
+
+      <label className="mt-4 block">
+        <Label>Data prevista de entrega</Label>
+        <input
+          type="date"
+          value={data}
+          onChange={(e) => setData(e.target.value)}
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-verde focus:outline-none focus:ring-1 focus:ring-verde"
+        />
+        {data && <p className="mt-1 text-xs text-gray-500">{dataPorExtenso(data)}</p>}
+      </label>
+
+      {prazo.situacao === 'ESTOURA' && (
+        <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
+          ⚠️ {prazo.aviso}
+        </p>
+      )}
+
+      <label className="mt-3 flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={retirada}
+          onChange={(e) => setRetirada(e.target.checked)}
+          className="h-4 w-4 rounded border-gray-300 text-verde focus:ring-verde"
+        />
+        <span className="text-sm font-semibold text-gray-700">Retirada pelo cliente (não precisa de caminhão)</span>
+      </label>
+
+      {!retirada && (
+        <label className="mt-3 block">
+          <Label>Caminhão que vai carregar</Label>
+          <Select value={veiculoId} onChange={(e) => setVeiculoId(e.target.value)}>
+            <option value="">Escolha o caminhão…</option>
+            {veiculos.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.nome}
+              </option>
+            ))}
+          </Select>
+          {veiculos.length === 0 && (
+            <p className="mt-1 text-xs text-amber-700">
+              Nenhum veículo cadastrado — cadastre a frota em Logística › Frota, ou marque retirada pelo cliente.
+            </p>
+          )}
+        </label>
+      )}
+
+      <div className="mt-5 flex justify-end gap-2">
+        <Btn variante="secundario" onClick={onFechar} disabled={pendente}>
+          Cancelar
+        </Btn>
+        <Btn
+          disabled={pendente || incompleto}
+          onClick={() =>
+            onConfirmar({ data_prevista: data, veiculo_id: retirada ? null : veiculoId || null, retirada_cliente: retirada })
+          }
+        >
+          Programar e produzir
+        </Btn>
       </div>
     </Modal>
   )

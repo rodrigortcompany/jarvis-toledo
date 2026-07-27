@@ -6,6 +6,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
+import { avaliarPrazo, validarProgramacaoPCP } from '@/domain/entrega'
 import { podeTransicionarOP, type StatusOP } from '@/domain/status'
 import { MOTIVOS_CANCELAMENTO, STATUS_MAQUINA_LABEL, maquinaPrecisaAviso, type StatusMaquina } from '@/domain/kanban'
 import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
@@ -58,7 +59,7 @@ async function moverUmaOP(
   opId: string,
   para: StatusOP,
   opts: { notificar?: boolean } = {},
-): Promise<RespostaAcao & { numero?: number; pedidoId?: string }> {
+): Promise<RespostaAcao & { numero?: number; pedidoId?: string; faltaProgramacao?: boolean }> {
   const op = await buscarOP(opId)
   if (!op) return { ok: false, msg: 'Ordem de produção não encontrada' }
   const numero = op.pedido?.numero
@@ -68,6 +69,23 @@ async function moverUmaOP(
   }
   const valida = podeTransicionarOP(op.status, para)
   if (!valida.ok) return { ok: false, numero, msg: `Pedido ${numero ?? '?'}: ${valida.motivo}` }
+
+  // TRAVA DE PROGRAMAÇÃO (mapa mental 5.4): não entra em produção sem DATA PREVISTA
+  // DE ENTREGA e CAMINHÃO (ou retirada pelo cliente). Kaique: "ela só manda pra
+  // produção quando ela tem a data prevista — daí trava".
+  if (para === 'EM_PRODUCAO') {
+    const { data: ped } = await db()
+      .from('toledo_pedidos')
+      .select('data_prevista_pcp, veiculo_previsto_id, retirada_cliente')
+      .eq('id', op.pedido_id)
+      .maybeSingle()
+    const prog = validarProgramacaoPCP({
+      data_prevista: (ped?.data_prevista_pcp as string | null) ?? null,
+      veiculo_id: (ped?.veiculo_previsto_id as string | null) ?? null,
+      retirada_cliente: Boolean(ped?.retirada_cliente),
+    })
+    if (!prog.ok) return { ok: false, numero, msg: `Pedido ${numero ?? '?'}: ${prog.motivo}`, faltaProgramacao: true }
+  }
 
   const patch: Record<string, unknown> = { status: para }
   if (para === 'EM_PRODUCAO') patch.entrada_ts = new Date().toISOString()
@@ -345,6 +363,96 @@ export async function atribuirMaquina(opId: string, maquinaId: string, motivoOve
       msg: override
         ? `Máquina ${nome} (${STATUS_MAQUINA_LABEL[override.status]}) atribuída ao Pedido ${numero} — override registrado`
         : `Máquina ${nome} atribuída ao Pedido ${numero}`,
+    }
+  } catch (e) {
+    return tratarErro(e)
+  }
+}
+
+
+// ── PROGRAMAÇÃO DO PCP (mapa mental 5.4) ───────────────────────────────────
+// "Quando passar de Pendente para Em Produção: quem é do PCP tem que colocar QUAL
+//  DATA PREVISTA DE ENTREGA, E QUAL CAMINHÃO VAI CARREGAR."
+// A Celeste programa assim hoje: "pedido 234 é o Vital, pedido 56 é o Elton".
+
+export interface ProgramacaoPayload {
+  pedidoId: string
+  data_prevista: string | null
+  veiculo_id: string | null
+  retirada_cliente: boolean
+}
+
+/**
+ * Grava a programação no pedido e, se tudo estiver completo, já manda as OPs
+ * PENDENTE do pedido para EM_PRODUCAO — que é o gesto único que a Celeste faz.
+ * O aviso ao cliente sai 1× por PEDIDO (não por OP), com a data REAL.
+ */
+export async function programarEIniciarProducao(p: ProgramacaoPayload): Promise<RespostaAcao> {
+  try {
+    const { perfil } = await exigirPapel('pcp', 'producao')
+
+    const prog = validarProgramacaoPCP({
+      data_prevista: p.data_prevista,
+      veiculo_id: p.veiculo_id,
+      retirada_cliente: p.retirada_cliente,
+    })
+    if (!prog.ok) return { ok: false, msg: prog.motivo }
+
+    const { data: antes } = await db()
+      .from('toledo_pedidos')
+      .select('numero, data_prevista_pcp, veiculo_previsto_id, retirada_cliente, data_maxima_entrega')
+      .eq('id', p.pedidoId)
+      .maybeSingle()
+    if (!antes) return { ok: false, msg: 'Pedido não encontrado' }
+
+    const patch = {
+      data_prevista_pcp: p.data_prevista,
+      veiculo_previsto_id: p.retirada_cliente ? null : p.veiculo_id,
+      retirada_cliente: p.retirada_cliente,
+    }
+    const { error } = await db().from('toledo_pedidos').update(patch).eq('id', p.pedidoId)
+    if (error) return { ok: false, msg: `Erro ao gravar a programação (${error.message})` }
+
+    await auditar({
+      usuario_id: perfil.user_id,
+      acao: 'pedido.programar_producao',
+      entidade: 'toledo_pedidos',
+      entidade_id: p.pedidoId,
+      antes: {
+        data_prevista_pcp: antes.data_prevista_pcp,
+        veiculo_previsto_id: antes.veiculo_previsto_id,
+        retirada_cliente: antes.retirada_cliente,
+      },
+      depois: patch,
+    })
+
+    // Avisa se o PCP estourou o prazo prometido pelo comercial — informa, não bloqueia.
+    const prazo = avaliarPrazo({
+      data_maxima: (antes.data_maxima_entrega as string | null) ?? null,
+      data_prevista: p.data_prevista,
+    })
+    const alerta = prazo.situacao === 'ESTOURA' ? ` ⚠️ ${prazo.aviso}` : ''
+
+    // Move as OPs pendentes do pedido (a trava acima já está satisfeita).
+    const { data: ops } = await db()
+      .from('toledo_ordens_producao')
+      .select('id')
+      .eq('pedido_id', p.pedidoId)
+      .eq('status', 'PENDENTE')
+    let n = 0
+    for (const op of ops ?? []) {
+      const r = await moverUmaOP(perfil, op.id as string, 'EM_PRODUCAO', { notificar: false })
+      if (r.ok) n += 1
+    }
+    if (n > 0) await dispararNotificacao('PRODUCAO', p.pedidoId, { usuarioId: perfil.user_id })
+
+    revalidatePath(ROTA)
+    return {
+      ok: true,
+      msg:
+        n > 0
+          ? `Pedido ${antes.numero} programado e em produção (${n} ordem${n > 1 ? 'ns' : ''}).${alerta}`
+          : `Programação salva para o pedido ${antes.numero}.${alerta}`,
     }
   } catch (e) {
     return tratarErro(e)

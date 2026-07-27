@@ -18,7 +18,7 @@ import {
   type TipoProduto,
 } from '@/domain/kanban'
 import type { StatusOP } from '@/domain/status'
-import { BoardKanban, type MaquinaKanban } from '@/app/painel/pcp/board'
+import { BoardKanban, type MaquinaKanban, type VeiculoKanban } from '@/app/painel/pcp/board'
 
 // ── Linhas do PostgREST (joins aninhados) ───────────────────────────────────
 
@@ -45,6 +45,11 @@ interface OpRow {
     numero: number
     prioridade: boolean
     previsao_producao: string | null
+    data_maxima_entrega: string | null
+    data_prevista_pcp: string | null
+    retirada_cliente: boolean | null
+    veiculo_previsto_id: string | null
+    veiculo: { identificacao: string } | null
     cliente: { nome: string } | null
   } | null
   op_itens: { item: ItemRow | null }[]
@@ -92,6 +97,11 @@ function paraCard(r: OpRow): CardOP {
     status: r.status,
     prioridade: Boolean(r.pedido?.prioridade),
     previsao: r.pedido?.previsao_producao ?? null,
+    dataMaximaEntrega: r.pedido?.data_maxima_entrega ?? null,
+    dataPrevistaPcp: r.pedido?.data_prevista_pcp ?? null,
+    veiculoPrevistoId: r.pedido?.veiculo_previsto_id ?? null,
+    veiculoPrevistoNome: r.pedido?.veiculo?.identificacao ?? null,
+    retiradaCliente: Boolean(r.pedido?.retirada_cliente),
     entradaTs: r.entrada_ts,
     finalizadoTs: r.finalizado_ts,
     maquinaId: r.maquina_id,
@@ -115,12 +125,14 @@ export default async function PcpPage({
   const sp = await searchParams
   const hoje = hojeSP()
 
-  const [rOps, rMaquinas] = await Promise.all([
+  const [rOps, rMaquinas, rVeiculos] = await Promise.all([
     db()
       .from('toledo_ordens_producao')
       .select(
         `id, pedido_id, status, entrada_ts, finalizado_ts, maquina_id,
-         pedido:toledo_pedidos(numero, prioridade, previsao_producao, cliente:toledo_clientes(nome)),
+         pedido:toledo_pedidos(numero, prioridade, previsao_producao, data_maxima_entrega, data_prevista_pcp,
+           retirada_cliente, veiculo_previsto_id, veiculo:veiculo_previsto_id(identificacao),
+           cliente:toledo_clientes(nome)),
          op_itens:toledo_op_itens(item:toledo_itens_pedido(id, cor, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2,
            produto:toledo_produtos(nome, tipo, regras_destaque),
            medidas:toledo_medidas(quantidade)))`,
@@ -131,6 +143,8 @@ export default async function PcpPage({
       .select('id, nome, tipos_produto, status_operacional, status_motivo')
       .eq('ativo', true)
       .order('nome'),
+    // Frota para a programação do PCP (mapa mental 5.4: "qual caminhão vai carregar").
+    db().from('toledo_veiculos').select('id, identificacao, placa').eq('ativo', true).order('identificacao'),
   ])
   if (rOps.error) throw new Error(`Erro ao carregar ordens de produção: ${rOps.error.message}`)
   if (rMaquinas.error) throw new Error(`Erro ao carregar máquinas: ${rMaquinas.error.message}`)
@@ -143,6 +157,10 @@ export default async function PcpPage({
     statusOperacional: (m.status_operacional ?? 'OPERANDO') as StatusMaquina,
     statusMotivo: m.status_motivo,
   }))
+
+  const veiculos: VeiculoKanban[] = ((rVeiculos.data ?? []) as { id: string; identificacao: string; placa: string | null }[]).map(
+    (v) => ({ id: v.id, nome: v.placa ? `${v.identificacao} (${v.placa})` : v.identificacao }),
+  )
 
   // FINALIZADO só aparece no board por 7 dias (spec §3.2); KPIs não têm janela.
   const visiveis = janelaFinalizados(cards, Date.now())
@@ -221,7 +239,7 @@ export default async function PcpPage({
         </div>
       </Card>
 
-      <BoardKanban colunas={colunas} maquinas={maquinas} podeGerenciar={podeGerenciar} />
+      <BoardKanban colunas={colunas} maquinas={maquinas} veiculos={veiculos} podeGerenciar={podeGerenciar} />
 
       {/* Rodapé "Relatórios de Produção" (paridade print 029b; F1 = link p/ Dashboard KPI) */}
       <Card className="p-4 mt-6">

@@ -10,6 +10,8 @@ import { db, fmtNum } from '@/lib/data'
 import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
 import {
   agruparFunil,
+  situacaoLiberacao,
+  filtrarPorLiberacao,
   contarTarefasAbertas,
   nomeNegocio,
   COLUNAS_FUNIL,
@@ -55,6 +57,7 @@ function paraCard(r: NegocioBoardRow): CardNegocio {
     valorEstimado: r.valor_estimado != null ? Number(r.valor_estimado) : null,
     atualizadoISO: r.atualizado_em,
     temPedido: Boolean(r.pedido_id),
+    liberacao: 'N_A', // preenchido depois, com a liberação do pedido vinculado
   }
 }
 
@@ -72,7 +75,7 @@ function semAcento(s: string): string {
 export default async function CrmPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vendedor?: string; funil?: string; busca?: string; origem?: string; valorMin?: string }>
+  searchParams: Promise<{ vendedor?: string; funil?: string; busca?: string; origem?: string; valorMin?: string; liberacao?: string }>
 }) {
   const { perfil } = await guardCRM()
   const gestao = podeGerirFunil(perfil)
@@ -176,6 +179,29 @@ export default async function CrmPage({
     }
   }
 
+  // LIBERAÇÃO FINANCEIRA (mapa mental 1.2): o card VENDIDO fica AMARELO com a tag
+  // "Aguardando liberação" até o financeiro confirmar o recebimento, e VERDE depois.
+  // Só estreita o escopo já carregado — nenhuma vendedora enxerga pedido alheio.
+  const pedidoIdPorNegocio = new Map<string, string>()
+  for (const r of (rBoard.data ?? []) as unknown as NegocioBoardRow[]) {
+    if (r.pedido_id) pedidoIdPorNegocio.set(r.id, r.pedido_id)
+  }
+  if (pedidoIdPorNegocio.size > 0) {
+    const { data: peds } = await db()
+      .from('toledo_pedidos')
+      .select('id, numero, liberado_em')
+      .in('id', [...pedidoIdPorNegocio.values()])
+    const porPedido = new Map(
+      ((peds ?? []) as { id: string; numero: number; liberado_em: string | null }[]).map((p) => [p.id, p]),
+    )
+    for (const c of cardsEscopo) {
+      const ped = porPedido.get(pedidoIdPorNegocio.get(c.id) ?? '')
+      if (!ped) continue
+      c.pedidoNumero = ped.numero
+      c.liberacao = situacaoLiberacao({ etapa: c.etapa, temPedido: true, liberadoEm: ped.liberado_em })
+    }
+  }
+
   // Opções de origem: distintas dentro do escopo carregado (uma vendedora nunca
   // enxerga origens de carteira alheia — elas nem chegam no payload dela).
   const origensDisponiveis = Array.from(
@@ -196,7 +222,10 @@ export default async function CrmPage({
     if (filtroValorMin != null && (c.valorEstimado ?? 0) < filtroValorMin) return false
     return true
   })
-  const colunas = agruparFunil(cardsFiltrados, hoje)
+  // Filtro da tag de liberação (mapa mental 1.2): "o vendedor quer ver os que
+  // estão aguardando liberação pra cobrar o financeiro pra liberar logo".
+  const filtroLiberacao = sp.liberacao === 'AGUARDANDO' || sp.liberacao === 'LIBERADO' ? sp.liberacao : null
+  const colunas = agruparFunil(filtrarPorLiberacao(cardsFiltrados, filtroLiberacao), hoje)
 
   const vendedoras: VendedoraRow[] = ((rVendedoras.data ?? []) as unknown as VendedoraRow[]).map((v) => ({
     user_id: v.user_id,
@@ -325,6 +354,16 @@ export default async function CrmPage({
               placeholder="R$ 0"
               className="w-32"
             />
+          </label>
+          {/* Filtro da tag de liberação (mapa mental 1.2) — o vendedor usa para
+              cobrar o financeiro dos que estão travados. */}
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Liberação</span>
+            <Select name="liberacao" defaultValue={filtroLiberacao ?? ''} className="w-44">
+              <option value="">Todas</option>
+              <option value="AGUARDANDO">⏳ Aguardando liberação</option>
+              <option value="LIBERADO">✓ Liberado</option>
+            </Select>
           </label>
           <Btn variante="secundario">Filtrar</Btn>
           <Link

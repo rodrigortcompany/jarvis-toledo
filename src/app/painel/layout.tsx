@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { usuarioAtual, type Papel } from '@/lib/supabase/server'
 import LuisWidget from '@/components/luis-widget'
 import { Sidebar } from './sidebar'
+import AvisoLiberacao from './aviso-liberacao'
 import { SETORES, type PapelNav } from './nav'
 
 // Quem enxerga o Luís (ADENDO A5): chão de fábrica + comercial + admin.
@@ -25,6 +26,7 @@ export default async function PainelLayout({ children }: { children: React.React
   return (
     <div className="flex min-h-screen bg-gray-50/60">
       <Sidebar setores={setores} nome={perfil.nome} papel={perfil.papel} />
+      <AvisoLiberacao perfil={perfil} />
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-6 pt-16 lg:px-8 lg:pt-6">{children}</main>
       {LUIS_PAPEIS.includes(perfil.papel) && <LuisWidget nome={perfil.nome.split(' ')[0]} />}
     </div>

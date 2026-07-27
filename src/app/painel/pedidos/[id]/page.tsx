@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
-import { enviarParaProducao, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
+import { enviarParaProducao, liberarPedido, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, percentualPago, saldoAReceber } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
@@ -59,7 +59,8 @@ export default async function PedidoDetalhePage({
     .from('toledo_pedidos')
     .select(
       `id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em,
-       previsao_entrega, previsao_producao, valor_produtos, valor_frete, valor_total, observacoes,
+       previsao_entrega, previsao_producao, data_maxima_entrega, data_prevista_pcp, liberado_em,
+       valor_produtos, valor_frete, valor_total, observacoes,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf, cep),
        vendedor:vendedor_id(nome)`,
@@ -96,6 +97,9 @@ export default async function PedidoDetalhePage({
   const pago = pedido.status_pagamento === 'PAGO'
   const podeAgirPagamento = perfil.papel === 'admin' || perfil.papel === 'financeiro' || perfil.papel === 'pcp'
   const podeProduzir = perfil.papel === 'admin' || perfil.papel === 'pcp' || perfil.papel === 'financeiro'
+  // Liberação é do financeiro (e do admin — Kaique/Jefferson). PCP NÃO libera:
+  // seria o mesmo setor conferindo o próprio gate (mapa mental 1.2).
+  const podeLiberarPedido = perfil.papel === 'admin' || perfil.papel === 'financeiro'
 
   const totalPed = Number(pedido.valor_total)
   const totalPago = somaPagamentos(pagamentos.map((p) => ({ valor: Number(p.valor) })))
@@ -247,6 +251,30 @@ export default async function PedidoDetalhePage({
             </>
           ) : (
             <p className="text-sm text-gray-400">Somente financeiro/PCP registram pagamento.</p>
+          )}
+        </Card>
+
+        {/* LIBERAÇÃO FINANCEIRA (mapa mental 1.2) — passo humano entre o VENDIDO e o
+            PCP. Kaique: "às vezes o cara manda o PDF fake". */}
+        <Card className="p-4">
+          <h2 className="font-semibold mb-1">Liberação do financeiro</h2>
+          {pedido.liberado_em ? (
+            <p className="text-sm font-medium text-green-700">✓ Liberado para produção.</p>
+          ) : (
+            <>
+              <p className="mb-3 text-sm text-amber-800">
+                ⏳ Aguardando liberação. O pedido só entra na fila do PCP depois que o financeiro
+                confirmar que o dinheiro entrou.
+              </p>
+              {podeLiberarPedido ? (
+                <form action={liberarPedido}>
+                  <input type="hidden" name="pedido_id" value={pedido.id} />
+                  <BtnSubmit variante="primario">Liberar para produção</BtnSubmit>
+                </form>
+              ) : (
+                <p className="text-sm text-gray-400">Somente o financeiro (ou um administrador) libera.</p>
+              )}
+            </>
           )}
         </Card>
 

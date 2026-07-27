@@ -147,6 +147,49 @@ export interface CardNegocio {
   produtoResumo?: string | null
   atualizadoISO: string
   temPedido: boolean
+  /** Liberação financeira do pedido vinculado (mapa mental 1.2). */
+  liberacao?: SituacaoLiberacao
+  /** Nº do pedido vinculado — usado no aviso "PEDIDO XXXX PENDENTE DE LIBERAÇÃO". */
+  pedidoNumero?: number | null
+}
+
+/**
+ * Situação da liberação financeira de um card VENDIDO.
+ *
+ * ORIGEM (mapa mental 1.2, literal):
+ *   "SE: não tiver LIBERADO, o CARD fica AMARELO sem volta e com uma TAG:
+ *    'Aguardando liberação'"
+ *   "SE: tiver liberado, ficar VERDE"
+ *   "Adicionar um FILTRO para essa tag de AGUARDANDO OU LIBERADO"
+ *
+ * `N_A` = card que ainda não chegou em VENDIDO — não tem liberação para mostrar.
+ */
+export type SituacaoLiberacao = 'N_A' | 'AGUARDANDO' | 'LIBERADO'
+
+/** Situação a partir do estado bruto do negócio + pedido. */
+export function situacaoLiberacao(args: {
+  etapa: EtapaFunil
+  temPedido: boolean
+  liberadoEm: string | null
+}): SituacaoLiberacao {
+  if (args.etapa !== 'VENDIDO' || !args.temPedido) return 'N_A'
+  return args.liberadoEm ? 'LIBERADO' : 'AGUARDANDO'
+}
+
+/** Aparência do card por situação — amarelo aguardando, verde liberado. */
+export function estiloLiberacao(s: SituacaoLiberacao): { tag: string; v: VarianteCor } | null {
+  if (s === 'AGUARDANDO') return { tag: 'Aguardando liberação', v: 'amarelo' }
+  if (s === 'LIBERADO') return { tag: 'Liberado', v: 'verde' }
+  return null
+}
+
+/** Aplica o filtro de liberação do board. `null`/'TODOS' não filtra. */
+export function filtrarPorLiberacao<T extends { liberacao?: SituacaoLiberacao }>(
+  cards: T[],
+  filtro: string | null,
+): T[] {
+  if (filtro !== 'AGUARDANDO' && filtro !== 'LIBERADO') return cards
+  return cards.filter((c) => (c.liberacao ?? 'N_A') === filtro)
 }
 
 export interface ColunaFunil {

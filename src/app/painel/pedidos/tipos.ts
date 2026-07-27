@@ -46,6 +46,8 @@ export interface NovoPedidoPayload {
   endereco: EnderecoPayload | null
   /** yyyy-mm-dd (input date) */
   previsao_entrega: string | null
+  /** yyyy-mm-dd — prazo prometido ao cliente pelo comercial (mapa mental 1.4) */
+  data_maxima_entrega?: string | null
   valor_frete: number
   observacoes: string | null
   itens: ItemPayload[]

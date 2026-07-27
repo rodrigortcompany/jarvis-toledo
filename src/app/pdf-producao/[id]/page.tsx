@@ -10,6 +10,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
+import { agruparFolhasProducao, rotuloFolha } from '@/domain/folha-producao'
 import { BotaoImprimir } from './botao-imprimir'
 
 // Cores do original (spec §2.3) — cada destaque existe porque a produção já errou aquilo (PLANO §0.3).
@@ -199,6 +200,9 @@ export default async function PdfProducaoPage({
   const cliente = (clienteQ.data ?? null) as ClienteRow | null
   const vendedor = (vendedorQ.data ?? null) as { nome: string } | null
   const itens = (itensQ.data ?? []) as ItemRow[]
+  // Uma folha por GRUPO DE PRODUÇÃO — modelo + cor + EPS (mapa mental 4.1).
+  // Medidas diferentes do mesmo modelo/cor continuam na MESMA folha (exceção do Kaique).
+  const folhas = agruparFolhasProducao(itens)
 
   // ── Endereço: SEMPRE o de ENTREGA quando existir (golden 13338) ────────
   let endereco: EnderecoRow | null = null
@@ -282,6 +286,8 @@ export default async function PdfProducaoPage({
           -webkit-print-color-adjust: exact;
           print-color-adjust: exact;
         }
+        /* Cada grupo de produção é uma folha própria (mapa mental 4.1). */
+        .pdfprod-folha + .pdfprod-folha { break-before: page; page-break-before: always; }
         @media print {
           body { background: #fff !important; }
           .pdfprod-toolbar { display: none !important; }
@@ -304,8 +310,11 @@ export default async function PdfProducaoPage({
         <BotaoImprimir pedidoId={pedido.id} />
       </div>
 
-      {/* ── Folha A4 ── */}
-      <div className="pdfprod-folha">
+      {/* ── Folhas A4: UMA POR GRUPO DE PRODUÇÃO (modelo + cor + EPS) ──
+          Kaique: "cada um vai pra uma máquina"; e o risco de esquecer um item
+          numa folha só é "dois fretes, dois tudo". Ver domain/folha-producao. */}
+      {folhas.map((folha) => (
+      <div key={folha.chave} className="pdfprod-folha">
         {/* Cabeçalho (spec §2.1) */}
         <header>
           {/* Linha 1: logo GRANDE à esquerda (tamanho natural, sem esmagar — a logo
@@ -327,7 +336,14 @@ export default async function PdfProducaoPage({
           {/* Linha 2: título centralizado (linha própria — não disputa espaço com a logo). */}
           <div style={{ textAlign: 'center', marginTop: '4mm' }}>
             <div style={{ fontSize: '25pt', fontWeight: 700, lineHeight: 1.1 }}>PEDIDO DE PRODUÇÃO</div>
-            <div style={{ fontSize: '20pt', fontWeight: 700 }}>Nº {pedido.numero}</div>
+            <div style={{ fontSize: '20pt', fontWeight: 700 }}>
+              Nº {pedido.numero}
+              {/* "1/4": sem isto o operador não sabe quantas folhas o pedido tem
+                  (Kaique: "se colocar só 'pedido' o cara não sabe quantos tem"). */}
+              {rotuloFolha(folha.numero, folha.total) && (
+                <span style={{ marginLeft: '3mm' }}>— FOLHA {rotuloFolha(folha.numero, folha.total)}</span>
+              )}
+            </div>
           </div>
         </header>
 
@@ -357,7 +373,7 @@ export default async function PdfProducaoPage({
         </section>
 
         {/* Bloco de produto — repete por item (spec §2.3) */}
-        {itens.map((item) => {
+        {folha.itens.map((item) => {
           const tagPintura =
             item.pintura_face && item.pintura_face !== 'ELETROSTATICA' && item.pintura_cor
               ? `PINTURA ${item.pintura_face} ${item.pintura_cor}`.toUpperCase()
@@ -514,6 +530,7 @@ export default async function PdfProducaoPage({
 
         {/* Fim da página — sem rodapé, sem assinatura, sem dados fiscais (spec §2.5/§3) */}
       </div>
+      ))}
     </>
   )
 }

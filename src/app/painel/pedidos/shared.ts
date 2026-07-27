@@ -7,6 +7,7 @@ import { auditar, db, exigirPapel, fmtData, registrarEventoStatus } from '@/lib/
 import type { Perfil } from '@/lib/supabase/server'
 import { areaItem, round2, validarComprimento } from '@/domain/area'
 import { podeEntrarFilaPCP } from '@/domain/status'
+import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
 import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
 import {
   ErroReceita,
@@ -305,6 +306,7 @@ async function precosVigentes(produtoIds: string[]): Promise<Map<string, number>
 export async function prepararItens(
   itensPayload: ItemPayload[],
   complementosPrimeiroItem: unknown[] = [],
+  alcada: ContextoAlcada = { alcada_pct: null, eh_admin: true },
 ): Promise<ResultadoPreparo> {
   if (!Array.isArray(itensPayload) || itensPayload.length === 0) {
     return { ok: false, erro: 'Adicione ao menos um item ao pedido.' }
@@ -378,7 +380,11 @@ export async function prepararItens(
 
     const preco = item.preco_m2 ?? precos.get(produto.id) ?? null
     if (preco == null) avisos.push(`${rotulo} (${produto.nome}): sem preço na tabela vigente — valor ficou 0.`)
-    const desconto = Number.isFinite(item.desconto_pct) ? Math.min(Math.max(item.desconto_pct, 0), 100) : 0
+    // Alçada de desconto (domain/alcada): teto por vendedora. Antes o desconto só
+    // era grampeado em 0–100 — 90% passava com alçada de 5%.
+    const vd = validarDesconto(item.desconto_pct, alcada)
+    if (!vd.ok) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vd.motivo}` }
+    const desconto = vd.desconto_pct
     const valor = preco != null ? round2(area * preco * (1 - desconto / 100)) : 0
 
     preparados.push({
@@ -424,6 +430,8 @@ export interface DadosPedido {
   origem: 'MANUAL' | 'IMPORTADO_PDF' | 'CRM'
   valor_frete: number
   previsao_entrega: string | null
+  /** Prazo prometido pelo comercial. O PCP enxerga e é alertado se estourar. */
+  data_maxima_entrega?: string | null
   vendido_em?: string | null
   observacoes: string | null
 }
@@ -447,6 +455,7 @@ export async function inserirPedidoCompleto(args: {
     valor_frete,
     valor_total: round2(valor_produtos + valor_frete),
     previsao_entrega: pedido.previsao_entrega,
+    data_maxima_entrega: pedido.data_maxima_entrega ?? null,
     vendido_em: pedido.vendido_em ?? null,
     observacoes: pedido.observacoes,
   }
@@ -556,7 +565,7 @@ export async function gerarOrdensProducao(
   perfil: Perfil,
   opts: { override?: boolean; motivoOverride?: string } = {},
 ): Promise<ResultadoOP> {
-  const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento, producao_gerada_em').eq('id', pedidoId).maybeSingle()
+  const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento, producao_gerada_em, liberado_em').eq('id', pedidoId).maybeSingle()
   if (!pedido) return { ok: false, motivo: 'Pedido não encontrado.', permiteOverride: false, tipo: 'gate' }
   if (pedido.producao_gerada_em) return { ok: false, motivo: 'Pedido já foi enviado para produção.', permiteOverride: false, jaExiste: true, tipo: 'gate' }
 
@@ -572,7 +581,11 @@ export async function gerarOrdensProducao(
   const semReceita = itens.filter(
     (i) => !receitaCobreItem(cat, i.produto_id, i.isolante_tipo && i.isolante_espessura_mm != null ? { tipo: i.isolante_tipo, espessura_mm: Number(i.isolante_espessura_mm) } : null),
   )
-  const gate = podeEntrarFilaPCP({ status_pagamento: pedido.status_pagamento as 'PENDENTE' | 'PARCIAL' | 'PAGO', receita_existe: semReceita.length === 0 })
+  const gate = podeEntrarFilaPCP({
+    status_pagamento: pedido.status_pagamento as 'PENDENTE' | 'PARCIAL' | 'PAGO',
+    receita_existe: semReceita.length === 0,
+    liberado: pedido.liberado_em != null, // gate da liberação financeira (mapa mental 1.2)
+  })
   if (!gate.ok) {
     if (!gate.permite_override) return { ok: false, motivo: gate.motivo, permiteOverride: false, tipo: 'gate' }
     if (!opts.override || !opts.motivoOverride) return { ok: false, motivo: gate.motivo, permiteOverride: true, tipo: 'gate' }

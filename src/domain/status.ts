@@ -15,10 +15,21 @@ export type ResultadoTransicao =
   | { ok: true }
   | { ok: false; motivo: string; permite_override: boolean }
 
-/** Pedido pode entrar na fila do PCP? Gate: PAGO (ou override registrado). */
+/**
+ * Pedido pode entrar na fila do PCP?
+ * Gates, na ordem: receita cadastrada → PAGO → LIBERADO PELO FINANCEIRO.
+ *
+ * A liberação (mapa mental 1.2) é o passo humano que o Kaique pediu entre o VENDIDO
+ * e o PCP: "às vezes o cara manda o PDF fake; cliente que compra e paga depois, ou
+ * está esperando cair na conta — não vou liberar a produção". Pagar não basta:
+ * alguém do financeiro (ou Kaique/Jefferson) confirma que o dinheiro entrou.
+ *
+ * `liberado` é opcional para não quebrar chamadores antigos: ausente = não checa.
+ */
 export function podeEntrarFilaPCP(args: {
   status_pagamento: StatusPagamento
   receita_existe: boolean
+  liberado?: boolean
 }): ResultadoTransicao {
   if (!args.receita_existe) {
     return { ok: false, motivo: 'Produto sem receita cadastrada para a variante', permite_override: false }
@@ -28,6 +39,13 @@ export function podeEntrarFilaPCP(args: {
       ok: false,
       motivo: `Pagamento ${args.status_pagamento} — pedido só entra no PCP após PAGO`,
       permite_override: true, // liberação com override registrado (quem, quando, por quê)
+    }
+  }
+  if (args.liberado === false) {
+    return {
+      ok: false,
+      motivo: 'Aguardando liberação do financeiro — confirme o recebimento antes de produzir',
+      permite_override: true, // admin pode forçar, mas fica registrado quem forçou
     }
   }
   return { ok: true }

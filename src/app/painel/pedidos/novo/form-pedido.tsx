@@ -231,7 +231,11 @@ export function FormPedido({
             uf: endereco.uf.trim() || null,
             cep: endereco.cep.trim() || null,
           },
+      // A data que o comercial promete é a MÁXIMA (Kaique: "você não pode passar do
+      // dia 15"). Vai também em previsao_entrega para não quebrar recebíveis/PDF que
+      // já leem dessa coluna; a data REAL quem lança é o PCP (data_prevista_pcp).
       previsao_entrega: previsao || null,
+      data_maxima_entrega: previsao || null,
       valor_frete: freteNum,
       observacoes: observacoes.trim() || null,
       itens: itensPayload,
@@ -327,8 +331,9 @@ export function FormPedido({
         )}
         <div className="grid sm:grid-cols-3 gap-3 mt-3 max-w-2xl">
           <div>
-            <Label>Previsão de entrega</Label>
+            <Label>Data máxima de entrega</Label>
             <Input type="date" value={previsao} onChange={(e) => setPrevisao(e.target.value)} />
+            <p className="text-xs text-gray-500 mt-1">O prazo prometido ao cliente. O PCP não pode passar disso.</p>
           </div>
           <div>
             <Label>Frete (R$)</Label>

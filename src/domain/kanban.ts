@@ -45,6 +45,13 @@ export interface CardOP {
   finalizadoTs: string | null
   maquinaId: string | null
   itens: ItemCard[]
+  /** Prazo prometido ao cliente pelo comercial (mapa mental 5.8). */
+  dataMaximaEntrega?: string | null
+  /** Data REAL lançada pelo PCP ao programar (mapa mental 5.3/5.4). */
+  dataPrevistaPcp?: string | null
+  veiculoPrevistoId?: string | null
+  veiculoPrevistoNome?: string | null
+  retiradaCliente?: boolean
 }
 
 export interface Totais {

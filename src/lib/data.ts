@@ -7,6 +7,7 @@
 // compilador — não precisa da dependência instalada.
 import 'server-only'
 import { supabaseService, usuarioAtual, type Papel, type Perfil } from '@/lib/supabase/server'
+import type { ContextoAlcada } from '@/domain/alcada'
 
 export class AcessoNegado extends Error {
   constructor(msg = 'Acesso negado') {
@@ -30,6 +31,21 @@ export async function exigirPapel(...papeis: Papel[]): Promise<{ email: string; 
     throw new AcessoNegado(`Papel ${u.perfil.papel} sem acesso`)
   }
   return u
+}
+
+/**
+ * Contexto de alçada de desconto de quem está lançando (domain/alcada).
+ * Alçada não cadastrada → `null` = sem limite (ver a nota de segurança no domínio).
+ */
+export async function contextoAlcada(perfil: Perfil): Promise<ContextoAlcada> {
+  if (perfil.papel === 'admin') return { alcada_pct: null, eh_admin: true }
+  const { data } = await db()
+    .from('toledo_vendedores')
+    .select('alcada_desconto_pct')
+    .eq('user_id', perfil.user_id)
+    .maybeSingle()
+  const bruto = data?.alcada_desconto_pct
+  return { alcada_pct: bruto == null ? null : Number(bruto), eh_admin: false }
 }
 
 /** Auditoria de mutação (quem, o quê, antes/depois) — ADR-003 (app-level). */

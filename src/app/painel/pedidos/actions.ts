@@ -8,7 +8,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { extractText } from 'unpdf'
-import { AcessoNegado, auditar, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
+import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import {
   dataERPParaISO,
   gerarOrdensProducao,
@@ -115,7 +115,7 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
       endereco_entrega_id = await inserirEndereco(cliente_id, payload.endereco!)
     }
 
-    const prep = await prepararItens(payload.itens)
+    const prep = await prepararItens(payload.itens, [], await contextoAlcada(perfil))
     if (!prep.ok) return { ok: false, erro: prep.erro }
 
     const previsao = payload.previsao_entrega && /^\d{4}-\d{2}-\d{2}$/.test(payload.previsao_entrega) ? payload.previsao_entrega : null
@@ -243,6 +243,8 @@ export async function importarPedido(payload: ImportacaoPayload): Promise<Result
       vendedor_id = (data?.user_id as string | undefined) ?? null
     }
 
+    // IMPORTAÇÃO do ERP antigo: SEM alçada de propósito. O desconto já foi concedido
+    // lá atrás; aplicar o teto aqui rejeitaria histórico legítimo na migração.
     const prep = await prepararItens(payload.itens, payload.complementos ?? [])
     if (!prep.ok) return { ok: false, erro: prep.erro }
 
@@ -487,4 +489,79 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
     'ok',
     `Pagamento de R$ ${valor.toFixed(2)} registrado. Pago R$ ${pago.toFixed(2)} de R$ ${total.toFixed(2)}${saldo > 0 ? ` · saldo R$ ${saldo.toFixed(2)}` : ' · QUITADO'}.${extra}`,
   )
+}
+
+// ── LIBERAÇÃO FINANCEIRA (mapa mental 1.2) ─────────────────────────────────
+// "Após chegar em VENDIDO, ir para Financeiro e aguardar LIBERAÇÃO."
+// Kaique: "às vezes o cara manda o PDF fake. Cliente que compra e paga depois, ou
+// está esperando cair na conta — não vou liberar a produção."
+// Quem libera: financeiro, ou Kaique/Jefferson (que são admin).
+
+/**
+ * Libera o pedido para a fila do PCP. Idempotente: liberar duas vezes não
+ * duplica nada nem re-dispara a produção (claim atômico em `liberado_em`).
+ * NÃO existe "des-liberar": o mapa mental diz que o card fica "AMARELO sem volta".
+ */
+export async function liberarPedido(formData: FormData): Promise<void> {
+  const pedido_id = String(formData.get('pedido_id') ?? '')
+  if (!pedido_id) redirect(ROTA_LISTA)
+
+  let perfil: Perfil
+  try {
+    perfil = (await exigirPapel('financeiro')).perfil
+  } catch {
+    irCom(pedido_id, 'erro', 'Sem permissão: só o financeiro (ou um administrador) libera o pedido.')
+  }
+
+  const { data: pedido } = await db()
+    .from('toledo_pedidos')
+    .select('id, numero, status_pagamento, liberado_em')
+    .eq('id', pedido_id)
+    .maybeSingle()
+  if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
+  if (pedido.liberado_em) irCom(pedido_id, 'erro', 'Pedido já estava liberado.')
+
+  // CLAIM ATÔMICO — só quem sair de liberado_em NULL é que libera de fato. Fecha a
+  // corrida de dois liberadores clicando junto (mesmo padrão de producao_gerada_em).
+  const { data: claim } = await db()
+    .from('toledo_pedidos')
+    .update({ liberado_em: new Date().toISOString(), liberado_por: perfil.user_id })
+    .eq('id', pedido_id)
+    .is('liberado_em', null)
+    .select('id')
+  if (!claim || claim.length === 0) irCom(pedido_id, 'erro', 'Pedido já estava liberado.')
+
+  await registrarEventoStatus({
+    entidade: 'pedido_liberacao',
+    entidade_id: pedido_id,
+    de: 'AGUARDANDO_LIBERACAO',
+    para: 'LIBERADO',
+    usuario_id: perfil.user_id,
+  })
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.liberar',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedido_id,
+    antes: { liberado_em: null },
+    depois: { liberado_em: 'agora', por: perfil.user_id },
+  })
+
+  // A liberação é o último gate: se já está PAGO, a produção começa agora.
+  let extra = ''
+  if (pedido.status_pagamento === 'PAGO') {
+    const r = await gerarOrdensProducao(pedido_id, perfil, {})
+    if (r.ok) {
+      revalidatePath('/painel/pcp')
+      extra = ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
+    } else if (!r.jaExiste) {
+      extra = ` ⚠️ Produção não iniciou: ${r.motivo}`
+    }
+  } else {
+    extra = ` Aguardando pagamento (${pedido.status_pagamento}) para entrar na produção.`
+  }
+
+  revalidatePath('/painel/crm')
+  revalidatePath(ROTA_LISTA)
+  irCom(pedido_id, 'ok', `Pedido ${pedido.numero} liberado.${extra}`)
 }

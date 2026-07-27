@@ -6,7 +6,8 @@
 // CONVENTIONS #1/#2: exigirPapel no topo, auditar() em mutação, evento em transição.
 
 import { revalidatePath } from 'next/cache'
-import { AcessoNegado, auditar, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
+import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
+import { validarDesconto } from '@/domain/alcada'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { areaItem } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
@@ -378,7 +379,10 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     if (qtdM2 <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m² — confira quantidade e comprimento.' }
 
     const preco = payload.preco_m2 != null && Number.isFinite(payload.preco_m2) ? Number(payload.preco_m2) : null
-    const desconto = Number.isFinite(payload.desconto_pct) ? Math.min(Math.max(payload.desconto_pct, 0), 100) : 0
+    // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
+    const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
+    if (!vd.ok) return { ok: false, erro: vd.motivo }
+    const desconto = vd.desconto_pct
     const subtotal = subtotalProdutoCRM(qtdM2, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
       quantidade: Number(m.quantidade),
@@ -436,7 +440,10 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     const qtdM2 = areaItem(medidas.map((m) => ({ quantidade: Number(m.quantidade), comprimento_m: Number(m.comprimento_m) })), larguraUtil)
     if (qtdM2 <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m² — confira quantidade e comprimento.' }
     const preco = payload.preco_m2 != null && Number.isFinite(payload.preco_m2) ? Number(payload.preco_m2) : null
-    const desconto = Number.isFinite(payload.desconto_pct) ? Math.min(Math.max(payload.desconto_pct, 0), 100) : 0
+    // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
+    const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
+    if (!vd.ok) return { ok: false, erro: vd.motivo }
+    const desconto = vd.desconto_pct
     const subtotal = subtotalProdutoCRM(qtdM2, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
       quantidade: Number(m.quantidade),

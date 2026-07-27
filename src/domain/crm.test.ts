@@ -10,6 +10,9 @@ import {
   rotuloEtapa,
   rotuloMotivo,
   COLUNAS_FUNIL,
+  situacaoLiberacao,
+  estiloLiberacao,
+  filtrarPorLiberacao,
   type CardNegocio,
 } from './crm'
 
@@ -110,5 +113,67 @@ describe('rótulos', () => {
     expect(rotuloEtapa('NEGOCIACAO')).toBe('Negociação')
     expect(rotuloMotivo('CONCORRENTE')).toBe('Foi pro concorrente')
     expect(rotuloMotivo(null)).toBe('—')
+  })
+})
+
+// ─── Liberação financeira (mapa mental 1.2) ────────────────────────────────
+
+describe('situacaoLiberacao', () => {
+  it('card fora de VENDIDO não tem liberação para mostrar', () => {
+    expect(situacaoLiberacao({ etapa: 'LEAD', temPedido: false, liberadoEm: null })).toBe('N_A')
+    expect(situacaoLiberacao({ etapa: 'NEGOCIACAO', temPedido: false, liberadoEm: null })).toBe('N_A')
+  })
+
+  it('VENDIDO sem pedido ainda não entrou na fila do financeiro', () => {
+    expect(situacaoLiberacao({ etapa: 'VENDIDO', temPedido: false, liberadoEm: null })).toBe('N_A')
+  })
+
+  it('VENDIDO com pedido e sem liberação = AGUARDANDO (card amarelo)', () => {
+    expect(situacaoLiberacao({ etapa: 'VENDIDO', temPedido: true, liberadoEm: null })).toBe('AGUARDANDO')
+  })
+
+  it('VENDIDO com pedido liberado = LIBERADO (card verde)', () => {
+    expect(situacaoLiberacao({ etapa: 'VENDIDO', temPedido: true, liberadoEm: '2026-07-27T10:00:00Z' })).toBe('LIBERADO')
+  })
+})
+
+describe('estiloLiberacao — cores literais do mapa', () => {
+  it('aguardando é amarelo com a tag pedida', () => {
+    expect(estiloLiberacao('AGUARDANDO')).toEqual({ tag: 'Aguardando liberação', v: 'amarelo' })
+  })
+
+  it('liberado é verde', () => {
+    expect(estiloLiberacao('LIBERADO')?.v).toBe('verde')
+  })
+
+  it('N_A não pinta nada', () => {
+    expect(estiloLiberacao('N_A')).toBeNull()
+  })
+})
+
+describe('filtrarPorLiberacao', () => {
+  const cards = [
+    { id: 'a', liberacao: 'AGUARDANDO' as const },
+    { id: 'b', liberacao: 'LIBERADO' as const },
+    { id: 'c', liberacao: 'N_A' as const },
+    { id: 'd' },
+  ]
+
+  it('sem filtro devolve tudo', () => {
+    expect(filtrarPorLiberacao(cards, null)).toHaveLength(4)
+    expect(filtrarPorLiberacao(cards, 'TODOS')).toHaveLength(4)
+  })
+
+  it('filtra os que o vendedor quer cobrar do financeiro', () => {
+    expect(filtrarPorLiberacao(cards, 'AGUARDANDO').map((c) => c.id)).toEqual(['a'])
+  })
+
+  it('filtra os liberados', () => {
+    expect(filtrarPorLiberacao(cards, 'LIBERADO').map((c) => c.id)).toEqual(['b'])
+  })
+
+  it('card sem campo conta como N_A e some nos dois filtros', () => {
+    expect(filtrarPorLiberacao(cards, 'AGUARDANDO').some((c) => c.id === 'd')).toBe(false)
+    expect(filtrarPorLiberacao(cards, 'LIBERADO').some((c) => c.id === 'd')).toBe(false)
   })
 })

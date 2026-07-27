@@ -17,6 +17,7 @@ import {
   MOTIVOS_PERDA,
   TIPOS_FUNIL,
   diasParado,
+  estiloLiberacao,
   temperatura,
   textoDiasParado,
   type CardNegocio,
@@ -323,11 +324,15 @@ function CardFunil({
   const prox = proximaEtapa(card.etapa)
   const frio = temp === 'FRIO'
   const vendido = card.etapa === 'VENDIDO'
+  // Liberação financeira (mapa mental 1.2): amarelo aguardando, verde liberado.
+  const liberacao = card.liberacao ?? 'N_A'
+  const aguardando = liberacao === 'AGUARDANDO'
+  const estiloLib = estiloLiberacao(liberacao)
   const temValor = card.valorEstimado != null && card.valorEstimado > 0
 
   return (
     <div
-      draggable={!pendente}
+      draggable={!pendente && !aguardando}
       onDragStart={() => onArrastarInicio(card)}
       onDragEnd={onArrastarFim}
       onClick={() => onAbrir(card)}
@@ -342,11 +347,29 @@ function CardFunil({
       className={cls(
         'group cursor-pointer rounded-lg border bg-white p-3 shadow-sm transition hover:-translate-y-px hover:border-verde/50 hover:shadow-md active:cursor-grabbing',
         arrastandoId === card.id && 'opacity-40 ring-2 ring-verde',
-        vendido ? 'border-verde/40 ring-1 ring-verde/20' : frio ? 'border-red-200' : 'border-gray-200',
+        aguardando
+          ? 'border-amber-400 bg-amber-50/60 ring-1 ring-amber-300'
+          : vendido
+            ? 'border-verde/40 ring-1 ring-verde/20'
+            : frio
+              ? 'border-red-200'
+              : 'border-gray-200',
       )}
     >
       {/* Cliente */}
       <div className="truncate text-sm font-bold text-grafite group-hover:text-verde-escuro">{card.cliente}</div>
+
+      {/* Tag de liberação — o financeiro precisa confirmar o recebimento antes
+          de o pedido entrar no PCP (mapa mental 1.2). */}
+      {estiloLib && (
+        <div className="mt-1.5">
+          <Badge v={estiloLib.v}>
+            {aguardando ? '⏳ ' : '✓ '}
+            {estiloLib.tag}
+            {card.pedidoNumero != null && ` · nº ${card.pedidoNumero}`}
+          </Badge>
+        </div>
+      )}
 
       {/* VALOR na cara */}
       <div className="mt-0.5">
