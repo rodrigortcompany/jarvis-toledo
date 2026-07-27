@@ -72,6 +72,7 @@ export const SETORES: SetorNav[] = [
     itens: [
       { href: '/painel/pcp', label: 'Kanban PCP', icon: IC.fabrica, papeis: ['pcp', 'producao'] },
       { href: '/painel/estoque', label: 'Estoque MP', icon: IC.estoque, papeis: ['pcp'] },
+      { href: '/painel/producao-interna', label: 'Produção interna', icon: IC.fabrica, papeis: ['pcp'] },
       { href: '/painel/dashboards/producao', label: 'Painel produção', icon: IC.grafico, papeis: ['pcp', 'producao'] },
       { href: '/painel/dashboards/estoque', label: 'Painel estoque', icon: IC.grafico, papeis: ['pcp'] },
     ],
