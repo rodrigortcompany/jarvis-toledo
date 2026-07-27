@@ -11,6 +11,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
+import { dataPorExtenso } from '@/domain/entrega'
 import { BotaoImprimir } from '@/app/pdf-producao/[id]/botao-imprimir'
 
 const AMARELO = '#FFF3C4' // marca-texto do telefone/endereço (o que o motorista usa)
@@ -272,7 +273,9 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
             </div>
             <div>
               <span style={{ fontWeight: 700 }}>DATA PREVISTA: </span>
-              {fmtDataSo(romaneio.data_prevista)}
+              {/* Dia da semana na frente (mapa mental 7.3: "QUINTA-FEIRA 21/07/26") —
+                  é o que o motorista lê de relance. */}
+              {dataPorExtenso(romaneio.data_prevista)}
             </div>
             <div>
               <span style={{ fontWeight: 700 }}>EMITIDO EM: </span>

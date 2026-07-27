@@ -50,3 +50,18 @@ export function validarComprimento(comprimentoM: number, lim: LimiteComprimento)
   }
   return { ok: true }
 }
+
+/**
+ * Comprimento de telha para EXIBIR/EDITAR: sempre 2 casas, vírgula decimal.
+ *
+ * ORIGEM (call, Rodrigo olhando a tela): "10 telhas de 5,4 — acho que tem que
+ * colocar o zero no campo final pra não confundir a cabeça do pessoal lá na
+ * produção. 5,40."
+ *
+ * O prefill do pedido vindo do orçamento mandava `String(5.4)` = "5.4": ponto
+ * decimal (errado em pt-BR) e sem o zero. Aqui vira "5,40".
+ */
+export function fmtComprimento(m: number | null | undefined): string {
+  if (m == null || !Number.isFinite(Number(m))) return ''
+  return Number(m).toFixed(2).replace('.', ',')
+}

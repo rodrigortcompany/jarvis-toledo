@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areaMedida, areaItem, totalTelhas, validarComprimento, round2 } from './area'
+import { areaMedida, areaItem, totalTelhas, validarComprimento, round2, fmtComprimento } from './area'
 import { explodirReceita, consumoTeorico, ErroReceita, type Receita } from './receita'
 import { pesoItemKg, validarRomaneio, ErroPeso } from './peso'
 import { podeEntrarFilaPCP, podeTransicionarOP } from './status'
@@ -186,5 +186,27 @@ describe('gate do PCP e transições', () => {
     expect(podeTransicionarOP('EM_PRODUCAO', 'FINALIZADO').ok).toBe(true)
     expect(podeTransicionarOP('FINALIZADO', 'EM_PRODUCAO').ok).toBe(false)
     expect(podeTransicionarOP('PENDENTE', 'FINALIZADO').ok).toBe(false)
+  })
+})
+
+describe('fmtComprimento — 2 casas com vírgula (call: "5,4" → "5,40")', () => {
+  it('completa a segunda casa', () => {
+    expect(fmtComprimento(5.4)).toBe('5,40')
+    expect(fmtComprimento(6)).toBe('6,00')
+  })
+
+  it('usa vírgula, nunca ponto (pt-BR)', () => {
+    expect(fmtComprimento(4.85)).toBe('4,85')
+    expect(fmtComprimento(12.5)).not.toContain('.')
+  })
+
+  it('arredonda a 2 casas', () => {
+    expect(fmtComprimento(5.678)).toBe('5,68')
+  })
+
+  it('nulo/indefinido/NaN vira string vazia (campo de formulário)', () => {
+    expect(fmtComprimento(null)).toBe('')
+    expect(fmtComprimento(undefined)).toBe('')
+    expect(fmtComprimento(NaN)).toBe('')
   })
 })

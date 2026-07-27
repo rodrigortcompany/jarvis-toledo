@@ -5,6 +5,7 @@
 import Link from 'next/link'
 import { db } from '@/lib/data'
 import { Card, PageHeader } from '@/components/ui'
+import { fmtComprimento } from '@/domain/area'
 import { carregarCatalogoReceitas, diaSP, guardMutacaoPedidos, montarPesoInfo } from '@/app/painel/pedidos/shared'
 import { normalizarProdutoOpcao, type PesoProdutoInfo, type ProdutoOpcao } from '@/app/painel/pedidos/tipos'
 import { FormPedido } from '@/app/painel/pedidos/novo/form-pedido'
@@ -108,7 +109,8 @@ export default async function NovoPedidoPage({
         meds.length > 0
           ? meds.map((m) => ({
               quantidade: String(m.quantidade ?? ''),
-              comprimento: String(m.comprimento_m ?? ''),
+              // 2 casas + vírgula (call: "5,4" → "5,40" pra produção não se confundir)
+              comprimento: fmtComprimento(m.comprimento_m),
               pingadeira: (m.pingadeira ? 'COM' : 'SEM') as 'SEM' | 'COM',
               pingadeira_tamanho: '',
             }))

@@ -25,6 +25,7 @@ import {
   type EtapaFunil,
   type MotivoPerda,
 } from '@/domain/crm'
+import { BuscaCliente } from '@/components/busca-cliente'
 import { BOARD, TEMP_ESTILO } from './estilos'
 import type { VendedoraRow } from './shared'
 import { criarNegocio, moverEtapa } from './actions'
@@ -33,6 +34,7 @@ import type { NovoNegocioPayload } from './tipos'
 interface ClienteOpcao {
   id: string
   nome: string
+  telefones?: string[] | null
 }
 
 interface Props {
@@ -567,14 +569,9 @@ function ModalNovoLead({
       ) : (
         <label className="mt-3 block">
           <Label>Cliente</Label>
-          <Select value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
-            <option value="">Escolha o cliente…</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </Select>
+          {/* Busca por nome OU celular, filtrando ao digitar (mapa mental 1.1) —
+              era um <select> com a base inteira. */}
+          <BuscaCliente clientes={clientes} valor={clienteId} onEscolher={setClienteId} autoFocus />
         </label>
       )}
 

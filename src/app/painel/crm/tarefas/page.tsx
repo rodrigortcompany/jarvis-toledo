@@ -10,6 +10,7 @@ import { Badge, Btn, Card, Kpi, PageHeader, Select, Vazio, cls } from '@/compone
 import { escopoVendedor, guardCRM, podeGerirFunil } from '@/app/painel/crm/shared'
 import { nomeNegocio, rotuloEtapa, statusTarefa, textoDiasParado, dataCurta } from '@/domain/crm'
 import { diffDias, hojeSP } from '@/domain/kanban'
+import { normalizarData } from '@/domain/entrega'
 import { AcoesTarefa } from '@/app/painel/crm/tarefas/botao-concluir'
 
 // ── Linha do PostgREST (join no negócio + cliente + vendedora) ───────────────
@@ -31,8 +32,9 @@ interface TarefaRow {
   } | null
 }
 
-/** Janela das "próximas": futuras dentro dos próximos 7 dias (inclusive). */
-const JANELA_PROXIMAS = 7
+/** Janela das "próximas" — padrão 7 dias, ajustável pelo filtro (mapa mental 1.5). */
+const JANELA_PADRAO = 7
+const JANELAS = [7, 15, 30, 60] as const
 
 // ── Ícones mínimos (inline SVG, sem lib — padrão do board PCP) ───────────────
 
@@ -57,7 +59,7 @@ const ICONE = {
 export default async function TarefasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vendedor?: string }>
+  searchParams: Promise<{ vendedor?: string; dias?: string; de?: string; ate?: string }>
 }) {
   const { perfil } = await guardCRM()
   const sp = await searchParams
@@ -66,6 +68,14 @@ export default async function TarefasPage({
   const escopo = escopoVendedor(perfil)
   const filtroVendedor = escopo ?? (sp.vendedor?.trim() || null)
   const hoje = hojeSP()
+
+  // FILTRO DE DATA (mapa mental 1.5: "Tarefas → Adicionar filtro de DATA, etc").
+  // Kaique, na call: "é legal colocar data também de filtro, pra não ficar muito".
+  // `dias` alarga/estreita a janela das próximas; `de`/`ate` recortam um período.
+  const diasNum = Number(sp.dias)
+  const janela = JANELAS.includes(diasNum as (typeof JANELAS)[number]) ? diasNum : JANELA_PADRAO
+  const de = normalizarData(sp.de)
+  const ate = normalizarData(sp.ate)
 
   let query = db()
     .from('toledo_atividades_crm')
@@ -78,6 +88,8 @@ export default async function TarefasPage({
     .eq('tipo', 'TAREFA')
     .eq('concluida', false)
   if (filtroVendedor) query = query.eq('negocio.vendedor_id', filtroVendedor)
+  if (de) query = query.gte('data_tarefa', de)
+  if (ate) query = query.lte('data_tarefa', ate)
 
   const { data, error } = await query.order('data_tarefa', { ascending: true })
   if (error) throw new Error(`Erro ao carregar tarefas: ${error.message}`)
@@ -91,7 +103,7 @@ export default async function TarefasPage({
     const s = statusTarefa(t.data_tarefa, hoje)
     if (s === 'ATRASADA') atrasadas.push(t)
     else if (s === 'HOJE') deHoje.push(t)
-    else if (s === 'FUTURA' && diffDias(hoje, t.data_tarefa!.slice(0, 10)) <= JANELA_PROXIMAS) proximas.push(t)
+    else if (s === 'FUTURA' && diffDias(hoje, t.data_tarefa!.slice(0, 10)) <= janela) proximas.push(t)
   }
 
   // Vendedoras para o filtro da gestão (vendedora não vê o seletor).
@@ -126,13 +138,41 @@ export default async function TarefasPage({
       <div className="mb-6 grid grid-cols-3 gap-4">
         <Kpi titulo="Atrasadas" valor={String(atrasadas.length)} sub="passaram do prazo" v="vermelho" />
         <Kpi titulo="Para hoje" valor={String(deHoje.length)} sub="vencem hoje" v="amarelo" />
-        <Kpi titulo="Próximas" valor={String(proximas.length)} sub="próximos 7 dias" v="azul" />
+        <Kpi titulo="Próximas" valor={String(proximas.length)} sub={`próximos ${janela} dias`} v="azul" />
       </div>
 
-      {/* Filtro por vendedora — só gestão */}
-      {gestao && (
-        <Card className="mb-6 p-4">
-          <form method="get" action="/painel/crm/tarefas" className="flex flex-wrap items-end gap-2">
+      {/* Filtros: DATA para todos; vendedora só para a gestão. */}
+      <Card className="mb-6 p-4">
+        <form method="get" action="/painel/crm/tarefas" className="flex flex-wrap items-end gap-2">
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-500">Janela</span>
+            <Select name="dias" defaultValue={String(janela)} className="w-40">
+              {JANELAS.map((d) => (
+                <option key={d} value={d}>
+                  Próximos {d} dias
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-500">De</span>
+            <input
+              type="date"
+              name="de"
+              defaultValue={de ?? ''}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-verde focus:outline-none focus:ring-1 focus:ring-verde"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-500">Até</span>
+            <input
+              type="date"
+              name="ate"
+              defaultValue={ate ?? ''}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-verde focus:outline-none focus:ring-1 focus:ring-verde"
+            />
+          </label>
+          {gestao && (
             <label className="block">
               <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-500">Vendedora</span>
               <Select name="vendedor" defaultValue={sp.vendedor ?? ''} className="w-56">
@@ -144,18 +184,18 @@ export default async function TarefasPage({
                 ))}
               </Select>
             </label>
-            <Btn variante="secundario">Filtrar</Btn>
-            {sp.vendedor && (
-              <Link
-                href="/painel/crm/tarefas"
-                className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-              >
-                Limpar
-              </Link>
-            )}
-          </form>
-        </Card>
-      )}
+          )}
+          <Btn variante="secundario">Filtrar</Btn>
+          {(sp.vendedor || sp.dias || sp.de || sp.ate) && (
+            <Link
+              href="/painel/crm/tarefas"
+              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Limpar
+            </Link>
+          )}
+        </form>
+      </Card>
 
       {total === 0 ? (
         <Card className="p-4">

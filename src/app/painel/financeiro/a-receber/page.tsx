@@ -61,6 +61,8 @@ export default async function ContasAReceberPage({
     id: string
     numero: number
     cliente: string
+    total: number
+    pago: number
     saldo: number
     vencimento: string | null
   }
@@ -70,7 +72,15 @@ export default async function ContasAReceberPage({
     if (saldo <= 0.005) continue
     const prev = (p.previsao_entrega ?? '').slice(0, 10)
     const venc = vencPorPedido.get(p.id) ?? (/^\d{4}-\d{2}-\d{2}$/.test(prev) ? prev : null)
-    carteira.push({ id: p.id, numero: p.numero, cliente: (p.cliente_id && clienteNome.get(p.cliente_id)) || 'Sem cliente', saldo, vencimento: venc })
+    carteira.push({
+      id: p.id,
+      numero: p.numero,
+      cliente: (p.cliente_id && clienteNome.get(p.cliente_id)) || 'Sem cliente',
+      total: Number(p.valor_total ?? 0),
+      pago: pagoPorPedido.get(p.id) ?? 0,
+      saldo,
+      vencimento: venc,
+    })
   }
   carteira.sort((a, b) => (a.vencimento ?? '9999').localeCompare(b.vencimento ?? '9999'))
 
@@ -158,6 +168,10 @@ export default async function ContasAReceberPage({
               <Th>Pedido</Th>
               <Th>Cliente</Th>
               <Th>Vencimento</Th>
+              {/* PAGO × SALDO lado a lado (mapa mental 6.3) — antes só o saldo
+                  aparecia, e não dava pra ver quanto o cliente já tinha pago. */}
+              <Th className="text-right">Total</Th>
+              <Th className="text-right">Pago</Th>
               <Th className="text-right">Saldo</Th>
               <Th>Situação</Th>
               <Th className="text-right">Cobrança</Th>
@@ -175,6 +189,10 @@ export default async function ContasAReceberPage({
                   </Td>
                   <Td className="text-gray-600">{l.cliente}</Td>
                   <Td className="tnum whitespace-nowrap text-gray-600">{dataBR(l.vencimento)}</Td>
+                  <Td className="tnum text-right text-gray-500">{reais(l.total)}</Td>
+                  <Td className="tnum text-right font-medium text-verde-escuro">
+                    {l.pago > 0.005 ? reais(l.pago) : <span className="text-gray-300">—</span>}
+                  </Td>
                   <Td className="tnum text-right font-semibold text-grafite">{reais(l.saldo)}</Td>
                   <Td>
                     <Badge v={BADGE_FAIXA[f]}>{ROTULO_AGING[f]}</Badge>

@@ -139,7 +139,8 @@ export default async function CrmPage({
 
   // ── Clientes (picker do quick-add "cliente existente"): gestão vê todos; a
   // vendedora só a própria carteira (vendedor_dono_id) — sem expor a base inteira. ──
-  let qClientes = db().from('toledo_clientes').select('id, nome').order('nome')
+  // telefones vêm junto: a busca casa por nome OU celular (mapa mental 1.1).
+  let qClientes = db().from('toledo_clientes').select('id, nome, telefones').order('nome')
   if (!gestao) qClientes = qClientes.eq('vendedor_dono_id', perfil.user_id)
 
   const [rBoard, rVendidos, rPerdidos, rTarefas, rVendedoras, rClientes] = await Promise.all([
@@ -233,10 +234,9 @@ export default async function CrmPage({
     papel: v.papel,
     ativo: v.ativo,
   }))
-  const clientes = ((rClientes.data ?? []) as unknown as { id: string; nome: string }[]).map((c) => ({
-    id: c.id,
-    nome: c.nome,
-  }))
+  const clientes = ((rClientes.data ?? []) as unknown as { id: string; nome: string; telefones: string[] | null }[]).map(
+    (c) => ({ id: c.id, nome: c.nome, telefones: c.telefones ?? [] }),
+  )
 
   // KPIs — ativos = tudo que está no board menos os já vendidos.
   const ativos = cardsEscopo.filter((c) => c.etapa !== 'VENDIDO')

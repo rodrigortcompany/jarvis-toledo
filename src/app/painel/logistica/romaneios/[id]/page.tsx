@@ -6,6 +6,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
+import { dataPorExtenso } from '@/domain/entrega'
 import { Badge, Btn, Card, Label, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { guardLogistica } from '@/app/painel/logistica/shared'
 import { listarPedidosProntos } from '@/app/painel/logistica/dados'
@@ -197,7 +198,7 @@ export default async function RomaneioDetalhePage({
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Data prevista</p>
             <p className="mt-1 text-sm font-medium text-grafite">
-              {rom.data_prevista ? fmtData(rom.data_prevista) : '—'}
+              {dataPorExtenso(rom.data_prevista)}
             </p>
           </div>
         </div>
