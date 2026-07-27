@@ -1,0 +1,262 @@
+// ORÇAMENTO PARA O CLIENTE — mapa mental 2.5.
+//
+// Kaique, na call: "gerar um pedidinho de orçamento bonitinho, com valor pro cara,
+// condição e forma de pagamento."
+//
+// ⚠️ ESTE É O ÚNICO IMPRESSO COM VALORES. A regra de ouro do projeto é que a folha
+// de produção e o romaneio do motorista NUNCA mostram preço — aqui é o contrário:
+// é o documento que vai para o cliente, e o preço é o assunto.
+//
+// Fonte: os produtos anexados ao NEGÓCIO (toledo_negocio_produtos), que é onde o
+// orçamento é montado por medidas. Não depende de o pedido existir.
+
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
+import { produtosDoNegocio } from '@/app/painel/crm/shared'
+import { fmtComprimento } from '@/domain/area'
+import { BotaoImprimirSimples } from './botao-imprimir'
+
+const VERDE = '#23803e'
+const CINZA = '#5b6166'
+
+/** Validade padrão da proposta. */
+const DIAS_VALIDADE = 15
+
+interface NegocioRow {
+  id: string
+  contato_nome: string | null
+  contato_telefone: string | null
+  cidade: string | null
+  criado_em: string
+  vendedor_id: string | null
+  cliente: { nome: string; telefones: string[] | null; cpf_cnpj: string | null } | null
+  vendedor: { nome: string } | null
+}
+
+function reais(n: number): string {
+  return `R$ ${fmtNum(n)}`
+}
+
+function somarDiasISO(iso: string, dias: number): string {
+  const d = new Date(iso)
+  d.setUTCDate(d.getUTCDate() + dias)
+  return d.toISOString()
+}
+
+export default async function OrcamentoPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+
+  let perfilId: string
+  try {
+    const { perfil } = await exigirPapel('vendedor', 'pcp', 'financeiro')
+    perfilId = perfil.user_id
+  } catch (e) {
+    if (e instanceof AcessoNegado) redirect('/sem-acesso')
+    throw e
+  }
+
+  const { data } = await db()
+    .from('toledo_negocios')
+    .select(
+      `id, contato_nome, contato_telefone, cidade, criado_em, vendedor_id,
+       cliente:cliente_id(nome, telefones, cpf_cnpj),
+       vendedor:vendedor_id(nome)`,
+    )
+    .eq('id', id)
+    .maybeSingle()
+  const negocio = data as unknown as NegocioRow | null
+  if (!negocio) notFound()
+
+  const produtos = await produtosDoNegocio(negocio.id)
+  const total = Math.round(produtos.reduce((a, p) => a + p.subtotal, 0) * 100) / 100
+  const m2Total = Math.round(produtos.reduce((a, p) => a + p.quantidade_m2, 0) * 100) / 100
+
+  const clienteNome = negocio.cliente?.nome ?? negocio.contato_nome ?? '—'
+  const clienteTel = negocio.cliente?.telefones?.[0] ?? negocio.contato_telefone ?? null
+
+  await auditar({
+    usuario_id: perfilId,
+    acao: 'orcamento.imprimir',
+    entidade: 'negocio',
+    entidade_id: negocio.id,
+    depois: { total, itens: produtos.length },
+  })
+
+  return (
+    <>
+      <style>{`
+        @page { size: A4; margin: 0; }
+        .orc-folha {
+          width: 210mm;
+          min-height: 297mm;
+          margin: 24px auto;
+          padding: 16mm;
+          background: #fff;
+          color: #14181a;
+          font-family: Arial, Helvetica, sans-serif;
+          box-shadow: 0 2px 16px rgba(0,0,0,.18);
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .orc-tab { width: 100%; border-collapse: collapse; }
+        .orc-tab th {
+          text-align: left; font-size: 9.5pt; text-transform: uppercase;
+          letter-spacing: .04em; color: ${CINZA}; border-bottom: 1.5px solid ${VERDE};
+          padding: 0 0 2mm;
+        }
+        .orc-tab td { padding: 2.5mm 0; border-bottom: 1px solid #e6e9eb; vertical-align: top; font-size: 11pt; }
+        @media print {
+          body { background: #fff !important; }
+          .orc-toolbar { display: none !important; }
+          .orc-folha { margin: 0 !important; box-shadow: none !important; min-height: 0; }
+        }
+      `}</style>
+
+      {/* Barra da tela — some na impressão */}
+      <div className="orc-toolbar sticky top-0 z-40 flex items-center justify-between gap-4 bg-gray-900 px-4 py-3 text-white lg:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href={`/painel/crm/${negocio.id}`} className="shrink-0 rounded-lg border border-white/25 px-3 py-1.5 text-sm font-semibold transition hover:bg-white/10">
+            ← Voltar
+          </Link>
+          <span className="truncate font-semibold">Orçamento — {clienteNome}</span>
+        </div>
+        <BotaoImprimirSimples />
+      </div>
+
+      <div className="orc-folha">
+        {/* Cabeçalho */}
+        <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8mm' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '16mm', width: 'auto', display: 'block' }} />
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: '20pt', fontWeight: 800, color: VERDE, lineHeight: 1.1 }}>PROPOSTA COMERCIAL</div>
+            <div style={{ fontSize: '10pt', color: CINZA, marginTop: '1mm' }}>
+              Emitida em {fmtData(new Date().toISOString())}
+            </div>
+            <div style={{ fontSize: '10pt', color: CINZA }}>
+              Válida até {fmtData(somarDiasISO(new Date().toISOString(), DIAS_VALIDADE))}
+            </div>
+          </div>
+        </header>
+
+        <div style={{ borderTop: `2px solid ${VERDE}`, margin: '5mm 0' }} />
+
+        {/* Cliente */}
+        <section>
+          <div style={{ fontSize: '9.5pt', textTransform: 'uppercase', letterSpacing: '.04em', color: CINZA }}>Cliente</div>
+          <div style={{ fontSize: '14pt', fontWeight: 700, marginTop: '1mm' }}>{clienteNome}</div>
+          <div style={{ fontSize: '10.5pt', color: CINZA, marginTop: '0.5mm' }}>
+            {[clienteTel, negocio.cidade, negocio.cliente?.cpf_cnpj].filter(Boolean).join('  ·  ') || '—'}
+          </div>
+          {negocio.vendedor?.nome && (
+            <div style={{ fontSize: '10.5pt', color: CINZA, marginTop: '1mm' }}>
+              Atendimento: <strong style={{ color: '#14181a' }}>{negocio.vendedor.nome}</strong>
+            </div>
+          )}
+        </section>
+
+        {/* Itens */}
+        <section style={{ marginTop: '7mm' }}>
+          {produtos.length === 0 ? (
+            <p style={{ fontSize: '11pt', color: CINZA }}>Nenhum produto anexado a este orçamento.</p>
+          ) : (
+            <table className="orc-tab">
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th style={{ textAlign: 'right', width: '22mm' }}>m²</th>
+                  <th style={{ textAlign: 'right', width: '28mm' }}>R$/m²</th>
+                  <th style={{ textAlign: 'right', width: '30mm' }}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {produtos.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{p.produtoNome ?? p.descricao ?? 'Produto'}</div>
+                      {p.acabamento && (
+                        <div style={{ fontSize: '10pt', color: CINZA, marginTop: '0.5mm' }}>{p.acabamento}</div>
+                      )}
+                      {p.medidas.length > 0 && (
+                        <div style={{ fontSize: '10pt', color: CINZA, marginTop: '0.5mm' }}>
+                          {p.medidas
+                            .map(
+                              (m) =>
+                                `${m.quantidade} × ${fmtComprimento(m.comprimento_m)} m` +
+                                (m.pingadeira
+                                  ? ` c/ pingadeira${m.tamanho_pingadeira_cm ? ` ${m.tamanho_pingadeira_cm} cm` : ''}`
+                                  : ''),
+                            )
+                            .join('  ·  ')}
+                        </div>
+                      )}
+                      {p.desconto_pct > 0 && (
+                        <div style={{ fontSize: '10pt', color: VERDE, fontWeight: 700, marginTop: '0.5mm' }}>
+                          desconto de {fmtNum(p.desconto_pct, 0)}% já aplicado
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{fmtNum(p.quantidade_m2)}</td>
+                    <td style={{ textAlign: 'right' }}>{p.preco_m2 != null ? reais(p.preco_m2) : '—'}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{reais(p.subtotal)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        {/* Total */}
+        <section style={{ marginTop: '6mm', display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ minWidth: '78mm' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', color: CINZA }}>
+              <span>Área total</span>
+              <span>{fmtNum(m2Total)} m²</span>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                marginTop: '2mm',
+                paddingTop: '2.5mm',
+                borderTop: `2px solid ${VERDE}`,
+              }}
+            >
+              <span style={{ fontSize: '12pt', fontWeight: 700 }}>TOTAL</span>
+              <span style={{ fontSize: '20pt', fontWeight: 800, color: VERDE }}>{reais(total)}</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Condição e forma de pagamento — o pedido literal do Kaique */}
+        <section style={{ marginTop: '8mm' }}>
+          <div style={{ fontSize: '9.5pt', textTransform: 'uppercase', letterSpacing: '.04em', color: CINZA }}>
+            Condições
+          </div>
+          <div style={{ fontSize: '11pt', lineHeight: 1.7, marginTop: '1.5mm' }}>
+            <div>
+              <strong>Forma de pagamento:</strong> a combinar com o vendedor (à vista, entrada + saldo, ou parcelado).
+            </div>
+            <div>
+              <strong>Prazo de entrega:</strong> confirmado na aprovação do pedido, conforme a programação da produção.
+            </div>
+            <div>
+              <strong>Validade desta proposta:</strong> {DIAS_VALIDADE} dias.
+            </div>
+            <div>
+              <strong>Frete:</strong> a combinar conforme o local de entrega.
+            </div>
+          </div>
+        </section>
+
+        <div style={{ borderTop: '1px solid #e6e9eb', margin: '9mm 0 4mm' }} />
+        <p style={{ fontSize: '9.5pt', color: CINZA, lineHeight: 1.5 }}>
+          Os valores acima são por metro quadrado e variam conforme a metragem total do pedido. Medidas e acabamentos
+          conforme especificado. Este documento não é documento fiscal.
+        </p>
+      </div>
+    </>
+  )
+}

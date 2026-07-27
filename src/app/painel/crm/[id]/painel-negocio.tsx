@@ -352,9 +352,23 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Produtos do negócio</h2>
-          <span className="text-sm font-bold text-grafite">
-            Total: <span className="text-verde-escuro">{reais(totalProdutos)}</span>
-          </span>
+          <div className="flex items-center gap-3">
+            {/* Orçamento COM valores para mandar ao cliente (mapa mental 2.5).
+                Único impresso do sistema que mostra preço. */}
+            {produtos.length > 0 && (
+              <a
+                href={`/orcamento/${negocio.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-verde/40 bg-verde/10 px-3 py-1.5 text-xs font-bold text-verde-escuro transition hover:bg-verde/20"
+              >
+                Gerar orçamento (PDF)
+              </a>
+            )}
+            <span className="text-sm font-bold text-grafite">
+              Total: <span className="text-verde-escuro">{reais(totalProdutos)}</span>
+            </span>
+          </div>
         </div>
 
         {produtos.length === 0 ? (

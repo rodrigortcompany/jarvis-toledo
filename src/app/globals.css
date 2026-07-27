@@ -98,3 +98,40 @@ table,
     display: none;
   }
 }
+
+/* ── Tag "Aguardando liberação" (mapa mental 1.2) ─────────────────────────
+   Pedido do Rodrigo: "ficar BEM AMARELO (amarelo neon pulsando)".
+   O card fica parado no funil até o financeiro liberar — tem que dar na vista
+   de longe, no meio de um board cheio. */
+@keyframes liberacao-pulsa {
+  0%,
+  100% {
+    background-color: #fbff00;
+    box-shadow:
+      0 0 0 0 rgba(251, 255, 0, 0.9),
+      0 0 12px 2px rgba(251, 255, 0, 0.75);
+  }
+  50% {
+    background-color: #fff95c;
+    box-shadow:
+      0 0 0 6px rgba(251, 255, 0, 0),
+      0 0 20px 6px rgba(251, 255, 0, 0.95);
+  }
+}
+
+.tag-aguardando-liberacao {
+  background-color: #fbff00;
+  color: #1a1a00;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border: 1px solid #d4d800;
+  animation: liberacao-pulsa 1.4s ease-in-out infinite;
+}
+
+/* Respeita quem pediu menos movimento no sistema — fica neon, para de pulsar. */
+@media (prefers-reduced-motion: reduce) {
+  .tag-aguardando-liberacao {
+    animation: none;
+    box-shadow: 0 0 12px 2px rgba(251, 255, 0, 0.75);
+  }
+}

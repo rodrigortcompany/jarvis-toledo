@@ -9,6 +9,7 @@ const ABAS = [
   { slug: 'materiais', href: '/painel/cadastros/materiais', titulo: 'Materiais' },
   { slug: 'receitas', href: '/painel/cadastros/receitas', titulo: 'Receitas' },
   { slug: 'maquinas', href: '/painel/cadastros/maquinas', titulo: 'Máquinas' },
+  { slug: 'precos', href: '/painel/cadastros/precos', titulo: 'Tabela de preços' },
   { slug: 'clientes', href: '/painel/cadastros/clientes', titulo: 'Clientes' },
 ] as const
 

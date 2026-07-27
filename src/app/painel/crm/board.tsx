@@ -350,7 +350,7 @@ function CardFunil({
         'group cursor-pointer rounded-lg border bg-white p-3 shadow-sm transition hover:-translate-y-px hover:border-verde/50 hover:shadow-md active:cursor-grabbing',
         arrastandoId === card.id && 'opacity-40 ring-2 ring-verde',
         aguardando
-          ? 'border-amber-400 bg-amber-50/60 ring-1 ring-amber-300'
+          ? 'border-[#e8ec00] bg-[#fffde0] ring-2 ring-[#fbff00]'
           : vendido
             ? 'border-verde/40 ring-1 ring-verde/20'
             : frio
@@ -365,11 +365,19 @@ function CardFunil({
           de o pedido entrar no PCP (mapa mental 1.2). */}
       {estiloLib && (
         <div className="mt-1.5">
-          <Badge v={estiloLib.v}>
-            {aguardando ? '⏳ ' : '✓ '}
-            {estiloLib.tag}
-            {card.pedidoNumero != null && ` · nº ${card.pedidoNumero}`}
-          </Badge>
+          {aguardando ? (
+            /* Amarelo neon pulsando (pedido do Rodrigo): no meio de um board cheio,
+               o card travado no financeiro tem que dar na vista de longe. */
+            <span className="tag-aguardando-liberacao inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] uppercase">
+              ⏳ {estiloLib.tag}
+              {card.pedidoNumero != null && ` · Nº ${card.pedidoNumero}`}
+            </span>
+          ) : (
+            <Badge v={estiloLib.v}>
+              ✓ {estiloLib.tag}
+              {card.pedidoNumero != null && ` · nº ${card.pedidoNumero}`}
+            </Badge>
+          )}
         </div>
       )}
 
