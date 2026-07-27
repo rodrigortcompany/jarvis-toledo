@@ -65,3 +65,31 @@ export function fmtComprimento(m: number | null | undefined): string {
   if (m == null || !Number.isFinite(Number(m))) return ''
   return Number(m).toFixed(2).replace('.', ',')
 }
+
+/**
+ * COMPRIMENTO TOTAL em metros lineares — a unidade de VENDA da telha.
+ *
+ * ORIGEM (Rodrigo, 27/07/2026): "a metragem total é de COMPRIMENTO, o modelo da
+ * telha não importa na medida do orçamento — não importa o modelo, a metragem é a
+ * mesma." E: "não considerar esse negócio de largura no orçamento, apenas comprimento".
+ *
+ * CONFIRMADO NA PLANILHA do Kaique:
+ *   · abas chamadas "PRECIFICACAO_METRO Com NF" / "sem NF"
+ *   · colunas "Preço +50m" e "Preço -50m" — o m é METRO
+ *   · insumos com "Peso por m de telha"
+ * Ou seja: o preço é R$ por METRO LINEAR de telha; a largura já está embutida no
+ * preço de cada modelo. Multiplicar pela largura útil (o que o sistema fazia)
+ * SUBFATURAVA todo orçamento.
+ *
+ * ⚠️ Não confundir com `areaItem`: a ÁREA continua existindo e é usada pela
+ * PRODUÇÃO (receita, consumo de material, peso). Só o VALOR é por metro linear.
+ */
+export function comprimentoTotal(medidas: { quantidade: number; comprimento_m: number }[]): number {
+  const total = medidas.reduce((soma, m) => {
+    const q = Number(m.quantidade)
+    const c = Number(m.comprimento_m)
+    if (!Number.isFinite(q) || !Number.isFinite(c) || q <= 0 || c <= 0) return soma
+    return soma + q * c
+  }, 0)
+  return round2(total)
+}

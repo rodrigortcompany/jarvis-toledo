@@ -138,8 +138,8 @@ export interface ProdutoNegocioRow {
   descricao: string | null
   acabamento: string | null
   medidas: MedidaNegocio[]
-  quantidade_m2: number
-  preco_m2: number | null
+  quantidade_m: number
+  preco_metro: number | null
   desconto_pct: number
   subtotal: number
 }
@@ -148,7 +148,7 @@ export interface ProdutoNegocioRow {
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m2, preco_m2, desconto_pct, subtotal, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, subtotal, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -160,8 +160,8 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     descricao: r.descricao,
     acabamento: r.acabamento ?? null,
     medidas: Array.isArray(r.medidas) ? (r.medidas as MedidaNegocio[]) : [],
-    quantidade_m2: Number(r.quantidade_m2),
-    preco_m2: r.preco_m2 != null ? Number(r.preco_m2) : null,
+    quantidade_m: Number(r.quantidade_m),
+    preco_metro: r.preco_metro != null ? Number(r.preco_metro) : null,
     desconto_pct: Number(r.desconto_pct),
     subtotal: Number(r.subtotal),
   }))

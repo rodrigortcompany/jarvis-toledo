@@ -5,7 +5,7 @@
 import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel, fmtData, registrarEventoStatus } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
-import { areaItem, round2, validarComprimento } from '@/domain/area'
+import { areaItem, comprimentoTotal, round2, validarComprimento } from '@/domain/area'
 import { podeEntrarFilaPCP } from '@/domain/status'
 import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
 import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
@@ -378,6 +378,10 @@ export async function prepararItens(
     const peso = pesoM2Item(cat, produto, opcoes)
     if (!peso.ok) avisos.push(`${rotulo} (${produto.nome}): peso não calculado — ${peso.erro}.`)
 
+    // A telha é VENDIDA por METRO LINEAR (planilha "PRECIFICACAO_METRO"); a área
+    // continua sendo calculada acima, mas serve à PRODUÇÃO (receita, consumo, peso).
+    // Antes o valor era area × preço — isso subfaturava todo pedido.
+    const metros = comprimentoTotal(item.medidas.map((md) => ({ quantidade: md.quantidade, comprimento_m: md.comprimento_m })))
     const preco = item.preco_m2 ?? precos.get(produto.id) ?? null
     if (preco == null) avisos.push(`${rotulo} (${produto.nome}): sem preço na tabela vigente — valor ficou 0.`)
     // Alçada de desconto (domain/alcada): teto por vendedora. Antes o desconto só
@@ -385,7 +389,7 @@ export async function prepararItens(
     const vd = validarDesconto(item.desconto_pct, alcada)
     if (!vd.ok) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vd.motivo}` }
     const desconto = vd.desconto_pct
-    const valor = preco != null ? round2(area * preco * (1 - desconto / 100)) : 0
+    const valor = preco != null ? round2(metros * preco * (1 - desconto / 100)) : 0
 
     preparados.push({
       produto_id: produto.id,

@@ -9,7 +9,7 @@ import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { validarDesconto } from '@/domain/alcada'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
-import { areaItem } from '@/domain/area'
+import { comprimentoTotal } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
 import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
@@ -365,25 +365,24 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
     if (medidas.length === 0) return { ok: false, erro: 'Adicione ao menos uma medida (quantidade × comprimento).' }
 
-    // Largura útil do produto do catálogo → base do m². Item livre assume 1 m.
-    let larguraUtil = 1
+    // A venda de telha é por METRO LINEAR — a largura já está embutida no preço do
+    // modelo (planilha "PRECIFICACAO_METRO"). Multiplicar pela largura útil, como
+    // era feito antes, SUBFATURAVA todo orçamento.
     if (payload.produto_id) {
-      const { data: prod } = await db().from('toledo_produtos').select('largura_util_m').eq('id', payload.produto_id).maybeSingle()
+      const { data: prod } = await db().from('toledo_produtos').select('id').eq('id', payload.produto_id).maybeSingle()
       if (!prod) return { ok: false, erro: 'Produto não encontrado.' }
-      larguraUtil = Number(prod.largura_util_m) || 1
     }
-    const qtdM2 = areaItem(
+    const qtdM = comprimentoTotal(
       medidas.map((m) => ({ quantidade: Number(m.quantidade), comprimento_m: Number(m.comprimento_m) })),
-      larguraUtil,
     )
-    if (qtdM2 <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m² — confira quantidade e comprimento.' }
+    if (qtdM <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m — confira quantidade e comprimento.' }
 
-    const preco = payload.preco_m2 != null && Number.isFinite(payload.preco_m2) ? Number(payload.preco_m2) : null
+    const preco = payload.preco_metro != null && Number.isFinite(payload.preco_metro) ? Number(payload.preco_metro) : null
     // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
     const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
     if (!vd.ok) return { ok: false, erro: vd.motivo }
     const desconto = vd.desconto_pct
-    const subtotal = subtotalProdutoCRM(qtdM2, preco, desconto)
+    const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
       quantidade: Number(m.quantidade),
       comprimento_m: Number(m.comprimento_m),
@@ -402,8 +401,8 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
         descricao: limpo(payload.descricao),
         acabamento: limpo(payload.acabamento),
         medidas: medidasLimpa,
-        quantidade_m2: qtdM2,
-        preco_m2: preco,
+        quantidade_m: qtdM,
+        preco_metro: preco,
         desconto_pct: desconto,
         subtotal,
       })
@@ -412,7 +411,7 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     if (error || !data) return { ok: false, erro: `Erro ao adicionar produto: ${error?.message ?? 'sem retorno'}` }
 
     await recomputarValorEstimado(payload.negocio_id)
-    await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_add', entidade: 'negocio', entidade_id: payload.negocio_id, depois: { produto_id: payload.produto_id, m2: qtdM2, subtotal } })
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_add', entidade: 'negocio', entidade_id: payload.negocio_id, depois: { produto_id: payload.produto_id, metros: qtdM, subtotal } })
     revalidatePath(`${ROTA}/${payload.negocio_id}`)
     return { ok: true, id: data.id }
   } catch (e) {
@@ -431,20 +430,23 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
     if (medidas.length === 0) return { ok: false, erro: 'Adicione ao menos uma medida (quantidade × comprimento).' }
-    let larguraUtil = 1
+    // A venda de telha é por METRO LINEAR — a largura já está embutida no preço do
+    // modelo (planilha "PRECIFICACAO_METRO"). Multiplicar pela largura útil, como
+    // era feito antes, SUBFATURAVA todo orçamento.
     if (payload.produto_id) {
-      const { data: prod } = await db().from('toledo_produtos').select('largura_util_m').eq('id', payload.produto_id).maybeSingle()
+      const { data: prod } = await db().from('toledo_produtos').select('id').eq('id', payload.produto_id).maybeSingle()
       if (!prod) return { ok: false, erro: 'Produto não encontrado.' }
-      larguraUtil = Number(prod.largura_util_m) || 1
     }
-    const qtdM2 = areaItem(medidas.map((m) => ({ quantidade: Number(m.quantidade), comprimento_m: Number(m.comprimento_m) })), larguraUtil)
-    if (qtdM2 <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m² — confira quantidade e comprimento.' }
-    const preco = payload.preco_m2 != null && Number.isFinite(payload.preco_m2) ? Number(payload.preco_m2) : null
+    const qtdM = comprimentoTotal(
+      medidas.map((m) => ({ quantidade: Number(m.quantidade), comprimento_m: Number(m.comprimento_m) })),
+    )
+    if (qtdM <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m — confira quantidade e comprimento.' }
+    const preco = payload.preco_metro != null && Number.isFinite(payload.preco_metro) ? Number(payload.preco_metro) : null
     // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
     const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
     if (!vd.ok) return { ok: false, erro: vd.motivo }
     const desconto = vd.desconto_pct
-    const subtotal = subtotalProdutoCRM(qtdM2, preco, desconto)
+    const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
       quantidade: Number(m.quantidade),
       comprimento_m: Number(m.comprimento_m),
@@ -460,8 +462,8 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
         descricao: limpo(payload.descricao),
         acabamento: limpo(payload.acabamento),
         medidas: medidasLimpa,
-        quantidade_m2: qtdM2,
-        preco_m2: preco,
+        quantidade_m: qtdM,
+        preco_metro: preco,
         desconto_pct: desconto,
         subtotal,
       })
@@ -469,7 +471,7 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     if (error) return { ok: false, erro: `Erro ao salvar: ${error.message}` }
 
     await recomputarValorEstimado(pn.negocio_id)
-    await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_editar', entidade: 'negocio', entidade_id: pn.negocio_id, depois: { produto_negocio_id: produtoNegocioId, m2: qtdM2, subtotal } })
+    await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_editar', entidade: 'negocio', entidade_id: pn.negocio_id, depois: { produto_negocio_id: produtoNegocioId, metros: qtdM, subtotal } })
     revalidatePath(`${ROTA}/${pn.negocio_id}`)
     return { ok: true, id: produtoNegocioId }
   } catch (e) {

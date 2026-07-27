@@ -22,7 +22,7 @@ import {
   type MotivoPerda,
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
-import { areaItem } from '@/domain/area'
+import { comprimentoTotal } from '@/domain/area'
 import {
   moverEtapa,
   adicionarAtividade,
@@ -88,8 +88,8 @@ export interface ProdutoNegocioView {
   descricao: string | null
   acabamento: string | null
   medidas: MedidaNegocio[]
-  quantidade_m2: number
-  preco_m2: number | null
+  quantidade_m: number
+  preco_metro: number | null
   desconto_pct: number
   subtotal: number
 }
@@ -214,7 +214,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
       descricao: string | null
       acabamento: string | null
       medidas: MedidaNegocio[]
-      preco_m2: number | null
+      preco_metro: number | null
       desconto_pct: number
     },
     aoSucesso: () => void,
@@ -243,7 +243,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
       descricao: string | null
       acabamento: string | null
       medidas: MedidaNegocio[]
-      preco_m2: number | null
+      preco_metro: number | null
       desconto_pct: number
     },
     aoSucesso: () => void,
@@ -384,7 +384,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, atividades, hoje }:
                   </p>
                   {p.medidas.length > 0 && <p className="mt-0.5 text-xs text-gray-600">{resumoMedidas(p.medidas)}</p>}
                   <p className="mt-0.5 text-xs text-gray-500">
-                    {NUM_BR.format(p.quantidade_m2)} m² × {p.preco_m2 != null ? reais(p.preco_m2) : '—'}/m²
+                    {NUM_BR.format(p.quantidade_m)} m × {p.preco_metro != null ? reais(p.preco_metro) : '—'}/m
                     {p.desconto_pct > 0 ? ` · ${NUM_BR.format(p.desconto_pct)}% desc.` : ''}
                   </p>
                 </div>
@@ -815,7 +815,7 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
     produtoId: p.produto_id ?? ITEM_LIVRE,
     descricao: p.descricao ?? '',
     acabamento: p.acabamento ?? '',
-    preco: p.preco_m2 != null ? String(p.preco_m2) : '',
+    preco: p.preco_metro != null ? String(p.preco_metro) : '',
     desconto: p.desconto_pct > 0 ? String(p.desconto_pct) : '',
     linhas: p.medidas.length
       ? p.medidas.map((m) => ({
@@ -845,7 +845,7 @@ function FormProduto({
       descricao: string | null
       acabamento: string | null
       medidas: MedidaNegocio[]
-      preco_m2: number | null
+      preco_metro: number | null
       desconto_pct: number
     },
     aoSucesso: () => void,
@@ -861,7 +861,6 @@ function FormProduto({
 
   const ehLivre = produtoId === ITEM_LIVRE
   const catItem = produtoId && produtoId !== ITEM_LIVRE ? catalogo.find((c) => c.id === produtoId) : null
-  const larguraUtil = catItem?.larguraUtilM ?? 1
 
   function escolherProduto(valor: string) {
     setProdutoId(valor)
@@ -874,11 +873,12 @@ function FormProduto({
     }
   }
 
-  // m² AO VIVO = Σ (quantidade × comprimento) × largura útil do produto.
+  // METRAGEM AO VIVO = Σ (quantidade × comprimento). A largura NÃO entra: a telha é
+  // vendida por metro linear e a largura já está embutida no preço do modelo.
   const medidasValidas = linhas
     .map((l) => ({ quantidade: Number(l.quantidade.replace(',', '.')), comprimento_m: Number(l.comprimento.replace(',', '.')) }))
     .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
-  const m2 = areaItem(medidasValidas, larguraUtil)
+  const m2 = comprimentoTotal(medidasValidas)
   const precoNum = preco.trim() ? Number(preco.replace(',', '.')) : null
   const descNum = desconto.trim() ? Number(desconto.replace(',', '.')) : 0
   const subtotalVivo = subtotalProdutoCRM(m2, precoNum != null && Number.isFinite(precoNum) ? precoNum : null, Number.isFinite(descNum) ? descNum : 0)
@@ -921,7 +921,7 @@ function FormProduto({
         descricao: ehLivre ? descricao.trim() : null,
         acabamento: acabamento.trim() || null,
         medidas,
-        preco_m2: precoNum != null && Number.isFinite(precoNum) ? precoNum : null,
+        preco_metro: precoNum != null && Number.isFinite(precoNum) ? precoNum : null,
         desconto_pct: Number.isFinite(descNum) ? descNum : 0,
       },
       limpar,
@@ -939,7 +939,7 @@ function FormProduto({
             {catalogo.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nome}
-                {c.precoM2 != null ? ` — ${reais(c.precoM2)}/m²` : ' — sem preço'}
+                {c.precoM2 != null ? ` — ${reais(c.precoM2)}/m` : ' — sem preço'}
               </option>
             ))}
             <option value={ITEM_LIVRE}>Item livre (fora do catálogo)</option>
@@ -984,7 +984,7 @@ function FormProduto({
       {/* Preço + desconto + subtotal */}
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="block">
-          <Label>Preço R$/m²</Label>
+          <Label>Preço R$/m (metro linear)</Label>
           <Input type="number" inputMode="decimal" min="0" step="0.01" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="0,00" />
         </label>
         <label className="block">
@@ -992,7 +992,7 @@ function FormProduto({
           <Input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} placeholder="0" />
         </label>
         <div className="flex flex-col justify-end">
-          <Label>Subtotal · {NUM_BR.format(m2)} m²</Label>
+          <Label>Subtotal · {NUM_BR.format(m2)} m</Label>
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-verde-escuro">
             {reais(subtotalVivo)}
           </div>

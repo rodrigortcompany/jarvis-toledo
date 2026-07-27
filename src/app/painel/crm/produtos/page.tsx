@@ -16,7 +16,7 @@ export default async function ProdutosCrmPage() {
     <div>
       <PageHeader
         titulo="Produtos"
-        sub="Catálogo do CRM com o preço vigente hoje (R$/m²)."
+        sub="Catálogo do CRM com o preço vigente hoje (R$ por metro linear)."
         acoes={
           <Link
             href="/painel/crm"
@@ -50,7 +50,7 @@ export default async function ProdutosCrmPage() {
                     {p.precoM2 != null ? (
                       <span className="font-semibold text-grafite">
                         R$ {fmtNum(p.precoM2)}
-                        <span className="ml-1 text-xs font-normal text-gray-400">/m²</span>
+                        <span className="ml-1 text-xs font-normal text-gray-400">/m</span>
                       </span>
                     ) : (
                       <Badge v="cinza">sem preço</Badge>

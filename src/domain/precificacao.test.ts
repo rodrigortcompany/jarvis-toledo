@@ -13,9 +13,9 @@ import {
 } from './precificacao'
 
 describe('faixaDeMetragem', () => {
-  it('acima de 100 m² é a melhor faixa', () => {
+  it('acima de 100 m é a melhor faixa', () => {
     expect(faixaDeMetragem(150)).toBe('ACIMA_100')
-    expect(faixaDeMetragem(100)).toBe('ACIMA_100') // 100 exatos leva o melhor preço
+    expect(faixaDeMetragem(100)).toBe('ACIMA_100') // 100 m exatos leva o melhor preço
   })
 
   it('entre 50 e 100', () => {
@@ -23,7 +23,7 @@ describe('faixaDeMetragem', () => {
     expect(faixaDeMetragem(50)).toBe('ACIMA_50')
   })
 
-  it('abaixo de 50 é a mais cara', () => {
+  it('abaixo de 50 m é a mais cara', () => {
     expect(faixaDeMetragem(49.99)).toBe('ABAIXO_50')
     expect(faixaDeMetragem(1)).toBe('ABAIXO_50')
   })
@@ -40,7 +40,7 @@ describe('precoNaFaixa — os fatores conferidos nas 437 linhas da planilha', ()
     expect(precoNaFaixa(43.4, 'ACIMA_100')).toBe(43.4)
   })
 
-  it('acima de 50 = base × 1,15 (caso real: Telha Simples TM25/1020 Natural)', () => {
+  it('acima de 50 = base × 1,15 (caso real da planilha)', () => {
     expect(precoNaFaixa(43.4, 'ACIMA_50')).toBe(49.91)
   })
 

@@ -19,9 +19,12 @@
 // ─── Faixa de metragem ──────────────────────────────────────────────────────
 
 /**
- * Quem compra mais paga menos por m². Verificado nas 437 linhas da planilha:
+ * Quem compra mais paga menos por METRO. Verificado nas 437 linhas da planilha:
  * a razão é EXATAMENTE 1,15 e 1,30 sobre o preço base, sem uma exceção.
  * Por isso é regra de domínio, não tabela.
+ *
+ * ⚠️ A faixa é em METROS LINEARES, não m². As colunas da planilha se chamam
+ * literalmente "Preço +50m" e "Preço -50m", e as abas "PRECIFICACAO_METRO".
  */
 export type FaixaMetragem = 'ACIMA_100' | 'ACIMA_50' | 'ABAIXO_50'
 
@@ -32,21 +35,20 @@ export const FATOR_FAIXA: Record<FaixaMetragem, number> = {
 }
 
 export const ROTULO_FAIXA: Record<FaixaMetragem, string> = {
-  ACIMA_100: 'acima de 100 m²',
-  ACIMA_50: 'de 50 a 100 m²',
-  ABAIXO_50: 'abaixo de 50 m²',
+  ACIMA_100: 'acima de 100 m',
+  ACIMA_50: 'de 50 a 100 m',
+  ABAIXO_50: 'abaixo de 50 m',
 }
 
 /**
- * Faixa a partir do m² do item.
- * Os limites são inclusivos no topo: 100 m² exatos ainda é "acima de 100"
- * (o cliente que fecha 100 m² leva o melhor preço — não faria sentido punir
- * o número redondo).
+ * Faixa a partir dos METROS LINEARES do item.
+ * Os limites são inclusivos no topo: 100 m exatos ainda é "acima de 100"
+ * (quem fecha 100 m leva o melhor preço — não faria sentido punir o número redondo).
  */
-export function faixaDeMetragem(m2: number): FaixaMetragem {
-  if (!Number.isFinite(m2) || m2 <= 0) return 'ABAIXO_50'
-  if (m2 >= 100) return 'ACIMA_100'
-  if (m2 >= 50) return 'ACIMA_50'
+export function faixaDeMetragem(metros: number): FaixaMetragem {
+  if (!Number.isFinite(metros) || metros <= 0) return 'ABAIXO_50'
+  if (metros >= 100) return 'ACIMA_100'
+  if (metros >= 50) return 'ACIMA_50'
   return 'ABAIXO_50'
 }
 
@@ -58,9 +60,9 @@ export function precoNaFaixa(precoBase: number, faixa: FaixaMetragem): number {
 // ─── Preço do item ──────────────────────────────────────────────────────────
 
 export interface BasePreco {
-  /** Preço de tabela na faixa acima de 100 m². */
+  /** Preço por metro linear na faixa acima de 100 m. */
   preco_cheio_base: number
-  /** Piso na faixa acima de 100 m². `null` = planilha não trouxe piso. */
+  /** Piso por metro linear na faixa acima de 100 m. `null` = planilha não trouxe piso. */
   preco_piso_base: number | null
 }
 
@@ -75,8 +77,8 @@ export interface PrecoItem {
 }
 
 /** Calcula o preço cheio e o piso do item, já na faixa da metragem. */
-export function precoDoItem(base: BasePreco, m2: number): PrecoItem {
-  const faixa = faixaDeMetragem(m2)
+export function precoDoItem(base: BasePreco, metros: number): PrecoItem {
+  const faixa = faixaDeMetragem(metros)
   const cheio = precoNaFaixa(base.preco_cheio_base, faixa)
   const piso = base.preco_piso_base == null ? null : precoNaFaixa(base.preco_piso_base, faixa)
   return {
@@ -114,7 +116,7 @@ export function validarPrecoPraticado(preco: number, piso: number | null): Resul
       ok: false,
       preco: arredondar(p),
       piso,
-      motivo: `Valor abaixo do mínimo permitido para este produto (${fmtBRL(piso)} por m²).`,
+      motivo: `Valor abaixo do mínimo permitido para este produto (${fmtBRL(piso)} por metro).`,
     }
   }
   return { ok: true, preco: arredondar(p) }

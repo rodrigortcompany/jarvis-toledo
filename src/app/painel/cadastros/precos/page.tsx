@@ -80,7 +80,7 @@ export default async function PrecosPage({
     <div>
       <PageHeader
         titulo="Tabela de preços"
-        sub={`${todas.length} combinações de produto · preço por m² conforme o tamanho do pedido`}
+        sub={`${todas.length} combinações de produto · preço por metro linear conforme o tamanho do pedido`}
       />
       <CadastrosTabs ativa="precos" />
       <Banner erro={sp.erro} ok={sp.ok} />
@@ -99,7 +99,7 @@ export default async function PrecosPage({
           ))}
         </div>
         <p className="mt-3 text-xs text-gray-500">
-          Quanto maior o pedido, menor o preço por m². O <strong>mínimo</strong> é o limite da negociação: a venda não
+          Quanto maior o pedido, menor o preço por metro. O <strong>mínimo</strong> é o limite da negociação: a venda não
           fecha abaixo dele.
         </p>
       </Card>
@@ -184,13 +184,13 @@ export default async function PrecosPage({
             <thead>
               <tr>
                 <Th>Produto</Th>
-                <Th>Máquina</Th>
+                <Th>Modelo / máquina</Th>
                 <Th className="text-right">EPS</Th>
                 <Th>Cor interna</Th>
                 <Th>Cor externa</Th>
-                <Th className="text-right">+100 m²</Th>
-                <Th className="text-right">50–100 m²</Th>
-                <Th className="text-right">&lt; 50 m²</Th>
+                <Th className="text-right">+100 m</Th>
+                <Th className="text-right">50–100 m</Th>
+                <Th className="text-right">&lt; 50 m</Th>
                 <Th className="text-right">Mínimo</Th>
               </tr>
             </thead>

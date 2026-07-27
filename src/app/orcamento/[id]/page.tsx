@@ -70,7 +70,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
 
   const produtos = await produtosDoNegocio(negocio.id)
   const total = Math.round(produtos.reduce((a, p) => a + p.subtotal, 0) * 100) / 100
-  const m2Total = Math.round(produtos.reduce((a, p) => a + p.quantidade_m2, 0) * 100) / 100
+  const metrosTotal = Math.round(produtos.reduce((a, p) => a + p.quantidade_m, 0) * 100) / 100
 
   const clienteNome = negocio.cliente?.nome ?? negocio.contato_nome ?? '—'
   const clienteTel = negocio.cliente?.telefones?.[0] ?? negocio.contato_telefone ?? null
@@ -165,8 +165,8 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
               <thead>
                 <tr>
                   <th>Produto</th>
-                  <th style={{ textAlign: 'right', width: '22mm' }}>m²</th>
-                  <th style={{ textAlign: 'right', width: '28mm' }}>R$/m²</th>
+                  <th style={{ textAlign: 'right', width: '22mm' }}>Metros</th>
+                  <th style={{ textAlign: 'right', width: '28mm' }}>R$/m</th>
                   <th style={{ textAlign: 'right', width: '30mm' }}>Total</th>
                 </tr>
               </thead>
@@ -197,8 +197,8 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                         </div>
                       )}
                     </td>
-                    <td style={{ textAlign: 'right' }}>{fmtNum(p.quantidade_m2)}</td>
-                    <td style={{ textAlign: 'right' }}>{p.preco_m2 != null ? reais(p.preco_m2) : '—'}</td>
+                    <td style={{ textAlign: 'right' }}>{fmtNum(p.quantidade_m)}</td>
+                    <td style={{ textAlign: 'right' }}>{p.preco_metro != null ? reais(p.preco_metro) : '—'}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{reais(p.subtotal)}</td>
                   </tr>
                 ))}
@@ -211,8 +211,8 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
         <section style={{ marginTop: '6mm', display: 'flex', justifyContent: 'flex-end' }}>
           <div style={{ minWidth: '78mm' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', color: CINZA }}>
-              <span>Área total</span>
-              <span>{fmtNum(m2Total)} m²</span>
+              <span>Metragem total</span>
+              <span>{fmtNum(metrosTotal)} m</span>
             </div>
             <div
               style={{
@@ -253,7 +253,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
 
         <div style={{ borderTop: '1px solid #e6e9eb', margin: '9mm 0 4mm' }} />
         <p style={{ fontSize: '9.5pt', color: CINZA, lineHeight: 1.5 }}>
-          Os valores acima são por metro quadrado e variam conforme a metragem total do pedido. Medidas e acabamentos
+          Os valores acima são por metro linear de telha e variam conforme a metragem total do pedido. Medidas e acabamentos
           conforme especificado. Este documento não é documento fiscal.
         </p>
       </div>

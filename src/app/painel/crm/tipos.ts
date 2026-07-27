@@ -55,7 +55,7 @@ export interface ProdutoNegocioPayload {
   descricao: string | null
   acabamento: string | null
   medidas: MedidaNegocio[]
-  preco_m2: number | null
+  preco_metro: number | null
   desconto_pct: number
 }
 

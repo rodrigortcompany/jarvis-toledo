@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areaMedida, areaItem, totalTelhas, validarComprimento, round2, fmtComprimento } from './area'
+import { areaMedida, areaItem, totalTelhas, validarComprimento, round2, fmtComprimento, comprimentoTotal } from './area'
 import { explodirReceita, consumoTeorico, ErroReceita, type Receita } from './receita'
 import { pesoItemKg, validarRomaneio, ErroPeso } from './peso'
 import { podeEntrarFilaPCP, podeTransicionarOP } from './status'
@@ -208,5 +208,41 @@ describe('fmtComprimento — 2 casas com vírgula (call: "5,4" → "5,40")', () 
     expect(fmtComprimento(null)).toBe('')
     expect(fmtComprimento(undefined)).toBe('')
     expect(fmtComprimento(NaN)).toBe('')
+  })
+})
+
+describe('comprimentoTotal — a metragem de VENDA (metro linear)', () => {
+  it('caso real do Rodrigo: 12×3,23 + 2×1,22 + 3×3,00 = 50,20 m', () => {
+    expect(
+      comprimentoTotal([
+        { quantidade: 12, comprimento_m: 3.23 },
+        { quantidade: 2, comprimento_m: 1.22 },
+        { quantidade: 3, comprimento_m: 3.0 },
+      ]),
+    ).toBe(50.2)
+  })
+
+  it('NÃO multiplica por largura — o modelo não muda a metragem', () => {
+    const medidas = [{ quantidade: 10, comprimento_m: 5.5 }]
+    expect(comprimentoTotal(medidas)).toBe(55)
+  })
+
+  it('ignora linha com quantidade ou comprimento inválido', () => {
+    expect(
+      comprimentoTotal([
+        { quantidade: 10, comprimento_m: 5 },
+        { quantidade: 0, comprimento_m: 5 },
+        { quantidade: 3, comprimento_m: -1 },
+        { quantidade: NaN, comprimento_m: 5 },
+      ]),
+    ).toBe(50)
+  })
+
+  it('lista vazia é zero, não NaN', () => {
+    expect(comprimentoTotal([])).toBe(0)
+  })
+
+  it('arredonda a 2 casas', () => {
+    expect(comprimentoTotal([{ quantidade: 3, comprimento_m: 1.111 }])).toBe(3.33)
   })
 })
