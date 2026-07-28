@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest'
+import { areaDaAcao, descreverMudanca, frase, rotuloAcao } from './auditoria'
+
+describe('rotuloAcao', () => {
+  it('traduz a ação para linguagem de gente', () => {
+    expect(rotuloAcao('pedido.criar')).toBe('criou o pedido')
+    expect(rotuloAcao('op.transicao_status')).toBe('moveu a ordem de produção')
+  })
+
+  it('ação desconhecida mostra o código cru — feio, mas honesto', () => {
+    expect(rotuloAcao('modulo.acao_nova')).toBe('modulo.acao_nova')
+  })
+})
+
+describe('areaDaAcao', () => {
+  it('classifica por prefixo', () => {
+    expect(areaDaAcao('negocio.criar')).toBe('COMERCIAL')
+    expect(areaDaAcao('crm.produto_add')).toBe('COMERCIAL')
+    expect(areaDaAcao('op.transicao_status')).toBe('PRODUCAO')
+    expect(areaDaAcao('gerar_pdf_producao')).toBe('PRODUCAO')
+    expect(areaDaAcao('romaneio.status')).toBe('LOGISTICA')
+    expect(areaDaAcao('estoque.movimentar')).toBe('ESTOQUE')
+    expect(areaDaAcao('cliente.criar')).toBe('PEDIDOS')
+  })
+
+  it('pagamento é financeiro, mesmo com prefixo de pedido', () => {
+    expect(areaDaAcao('pedido.marcar_pagamento')).toBe('FINANCEIRO')
+    expect(areaDaAcao('pedido.registrar_pagamento')).toBe('FINANCEIRO')
+  })
+
+  it('desconhecida cai em OUTRO', () => {
+    expect(areaDaAcao('zzz')).toBe('OUTRO')
+  })
+})
+
+describe('descreverMudanca', () => {
+  it('mostra só o que mudou, no formato antes → depois', () => {
+    const r = descreverMudanca({ status: 'PENDENTE', numero: 10 }, { status: 'EM_PRODUCAO', numero: 10 })
+    expect(r).toEqual(['status: PENDENTE → EM_PRODUCAO'])
+  })
+
+  it('registro de criação (sem antes) vira resumo, não diff', () => {
+    const r = descreverMudanca(null, { numero: 10007, origem: 'MANUAL' })
+    expect(r).toContain('número: 10007')
+    expect(r.join(' ')).not.toContain('→')
+  })
+
+  it('humaniza o nome do campo', () => {
+    const r = descreverMudanca({ status_pagamento: 'PENDENTE' }, { status_pagamento: 'PAGO' })
+    expect(r[0]).toBe('pagamento: PENDENTE → PAGO')
+  })
+
+  it('booleano vira sim/não', () => {
+    expect(descreverMudanca({ prioridade: false }, { prioridade: true })[0]).toBe('prioridade: não → sim')
+  })
+
+  it('nulo vira travessão em vez de "null"', () => {
+    const r = descreverMudanca({ liberado_em: null }, { liberado_em: '2026-07-27T10:00:00Z' })
+    expect(r[0]).toContain('— → 2026-07-27 10:00')
+  })
+
+  it('nada mudou = lista vazia', () => {
+    expect(descreverMudanca({ a: 1 }, { a: 1 })).toEqual([])
+  })
+
+  it('texto muito longo é cortado, não estoura a tela', () => {
+    const r = descreverMudanca({ obs: 'x' }, { obs: 'y'.repeat(200) })
+    expect(r[0].length).toBeLessThan(90)
+  })
+
+  it('não quebra com antes/depois não-objeto', () => {
+    expect(descreverMudanca(null, null)).toEqual([])
+    expect(descreverMudanca('a', 'b')).toEqual([])
+  })
+
+  it('limita a quantidade de campos para não virar parede de texto', () => {
+    const antes: Record<string, number> = {}
+    const depois: Record<string, number> = {}
+    for (let i = 0; i < 30; i++) {
+      antes[`c${i}`] = i
+      depois[`c${i}`] = i + 1
+    }
+    expect(descreverMudanca(antes, depois).length).toBeLessThanOrEqual(10)
+  })
+})
+
+describe('frase', () => {
+  it('monta "quem fez o quê"', () => {
+    expect(frase({ usuarioNome: 'Celeste', acao: 'op.transicao_status' })).toBe('Celeste moveu a ordem de produção')
+  })
+
+  it('sem usuário é o Sistema — automação também tem autor', () => {
+    expect(frase({ usuarioNome: null, acao: 'pedido.criar' })).toBe('Sistema criou o pedido')
+    expect(frase({ usuarioNome: '  ', acao: 'pedido.criar' })).toBe('Sistema criou o pedido')
+  })
+})

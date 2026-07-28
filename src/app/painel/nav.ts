@@ -111,6 +111,7 @@ export const SETORES: SetorNav[] = [
       { href: '/painel/cadastros', label: 'Cadastros', icon: IC.cadastro, papeis: ['pcp'] },
       { href: '/painel/notificacoes', label: 'Notificações', icon: IC.sino, papeis: ['admin'] },
       { href: '/painel/equipe', label: 'Equipe & Permissões', icon: IC.users, papeis: ['admin'] },
+      { href: '/painel/log', label: 'Log do sistema', icon: IC.cadastro, papeis: ['admin'] },
     ],
   },
 ]

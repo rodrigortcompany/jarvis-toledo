@@ -33,7 +33,9 @@ function authAdmin() {
 
 export async function criarPessoa(payload: NovaVendedoraPayload): Promise<ResultadoCRM> {
   try {
-    const { perfil } = await exigirPapel() // admin apenas
+    // ⚠️ exigirPapel('admin') com o argumento: SEM ele a checagem é desligada
+    // e qualquer usuário logado poderia criar login e escolher o papel.
+    const { perfil } = await exigirPapel('admin')
     const nome = limpo(payload.nome)
     const email = limpo(payload.email)?.toLowerCase() ?? null
     const senha = String(payload.senha ?? '')

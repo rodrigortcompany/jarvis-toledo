@@ -5,6 +5,8 @@
 // entram como novas ferramentas quando a Fase 3 chegar (ver docs/LUIS.md).
 import 'server-only'
 import { db } from '@/lib/data'
+import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
+import { ESCOPO_FERRAMENTAS, papelPodeUsar } from '@/domain/luis-permissoes'
 
 // ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
 export interface FerramentaDef {
@@ -18,6 +20,8 @@ export interface FerramentaDef {
 }
 
 type Handler = (input: Record<string, unknown>) => Promise<unknown>
+
+
 
 // Data de "hoje" no fuso da fábrica (sem aritmética manual — CONVENTIONS 8).
 function hojeSP(): string {
@@ -341,16 +345,110 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       return { pessoas: data ?? [] }
     },
   },
+
+  // ── Log de auditoria (mapa mental 9.1) ─────────────────────────────────
+  // Exemplo do Rodrigo: "abre o Luisinho e pergunta quem criou o pedido XXXXX".
+  // ADMIN-ONLY, igual à tela: auditoria mostra o que cada pessoa fez.
+  buscar_log: {
+    def: {
+      name: 'buscar_log',
+      description:
+        'Log de auditoria: quem fez o quê e quando. Use para perguntas do tipo "quem criou o pedido 10007", "quem liberou", "quem mexeu no estoque ontem", "o que a Celeste fez hoje". Pode filtrar por número de pedido, por pessoa (nome) e por período.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          numero_pedido: { type: 'number', description: 'Número do pedido — resolve o registro daquele pedido específico.' },
+          pessoa: { type: 'string', description: 'Nome (ou parte) de quem fez a ação.' },
+          acao: { type: 'string', description: 'Filtro por ação, ex.: "criar", "pagamento", "liberar", "status".' },
+          desde: { type: 'string', description: 'Data inicial YYYY-MM-DD.' },
+          ate: { type: 'string', description: 'Data final YYYY-MM-DD.' },
+        },
+      },
+    },
+    executar: async (i) => {
+      let q = db()
+        .from('toledo_auditoria')
+        .select('usuario_id, acao, entidade, entidade_id, antes, depois, ts')
+        .order('ts', { ascending: false })
+
+      // Pedido por NÚMERO: resolve o id primeiro (o log guarda o uuid).
+      const num = n(i.numero_pedido)
+      if (num != null) {
+        const { data: ped } = await db().from('toledo_pedidos').select('id').eq('numero', num).maybeSingle()
+        if (!ped) return { erro: `Pedido ${num} não encontrado.` }
+        q = q.eq('entidade_id', ped.id as string)
+      }
+      if (s(i.pessoa)) {
+        const ids = await idsPorNome('toledo_profiles', 'nome', 'user_id', s(i.pessoa)!)
+        if (ids.length === 0) return { erro: `Ninguém encontrado com o nome "${s(i.pessoa)}".` }
+        q = q.in('usuario_id', ids)
+      }
+      if (s(i.acao)) q = q.ilike('acao', `%${s(i.acao)}%`)
+      if (s(i.desde)) q = q.gte('ts', `${s(i.desde)}T00:00:00-03:00`)
+      if (s(i.ate)) q = q.lte('ts', `${s(i.ate)}T23:59:59-03:00`)
+
+      const { data, error } = await q.limit(CAP)
+      if (error) return { erro: error.message }
+      const linhas = (data ?? []) as Record<string, unknown>[]
+
+      // Traduz usuario_id → nome e a ação para linguagem de gente.
+      const ids = [...new Set(linhas.map((l) => l.usuario_id).filter(Boolean))] as string[]
+      const nomes = new Map<string, string>()
+      if (ids.length) {
+        const { data: ps } = await db().from('toledo_profiles').select('user_id, nome').in('user_id', ids)
+        for (const p of ps ?? []) nomes.set(p.user_id as string, p.nome as string)
+      }
+
+      return {
+        registros: linhas.map((l) => ({
+          quando: String(l.ts).slice(0, 16).replace('T', ' '),
+          quem: l.usuario_id ? (nomes.get(l.usuario_id as string) ?? 'desconhecido') : 'Sistema (automático)',
+          o_que: rotuloAcao(String(l.acao)),
+          area: areaDaAcao(String(l.acao)),
+          entidade: l.entidade,
+          mudanca: descreverMudanca(l.antes, l.depois),
+        })),
+        truncado: linhas.length >= CAP,
+      }
+    },
+  },
 }
 
 // ── API pública do módulo ──────────────────────────────────────────────────
-/** Definições no formato `tools` da Messages API (enviadas ao modelo). */
-export const FERRAMENTAS: FerramentaDef[] = Object.values(REGISTRO).map((r) => r.def)
 
-/** Executa uma ferramenta pelo nome. Lança se o nome for desconhecido. */
-export async function executarFerramenta(nome: string, input: Record<string, unknown>): Promise<unknown> {
+// Trava anti-deriva: ferramenta registrada sem escopo declarado quebra o boot,
+// em vez de ficar silenciosamente inacessível (ou, pior, acessível demais).
+for (const nome of Object.keys(REGISTRO)) {
+  if (!ESCOPO_FERRAMENTAS[nome]) {
+    throw new Error(`[luis] Ferramenta "${nome}" sem escopo em domain/luis-permissoes.ts`)
+  }
+}
+
+/**
+ * Definições que ESTE papel pode usar (enviadas ao modelo).
+ * O modelo só enxerga o que a pessoa veria navegando — primeira barreira.
+ */
+export function ferramentasDoPapel(papel: string): FerramentaDef[] {
+  return Object.entries(REGISTRO)
+    .filter(([nome]) => papelPodeUsar(papel, nome))
+    .map(([, r]) => r.def)
+}
+
+/**
+ * Executa uma ferramenta em nome de um papel.
+ *
+ * SEGUNDA barreira, de propósito: mesmo que o modelo invente o nome de uma
+ * ferramenta que não recebeu, a execução recusa. Filtrar só a lista seria
+ * confiar no modelo — e modelo não é mecanismo de autorização.
+ */
+export async function executarFerramenta(
+  nome: string,
+  input: Record<string, unknown>,
+  papel: string,
+): Promise<unknown> {
   const t = REGISTRO[nome]
   if (!t) throw new Error(`Ferramenta desconhecida: ${nome}`)
+  if (!papelPodeUsar(papel, nome)) return { erro: 'Você não tem acesso a essa informação no sistema.' }
   return t.executar(input ?? {})
 }
 

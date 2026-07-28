@@ -5,7 +5,7 @@
 import 'server-only'
 import type { Perfil } from '@/lib/supabase/server'
 import { db } from '@/lib/data'
-import { FERRAMENTAS, executarFerramenta } from '@/lib/luis/tools'
+import { ferramentasDoPapel, executarFerramenta } from '@/lib/luis/tools'
 
 // Modelo trocável por env no Vercel SEM mexer no código (ex.: LUIS_MODELO=claude-haiku-4-5
 // deixa mais rápido/barato). Padrão = Opus 4.8.
@@ -109,7 +109,9 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
           max_tokens: 2048,
           output_config: { effort: 'low' },
           system: systemPrompt(perfil),
-          tools: FERRAMENTAS,
+          // Só as ferramentas que ESTE papel pode usar (Rodrigo: "o Luisinho só
+          // pode funcionar na tela que o funcionário tem acesso").
+          tools: ferramentasDoPapel(perfil.papel),
           messages: mensagens,
         }),
       })
@@ -144,7 +146,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
           let out: unknown
           let isErr = false
           try {
-            out = await executarFerramenta(nome, input)
+            out = await executarFerramenta(nome, input, perfil.papel)
           } catch (e) {
             out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
             isErr = true

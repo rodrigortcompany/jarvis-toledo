@@ -27,7 +27,12 @@ export function db() {
 export async function exigirPapel(...papeis: Papel[]): Promise<{ email: string; perfil: Perfil }> {
   const u = await usuarioAtual()
   if (!u) throw new AcessoNegado('Não autenticado')
-  if (papeis.length > 0 && u.perfil.papel !== 'admin' && !papeis.includes(u.perfil.papel)) {
+  // FAIL-CLOSED: sem papel informado, só admin passa.
+  // Antes a lista vazia DESLIGAVA a checagem, e chamadas como `exigirPapel()`
+  // — escritas justamente com a intenção "só admin" — liberavam qualquer usuário
+  // logado. Encontrado em 4 lugares, incluindo a criação de usuários. Nunca mais.
+  const permitidos: Papel[] = papeis.length > 0 ? papeis : ['admin']
+  if (u.perfil.papel !== 'admin' && !permitidos.includes(u.perfil.papel)) {
     throw new AcessoNegado(`Papel ${u.perfil.papel} sem acesso`)
   }
   return u

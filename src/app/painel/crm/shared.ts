@@ -26,7 +26,9 @@ export async function guardCRM(): Promise<{ email: string; perfil: Perfil }> {
 /** Gestão de equipe (criar/editar vendedoras) — admin apenas. */
 export async function guardEquipe(): Promise<{ email: string; perfil: Perfil }> {
   try {
-    return await exigirPapel() // só admin
+    // ⚠️ exigirPapel('admin') com o argumento: SEM ele a checagem é desligada
+    // (`papeis.length > 0`) e qualquer usuário logado passaria.
+    return await exigirPapel('admin')
   } catch {
     redirect('/sem-acesso')
   }

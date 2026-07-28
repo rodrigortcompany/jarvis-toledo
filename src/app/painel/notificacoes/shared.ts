@@ -5,7 +5,8 @@ import type { Perfil } from '@/lib/supabase/server'
 
 export async function guardNotif(): Promise<{ email: string; perfil: Perfil }> {
   try {
-    return await exigirPapel() // só admin
+    // ⚠️ exigirPapel('admin') com o argumento: SEM ele a checagem é desligada.
+    return await exigirPapel('admin')
   } catch {
     redirect('/sem-acesso')
   }
