@@ -4,6 +4,8 @@ import {
   bloqueiaPrePintada,
   chavePreco,
   coresParaEspessura,
+  adicionalEletrostatica,
+  precoComPintura,
   faixaDeMetragem,
   opcoesCascata,
   exigeEspessura,
@@ -258,5 +260,54 @@ describe('opcoesCascata — a cascata do mapa mental, dirigida pela matriz', () 
   it('matriz vazia não quebra', () => {
     const o = opcoesCascata([], { tipo: 'X' })
     expect(o).toMatchObject({ tipos: [], candidatas: 0, linha: null })
+  })
+})
+
+describe('pintura eletrostática — adicional por cor (mapa mental 2.1)', () => {
+  it('soma as duas faces', () => {
+    expect(adicionalEletrostatica({ face_superior: 12, face_inferior: 12 })).toBe(24)
+  })
+
+  it('só uma face pintada soma só ela', () => {
+    expect(adicionalEletrostatica({ face_superior: 17, face_inferior: null })).toBe(17)
+  })
+
+  it('sem eletrostática, adicional zero', () => {
+    expect(adicionalEletrostatica({})).toBe(0)
+    expect(adicionalEletrostatica({ face_superior: null, face_inferior: null })).toBe(0)
+  })
+
+  it('valor inválido não vira NaN no preço', () => {
+    expect(adicionalEletrostatica({ face_superior: NaN, face_inferior: -5 })).toBe(0)
+  })
+
+  it('o adicional sobe o cheio E o mínimo — pintar não abre brecha no piso', () => {
+    const base = precoDoItem({ preco_cheio_base: 43.4, preco_piso_base: 38.47 }, 200)
+    const r = precoComPintura(base, 12)
+    expect(r.cheio).toBe(55.4)
+    expect(r.piso).toBe(50.47)
+  })
+
+  it('com pintura o desconto máximo em % DIMINUI (a base ficou maior)', () => {
+    const base = precoDoItem({ preco_cheio_base: 43.4, preco_piso_base: 38.47 }, 200)
+    const comTinta = precoComPintura(base, 12)
+    expect(comTinta.descontoMaximoPct!).toBeLessThan(base.descontoMaximoPct!)
+  })
+
+  it('produto sem piso continua sem piso depois da pintura', () => {
+    const base = precoDoItem({ preco_cheio_base: 150, preco_piso_base: null }, 200)
+    expect(precoComPintura(base, 12).piso).toBeNull()
+  })
+
+  it('adicional zero devolve o preço intacto', () => {
+    const base = precoDoItem({ preco_cheio_base: 43.4, preco_piso_base: 38.47 }, 200)
+    expect(precoComPintura(base, 0)).toEqual(base)
+  })
+
+  it('o adicional NÃO é multiplicado pela faixa — não inventa desconto de volume', () => {
+    const grande = precoComPintura(precoDoItem({ preco_cheio_base: 100, preco_piso_base: 80 }, 200), 12)
+    const pequeno = precoComPintura(precoDoItem({ preco_cheio_base: 100, preco_piso_base: 80 }, 10), 12)
+    expect(grande.cheio).toBe(112) // 100 + 12
+    expect(pequeno.cheio).toBe(142) // 130 (faixa) + 12, e não 130 + 15,60
   })
 })

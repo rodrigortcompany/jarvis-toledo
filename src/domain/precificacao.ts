@@ -262,3 +262,49 @@ export function exigeEspessura(linhas: LinhaMatriz[], tipo: string | null | unde
   if (!tipo) return false
   return linhas.some((l) => l.tipo === tipo && l.espessura_mm != null)
 }
+
+
+// ─── Pintura eletrostática (mapa mental 2.1) ────────────────────────────────
+
+/**
+ * "ELETROSTATICA → TABELA DE CORES (cada cor tem um valor)" (mapa mental).
+ *
+ * Fonte (Rodrigo, 28/07/2026): tabela ITEM-CORES com valor + carta do fornecedor.
+ * A pintura eletrostática é um ADICIONAL sobre o preço base da telha, por cor:
+ * a maioria R$ 12, Preto R$ 13, Laranja e Vermelho R$ 14, Amarelo R$ 17.
+ *
+ * ⚠️ PREMISSA A CONFIRMAR: tratamos o valor como adicional POR METRO LINEAR,
+ * que é a unidade de tudo neste sistema. A foto da tabela não diz a unidade.
+ *
+ * ⚠️ O adicional NÃO entra na faixa de metragem. A faixa é desconto de volume da
+ * telha; a pintura é serviço aplicado, e nada no material do Kaique diz que ela
+ * barateia com o tamanho do pedido. Inventar esse desconto seria dar desconto que
+ * ninguém autorizou.
+ */
+export interface AdicionalPintura {
+  /** Adicional por metro da cor escolhida em cada face (null = sem eletrostática). */
+  face_superior?: number | null
+  face_inferior?: number | null
+}
+
+export function adicionalEletrostatica(a: AdicionalPintura): number {
+  const val = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+  return arredondar(val(a.face_superior) + val(a.face_inferior))
+}
+
+/**
+ * Preço final por metro: tabela da faixa + adicional de pintura.
+ * O piso sobe junto — pintar não pode virar brecha para furar o mínimo.
+ */
+export function precoComPintura(base: PrecoItem, adicional: number): PrecoItem {
+  const add = Number.isFinite(adicional) && adicional > 0 ? arredondar(adicional) : 0
+  if (add === 0) return base
+  const cheio = arredondar(base.cheio + add)
+  const piso = base.piso == null ? null : arredondar(base.piso + add)
+  return {
+    faixa: base.faixa,
+    cheio,
+    piso,
+    descontoMaximoPct: piso == null || cheio <= 0 ? null : arredondar(100 * (1 - piso / cheio)),
+  }
+}

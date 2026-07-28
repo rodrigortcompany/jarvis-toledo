@@ -52,12 +52,26 @@ export default async function PrecosPage({
       .order('maquina')
       .order('espessura_mm', { nullsFirst: true })
       .limit(1000),
-    db().from('toledo_cores').select('nome, tipo, espessura_mm').eq('ativo', true).order('ordem'),
+    db()
+      .from('toledo_cores')
+      .select('nome, tipo, espessura_mm, preco_adicional_metro, codigo_fornecedor, ral, observacao')
+      .eq('ativo', true)
+      .order('ordem'),
   ])
   if (rMatriz.error) throw new Error(`Erro ao carregar a tabela de preços: ${rMatriz.error.message}`)
 
   const todas = (rMatriz.data ?? []) as unknown as LinhaPreco[]
-  const cores = (rCores.data ?? []) as { nome: string; tipo: string; espessura_mm: number | null }[]
+  const cores = (rCores.data ?? []) as {
+    nome: string
+    tipo: string
+    espessura_mm: number | null
+    preco_adicional_metro: number | string | null
+    codigo_fornecedor: string | null
+    ral: string | null
+    observacao: string | null
+  }[]
+  const coresChapa = cores.filter((c) => c.tipo !== 'ELETROSTATICA')
+  const coresEletro = cores.filter((c) => c.tipo === 'ELETROSTATICA')
 
   const tipos = [...new Set(todas.map((l) => l.tipo))].sort()
   const nomesCores = [...new Set(todas.flatMap((l) => [l.cor_interna, l.cor_externa]).filter(Boolean))].sort() as string[]
@@ -108,7 +122,7 @@ export default async function PrecosPage({
       <Card className="mb-6 p-4">
         <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-500">Cores disponíveis</h2>
         <div className="flex flex-wrap gap-2">
-          {cores.map((c) => (
+          {coresChapa.map((c) => (
             <span key={c.nome} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1 text-sm">
               <strong className="text-grafite">{c.nome}</strong>
               <Badge v={c.tipo === 'PP' ? 'azul' : 'cinza'}>{c.tipo === 'PP' ? 'pré-pintada' : 'natural'}</Badge>
@@ -121,6 +135,51 @@ export default async function PrecosPage({
           galvalume natural — escolher 0,50 elimina as cores pré-pintadas.
         </p>
       </Card>
+
+      {/* Pintura eletrostática — tabela de cores com valor (mapa mental 2.1) */}
+      {coresEletro.length > 0 && (
+        <Card className="mb-6 p-4">
+          <h2 className="mb-1 text-sm font-bold uppercase tracking-wide text-gray-500">Pintura eletrostática</h2>
+          <p className="mb-3 text-xs text-gray-500">
+            Adicional por metro, somado ao preço da telha. Vale por face — pintar os dois lados soma duas vezes.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {coresEletro.map((c) => (
+              <span
+                key={c.nome}
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-2.5 py-1.5 text-sm"
+                title={[c.codigo_fornecedor, c.ral].filter(Boolean).join(' · ')}
+              >
+                <strong className="text-grafite">{c.nome}</strong>
+                <span className="font-bold text-verde-escuro">
+                  + {c.preco_adicional_metro != null ? reais(Number(c.preco_adicional_metro)) : '—'}
+                </span>
+                {c.observacao && (
+                  <span className="text-amber-600" title={c.observacao}>
+                    ⚠️
+                  </span>
+                )}
+              </span>
+            ))}
+          </div>
+          {coresEletro.some((c) => c.observacao) && (
+            <ul className="mt-3 space-y-1 text-xs text-amber-700">
+              {coresEletro
+                .filter((c) => c.observacao)
+                .map((c) => (
+                  <li key={c.nome}>
+                    <strong>{c.nome}:</strong> {c.observacao}
+                  </li>
+                ))}
+            </ul>
+          )}
+          <p className="mt-3 text-xs text-amber-700">
+            ⚠️ Confirmar com o Kaique: o valor está sendo tratado como adicional <strong>por metro linear</strong> — a
+            tabela impressa não diz a unidade. E a carta do fornecedor tem <strong>Branco semi, Bege Claro, Grafite e o
+            segundo preto</strong> sem preço na tabela; essas não entram no orçamento até terem valor.
+          </p>
+        </Card>
+      )}
 
       {semPiso.length > 0 && (
         <Card className="mb-6 border-amber-300 bg-amber-50 p-4">
