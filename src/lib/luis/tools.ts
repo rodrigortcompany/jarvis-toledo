@@ -467,9 +467,11 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
 
       // Pedido por NÚMERO: resolve o id primeiro (o log guarda o uuid).
       const num = n(i.numero_pedido)
+      let pedidoCriadoEm: string | null = null
       if (num != null) {
-        const { data: ped } = await db().from('toledo_pedidos').select('id').eq('numero', num).maybeSingle()
+        const { data: ped } = await db().from('toledo_pedidos').select('id, criado_em').eq('numero', num).maybeSingle()
         if (!ped) return { erro: `Pedido ${num} não encontrado.` }
+        pedidoCriadoEm = (ped.criado_em as string | null) ?? null
         q = q.eq('entidade_id', ped.id as string)
       }
       if (s(i.pessoa)) {
@@ -493,15 +495,36 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         for (const p of ps ?? []) nomes.set(p.user_id as string, p.nome as string)
       }
 
+      const registros = linhas.map((l) => ({
+        quando: String(l.ts).slice(0, 16).replace('T', ' '),
+        quem: l.usuario_id ? (nomes.get(l.usuario_id as string) ?? 'desconhecido') : 'Sistema (automático)',
+        o_que: rotuloAcao(String(l.acao)),
+        area: areaDaAcao(String(l.acao)),
+        entidade: l.entidade,
+        mudanca: descreverMudanca(l.antes, l.depois),
+      }))
+
+      // Quando perguntam por um pedido e NÃO existe registro de criação, o motivo
+      // costuma ser origem: pedido carregado direto no banco (seed/migração) nunca
+      // passou pela ação que grava auditoria. Dizer isso é mais útil que só negar —
+      // e evita o Luís responder "não encontrei" tendo registros na mão.
+      const temCriacao = linhas.some((l) => String(l.acao) === 'pedido.criar')
       return {
-        registros: linhas.map((l) => ({
-          quando: String(l.ts).slice(0, 16).replace('T', ' '),
-          quem: l.usuario_id ? (nomes.get(l.usuario_id as string) ?? 'desconhecido') : 'Sistema (automático)',
-          o_que: rotuloAcao(String(l.acao)),
-          area: areaDaAcao(String(l.acao)),
-          entidade: l.entidade,
-          mudanca: descreverMudanca(l.antes, l.depois),
-        })),
+        registros,
+        total_encontrado: registros.length,
+        ...(num != null
+          ? {
+              pedido_numero: num,
+              pedido_criado_em: pedidoCriadoEm ? pedidoCriadoEm.slice(0, 16).replace('T', ' ') : null,
+              tem_registro_de_criacao: temCriacao,
+              ...(temCriacao
+                ? {}
+                : {
+                    nota_sobre_criacao:
+                      'Não há registro de QUEM criou este pedido: ele foi carregado direto no banco (carga inicial), sem passar pela tela. Use a data de criação acima e conte o que existe no log.',
+                  }),
+            }
+          : {}),
         truncado: linhas.length >= CAP,
       }
     },
