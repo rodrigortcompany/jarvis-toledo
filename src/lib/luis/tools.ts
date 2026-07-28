@@ -6,6 +6,7 @@
 import 'server-only'
 import { db } from '@/lib/data'
 import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
+import { casaMaterial, montarPlanoInterno, type ConsumoDeOP } from '@/domain/producao-interna'
 import { ESCOPO_FERRAMENTAS, papelPodeUsar } from '@/domain/luis-permissoes'
 
 // ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
@@ -343,6 +344,99 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       const { data, error } = await q.limit(100)
       if (error) return { erro: error.message }
       return { pessoas: data ?? [] }
+    },
+  },
+
+  // ── Necessidade de produção interna (§8) ───────────────────────────────
+  // Exemplo do Rodrigo: "quanto de isopor EPS 30 precisamos ter para a produção
+  // da semana que vem?". Reusa o MESMO motor da tela (domain/producao-interna),
+  // então chat e tela nunca divergem.
+  necessidade_producao: {
+    def: {
+      name: 'necessidade_producao',
+      description:
+        'Quanto de material interno (EPS/isopor, PIR) a fábrica precisa para dar conta da produção programada, comparado com o estoque atual. Use para "quanto de EPS 30 preciso semana que vem", "quanto falta comprar", "o que precisa cortar".',
+      input_schema: {
+        type: 'object',
+        properties: {
+          dias: { type: 'number', description: 'Janela em dias a partir de hoje. Padrão 7 (semana que vem).' },
+          material: { type: 'string', description: 'Filtra por nome do material, ex.: "EPS 30", "isopor", "PIR".' },
+        },
+      },
+    },
+    executar: async (i) => {
+      const dias = n(i.dias) ?? 7
+      const hoje = hojeSP()
+      const [a, m, d] = hoje.split('-').map(Number)
+      const ate = new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10)
+
+      const [rOps, rMat, rMov] = await Promise.all([
+        db()
+          .from('toledo_ordens_producao')
+          .select(
+            'id, consumo_calculado, pedido:pedido_id!inner(numero, data_prevista_pcp), op_itens:toledo_op_itens(item:toledo_itens_pedido(produto:toledo_produtos(nome)))',
+          )
+          .in('status', ['PENDENTE', 'EM_PRODUCAO'])
+          .not('pedido.data_prevista_pcp', 'is', null)
+          .lte('pedido.data_prevista_pcp', ate),
+        db().from('toledo_materiais').select('id, nome, unidade').eq('categoria', 'ISOLANTE'),
+        db().from('toledo_movimentacao_estoque').select('material_id, tipo, qtd').limit(10000),
+      ])
+
+      const mats = (rMat.data ?? []) as { id: string; nome: string; unidade: string }[]
+      const info = new Map(mats.map((x) => [x.id, x]))
+
+      const saldos = new Map<string, number>()
+      for (const mv of (rMov.data ?? []) as { material_id: string; tipo: string; qtd: number }[]) {
+        if (!info.has(mv.material_id)) continue
+        const sinal = mv.tipo === 'CONSUMO' ? -1 : 1
+        saldos.set(mv.material_id, (saldos.get(mv.material_id) ?? 0) + sinal * Number(mv.qtd))
+      }
+
+      type OpLinha = {
+        consumo_calculado: { material_id: string; qtd: number }[] | null
+        op_itens: { item: { produto: { nome: string } | null } | null }[]
+      }
+      const consumos: ConsumoDeOP[] = []
+      let semReceita = 0
+      for (const op of (rOps.data ?? []) as unknown as OpLinha[]) {
+        if (!op.consumo_calculado?.length) {
+          semReceita += 1
+          continue
+        }
+        const modelo = op.op_itens?.[0]?.item?.produto?.nome ?? 'Sem modelo'
+        for (const c of op.consumo_calculado) {
+          const mi = info.get(c.material_id)
+          if (!mi) continue
+          consumos.push({ modelo, material_id: c.material_id, material: mi.nome, qtd: Number(c.qtd) })
+        }
+      }
+
+      const plano = montarPlanoInterno(
+        consumos,
+        [...saldos.entries()].map(([material_id, saldo]) => ({ material_id, saldo })),
+      )
+
+      // casaMaterial (não `includes`): a pessoa fala "EPS 30" e o cadastro é
+      // "EPS (isopor) Trapézio de 30". Substring não casaria e o Luís responderia
+      // "não precisa de nada" com toda a confiança.
+      const filtro = s(i.material)
+      const linhas = filtro ? plano.linhas.filter((l) => casaMaterial(l.material, filtro)) : plano.linhas
+
+      return {
+        periodo: { de: hoje, ate, dias },
+        materiais: linhas.map((l) => ({
+          material: l.material,
+          unidade: info.get(l.material_id)?.unidade ?? 'un',
+          necessario: l.necessario,
+          em_estoque: l.em_estoque,
+          falta_comprar_ou_cortar: l.falta,
+        })),
+        ordem_de_corte_por_modelo: plano.grupos.map((g) => ({ modelo: g.modelo, total: g.total })),
+        // Transparência: OP sem receita não entrou na conta, então o número pode
+        // estar por baixo. O Luís precisa AVISAR isso, não esconder.
+        ordens_sem_receita_ignoradas: semReceita,
+      }
     },
   },
 

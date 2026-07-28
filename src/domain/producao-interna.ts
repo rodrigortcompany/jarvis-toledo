@@ -138,3 +138,27 @@ export function blocosNecessarios(placasFaltando: number, placasPorBloco: number
   if (!Number.isFinite(placasFaltando) || placasFaltando <= 0) return 0
   return Math.ceil(placasFaltando / placasPorBloco)
 }
+
+/**
+ * O nome do material casa com o que a pessoa falou?
+ *
+ * ⚠️ NÃO pode ser `includes` de substring. Descoberto testando a pergunta real do
+ * Rodrigo: ela pergunta "EPS 30" e o material se chama "EPS (isopor) Trapézio de
+ * 30" — como substring não casa, e o Luís responderia com toda a confiança que
+ * "não precisa de nada". Resposta errada e confiante é pior que não responder.
+ *
+ * Regra: quebra a busca em palavras e exige que TODAS apareçam, em qualquer
+ * ordem. Ignora acento, caixa e pontuação.
+ */
+export function casaMaterial(nome: string, busca: string): boolean {
+  const normalizar = (t: string) =>
+    t
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+  const alvo = normalizar(nome)
+  const termos = normalizar(busca).split(/\s+/).filter(Boolean)
+  if (termos.length === 0) return true
+  return termos.every((t) => alvo.includes(t))
+}

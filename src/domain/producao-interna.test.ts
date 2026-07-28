@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { blocosNecessarios, montarPlanoInterno, type ConsumoDeOP } from './producao-interna'
+import { blocosNecessarios, casaMaterial, montarPlanoInterno, type ConsumoDeOP } from './producao-interna'
 
 const c = (modelo: string, material_id: string, material: string, qtd: number): ConsumoDeOP => ({
   modelo,
@@ -121,5 +121,42 @@ describe('blocosNecessarios', () => {
   it('sem rendimento cadastrado devolve null — não inventa número', () => {
     expect(blocosNecessarios(1600, 0)).toBeNull()
     expect(blocosNecessarios(1600, NaN)).toBeNull()
+  })
+})
+
+describe('casaMaterial — o jeito que a pessoa fala × o nome cadastrado', () => {
+  const nome = 'EPS (isopor) Trapézio de 30'
+
+  it('"EPS 30" acha "EPS (isopor) Trapézio de 30" — o caso que quebrou no teste real', () => {
+    expect(casaMaterial(nome, 'EPS 30')).toBe(true)
+  })
+
+  it('a ordem das palavras não importa', () => {
+    expect(casaMaterial(nome, '30 eps')).toBe(true)
+  })
+
+  it('ignora acento, caixa e parêntese', () => {
+    expect(casaMaterial(nome, 'trapezio')).toBe(true)
+    expect(casaMaterial(nome, 'ISOPOR')).toBe(true)
+    expect(casaMaterial(nome, '(isopor)')).toBe(true)
+  })
+
+  it('não confunde 30 com 50 — são compras diferentes', () => {
+    expect(casaMaterial(nome, 'EPS 50')).toBe(false)
+    expect(casaMaterial('EPS (isopor) Trapézio de 50', 'EPS 30')).toBe(false)
+  })
+
+  it('não confunde Trapézio com Bandeja', () => {
+    expect(casaMaterial(nome, 'bandeja 30')).toBe(false)
+    expect(casaMaterial('EPS (isopor) Bandeja de 30', 'bandeja 30')).toBe(true)
+  })
+
+  it('busca vazia casa com tudo (sem filtro)', () => {
+    expect(casaMaterial(nome, '')).toBe(true)
+    expect(casaMaterial(nome, '   ')).toBe(true)
+  })
+
+  it('palavra que não existe derruba o casamento', () => {
+    expect(casaMaterial(nome, 'EPS 30 vermelho')).toBe(false)
   })
 })
