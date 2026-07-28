@@ -269,35 +269,55 @@ export function exigeEspessura(linhas: LinhaMatriz[], tipo: string | null | unde
 /**
  * "ELETROSTATICA → TABELA DE CORES (cada cor tem um valor)" (mapa mental).
  *
- * Fonte (Rodrigo, 28/07/2026): tabela ITEM-CORES com valor + carta do fornecedor.
- * A pintura eletrostática é um ADICIONAL sobre o preço base da telha, por cor:
- * a maioria R$ 12, Preto R$ 13, Laranja e Vermelho R$ 14, Amarelo R$ 17.
+ * Fonte: tabela ITEM-CORES com valor + carta do fornecedor. A maioria R$ 12,
+ * Preto R$ 13, Laranja e Vermelho R$ 14, Amarelo R$ 17.
  *
- * ⚠️ PREMISSA A CONFIRMAR: tratamos o valor como adicional POR METRO LINEAR,
- * que é a unidade de tudo neste sistema. A foto da tabela não diz a unidade.
+ * UNIDADE (Rodrigo, 28/07/2026): "é por unidade a pintura sim. Na verdade quando
+ * falamos m² = 1 unidade." Ou seja: o valor da tabela é POR M².
  *
- * ⚠️ O adicional NÃO entra na faixa de metragem. A faixa é desconto de volume da
- * telha; a pintura é serviço aplicado, e nada no material do Kaique diz que ela
- * barateia com o tamanho do pedido. Inventar esse desconto seria dar desconto que
- * ninguém autorizou.
+ * E isso é fisicamente coerente com o resto do sistema, que parecia contraditório:
+ *   · a TELHA é por METRO LINEAR — a chapa entra plana com largura fixa, então o
+ *     aço consumido por metro não muda com o perfil;
+ *   · a PINTURA é por M² — tinta cobre superfície, e superfície depende da largura.
+ *
+ * Como m² = metros × largura útil, o adicional por METRO LINEAR (que é a unidade
+ * em que o orçamento trabalha) sai de `R$/m² × largura útil`. A largura volta à
+ * conta AQUI, e só aqui — de propósito.
  */
 export interface AdicionalPintura {
-  /** Adicional por metro da cor escolhida em cada face (null = sem eletrostática). */
+  /** R$ por m² da cor escolhida em cada face (null = face sem eletrostática). */
   face_superior?: number | null
   face_inferior?: number | null
 }
 
-export function adicionalEletrostatica(a: AdicionalPintura): number {
+/** Soma o R$/m² das faces pintadas. Pintar os dois lados cobra as duas áreas. */
+export function adicionalPorM2(a: AdicionalPintura): number {
   const val = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
   return arredondar(val(a.face_superior) + val(a.face_inferior))
 }
 
 /**
- * Preço final por metro: tabela da faixa + adicional de pintura.
- * O piso sobe junto — pintar não pode virar brecha para furar o mínimo.
+ * Converte o adicional de R$/m² para R$/metro linear, usando a largura útil do
+ * perfil. Sem largura conhecida, devolve null — não dá para converter e chutar
+ * aqui erraria o preço em silêncio.
  */
-export function precoComPintura(base: PrecoItem, adicional: number): PrecoItem {
-  const add = Number.isFinite(adicional) && adicional > 0 ? arredondar(adicional) : 0
+export function adicionalPorMetro(adicionalM2: number, larguraUtilM: number | null | undefined): number | null {
+  const larg = Number(larguraUtilM)
+  if (!Number.isFinite(adicionalM2) || adicionalM2 <= 0) return 0
+  if (!Number.isFinite(larg) || larg <= 0) return null
+  return arredondar(adicionalM2 * larg)
+}
+
+/**
+ * Preço final por metro: tabela da faixa + adicional de pintura já convertido.
+ * O piso sobe junto — pintar não pode virar brecha para furar o mínimo.
+ *
+ * ⚠️ O adicional NÃO passa pelo fator da faixa. A faixa é desconto de volume da
+ * telha; nada no material do Kaique diz que a pintura barateia com o tamanho do
+ * pedido, e inventar isso seria dar desconto que ninguém autorizou.
+ */
+export function precoComPintura(base: PrecoItem, adicionalMetro: number | null): PrecoItem {
+  const add = adicionalMetro != null && Number.isFinite(adicionalMetro) && adicionalMetro > 0 ? arredondar(adicionalMetro) : 0
   if (add === 0) return base
   const cheio = arredondar(base.cheio + add)
   const piso = base.piso == null ? null : arredondar(base.piso + add)

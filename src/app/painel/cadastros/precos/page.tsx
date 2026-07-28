@@ -54,7 +54,7 @@ export default async function PrecosPage({
       .limit(1000),
     db()
       .from('toledo_cores')
-      .select('nome, tipo, espessura_mm, preco_adicional_metro, codigo_fornecedor, ral, observacao')
+      .select('nome, tipo, espessura_mm, preco_adicional_m2, codigo_fornecedor, ral, observacao')
       .eq('ativo', true)
       .order('ordem'),
   ])
@@ -65,7 +65,7 @@ export default async function PrecosPage({
     nome: string
     tipo: string
     espessura_mm: number | null
-    preco_adicional_metro: number | string | null
+    preco_adicional_m2: number | string | null
     codigo_fornecedor: string | null
     ral: string | null
     observacao: string | null
@@ -141,7 +141,8 @@ export default async function PrecosPage({
         <Card className="mb-6 p-4">
           <h2 className="mb-1 text-sm font-bold uppercase tracking-wide text-gray-500">Pintura eletrostática</h2>
           <p className="mb-3 text-xs text-gray-500">
-            Adicional por metro, somado ao preço da telha. Vale por face — pintar os dois lados soma duas vezes.
+            Adicional <strong>por m²</strong>, somado ao preço da telha. Vale por face — pintar os dois lados cobra as
+            duas áreas. No orçamento vira R$/metro multiplicando pela largura útil do perfil.
           </p>
           <div className="flex flex-wrap gap-2">
             {coresEletro.map((c) => (
@@ -152,7 +153,7 @@ export default async function PrecosPage({
               >
                 <strong className="text-grafite">{c.nome}</strong>
                 <span className="font-bold text-verde-escuro">
-                  + {c.preco_adicional_metro != null ? reais(Number(c.preco_adicional_metro)) : '—'}
+                  + {c.preco_adicional_m2 != null ? `${reais(Number(c.preco_adicional_m2))}/m²` : '—'}
                 </span>
                 {c.observacao && (
                   <span className="text-amber-600" title={c.observacao}>
@@ -174,9 +175,8 @@ export default async function PrecosPage({
             </ul>
           )}
           <p className="mt-3 text-xs text-amber-700">
-            ⚠️ Confirmar com o Kaique: o valor está sendo tratado como adicional <strong>por metro linear</strong> — a
-            tabela impressa não diz a unidade. E a carta do fornecedor tem <strong>Branco semi, Bege Claro, Grafite e o
-            segundo preto</strong> sem preço na tabela; essas não entram no orçamento até terem valor.
+            ⚠️ A carta do fornecedor tem <strong>Branco semi, Bege Claro, Grafite e o segundo preto</strong> sem preço na
+            tabela — essas não entram no orçamento até terem valor.
           </p>
         </Card>
       )}
