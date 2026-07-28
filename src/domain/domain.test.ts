@@ -273,3 +273,59 @@ describe('consumo NÃO depende da largura útil (Rodrigo, 27/07/2026)', () => {
     expect(consumoTeorico(explodido, 0)[0].qtd_por_metro).toBe(0)
   })
 })
+
+describe('peso da bobina vem da COR de cada face (Rodrigo, 27/07/2026)', () => {
+  // "TR25 ou 40 tem 0,40 ou 0,50. Sanduíche também 0,40 ou 0,50 — às vezes a
+  //  pessoa coloca 0,50 na parte de cima do sanduíche. TR100 = 0,65."
+  // A espessura é escolha do PEDIDO e pode diferir entre as faces; por isso não
+  // cabe valor fixo na receita do produto.
+  const receitaSanduiche: Receita = {
+    produto_id: 'sanduiche',
+    base: [
+      { material_id: 'aco', qtd_por_metro: 3.65, papel: 'FACE_SUPERIOR' },
+      { material_id: 'aco-inf', qtd_por_metro: 3.65, papel: 'FACE_INFERIOR' },
+    ],
+    variantes: [],
+  }
+  const semPintura = () => null
+
+  it('sem cor informada, usa o valor da receita (fallback)', () => {
+    const r = explodirReceita(receitaSanduiche, {}, semPintura)
+    expect(r.find((m) => m.material_id === 'aco')?.qtd_por_metro).toBe(3.65)
+  })
+
+  it('0,50 em cima e 0,40 embaixo — o caso que o Rodrigo descreveu', () => {
+    const r = explodirReceita(receitaSanduiche, {}, semPintura, new Set(), {
+      FACE_SUPERIOR: 4.5,
+      FACE_INFERIOR: 3.65,
+    })
+    expect(r.find((m) => m.material_id === 'aco')?.qtd_por_metro).toBe(4.5)
+    expect(r.find((m) => m.material_id === 'aco-inf')?.qtd_por_metro).toBe(3.65)
+  })
+
+  it('0,65 do Trapézio 100 entra pela cor, não pelo produto', () => {
+    const r = explodirReceita(
+      { produto_id: 'tr100', base: [{ material_id: 'aco', qtd_por_metro: 3.65, papel: 'FACE_SUPERIOR' }], variantes: [] },
+      {},
+      semPintura,
+      new Set(),
+      { FACE_SUPERIOR: 5.2 },
+    )
+    expect(r[0].qtd_por_metro).toBe(5.2)
+  })
+
+  it('peso inválido ou zero não sobrescreve a receita', () => {
+    const r = explodirReceita(receitaSanduiche, {}, semPintura, new Set(), { FACE_SUPERIOR: 0 })
+    expect(r.find((m) => m.material_id === 'aco')?.qtd_por_metro).toBe(3.65)
+  })
+
+  it('item sem papel de face não é afetado pelo override', () => {
+    const comCola: Receita = {
+      produto_id: 'x',
+      base: [{ material_id: 'cola', qtd_por_metro: 0.15, papel: null }],
+      variantes: [],
+    }
+    const r = explodirReceita(comCola, {}, semPintura, new Set(), { FACE_SUPERIOR: 99 })
+    expect(r[0].qtd_por_metro).toBe(0.15)
+  })
+})

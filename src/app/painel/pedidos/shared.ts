@@ -11,6 +11,7 @@ import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
 import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
 import {
   ErroReceita,
+  type PesoPorFace,
   consumoTeorico,
   explodirReceita,
   type Face,
@@ -94,6 +95,8 @@ export interface CatalogoReceitas {
   pesos: Map<string, number>
   materiaisFilme: Set<string>
   resolverPintura: (face: Face, cor: string) => string | null
+  /** cor (chave normalizada) → kg de aço por metro linear daquela bobina. */
+  pesoPorCor: Map<string, number>
 }
 
 /** Chave de cor tolerante: MAIÚSCULA sem acento (mesma regra do cadastro). */
@@ -106,13 +109,14 @@ function chaveCor(s: string): string {
 }
 
 export async function carregarCatalogoReceitas(): Promise<CatalogoReceitas> {
-  const [rReceitas, rBase, rVariantes, rVarItens, rMateriais, rPintura] = await Promise.all([
+  const [rReceitas, rBase, rVariantes, rVarItens, rMateriais, rPintura, rCores] = await Promise.all([
     db().from('toledo_receitas').select('id, produto_id'),
     db().from('toledo_receita_base_itens').select('receita_id, material_id, qtd_por_metro, papel'),
     db().from('toledo_receita_variantes').select('id, receita_id, nome, tipo_isolante, espessura_mm'),
     db().from('toledo_receita_variante_itens').select('variante_id, material_id, qtd_por_metro'),
     db().from('toledo_materiais').select('id, categoria, peso_kg_por_unidade'),
     db().from('toledo_materiais_pintura').select('cor, face, material_id'),
+    db().from('toledo_cores').select('nome, peso_kg_por_metro').eq('ativo', true),
   ])
 
   const basePorReceita = new Map<string, { material_id: string; qtd_por_metro: number; papel: Face | null }[]>()
@@ -167,12 +171,34 @@ export async function carregarCatalogoReceitas(): Promise<CatalogoReceitas> {
     pinturaMap.set(`${p.face}|${chaveCor(p.cor)}`, p.material_id)
   }
 
+  const pesoPorCor = new Map<string, number>()
+  for (const c of (rCores.data ?? []) as { nome: string; peso_kg_por_metro: number | null }[]) {
+    if (c.peso_kg_por_metro != null) pesoPorCor.set(chaveCor(c.nome), Number(c.peso_kg_por_metro))
+  }
+
   return {
     receitas,
     variantesPorProduto,
     pesos,
     materiaisFilme,
     resolverPintura: (face, cor) => pinturaMap.get(`${face}|${chaveCor(cor)}`) ?? null,
+    pesoPorCor,
+  }
+}
+
+/**
+ * Peso de aço por metro de cada face, a partir das CORES escolhidas no item.
+ * A espessura é escolha do pedido (0,40 / 0,50 / 0,65) e pode diferir entre as
+ * faces do sanduíche — por isso vem daqui, não da receita do produto.
+ */
+export function pesoFacesDoItem(
+  cat: CatalogoReceitas,
+  i: { cor_superior?: string | null; cor_inferior?: string | null; cor?: string | null },
+): PesoPorFace {
+  const kg = (cor: string | null | undefined) => (cor ? (cat.pesoPorCor.get(chaveCor(cor)) ?? null) : null)
+  return {
+    FACE_SUPERIOR: kg(i.cor_superior ?? i.cor),
+    FACE_INFERIOR: kg(i.cor_inferior),
   }
 }
 
@@ -632,7 +658,7 @@ export async function gerarOrdensProducao(
           continue
         }
         try {
-          const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme)
+          const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme, pesoFacesDoItem(cat, item))
           // METROS LINEARES, não área: a chapa entra plana com largura fixa, então
           // o consumo por metro de telha independe do perfil (Rodrigo, 27/07/2026).
           const medidasItem = ((item as { medidas?: { quantidade: number; comprimento_m: number }[] }).medidas ?? [])

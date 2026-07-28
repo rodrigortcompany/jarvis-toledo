@@ -56,11 +56,24 @@ export class ErroReceita extends Error {
  * Explode a receita de um item em materiais/m².
  * `materiaisFilme`: ids de materiais categoria FILME (p/ achar a variante com filme).
  */
+/**
+ * Peso de aço por metro da bobina escolhida em CADA FACE.
+ *
+ * ORIGEM (Rodrigo, 27/07/2026): "TR25 ou 40 tem 0,40 ou 0,50. Sanduíche também
+ * 0,40 ou 0,50 — às vezes a pessoa coloca 0,50 na parte de cima do sanduíche."
+ *
+ * A espessura é ESCOLHA DO PEDIDO, e no sanduíche pode diferir entre as faces.
+ * Por isso não cabe um valor fixo na receita do produto: o consumo de aço de cada
+ * face sai da cor/bobina que foi escolhida para ela. Ausente = usa o da receita.
+ */
+export type PesoPorFace = Partial<Record<Face, number | null>>
+
 export function explodirReceita(
   receita: Receita,
   opcoes: OpcoesItem,
   resolverPintura: ResolverMaterialPintura,
   materiaisFilme: Set<string> = new Set(),
+  pesoPorFace: PesoPorFace = {},
 ): MaterialExplodido[] {
   // 1) Seleciona variante
   let variante: VarianteReceita | null = null
@@ -106,6 +119,14 @@ export function explodirReceita(
     }
   }
   // ELETROSTATICA: ignora — a cor é do próprio aço.
+
+  // 3.1) Peso da bobina de cada face: quem manda é a cor escolhida no pedido,
+  // não o valor da receita (que vira só fallback quando a cor não foi informada).
+  for (const i of itens) {
+    if (!i.papel) continue
+    const kgMetro = pesoPorFace[i.papel]
+    if (kgMetro != null && Number.isFinite(kgMetro) && kgMetro > 0) i.qtd_por_metro = kgMetro
+  }
 
   // 4) Consolida por material
   const mapa = new Map<string, number>()
