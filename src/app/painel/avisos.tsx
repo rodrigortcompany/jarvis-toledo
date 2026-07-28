@@ -14,6 +14,7 @@ import { db } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import { saldoAReceber } from '@/domain/pagamento'
 import { STATUS_EM_LOGISTICA, avisoFinanceiro, avisoVendedor, type PedidoSaindo } from '@/domain/aviso-saldo'
+import { AvisoDispensavel } from './aviso-dispensavel'
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -131,14 +132,15 @@ export default async function Avisos({ perfil }: { perfil: Perfil }) {
   if (financeiro && liberacao.length > 0) {
     const resto = liberacao.length - 1
     cartoes.push(
-      <Cartao
-        key="liberacao"
-        href="/painel/pedidos"
-        emoji="⏳"
-        tom="ambar"
-        titulo={liberacao.length === 1 ? 'Pendente de liberação' : `${liberacao.length} pendentes de liberação`}
-        linha={`PEDIDO ${liberacao[0].numero}${resto > 0 ? ` e mais ${resto}` : ''}`}
-      />,
+      <AvisoDispensavel key="liberacao" id={`liberacao:${liberacao.length}:${liberacao[0].numero}`}>
+        <Cartao
+          href="/painel/pedidos"
+          emoji="⏳"
+          tom="ambar"
+          titulo={liberacao.length === 1 ? 'Pendente de liberação' : `${liberacao.length} pendentes de liberação`}
+          linha={`PEDIDO ${liberacao[0].numero}${resto > 0 ? ` e mais ${resto}` : ''}`}
+        />
+      </AvisoDispensavel>,
     )
   }
 
@@ -147,14 +149,15 @@ export default async function Avisos({ perfil }: { perfil: Perfil }) {
     const a = avisoFinanceiro(saindo)
     if (a.pedidos.length > 0) {
       cartoes.push(
-        <Cartao
-          key="fin-saldo"
-          href="/painel/financeiro/a-receber"
-          emoji="💰"
-          tom="vermelho"
-          titulo={`${a.pedidos.length} ${a.pedidos.length === 1 ? 'entrega' : 'entregas'} com pagamento em aberto`}
-          linha={`Confirmar ${BRL.format(a.totalSaldo)}`}
-        />,
+        <AvisoDispensavel key="fin-saldo" id={`fin-saldo:${a.pedidos.length}:${a.totalSaldo}`}>
+          <Cartao
+            href="/painel/financeiro/a-receber"
+            emoji="💰"
+            tom="vermelho"
+            titulo={`${a.pedidos.length} ${a.pedidos.length === 1 ? 'entrega' : 'entregas'} com pagamento em aberto`}
+            linha={`Confirmar ${BRL.format(a.totalSaldo)}`}
+          />
+        </AvisoDispensavel>,
       )
     }
   }
@@ -166,14 +169,15 @@ export default async function Avisos({ perfil }: { perfil: Perfil }) {
       const p = a.pedidos[0]
       const resto = a.pedidos.length - 1
       cartoes.push(
-        <Cartao
-          key="vend-saldo"
-          href={`/painel/pedidos/${p.pedido_id}`}
-          emoji="📞"
-          tom="vermelho"
-          titulo="Cobre seu cliente — saiu para entrega"
-          linha={`PEDIDO ${p.numero}: falta ${BRL.format(p.saldo)}${resto > 0 ? ` · e mais ${resto}` : ''}`}
-        />,
+        <AvisoDispensavel key="vend-saldo" id={`vend-saldo:${p.pedido_id}:${p.saldo}`}>
+          <Cartao
+            href={`/painel/pedidos/${p.pedido_id}`}
+            emoji="📞"
+            tom="vermelho"
+            titulo="Cobre seu cliente — saiu para entrega"
+            linha={`PEDIDO ${p.numero}: falta ${BRL.format(p.saldo)}${resto > 0 ? ` · e mais ${resto}` : ''}`}
+          />
+        </AvisoDispensavel>,
       )
     }
   }

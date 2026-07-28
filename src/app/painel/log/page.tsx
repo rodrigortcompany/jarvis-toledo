@@ -9,7 +9,7 @@
 
 import { db, exigirPapel, fmtData } from '@/lib/data'
 import { Badge, Card, Input, PageHeader, Select, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
-import { AREAS, areaDaAcao, descreverMudanca, frase, rotuloAcao, type AreaAuditoria } from '@/domain/auditoria'
+import { AREAS, areaDaAcao, descreverMudanca, rotuloAcao, type AreaAuditoria } from '@/domain/auditoria'
 
 const POR_PAGINA = 100
 
@@ -164,6 +164,7 @@ export default async function LogPage({
           <thead>
             <tr>
               <Th className="w-40">Quando</Th>
+              <Th className="w-44">Usuário</Th>
               <Th className="w-28">Área</Th>
               <Th>O que aconteceu</Th>
               <Th>Mudança</Th>
@@ -176,13 +177,18 @@ export default async function LogPage({
               return (
                 <tr key={l.id}>
                   <Td className="tnum whitespace-nowrap text-gray-500">{fmtData(l.ts, true)}</Td>
+                  <Td className="font-semibold text-grafite">
+                    {l.usuario_id ? (
+                      (nomePorId.get(l.usuario_id) ?? 'Desconhecido')
+                    ) : (
+                      <span className="font-normal text-gray-400">Sistema</span>
+                    )}
+                  </Td>
                   <Td>
                     <Badge v={COR_AREA[area]}>{AREAS.find((a) => a.valor === area)?.rotulo ?? area}</Badge>
                   </Td>
                   <Td>
-                    <span className="font-medium text-grafite">
-                      {frase({ usuarioNome: l.usuario_id ? nomePorId.get(l.usuario_id) : null, acao: l.acao })}
-                    </span>
+                    <span className="text-grafite">{rotuloAcao(l.acao)}</span>
                     <span className="ml-1 text-xs text-gray-400">({l.entidade})</span>
                   </Td>
                   <Td>
