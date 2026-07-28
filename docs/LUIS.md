@@ -43,12 +43,12 @@ com franqueza que essa parte não está no ar em vez de inventar caminhão/rota.
 
 ## Ativar (ÚNICO passo pendente)
 
-Precisa da env **`ANTHROPIC_API_KEY`** no projeto Vercel `toledo`. Sem ela, o Luís
+Precisa da env **`OPENAI_API_KEY`** no projeto Vercel `toledo`. Sem ela, o Luís
 aparece e responde "ainda não fui ativado" (degrada com elegância, não quebra nada).
 
 ```bash
 # uma vez, no projeto toledo:
-npx vercel env add ANTHROPIC_API_KEY production --token=<TOKEN> --scope=rt-companys-projects
+npx vercel env add OPENAI_API_KEY production --token=<TOKEN> --scope=rt-companys-projects
 # (cole a chave sk-ant-… quando pedir) e re-deploy.
 ```
 

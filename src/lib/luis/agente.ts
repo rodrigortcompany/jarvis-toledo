@@ -1,15 +1,21 @@
-// Luís IA (ADENDO A5) — loop de tool-use contra a Messages API da Anthropic.
-// RAW HTTP via fetch (CONVENTIONS 6: sem dependências novas). READ-ONLY: as únicas
-// ferramentas disponíveis são consultas (src/lib/luis/tools.ts) — não há como o
-// modelo gravar nada. Log de conversa best-effort p/ auditoria (ADENDO A5).
+// Luís IA — loop de tool-use contra a API da OpenAI (Chat Completions).
+// RAW HTTP via fetch (CONVENTIONS 6: sem dependências novas).
+//
+// TROCA DE FORNECEDOR (Rodrigo, 28/07/2026): era Anthropic, virou OpenAI. O motivo
+// decisivo não foi preço, foi ÁUDIO: a vendedora fala com o Luís, e a transcrição
+// (Whisper) fica no mesmo fornecedor — uma chave, uma conta, uma fatura.
+//
+// READ-ONLY: as ferramentas são só consulta (src/lib/luis/tools.ts). O Luís
+// PREPARA cadastro para a tela, mas quem grava é a pessoa, confirmando.
+// Log de conversa best-effort p/ auditoria.
 import 'server-only'
 import type { Perfil } from '@/lib/supabase/server'
 import { db } from '@/lib/data'
 import { ferramentasDoPapel, executarFerramenta } from '@/lib/luis/tools'
 
-// Modelo trocável por env no Vercel SEM mexer no código (ex.: LUIS_MODELO=claude-haiku-4-5
-// deixa mais rápido/barato). Padrão = Opus 4.8.
-const MODELO = process.env.LUIS_MODELO?.trim() || 'claude-opus-4-8'
+// Modelo trocável por env no Vercel SEM mexer no código. Padrão barato, que é o
+// que o Rodrigo pediu — a tarefa aqui é consultar dado, não escrever ensaio.
+const MODELO = process.env.LUIS_MODELO?.trim() || 'gpt-4.1-mini'
 const MAX_ITER = 6 // segurança contra loop de ferramentas
 
 export type MsgEntrada = { role: 'user' | 'assistant'; content: string }
@@ -19,11 +25,18 @@ export type RespostaLuis = {
   erro?: 'sem_chave' | 'api' | 'limite'
 }
 
-// Bloco de conteúdo da Messages API (só o que consumimos).
-type Bloco =
-  | { type: 'text'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: string; [k: string]: unknown }
+// Formato de mensagem da Chat Completions (só o que consumimos).
+interface ChamadaFerramenta {
+  id: string
+  type: 'function'
+  function: { name: string; arguments: string }
+}
+interface MsgOpenAI {
+  role: 'system' | 'user' | 'assistant' | 'tool'
+  content?: string | null
+  tool_calls?: ChamadaFerramenta[]
+  tool_call_id?: string
+}
 
 function systemPrompt(perfil: Perfil): string {
   return [
@@ -88,31 +101,48 @@ async function registrarConversa(args: {
 
 export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Promise<RespostaLuis> {
   const perguntaAtual = [...historico].reverse().find((m) => m.role === 'user')?.content ?? ''
-  const chave = process.env.ANTHROPIC_API_KEY?.trim()
+  const chave = process.env.OPENAI_API_KEY?.trim()
   if (!chave) {
-    return { resposta: 'Ainda não fui ativado neste ambiente. Peça pro administrador configurar a chave `ANTHROPIC_API_KEY` no Vercel que eu já começo a ajudar. 🤵', ferramentas: [], erro: 'sem_chave' }
+    return {
+      resposta:
+        'Ainda não fui ativado neste ambiente. Peça pro administrador configurar a chave `OPENAI_API_KEY` no Vercel que eu já começo a ajudar. 🤵',
+      ferramentas: [],
+      erro: 'sem_chave',
+    }
   }
 
-  const mensagens: { role: 'user' | 'assistant'; content: unknown }[] = historico.map((m) => ({ role: m.role, content: m.content }))
+  // A Chat Completions leva o system como primeira mensagem (não em campo próprio).
+  const mensagens: MsgOpenAI[] = [
+    { role: 'system', content: systemPrompt(perfil) },
+    ...historico.map((m) => ({ role: m.role, content: m.content }) as MsgOpenAI),
+  ]
+
+  // Ferramentas no formato da OpenAI: {type:'function', function:{...}}.
+  // Só as que ESTE papel pode usar (Rodrigo: "o Luisinho só pode funcionar na
+  // tela que o funcionário tem acesso").
+  const ferramentas = ferramentasDoPapel(perfil.papel).map((f) => ({
+    type: 'function' as const,
+    function: { name: f.name, description: f.description, parameters: f.input_schema },
+  }))
+
   const usadas: string[] = []
   let tokensIn = 0
   let tokensOut = 0
 
   for (let iter = 1; iter <= MAX_ITER; iter++) {
-    let data: { content?: Bloco[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number } }
+    let data: {
+      choices?: { message?: MsgOpenAI; finish_reason?: string }[]
+      usage?: { prompt_tokens?: number; completion_tokens?: number }
+    }
     try {
-      const r = await fetch('https://api.anthropic.com/v1/messages', {
+      const r = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
-        headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${chave}`, 'content-type': 'application/json' },
         body: JSON.stringify({
           model: MODELO,
-          max_tokens: 2048,
-          output_config: { effort: 'low' },
-          system: systemPrompt(perfil),
-          // Só as ferramentas que ESTE papel pode usar (Rodrigo: "o Luisinho só
-          // pode funcionar na tela que o funcionário tem acesso").
-          tools: ferramentasDoPapel(perfil.papel),
+          max_completion_tokens: 2048,
           messages: mensagens,
+          ...(ferramentas.length > 0 ? { tools: ferramentas } : {}),
         }),
       })
       if (!r.ok) {
@@ -130,46 +160,45 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
       return { resposta, ferramentas: usadas, erro: 'api' }
     }
 
-    tokensIn += data.usage?.input_tokens ?? 0
-    tokensOut += data.usage?.output_tokens ?? 0
-    const blocos = data.content ?? []
-    mensagens.push({ role: 'assistant', content: blocos })
+    tokensIn += data.usage?.prompt_tokens ?? 0
+    tokensOut += data.usage?.completion_tokens ?? 0
 
-    if (data.stop_reason === 'tool_use') {
-      const resultados: unknown[] = []
-      for (const b of blocos) {
-        if (b.type === 'tool_use') {
-          const nome = (b as { name: string }).name
-          const id = (b as { id: string }).id
-          const input = ((b as { input?: Record<string, unknown> }).input) ?? {}
-          usadas.push(nome)
-          let out: unknown
-          let isErr = false
-          try {
-            out = await executarFerramenta(nome, input, perfil.papel)
-          } catch (e) {
-            out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
-            isErr = true
-          }
-          resultados.push({ type: 'tool_result', tool_use_id: id, content: JSON.stringify(out), is_error: isErr })
+    const msg = data.choices?.[0]?.message
+    if (!msg) {
+      const resposta = 'Não consegui montar uma resposta. Pode reformular?'
+      await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut, erro: 'sem_choice' })
+      return { resposta, ferramentas: usadas, erro: 'api' }
+    }
+    mensagens.push(msg)
+
+    const chamadas = msg.tool_calls ?? []
+    if (chamadas.length > 0) {
+      for (const c of chamadas) {
+        const nome = c.function?.name ?? ''
+        usadas.push(nome)
+        let input: Record<string, unknown> = {}
+        try {
+          input = c.function?.arguments ? JSON.parse(c.function.arguments) : {}
+        } catch {
+          input = {} // argumento malformado do modelo não derruba a conversa
         }
+        let out: unknown
+        try {
+          out = await executarFerramenta(nome, input, perfil.papel)
+        } catch (e) {
+          out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
+        }
+        mensagens.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(out) })
       }
-      mensagens.push({ role: 'user', content: resultados })
-      continue // pede a próxima volta ao modelo
+      continue // devolve os resultados e pede a próxima volta
     }
 
-    // end_turn / max_tokens / stop_sequence → resposta final
-    const texto = blocos
-      .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n')
-      .trim()
-    const resposta = texto || 'Não consegui montar uma resposta. Pode reformular?'
+    const resposta = (msg.content ?? '').trim() || 'Não consegui montar uma resposta. Pode reformular?'
     await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut })
     return { resposta, ferramentas: usadas }
   }
 
   const resposta = 'Consultei bastante coisa mas não fechei a resposta. Pode reformular de um jeito mais direto?'
   await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: MAX_ITER, tokensIn, tokensOut, erro: 'limite' })
-  return { resposta, ferramentas: usadas, erro: 'limite' }
+  return { resposta, ferramentas: usadas }
 }

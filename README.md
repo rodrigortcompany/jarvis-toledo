@@ -36,6 +36,6 @@ cd $TMP && npx vercel deploy --prod --yes --archive=tgz \
 Envs no Vercel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `SUPABASE_SERVICE_ROLE_KEY`.
 
-Luís IA (opcional — ver `docs/LUIS.md`): `ANTHROPIC_API_KEY` (ativa o Luís) e
-`LUIS_MODELO` (padrão `claude-opus-4-8`; `claude-haiku-4-5` = mais rápido/barato).
-Sem `ANTHROPIC_API_KEY` o Luís aparece e degrada com elegância ("ainda não fui ativado").
+Luís IA (ver `docs/LUIS.md`): `OPENAI_API_KEY` (ativa o Luís e a transcrição de áudio) e
+`LUIS_MODELO` (padrão `gpt-4.1-mini`).
+Sem `OPENAI_API_KEY` o Luís aparece e degrada com elegância ("ainda não fui ativado").

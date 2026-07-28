@@ -3,6 +3,7 @@
 // "Bonequinho Luís" (ADENDO A5) — chat interno flutuante do Toledo OS.
 // Client Component (precisa de estado/interação). Fala com /api/luis.
 import { useEffect, useRef, useState } from 'react'
+import { cls } from '@/components/ui'
 
 type Papel = 'user' | 'luis'
 type Msg = { de: Papel; texto: string; ferramentas?: string[] }
@@ -37,6 +38,68 @@ export default function LuisWidget({ nome }: { nome?: string }) {
   const [carregando, setCarregando] = useState(false)
   const fimRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // ── Áudio (Rodrigo, 28/07): a pessoa fala, o Whisper transcreve e o texto cai
+  // no campo para ela CONFERIR E EDITAR antes de enviar. A confirmação humana
+  // fica no meio de propósito — áudio mal entendido viraria pedido errado.
+  const [gravando, setGravando] = useState(false)
+  const [transcrevendo, setTranscrevendo] = useState(false)
+  const [avisoAudio, setAvisoAudio] = useState<string | null>(null)
+  const gravadorRef = useRef<MediaRecorder | null>(null)
+  const pedacosRef = useRef<Blob[]>([])
+
+  async function alternarGravacao() {
+    setAvisoAudio(null)
+    if (gravando) {
+      gravadorRef.current?.stop()
+      return
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setAvisoAudio('Este navegador não permite gravar áudio.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const rec = new MediaRecorder(stream)
+      pedacosRef.current = []
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) pedacosRef.current.push(e.data)
+      }
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop())
+        setGravando(false)
+        const blob = new Blob(pedacosRef.current, { type: rec.mimeType || 'audio/webm' })
+        if (blob.size < 1200) {
+          setAvisoAudio('Áudio muito curto. Segura o botão e fala de novo.')
+          return
+        }
+        setTranscrevendo(true)
+        try {
+          const fd = new FormData()
+          fd.append('audio', blob, 'audio.webm')
+          const r = await fetch('/api/luis/transcrever', { method: 'POST', body: fd })
+          const data = (await r.json()) as { texto?: string; erro?: string }
+          if (!r.ok || !data.texto) {
+            setAvisoAudio(data.erro ?? 'Não consegui transcrever.')
+          } else {
+            // NÃO envia sozinho: joga no campo para ela conferir e corrigir.
+            setTexto(data.texto)
+            setAvisoAudio('Confira o que eu entendi e ajuste se precisar antes de enviar.')
+            inputRef.current?.focus()
+          }
+        } catch {
+          setAvisoAudio('Falha ao enviar o áudio.')
+        } finally {
+          setTranscrevendo(false)
+        }
+      }
+      rec.start()
+      gravadorRef.current = rec
+      setGravando(true)
+    } catch {
+      setAvisoAudio('Preciso da permissão do microfone para gravar.')
+    }
+  }
 
   useEffect(() => {
     if (aberto) fimRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -164,18 +227,45 @@ export default function LuisWidget({ nome }: { nome?: string }) {
           </div>
 
           {/* Entrada */}
+          <div className="border-t border-gray-200 bg-white">
+          {avisoAudio && (
+            <p className="px-3 pt-2 text-xs text-gray-500">{avisoAudio}</p>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault()
               enviar(texto)
+              setAvisoAudio(null)
             }}
-            className="flex items-center gap-2 border-t border-gray-200 bg-white px-3 py-2.5"
+            className="flex items-center gap-2 px-3 py-2.5"
           >
+            <button
+              type="button"
+              onClick={alternarGravacao}
+              disabled={carregando || transcrevendo}
+              aria-label={gravando ? 'Parar gravação' : 'Falar com o Luís'}
+              title={gravando ? 'Parar e transcrever' : 'Falar em vez de digitar'}
+              className={cls(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-40',
+                gravando
+                  ? 'animate-pulse border-red-400 bg-red-500 text-white'
+                  : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50',
+              )}
+            >
+              {transcrevendo ? (
+                <span className="text-[10px] font-bold">...</span>
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+                </svg>
+              )}
+            </button>
             <input
               ref={inputRef}
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
-              placeholder="Pergunte ao Luís…"
+              placeholder={gravando ? 'Gravando… toque no microfone pra parar' : transcrevendo ? 'Transcrevendo…' : 'Pergunte ao Luís…'}
               disabled={carregando}
               className="flex-1 rounded-full border border-gray-300 bg-gray-50 px-3.5 py-2 text-sm focus:border-verde focus:bg-white focus:outline-none focus:ring-2 focus:ring-verde/30 disabled:opacity-60"
             />
@@ -190,6 +280,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
               </svg>
             </button>
           </form>
+          </div>
         </div>
       )}
     </>
