@@ -5,8 +5,10 @@
 // decisivo não foi preço, foi ÁUDIO: a vendedora fala com o Luís, e a transcrição
 // (Whisper) fica no mesmo fornecedor — uma chave, uma conta, uma fatura.
 //
-// READ-ONLY: as ferramentas são só consulta (src/lib/luis/tools.ts). O Luís
-// PREPARA cadastro para a tela, mas quem grava é a pessoa, confirmando.
+// ESCRITA MÍNIMA (29/07/2026): as ferramentas são consulta, com UMA exceção —
+// criar_lead, que cria o card no funil. Foi pedido do Rodrigo ("o orçamento
+// deveria CRIAR LEAD no kanban"). Nada além disso grava: pedido, etapa,
+// pagamento e produção continuam sendo só da pessoa, na tela.
 // Log de conversa best-effort p/ auditoria.
 import 'server-only'
 import type { Perfil } from '@/lib/supabase/server'
@@ -24,11 +26,10 @@ export type RespostaLuis = {
   ferramentas: string[]
   erro?: 'sem_chave' | 'api' | 'limite'
   /**
-   * Rascunho pronto para abrir na TELA (preparar_orcamento). Vai junto da
-   * resposta para o widget oferecer o botão "abrir preenchido" — o Luís não
-   * grava nada, quem cria é a pessoa.
+   * Lead recém-criado (criar_lead). Vai junto da resposta só para o widget
+   * oferecer o atalho "abrir o lead" — o dado já está no banco.
    */
-  rascunho?: unknown
+  leadCriado?: { id: string; link: string }
 }
 
 // Formato de mensagem da Chat Completions (só o que consumimos).
@@ -82,12 +83,17 @@ function systemPrompt(perfil: Perfil): string {
     '  número e a conclusão. Exemplo: "para a semana que vem você vai precisar de 533',
     '  peças de EPS 30. Te ajudo em algo mais?"',
     '- PEDIDO DE ORÇAMENTO ("crie um orçamento pra fulano de 10 telhas de 2,23"):',
-    '  chame preparar_orcamento passando o que foi dito, SEM converter medida — a',
-    '  conversão é feita lá, com as regras da fábrica. Depois CONFIRME EM VOZ o que',
-    '  entendeu (cliente, medidas, produto), avise o que foi interpretado e o que',
-    '  falta, e diga que vai abrir preenchido na tela. NUNCA diga que criou: você não',
-    '  criou nada, quem cria é a pessoa clicando.',
-    '- Outros cadastros (cliente, pedido, mover OP): você não faz. Diga em qual tela é.',
+    '  chame criar_lead passando o que foi dito, SEM converter medida — a conversão',
+    '  é feita lá, com as regras da fábrica. O lead É CRIADO na hora, na coluna Lead.',
+    '  Depois CONFIRME EM VOZ o que foi criado: cliente, telefone e as medidas.',
+    '  Se vier "medidas_interpretadas", avise que você deduziu a unidade e peça',
+    '  conferência. Liste o que veio em "pendencias" e "faltando" dizendo em que',
+    '  tela se completa.',
+    '- Sem o NOME do cliente você NÃO cria: pergunte o nome antes.',
+    '- Se vier "ja_existe", NÃO tente criar de novo nem insista: avise que já há um',
+    '  lead aberto para aquele telefone e pergunte se é pra abrir o que existe.',
+    '- Outros cadastros (cliente, pedido, mover OP, fechar venda): você não faz.',
+    '  Diga em qual tela é.',
     '',
     '## Como o Toledo OS funciona (fatos, não suposições)',
     '',
@@ -126,11 +132,15 @@ function systemPrompt(perfil: Perfil): string {
     '  natural: escolher 0,50 elimina as cores pré-pintadas.',
     '',
     '## O que você faz e o que não faz',
-    '- Você consulta e explica, mas não grava nada. Não cria pedido, não move OP,',
-    '  não fecha venda. Se pedirem uma ação, diga em qual tela se faz — de forma',
+    '- A ÚNICA coisa que você grava é o LEAD do funil (criar_lead). Todo o resto é',
+    '  consulta. Não cria pedido, não move etapa, não fecha venda, não mexe em',
+    '  pagamento. Se pedirem uma dessas, diga em qual tela se faz — de forma',
     '  natural ("isso se faz na tela X"), sem se rotular de "somente leitura" nem',
     '  ficar avisando o que você não é. A pessoa quer resolver, não conhecer sua',
     '  limitação.',
+    '- Você não define PREÇO. Ao criar o lead o produto entra com as medidas e sem',
+    '  valor: o preço depende da cor e da máquina, e chutar uma linha da tabela',
+    '  seria inventar. Diga que falta fechar o preço na tela do lead.',
     '- Você só enxerga o que a pessoa com quem fala já poderia ver navegando. Se não tem',
     '  ferramenta para o assunto, diga que não tem acesso — não invente e não sugira',
     '  que ela peça a outra pessoa sem necessidade.',
@@ -196,7 +206,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
   }))
 
   const usadas: string[] = []
-  let rascunho: unknown
+  let leadCriado: { id: string; link: string } | undefined
   let tokensIn = 0
   let tokensOut = 0
 
@@ -259,9 +269,12 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
         } catch (e) {
           out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
         }
-        // Guarda o rascunho para a TELA. O modelo escreve a frase; a tela usa o dado.
-        const r = (out as { rascunho_orcamento?: unknown } | null)?.rascunho_orcamento
-        if (r) rascunho = r
+        // Guarda o lead criado pro atalho da tela. O modelo escreve a frase;
+        // o id vem da ferramenta, não do texto que ele gerou.
+        const saida = out as { criado?: boolean; negocio_id?: string; link?: string } | null
+        if (saida?.criado && saida.negocio_id && saida.link) {
+          leadCriado = { id: saida.negocio_id, link: saida.link }
+        }
         mensagens.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(out) })
       }
       continue // devolve os resultados e pede a próxima volta
@@ -269,7 +282,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
 
     const resposta = (msg.content ?? '').trim() || 'Não consegui montar uma resposta. Pode reformular?'
     await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut })
-    return { resposta, ferramentas: usadas, ...(rascunho ? { rascunho } : {}) }
+    return { resposta, ferramentas: usadas, ...(leadCriado ? { leadCriado } : {}) }
   }
 
   const resposta = 'Consultei bastante coisa mas não fechei a resposta. Pode reformular de um jeito mais direto?'

@@ -1,6 +1,6 @@
-// Ferramentas do Luís IA (ADENDO A5) — CONSULTA READ-ONLY ao banco.
-// Cada ferramenta é uma query curada e parametrizada: NÃO existe SQL livre nem
-// caminho de escrita. O Luís só enxerga o que estas funções devolvem.
+// Ferramentas do Luizinho (ADENDO A5) — consulta curada ao banco.
+// Cada ferramenta é uma query parametrizada: NÃO existe SQL livre. Uma única
+// grava (criar_lead), e ela reusa as funções da tela, com as travas delas.
 // Escopo v1 = dados que já existem (Fase 1 + Fase 2 CRM). Logística/rota/veículos
 // entram como novas ferramentas quando a Fase 3 chegar (ver docs/LUIS.md).
 import 'server-only'
@@ -8,7 +8,8 @@ import { db } from '@/lib/data'
 import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
 import { casaMaterial, montarPlanoInterno, type ConsumoDeOP } from '@/domain/producao-interna'
 import { dataPorExtenso } from '@/domain/entrega'
-import { montarRascunho, resumoDoRascunho } from '@/domain/rascunho-orcamento'
+import { montarRascunho, type RascunhoOrcamento } from '@/domain/rascunho-orcamento'
+import { criarNegocio, adicionarProdutoNegocio } from '@/app/painel/crm/actions'
 import { donoObrigatorio, podeUsarFerramenta, TELAS_DA_FERRAMENTA } from '@/domain/luis-permissoes'
 
 // ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
@@ -61,6 +62,52 @@ const CAP = 40 // teto de linhas por lista (transparente: devolve `truncado`)
 async function idsPorNome(tabela: string, coluna: string, id: string, busca: string): Promise<string[]> {
   const { data } = await db().from(tabela).select(id).ilike(coluna, `%${busca}%`).limit(50)
   return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => String(r[id]))
+}
+
+/**
+ * Anexa ao lead o produto que foi ditado.
+ *
+ * ⚠️ NÃO DEFINE PREÇO, e isso é decisão, não preguiça: na matriz o preço muda
+ * por COR e por MÁQUINA — só "TELHA SEMI TERMO" tem 12 linhas, de R$ 68 a
+ * R$ 91 o metro. Escolher uma delas a partir de um áudio que não disse a cor
+ * seria inventar número, que é a única coisa que o Luizinho não pode fazer.
+ * O produto entra com as MEDIDAS (que é o trabalho chato) e a vendedora fecha
+ * o preço na tela, onde rodam a cascata, o valor mínimo e a alçada.
+ */
+async function anexarProdutoDitado(
+  negocioId: string,
+  rascunho: RascunhoOrcamento,
+): Promise<{ ok: boolean; motivo?: string }> {
+  const tipo = rascunho.produto.tipo
+  let produtoId: string | null = null
+  if (tipo) {
+    const { data } = await db().from('toledo_produtos').select('id').eq('tipo', tipo).eq('ativo', true).limit(2)
+    if (data?.length === 1) produtoId = data[0].id as string
+  }
+
+  const r: { ok: true; id: string } | { ok: false; erro: string } = await adicionarProdutoNegocio({
+    negocio_id: negocioId,
+    produto_id: produtoId,
+    // Sem produto único no catálogo, guarda o que foi dito em vez de escolher
+    // um parecido — a vendedora troca pelo certo em um clique.
+    descricao: produtoId ? null : (tipo ?? 'Produto a definir (ditado)'),
+    acabamento: null,
+    medidas: rascunho.medidas.map((m) => ({
+      quantidade: m.quantidade,
+      comprimento_m: m.comprimento_m,
+      pingadeira: false,
+      tamanho_pingadeira_cm: null,
+    })),
+    preco_metro: null,
+    desconto_pct: 0,
+    tipo_telha: tipo,
+    maquina: rascunho.produto.maquina ?? null,
+    espessura_mm: rascunho.produto.espessura_mm ?? null,
+    cor_interna: rascunho.produto.cor_interna ?? null,
+    cor_externa: rascunho.produto.cor_externa ?? null,
+  })
+  if (!r.ok) return { ok: false, motivo: r.erro }
+  return { ok: true, motivo: 'o produto entrou com as medidas, mas SEM preço — falta definir cor e máquina pra fechar o valor' }
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -375,21 +422,32 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
     },
   },
 
-  // ── Preparar orçamento para a TELA (não grava) ──────────────────────────
-  // Rodrigo: "a IA cria NA TELA pra ela" e "ir preenchendo na TELA após a pessoa
-  // confirmar". Esta ferramenta RESOLVE o ditado e devolve os campos; quem cria é
-  // a pessoa, clicando. O orçamento continua passando pelas travas da tela
-  // (alçada, valor mínimo, cascata) em vez de ganhar um segundo caminho.
-  preparar_orcamento: {
+  // ── Criar o LEAD no funil (ÚNICA ferramenta que GRAVA) ──────────────────
+  //
+  // Rodrigo (29/07/2026): "o orçamento deveria → CRIAR LEAD no kanban leads
+  // Comercial → adicionar produtos, nome cliente, whatsapp e só isso".
+  // Antes o Luizinho só montava um rascunho e a pessoa clicava pra criar; ele
+  // pediu o caminho direto.
+  //
+  // ⚠️ É o único ponto de ESCRITA do Luizinho, e é de propósito o mais barato
+  // possível: cria um LEAD na primeira coluna e anexa produto. Não move etapa,
+  // não fecha venda, não gera pedido, não toca em dinheiro recebido. Se um dia
+  // um texto malicioso vindo do banco convencer o modelo a chamar isto sem
+  // motivo, o estrago é um card a mais no funil — não um pedido em produção.
+  //
+  // As travas continuam valendo porque quem grava são as MESMAS funções da
+  // tela (criarNegocio / adicionarProdutoNegocio): alçada de desconto, valor
+  // mínimo e escopo por vendedora rodam lá dentro, não aqui.
+  criar_lead: {
     def: {
-      name: 'preparar_orcamento',
+      name: 'criar_lead',
       description:
-        'Prepara um RASCUNHO de orçamento a partir do que a pessoa ditou, para abrir preenchido na tela. NÃO cria nada no sistema. Use quando pedirem "crie um orçamento", "monta um orçamento pra fulano", "faz um orçamento de X telhas". Passe o que a pessoa falou; o que faltar a tela pede.',
+        'CRIA um lead no funil comercial com os produtos ditados. Use quando pedirem "crie um orçamento", "monta um orçamento pra fulano", "cadastra um lead", "faz um orçamento de X telhas". Passe o que a pessoa falou, SEM converter medida. Exige o nome do cliente.',
       input_schema: {
         type: 'object',
         properties: {
-          nome_cliente: { type: 'string', description: 'Nome do cliente ou do lead, como foi dito.' },
-          telefone: { type: 'string', description: 'Telefone/WhatsApp em qualquer formato.' },
+          nome_cliente: { type: 'string', description: 'Nome do cliente ou do lead, como foi dito. Obrigatório.' },
+          telefone: { type: 'string', description: 'WhatsApp/telefone em qualquer formato.' },
           cidade: { type: 'string' },
           descricao_produto: {
             type: 'string',
@@ -408,20 +466,21 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
             },
           },
         },
-        required: ['itens'],
+        required: ['nome_cliente'],
       },
     },
-    executar: async (i) => {
-      // Cliente já cadastrado? Só sugere quando o nome casa de forma clara.
+    executar: async (i, escopo) => {
+      const nome = s(i.nome_cliente)
+      if (!nome) return { erro: 'Preciso do nome do cliente pra criar o lead. Pergunte e tente de novo.' }
+
+      // Interpreta o ditado com o MESMO domínio testado que alimentava o
+      // rascunho (medidas, unidade, telefone, o que faltou).
       let clienteId: string | null = null
       let clienteAchado: string | null = null
-      const nome = s(i.nome_cliente)
-      if (nome) {
-        const { data } = await db().from('toledo_clientes').select('id, nome').ilike('nome', `%${nome}%`).limit(2)
-        if (data?.length === 1) {
-          clienteId = data[0].id as string
-          clienteAchado = data[0].nome as string
-        }
+      const { data: achados } = await db().from('toledo_clientes').select('id, nome').ilike('nome', `%${nome}%`).limit(2)
+      if (achados?.length === 1) {
+        clienteId = achados[0].id as string
+        clienteAchado = achados[0].nome as string
       }
 
       const rascunho = montarRascunho({
@@ -434,12 +493,64 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         itens: Array.isArray(i.itens) ? (i.itens as { quantidade?: unknown; comprimento?: unknown }[]) : [],
       })
 
+      // ANTI-DUPLICATA: ditar duas vezes não pode virar dois cards. Procura um
+      // negócio ABERTO do mesmo telefone antes de criar.
+      const tel = rascunho.cliente.telefone
+      if (tel) {
+        const { data: jaTem } = await db()
+          .from('toledo_negocios')
+          .select('id, contato_nome, etapa')
+          .eq('contato_telefone', tel)
+          .not('etapa', 'in', '(VENDIDO,PERDIDO)')
+          .limit(1)
+        if (jaTem && jaTem.length > 0) {
+          return {
+            ja_existe: true,
+            negocio_id: jaTem[0].id,
+            etapa: jaTem[0].etapa,
+            instrucao_para_voce: `Já existe um lead aberto para esse telefone (${jaTem[0].contato_nome ?? 'sem nome'}, etapa ${jaTem[0].etapa}). NÃO criei outro. Diga isso e pergunte se é pra abrir o que já existe.`,
+          }
+        }
+      }
+
+      const criado = await criarNegocio({
+        cliente: clienteId
+          ? { id: clienteId }
+          : { contato: { nome, telefone: rascunho.cliente.telefone } },
+        vendedor_id: escopo.papel === 'vendedor' ? escopo.user_id : null,
+        tipo_funil: 'NOVO',
+        origem: 'Luizinho (ditado)',
+        cidade: rascunho.cliente.cidade,
+      })
+      if (!criado.ok) return { erro: criado.erro }
+
+      // Produto: só anexa se houver medida. Sem medida não existe orçamento —
+      // e inventar quantidade seria pior que deixar em branco.
+      const problemasProduto: string[] = []
+      let produtoAnexado = false
+      if (rascunho.medidas.length > 0) {
+        const r = await anexarProdutoDitado(criado.id, rascunho)
+        produtoAnexado = r.ok
+        if (!r.ok && r.motivo) problemasProduto.push(r.motivo)
+      } else {
+        problemasProduto.push('nenhuma medida foi entendida, então o lead ficou sem produto')
+      }
+
+      const interpretadas = rascunho.medidas.filter((m) => m.interpretado).map((m) => m.dito).filter(Boolean)
+
       return {
-        rascunho_orcamento: rascunho,
-        resumo: resumoDoRascunho(rascunho),
-        ...(clienteAchado ? { cliente_ja_cadastrado: clienteAchado } : {}),
+        criado: true,
+        negocio_id: criado.id,
+        link: `/painel/crm/${criado.id}`,
+        cliente: { nome, telefone: rascunho.cliente.telefone, cidade: rascunho.cliente.cidade },
+        ...(clienteAchado ? { vinculado_a_cliente_existente: clienteAchado } : {}),
+        medidas: rascunho.medidas.map((m) => ({ quantidade: m.quantidade, comprimento_m: m.comprimento_m })),
+        produto_anexado: produtoAnexado,
+        ...(interpretadas.length ? { medidas_interpretadas: interpretadas } : {}),
+        ...(problemasProduto.length ? { pendencias: problemasProduto } : {}),
+        ...(rascunho.faltando.length ? { faltando: rascunho.faltando } : {}),
         instrucao_para_voce:
-          'Confirme em voz o que você entendeu (cliente, medidas, produto), avise o que foi INTERPRETADO e o que está faltando. Diga que o orçamento vai abrir preenchido na tela para ela conferir e criar. NÃO diga que criou — você não criou.',
+          'CONFIRME em voz o que foi criado: nome do cliente, telefone e as medidas. Se alguma medida veio em "medidas_interpretadas", avise que você deduziu a unidade e peça conferência. Liste o que está em "pendencias" e "faltando" dizendo em que tela se completa. Diga que o lead JÁ está no funil, na coluna Lead.',
       }
     },
   },

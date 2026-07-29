@@ -8,14 +8,13 @@ import { cls } from '@/components/ui'
 import { MascoteLuis } from '@/components/mascote-luis'
 
 /**
- * Leva o rascunho para a tela sem gravar nada no banco: guarda no sessionStorage
+ * Quando o Luizinho cria um lead, mostra o atalho pra abrir o card.
  * e navega. O CRM lê, preenche o formulário e a PESSOA confirma — que é a regra
  * do Rodrigo ("ir preenchendo na TELA após a pessoa confirmar").
  */
-const CHAVE_RASCUNHO = 'toledo:rascunho-orcamento'
 
 type Papel = 'user' | 'luis'
-type Msg = { de: Papel; texto: string; ferramentas?: string[]; rascunho?: unknown }
+type Msg = { de: Papel; texto: string; ferramentas?: string[]; leadCriado?: { id: string; link: string } }
 
 const SUGESTOES = [
   'Resumo de hoje',
@@ -119,7 +118,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
         body: JSON.stringify({ mensagens: payload }),
       })
       const data = await r.json().catch(() => ({ resposta: 'Tive um problema para responder agora.' }))
-      setMsgs((m) => [...m, { de: 'luis', texto: data.resposta ?? '—', ferramentas: data.ferramentas, rascunho: data.rascunho }])
+      setMsgs((m) => [...m, { de: 'luis', texto: data.resposta ?? '—', ferramentas: data.ferramentas, leadCriado: data.leadCriado }])
     } catch {
       setMsgs((m) => [...m, { de: 'luis', texto: 'Sem conexão com o serviço agora. Tenta de novo.' }])
     } finally {
@@ -198,21 +197,16 @@ export default function LuisWidget({ nome }: { nome?: string }) {
                   </span>
                   <div className="max-w-[82%]">
                     <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-sm text-gray-700 shadow-sm">{m.texto}</div>
-                    {m.rascunho != null && (
+                    {m.leadCriado && (
                       <button
                         type="button"
                         onClick={() => {
-                          try {
-                            window.sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(m.rascunho))
-                          } catch {
-                            // sem sessionStorage a tela abre vazia — melhor que travar aqui
-                          }
                           setAberto(false)
-                          router.push('/painel/crm?rascunho=1')
+                          router.push(m.leadCriado!.link)
                         }}
                         className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-verde px-3 py-2 text-sm font-bold text-white transition hover:bg-verde-escuro"
                       >
-                        Abrir preenchido no orçamento →
+                        Abrir o lead criado →
                       </button>
                     )}
                     {m.ferramentas && m.ferramentas.length > 0 && (

@@ -22,7 +22,6 @@ import {
 import { hojeSP } from '@/domain/kanban'
 import { guardCRM, escopoVendedor, podeGerirFunil, type VendedoraRow } from './shared'
 import { FunilBoard } from './board'
-import { RascunhoLuis } from './rascunho-luis'
 
 // ── Linhas do PostgREST (embeds por FK) ─────────────────────────────────────
 
@@ -290,9 +289,6 @@ export default async function CrmPage({
         <Kpi titulo="Vendidos no mês" valor={String(vendidosMes)} v="verde" />
         <Kpi titulo="Perdidos no mês" valor={String(perdidosMes)} v="vermelho" />
       </div>
-
-      {/* Rascunho vindo do Luís (mapa: a IA preenche, a pessoa confirma) */}
-      <RascunhoLuis />
 
       {/* Busca + filtros. A busca por texto/origem/valor é pra todos; o filtro por
           vendedora só aparece pra gestão (escopoVendedor === null) — a vendedora

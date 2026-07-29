@@ -49,7 +49,8 @@ export const TELAS_DA_FERRAMENTA: Record<string, string[]> = {
   catalogo_produtos: ['/painel/crm/produtos'],
   cores_precos: ['/painel/crm/produtos'],
   funil_crm: ['/painel/crm'],
-  preparar_orcamento: ['/painel/crm'],
+  // ÚNICA ferramenta de escrita: cria lead no funil. Mesma tela do funil.
+  criar_lead: ['/painel/crm'],
 
   // Só do dono
   equipe: ['/painel/equipe'],
