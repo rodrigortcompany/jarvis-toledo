@@ -9,7 +9,7 @@ import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/
 import { BtnSubmit } from '@/components/btn-submit'
 import { definirPrecoItem, enviarParaProducao, liberarPedido, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
-import { somaPagamentos, percentualPago, saldoAReceber } from '@/domain/pagamento'
+import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
 import RegistrarPagamento from '@/app/painel/pedidos/[id]/registrar-pagamento'
 
@@ -115,6 +115,8 @@ export default async function PedidoDetalhePage({
   const totalPago = somaPagamentos(pagamentos.map((p) => ({ valor: Number(p.valor) })))
   const pctPago = percentualPago(totalPago, totalPed)
   const saldo = saldoAReceber(totalPago, totalPed)
+  // Status que o EXTRATO sustenta — comparado ao rótulo gravado logo abaixo.
+  const statusDoExtrato = statusPagamento(totalPago, totalPed)
 
   const enderecoTxt = endereco
     ? [endereco.logradouro, endereco.numero && `Nº ${endereco.numero}`, endereco.bairro && `Bairro: ${endereco.bairro}`, [endereco.cep, endereco.cidade].filter(Boolean).join(' - '), endereco.uf].filter(Boolean).join(', ')
@@ -150,6 +152,22 @@ export default async function PedidoDetalhePage({
           return <Badge key={o.id} v={b.v}>Produção: {b.label}</Badge>
         })}
       </div>
+
+      {/* RÓTULO × EXTRATO — o pedido tem DOIS jeitos de dizer "pago": o campo
+          status_pagamento (que o financeiro marca à mão) e o ledger de
+          recebimentos, que é a fonte da verdade do dinheiro. Quando os dois
+          discordam, a tela mostrava "PAGO" ao lado de um saldo cheio e cada
+          pessoa acreditava num. Achado conferindo os cálculos contra o banco:
+          4 pedidos marcados PAGO sem um centavo lançado. Denunciar é melhor
+          que escolher em silêncio qual dos dois exibir. */}
+      {statusDoExtrato !== pedido.status_pagamento && (
+        <Card className="p-3 mb-5 border-amber-300 bg-amber-50 text-sm text-amber-900">
+          ⚠️ <strong>O rótulo e o extrato discordam.</strong> O pedido está marcado como{' '}
+          <strong>{pag.label}</strong>, mas pelos recebimentos lançados ele é <strong>{statusDoExtrato}</strong>
+          {saldo > 0 ? ` — ainda faltam R$ ${fmtNum(saldo)}` : ''}. Quem manda no financeiro é o extrato; corrija o
+          rótulo ou lance o recebimento que falta.
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
         <Card className="p-4 lg:col-span-2">

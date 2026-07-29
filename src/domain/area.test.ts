@@ -1,0 +1,162 @@
+import { describe, it, expect } from 'vitest'
+import { areaItem, areaMedida, comprimentoTotal, fmtComprimento, round2, totalTelhas, validarComprimento } from './area'
+
+// Este módulo não tinha teste NENHUM — e é a base de tudo que vira dinheiro e
+// material: metro linear (venda), área (produção/consumo/peso) e o arredondamento
+// que todo o resto usa. Foi aqui que já saiu orçamento subfaturado uma vez.
+
+describe('round2 — meio centavo sempre pra cima, em qualquer magnitude', () => {
+  it('sobe o meio centavo independente do tamanho do número', () => {
+    // 8,165 descia pra 8,16 com o EPSILON relativo: o erro dependia da magnitude.
+    expect(round2(1.005)).toBe(1.01)
+    expect(round2(2.675)).toBe(2.68)
+    expect(round2(8.165)).toBe(8.17)
+    expect(round2(1234.565)).toBe(1234.57)
+    expect(round2(99999.005)).toBe(99999.01)
+  })
+
+  it('não sobe o que está abaixo do meio centavo', () => {
+    expect(round2(1.0049999)).toBe(1)
+    expect(round2(2.674)).toBe(2.67)
+    expect(round2(0.004)).toBe(0)
+  })
+
+  it('trata negativo afastando do zero (Math.round sozinho puxa pro +∞)', () => {
+    expect(round2(-1.005)).toBe(-1.01)
+    expect(round2(-8.165)).toBe(-8.17)
+    expect(round2(-2.674)).toBe(-2.67)
+  })
+
+  it('valor inválido vira 0 em vez de NaN contaminando a conta', () => {
+    expect(round2(NaN)).toBe(0)
+    expect(round2(Infinity)).toBe(0)
+  })
+
+  it('é idempotente — arredondar duas vezes não muda', () => {
+    for (const v of [1.005, 8.165, 33.333, 0.015, 1234.565]) {
+      expect(round2(round2(v))).toBe(round2(v))
+    }
+  })
+})
+
+describe('comprimentoTotal — a unidade de VENDA', () => {
+  it('soma quantidade × comprimento, sem largura nenhuma', () => {
+    // O caso que o Rodrigo conferiu na mão e pegou o erro:
+    // "somei 12x 3,23 deu 38.76 + 2,44 + 9 = 50,20"
+    expect(comprimentoTotal([
+      { quantidade: 12, comprimento_m: 3.23 },
+      { quantidade: 1, comprimento_m: 2.44 },
+      { quantidade: 1, comprimento_m: 9 },
+    ])).toBe(50.2)
+
+    // E a soma com 2 peças de 2,44 fecha em 52,64 — confere na mão também.
+    expect(comprimentoTotal([
+      { quantidade: 12, comprimento_m: 3.23 },
+      { quantidade: 2, comprimento_m: 2.44 },
+      { quantidade: 1, comprimento_m: 9 },
+    ])).toBe(52.64)
+  })
+
+  it('não acumula erro somando muitas medidas', () => {
+    expect(comprimentoTotal(Array.from({ length: 300 }, () => ({ quantidade: 1, comprimento_m: 0.1 })))).toBe(30)
+    expect(comprimentoTotal(Array.from({ length: 100 }, () => ({ quantidade: 3, comprimento_m: 1.11 })))).toBe(333)
+  })
+
+  it('ignora medida inválida em vez de devolver NaN', () => {
+    expect(comprimentoTotal([
+      { quantidade: 10, comprimento_m: 2 },
+      { quantidade: 0, comprimento_m: 5 },
+      { quantidade: -3, comprimento_m: 5 },
+      { quantidade: 2, comprimento_m: Number.NaN },
+    ])).toBe(20)
+  })
+
+  it('lista vazia é 0, não NaN', () => {
+    expect(comprimentoTotal([])).toBe(0)
+  })
+})
+
+describe('areaItem — a unidade de PRODUÇÃO', () => {
+  it('golden test do plano: 6 × 4,85 com largura 1,00 = 29,10 m²', () => {
+    expect(areaItem([{ quantidade: 6, comprimento_m: 4.85 }], 1)).toBe(29.1)
+  })
+
+  it('soma cru e arredonda UMA vez (não multiplica o erro por medida)', () => {
+    // 10 medidas de 1,005 m²: somando arredondado dava 10,10; o certo é 10,05.
+    const dez = Array.from({ length: 10 }, () => ({ quantidade: 1, comprimento_m: 1.005 }))
+    expect(areaItem(dez, 1)).toBe(10.05)
+  })
+
+  it('largura especial (cm) vence a largura útil do produto', () => {
+    expect(areaMedida({ quantidade: 2, comprimento_m: 3, largura_especial_cm: 50 }, 1)).toBe(3)
+    expect(areaItem([{ quantidade: 2, comprimento_m: 3, largura_especial_cm: 50 }], 1)).toBe(3)
+  })
+
+  it('largura útil menor reduz a área proporcionalmente', () => {
+    expect(areaItem([{ quantidade: 10, comprimento_m: 5 }], 0.98)).toBe(49)
+  })
+
+  it('metro linear NÃO muda com a largura, área MUDA — a distinção que já custou caro', () => {
+    const medidas = [{ quantidade: 10, comprimento_m: 3 }]
+    expect(comprimentoTotal(medidas)).toBe(30)
+    expect(areaItem(medidas, 1)).toBe(30)
+    expect(areaItem(medidas, 0.98)).toBe(29.4)
+    expect(comprimentoTotal(medidas)).toBe(30) // segue 30 — largura não entra
+  })
+})
+
+describe('totalTelhas', () => {
+  it('soma as peças', () => {
+    expect(totalTelhas([{ quantidade: 12, comprimento_m: 3 }, { quantidade: 2, comprimento_m: 2 }])).toBe(14)
+  })
+  it('vazio é 0', () => {
+    expect(totalTelhas([])).toBe(0)
+  })
+})
+
+describe('validarComprimento', () => {
+  it('passa dentro dos dois limites', () => {
+    expect(validarComprimento(8, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 })).toEqual({ ok: true })
+  })
+
+  it('barra acima do limite do PRODUTO', () => {
+    expect(validarComprimento(13, { comprimento_max_produto_m: 12 })).toEqual({
+      ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 12,
+    })
+  })
+
+  it('barra o que não cabe na maior carroceria ATIVA', () => {
+    expect(validarComprimento(10, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 })).toEqual({
+      ok: false, motivo: 'EXCEDE_FROTA', limite_m: 9,
+    })
+  })
+
+  it('o limite do produto tem prioridade sobre o da frota', () => {
+    expect(validarComprimento(15, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 }).ok).toBe(false)
+    expect(validarComprimento(15, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 })).toMatchObject({
+      motivo: 'EXCEDE_PRODUTO',
+    })
+  })
+
+  it('exatamente no limite passa (limite é máximo, não exclusivo)', () => {
+    expect(validarComprimento(12, { comprimento_max_produto_m: 12 })).toEqual({ ok: true })
+    expect(validarComprimento(9, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 })).toEqual({ ok: true })
+  })
+
+  it('sem frota cadastrada, só o limite do produto vale', () => {
+    expect(validarComprimento(30, { comprimento_max_produto_m: 40, maior_carroceria_ativa_m: null })).toEqual({ ok: true })
+  })
+})
+
+describe('fmtComprimento — o "5,40" que a produção precisa ver', () => {
+  it('sempre 2 casas com vírgula', () => {
+    expect(fmtComprimento(5.4)).toBe('5,40')
+    expect(fmtComprimento(3)).toBe('3,00')
+    expect(fmtComprimento(2.234)).toBe('2,23')
+  })
+  it('vazio quando não há número', () => {
+    expect(fmtComprimento(null)).toBe('')
+    expect(fmtComprimento(undefined)).toBe('')
+    expect(fmtComprimento(Number.NaN)).toBe('')
+  })
+})

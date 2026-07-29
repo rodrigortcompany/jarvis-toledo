@@ -8,9 +8,27 @@ export interface Medida {
   largura_especial_cm?: number | null
 }
 
-/** Arredonda para 2 casas (half-up), estável para valores monetários/área. */
+/**
+ * Arredonda para 2 casas, meio-centavo SEMPRE para cima (half-up, afastando do
+ * zero) — a regra que qualquer pessoa espera ao conferir uma conta.
+ *
+ * ⚠️ Por que não é `Math.round((x + EPSILON) * 100)`, como era antes:
+ * `Number.EPSILON` é relativo ao número 1. Em valores maiores ele fica pequeno
+ * demais para corrigir o ruído binário, e o arredondamento virava LOTERIA POR
+ * MAGNITUDE: 1,005 e 2,675 subiam certo, mas **8,165 descia para 8,16**. Em
+ * dinheiro isso é meio centavo indo pro lado errado sem explicação.
+ *
+ * A tolerância fixa de 1e-9 (um bilionésimo) corrige o ruído de representação
+ * sem alcançar nenhum valor que alguém digite: 1,0049999 continua descendo
+ * para 1,00.
+ *
+ * O sinal é tratado à parte porque `Math.round(-100.5)` devolve -100 (arredonda
+ * para +∞), o que faria -1,005 virar -1,00 enquanto +1,005 vira +1,01.
+ */
 export function round2(x: number): number {
-  return Math.round((x + Number.EPSILON) * 100) / 100
+  if (!Number.isFinite(x)) return 0
+  const sinal = x < 0 ? -1 : 1
+  return (sinal * Math.round(Math.abs(x) * 100 + 1e-9)) / 100
 }
 
 /** Área de uma medida: quantidade × comprimento × largura (m). */
@@ -19,9 +37,19 @@ export function areaMedida(m: Medida, larguraUtilM: number): number {
   return round2(m.quantidade * m.comprimento_m * largura)
 }
 
-/** Área total de um item: soma das medidas. */
+/**
+ * Área total de um item: soma das medidas.
+ *
+ * ⚠️ Soma CRU e arredonda UMA vez. Antes somava as medidas já arredondadas, e o
+ * erro multiplicava: 10 medidas de 1,005 m² viravam 10,10 m² em vez de 10,05 —
+ * meio por cento a mais de material planejado, por linha de pedido. Arredondar
+ * só na ponta é a diferença entre erro de exibição e erro de conta.
+ */
 export function areaItem(medidas: Medida[], larguraUtilM: number): number {
-  const total = medidas.reduce((acc, m) => acc + areaMedida(m, larguraUtilM), 0)
+  const total = medidas.reduce((acc, m) => {
+    const largura = m.largura_especial_cm != null ? m.largura_especial_cm / 100 : larguraUtilM
+    return acc + m.quantidade * m.comprimento_m * largura
+  }, 0)
   return round2(total)
 }
 
