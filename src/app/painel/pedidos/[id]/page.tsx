@@ -63,11 +63,16 @@ export default async function PedidoDetalhePage({
        valor_produtos, valor_frete, valor_total, observacoes,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf, cep),
-       vendedor:vendedor_id(nome)`,
+       vendedor:vendedor_id(nome),
+       liberador:liberado_por(nome)`,
     )
     .eq('id', id)
     .maybeSingle()
   if (!pedido) notFound()
+
+  // Nome de quem liberou (o embed devolve objeto ou array, conforme a relação).
+  const lib = (pedido as unknown as { liberador?: { nome?: string } | { nome?: string }[] | null }).liberador
+  const liberadorNome = Array.isArray(lib) ? lib[0]?.nome ?? null : lib?.nome ?? null
 
   const [{ data: itensData }, { data: opsData }, { data: pagData }] = await Promise.all([
     db()
@@ -259,7 +264,13 @@ export default async function PedidoDetalhePage({
         <Card className="p-4">
           <h2 className="font-semibold mb-1">Liberação do financeiro</h2>
           {pedido.liberado_em ? (
-            <p className="text-sm font-medium text-green-700">✓ Liberado para produção.</p>
+            // QUEM liberou fica na tela, não só no log. Liberar é assumir que o
+            // dinheiro entrou: sem o nome, a responsabilidade some e a pergunta
+            // "quem mandou produzir isso?" vira investigação no banco.
+            <p className="text-sm font-medium text-green-700">
+              ✓ Liberado para produção
+              {liberadorNome ? ` por ${liberadorNome}` : ''} · {fmtData(pedido.liberado_em, true)}
+            </p>
           ) : (
             <>
               <p className="mb-3 text-sm text-amber-800">

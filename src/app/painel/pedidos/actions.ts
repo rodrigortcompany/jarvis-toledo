@@ -515,7 +515,7 @@ export async function liberarPedido(formData: FormData): Promise<void> {
 
   const { data: pedido } = await db()
     .from('toledo_pedidos')
-    .select('id, numero, status_pagamento, liberado_em')
+    .select('id, numero, status_pagamento, liberado_em, valor_total')
     .eq('id', pedido_id)
     .maybeSingle()
   if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
@@ -547,18 +547,35 @@ export async function liberarPedido(formData: FormData): Promise<void> {
     depois: { liberado_em: 'agora', por: perfil.user_id },
   })
 
-  // A liberação é o último gate: se já está PAGO, a produção começa agora.
+  // LIBERAR É A DECISÃO HUMANA — e ela manda.
+  //
+  // Antes só disparava a produção `if (status_pagamento === 'PAGO')`, e isso
+  // contradizia o próprio desenho: a liberação existe porque "só PAGO não
+  // basta", ou seja, é a pessoa do financeiro confirmando que o dinheiro
+  // entrou. Exigir PAGO EM CIMA disso inverte o sentido — quem recebe entrada
+  // e decide produzir ficava travado sem entender por quê (caso real do Rodrigo
+  // com o pedido 10007: R$ 1.000 de entrada, liberado, e nada caiu no PCP).
+  //
+  // O gate automático continua: quitar o pedido dispara a produção sozinho.
+  // Aqui é o caminho manual, e quem liberou assume — fica no log.
   let extra = ''
-  if (pedido.status_pagamento === 'PAGO') {
-    const r = await gerarOrdensProducao(pedido_id, perfil, {})
-    if (r.ok) {
-      revalidatePath('/painel/pcp')
-      extra = ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
-    } else if (!r.jaExiste) {
-      extra = ` ⚠️ Produção não iniciou: ${r.motivo}`
+  const r = await gerarOrdensProducao(pedido_id, perfil, {})
+  if (r.ok) {
+    revalidatePath('/painel/pcp')
+    extra = ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
+    if (pedido.status_pagamento !== 'PAGO') {
+      extra += ` Atenção: o pagamento está ${pedido.status_pagamento} — você liberou assumindo o saldo.`
     }
-  } else {
-    extra = ` Aguardando pagamento (${pedido.status_pagamento}) para entrar na produção.`
+  } else if (!r.jaExiste) {
+    extra = ` ⚠️ Produção não iniciou: ${r.motivo}`
+  }
+
+  // Pedido de valor ZERO é erro de cadastro (item sem preço), não caso de uso:
+  // ele nunca fica PAGO (statusPagamento exige total > 0), então some do
+  // financeiro e trava. Produz, mas avisa alto — senão a fábrica entrega e
+  // ninguém sabe quanto cobrar.
+  if (Number(pedido.valor_total ?? 0) <= 0) {
+    extra += ' ⚠️ Este pedido está com VALOR ZERO — preencha o preço dos itens, senão ele não fecha no financeiro.'
   }
 
   revalidatePath('/painel/crm')
