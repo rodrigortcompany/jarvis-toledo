@@ -3,6 +3,7 @@
 // período, e placeholder "No galpão" (Fase 3). m² é a moeda universal.
 // Exportação Excel/PDF: fase futura — registrada em IDEIAS_FUTURAS.md.
 
+import { redirect } from 'next/navigation'
 import { db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Input, Kpi, Label, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
 import {
@@ -65,7 +66,13 @@ export default async function RelatoriosPage({
 }: {
   searchParams: Promise<{ de?: string; ate?: string }>
 }) {
-  await exigirPapel('pcp', 'financeiro')
+  // try/catch obrigatório: sem ele o AcessoNegado sobe como erro e a pessoa vê
+  // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
+  try {
+    await exigirPapel('pcp', 'financeiro')
+  } catch {
+    redirect('/sem-acesso')
+  }
   const sp = await searchParams
   const de = dataURLValida(sp.de, inicioMesSP())
   const ate = dataURLValida(sp.ate, diaSP())

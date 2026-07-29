@@ -2,6 +2,7 @@
 // (paridade print 088), custo médio × referência, movimentação manual
 // (ENTRADA/AJUSTE), consumo teórico por período e histórico de movimentações.
 
+import { redirect } from 'next/navigation'
 import { db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Input, Kpi, Label, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { registrarMovimentacao } from '@/app/painel/estoque/actions'
@@ -65,7 +66,13 @@ export default async function EstoquePage({
 }: {
   searchParams: Promise<{ erro?: string; ok?: string; de?: string; ate?: string }>
 }) {
-  await exigirPapel('pcp')
+  // try/catch obrigatório: sem ele o AcessoNegado sobe como erro e a pessoa vê
+  // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
+  try {
+    await exigirPapel('pcp')
+  } catch {
+    redirect('/sem-acesso')
+  }
   const sp = await searchParams
   const de = dataURLValida(sp.de, inicioMesSP())
   const ate = dataURLValida(sp.ate, diaSP())

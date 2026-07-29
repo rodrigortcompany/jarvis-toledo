@@ -2,6 +2,7 @@
 // agrupa com src/domain/kanban.ts (puro, testado) e entrega ao board client.
 // KPIs retratam o TODO (não mudam com filtro — comportamento do original, §8.2).
 
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { db, exigirPapel, fmtNum } from '@/lib/data'
 import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
@@ -120,7 +121,15 @@ export default async function PcpPage({
 }: {
   searchParams: Promise<{ q?: string; data?: string; tipo?: string }>
 }) {
-  const { perfil } = await exigirPapel('pcp', 'producao')
+  // try/catch obrigatório: sem ele o AcessoNegado sobe como erro e a pessoa vê
+  // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
+  let perfilCtx
+  try {
+    perfilCtx = await exigirPapel('pcp', 'producao')
+  } catch {
+    redirect('/sem-acesso')
+  }
+  const { perfil } = perfilCtx
   const podeGerenciar = perfil.papel !== 'producao' // producao só move status (spec §1)
   const sp = await searchParams
   const hoje = hojeSP()

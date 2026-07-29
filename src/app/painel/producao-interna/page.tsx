@@ -11,6 +11,7 @@
 // geração da OP já gravou (mesma receita, mesma explosão). Recalcular por fora
 // criaria uma segunda verdade que dia desanda.
 
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { db, exigirPapel, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
@@ -44,7 +45,13 @@ export default async function ProducaoInternaPage({
 }: {
   searchParams: Promise<{ dias?: string }>
 }) {
-  await exigirPapel('pcp')
+  // try/catch obrigatório: sem ele o AcessoNegado sobe como erro e a pessoa vê
+  // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
+  try {
+    await exigirPapel('pcp')
+  } catch {
+    redirect('/sem-acesso')
+  }
   const sp = await searchParams
   const hoje = hojeSP()
 

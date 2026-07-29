@@ -7,6 +7,7 @@
 // ADMIN-ONLY: auditoria completa mostra o que cada pessoa fez. Não é tela de
 // operação, é tela de dono.
 
+import { redirect } from 'next/navigation'
 import { db, exigirPapel, fmtData } from '@/lib/data'
 import { Badge, Card, Input, PageHeader, Select, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
 import { AREAS, areaDaAcao, descreverMudanca, rotuloAcao, type AreaAuditoria } from '@/domain/auditoria'
@@ -41,7 +42,15 @@ export default async function LogPage({
 }) {
   // ADMIN-ONLY. ⚠️ Precisa ser exigirPapel('admin'): sem argumento, a checagem
   // é desligada (`papeis.length > 0`) e QUALQUER usuário logado entraria.
-  await exigirPapel('admin')
+  //
+  // O try/catch não é decoração: sem ele o AcessoNegado sobe como erro e a pessoa
+  // vê uma PÁGINA EM BRANCO em vez de "sem acesso". Descoberto testando com a
+  // vendedora — o dado não vazava, mas ela ficava sem entender o que aconteceu.
+  try {
+    await exigirPapel('admin')
+  } catch {
+    redirect('/sem-acesso')
+  }
   const sp = await searchParams
 
   const pagina = Math.max(1, Number(sp.pagina) || 1)
