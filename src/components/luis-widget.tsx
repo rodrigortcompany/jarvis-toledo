@@ -136,7 +136,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
           aria-label="Abrir o Luís (assistente)"
           className="luis-fab group fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl ring-1 ring-black/10 transition hover:scale-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-verde/40 print:hidden"
         >
-          <MascoteLuis className="h-9 w-9" emFundoEscuro />
+          <MascoteLuis className="h-10 w-10 rounded-full" />
           <span className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-ouro ring-2 ring-white" />
         </button>
       )}
@@ -147,7 +147,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
           {/* Cabeçalho */}
           <header className="luis-head flex items-center gap-3 px-4 py-3 text-white">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/25">
-              <MascoteLuis className="h-8 w-8" emFundoEscuro />
+              <MascoteLuis className="h-8 w-8 rounded-full" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-bold leading-tight">Luís</p>
@@ -166,7 +166,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
               <div className="space-y-3">
                 <div className="flex gap-2">
                   <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-verde text-white">
-                    <MascoteLuis className="h-6 w-6" emFundoEscuro compacto />
+                    <MascoteLuis className="h-6 w-6 rounded-full" />
                   </span>
                   <div className="rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-sm text-gray-700 shadow-sm">
                     Oi{nome ? `, ${nome}` : ''}! Sou o <b>Luís</b>. Pergunta sobre pedidos, produção, máquinas, estoque ou funil que eu busco os dados do sistema pra você.
@@ -194,7 +194,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
               ) : (
                 <div key={idx} className="flex gap-2">
                   <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-verde text-white">
-                    <MascoteLuis className="h-6 w-6" emFundoEscuro compacto />
+                    <MascoteLuis className="h-6 w-6 rounded-full" />
                   </span>
                   <div className="max-w-[82%]">
                     <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-sm text-gray-700 shadow-sm">{m.texto}</div>
@@ -226,7 +226,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
             {carregando && (
               <div className="flex gap-2">
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-verde text-white">
-                  <MascoteLuis className="h-6 w-6" emFundoEscuro compacto />
+                  <MascoteLuis className="h-6 w-6 rounded-full" />
                 </span>
                 <div className="flex items-center gap-1 rounded-2xl rounded-tl-sm bg-white px-4 py-3 shadow-sm">
                   <span className="luis-dot" />
