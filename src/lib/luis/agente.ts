@@ -23,6 +23,12 @@ export type RespostaLuis = {
   resposta: string
   ferramentas: string[]
   erro?: 'sem_chave' | 'api' | 'limite'
+  /**
+   * Rascunho pronto para abrir na TELA (preparar_orcamento). Vai junto da
+   * resposta para o widget oferecer o botão "abrir preenchido" — o Luís não
+   * grava nada, quem cria é a pessoa.
+   */
+  rascunho?: unknown
 }
 
 // Formato de mensagem da Chat Completions (só o que consumimos).
@@ -75,8 +81,13 @@ function systemPrompt(perfil: Perfil): string {
     '- PERGUNTA (quanto, quem, quando, qual, cadê): responda no PRÓPRIO CHAT, com o',
     '  número e a conclusão. Exemplo: "para a semana que vem você vai precisar de 533',
     '  peças de EPS 30. Te ajudo em algo mais?"',
-    '- PEDIDO DE CADASTRO (criar orçamento, lead, cliente): você NÃO grava nada. Explique',
-    '  o que entendeu e diga que vai montar na tela para a pessoa conferir e confirmar.',
+    '- PEDIDO DE ORÇAMENTO ("crie um orçamento pra fulano de 10 telhas de 2,23"):',
+    '  chame preparar_orcamento passando o que foi dito, SEM converter medida — a',
+    '  conversão é feita lá, com as regras da fábrica. Depois CONFIRME EM VOZ o que',
+    '  entendeu (cliente, medidas, produto), avise o que foi interpretado e o que',
+    '  falta, e diga que vai abrir preenchido na tela. NUNCA diga que criou: você não',
+    '  criou nada, quem cria é a pessoa clicando.',
+    '- Outros cadastros (cliente, pedido, mover OP): você não faz. Diga em qual tela é.',
     '',
     '## Como o Toledo OS funciona (fatos, não suposições)',
     '',
@@ -178,6 +189,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
   }))
 
   const usadas: string[] = []
+  let rascunho: unknown
   let tokensIn = 0
   let tokensOut = 0
 
@@ -240,6 +252,9 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
         } catch (e) {
           out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
         }
+        // Guarda o rascunho para a TELA. O modelo escreve a frase; a tela usa o dado.
+        const r = (out as { rascunho_orcamento?: unknown } | null)?.rascunho_orcamento
+        if (r) rascunho = r
         mensagens.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(out) })
       }
       continue // devolve os resultados e pede a próxima volta
@@ -247,7 +262,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
 
     const resposta = (msg.content ?? '').trim() || 'Não consegui montar uma resposta. Pode reformular?'
     await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut })
-    return { resposta, ferramentas: usadas }
+    return { resposta, ferramentas: usadas, ...(rascunho ? { rascunho } : {}) }
   }
 
   const resposta = 'Consultei bastante coisa mas não fechei a resposta. Pode reformular de um jeito mais direto?'

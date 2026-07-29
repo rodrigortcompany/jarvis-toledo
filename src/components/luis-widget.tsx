@@ -3,10 +3,18 @@
 // "Bonequinho Luís" (ADENDO A5) — chat interno flutuante do Toledo OS.
 // Client Component (precisa de estado/interação). Fala com /api/luis.
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { cls } from '@/components/ui'
 
+/**
+ * Leva o rascunho para a tela sem gravar nada no banco: guarda no sessionStorage
+ * e navega. O CRM lê, preenche o formulário e a PESSOA confirma — que é a regra
+ * do Rodrigo ("ir preenchendo na TELA após a pessoa confirmar").
+ */
+const CHAVE_RASCUNHO = 'toledo:rascunho-orcamento'
+
 type Papel = 'user' | 'luis'
-type Msg = { de: Papel; texto: string; ferramentas?: string[] }
+type Msg = { de: Papel; texto: string; ferramentas?: string[]; rascunho?: unknown }
 
 const SUGESTOES = [
   'Resumo de hoje',
@@ -45,6 +53,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
   const [gravando, setGravando] = useState(false)
   const [transcrevendo, setTranscrevendo] = useState(false)
   const [avisoAudio, setAvisoAudio] = useState<string | null>(null)
+  const router = useRouter()
   const gravadorRef = useRef<MediaRecorder | null>(null)
   const pedacosRef = useRef<Blob[]>([])
 
@@ -124,7 +133,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
         body: JSON.stringify({ mensagens: payload }),
       })
       const data = await r.json().catch(() => ({ resposta: 'Tive um problema para responder agora.' }))
-      setMsgs((m) => [...m, { de: 'luis', texto: data.resposta ?? '—', ferramentas: data.ferramentas }])
+      setMsgs((m) => [...m, { de: 'luis', texto: data.resposta ?? '—', ferramentas: data.ferramentas, rascunho: data.rascunho }])
     } catch {
       setMsgs((m) => [...m, { de: 'luis', texto: 'Sem conexão com o serviço agora. Tenta de novo.' }])
     } finally {
@@ -203,6 +212,23 @@ export default function LuisWidget({ nome }: { nome?: string }) {
                   </span>
                   <div className="max-w-[82%]">
                     <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-sm text-gray-700 shadow-sm">{m.texto}</div>
+                    {m.rascunho != null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            window.sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(m.rascunho))
+                          } catch {
+                            // sem sessionStorage a tela abre vazia — melhor que travar aqui
+                          }
+                          setAberto(false)
+                          router.push('/painel/crm?rascunho=1')
+                        }}
+                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-verde px-3 py-2 text-sm font-bold text-white transition hover:bg-verde-escuro"
+                      >
+                        Abrir preenchido no orçamento →
+                      </button>
+                    )}
                     {m.ferramentas && m.ferramentas.length > 0 && (
                       <p className="mt-1 pl-1 text-[10px] text-gray-400">consultou: {Array.from(new Set(m.ferramentas)).join(', ')}</p>
                     )}

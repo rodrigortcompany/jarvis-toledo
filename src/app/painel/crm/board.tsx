@@ -159,7 +159,7 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
 
       {/* Toolbar */}
       <div className="mb-4 flex items-center justify-between gap-3">
-        <Btn type="button" variante="primario" onClick={() => setNovo(true)} disabled={pendente}>
+        <Btn type="button" variante="primario" onClick={() => setNovo(true)} disabled={pendente} data-novo-lead>
           + Novo lead
         </Btn>
         <span className="hidden text-xs text-gray-400 sm:inline">

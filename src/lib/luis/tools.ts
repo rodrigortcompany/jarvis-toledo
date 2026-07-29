@@ -8,6 +8,7 @@ import { db } from '@/lib/data'
 import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
 import { casaMaterial, montarPlanoInterno, type ConsumoDeOP } from '@/domain/producao-interna'
 import { dataPorExtenso } from '@/domain/entrega'
+import { montarRascunho, resumoDoRascunho } from '@/domain/rascunho-orcamento'
 import { ESCOPO_FERRAMENTAS, papelPodeUsar } from '@/domain/luis-permissoes'
 
 // ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
@@ -345,6 +346,75 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       const { data, error } = await q.limit(100)
       if (error) return { erro: error.message }
       return { pessoas: data ?? [] }
+    },
+  },
+
+  // ── Preparar orçamento para a TELA (não grava) ──────────────────────────
+  // Rodrigo: "a IA cria NA TELA pra ela" e "ir preenchendo na TELA após a pessoa
+  // confirmar". Esta ferramenta RESOLVE o ditado e devolve os campos; quem cria é
+  // a pessoa, clicando. O orçamento continua passando pelas travas da tela
+  // (alçada, valor mínimo, cascata) em vez de ganhar um segundo caminho.
+  preparar_orcamento: {
+    def: {
+      name: 'preparar_orcamento',
+      description:
+        'Prepara um RASCUNHO de orçamento a partir do que a pessoa ditou, para abrir preenchido na tela. NÃO cria nada no sistema. Use quando pedirem "crie um orçamento", "monta um orçamento pra fulano", "faz um orçamento de X telhas". Passe o que a pessoa falou; o que faltar a tela pede.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          nome_cliente: { type: 'string', description: 'Nome do cliente ou do lead, como foi dito.' },
+          telefone: { type: 'string', description: 'Telefone/WhatsApp em qualquer formato.' },
+          cidade: { type: 'string' },
+          descricao_produto: {
+            type: 'string',
+            description: 'O produto como foi dito, ex.: "sanduíche termoacústica sem pintura", "telha simples".',
+          },
+          espessura_mm: { type: 'number', description: 'EPS em mm (30 ou 50), se disser.' },
+          itens: {
+            type: 'array',
+            description: 'Medidas ditadas. Passe EXATAMENTE como falado, sem converter — a conversão é feita aqui.',
+            items: {
+              type: 'object',
+              properties: {
+                quantidade: { type: 'string', description: 'Ex.: "10", "dez telhas".' },
+                comprimento: { type: 'string', description: 'Ex.: "2,23", "2.23 cm", "seis metros".' },
+              },
+            },
+          },
+        },
+        required: ['itens'],
+      },
+    },
+    executar: async (i) => {
+      // Cliente já cadastrado? Só sugere quando o nome casa de forma clara.
+      let clienteId: string | null = null
+      let clienteAchado: string | null = null
+      const nome = s(i.nome_cliente)
+      if (nome) {
+        const { data } = await db().from('toledo_clientes').select('id, nome').ilike('nome', `%${nome}%`).limit(2)
+        if (data?.length === 1) {
+          clienteId = data[0].id as string
+          clienteAchado = data[0].nome as string
+        }
+      }
+
+      const rascunho = montarRascunho({
+        nome,
+        telefone: s(i.telefone),
+        cidade: s(i.cidade),
+        cliente_id: clienteId,
+        descricaoProduto: s(i.descricao_produto),
+        espessura_mm: n(i.espessura_mm) ?? null,
+        itens: Array.isArray(i.itens) ? (i.itens as { quantidade?: unknown; comprimento?: unknown }[]) : [],
+      })
+
+      return {
+        rascunho_orcamento: rascunho,
+        resumo: resumoDoRascunho(rascunho),
+        ...(clienteAchado ? { cliente_ja_cadastrado: clienteAchado } : {}),
+        instrucao_para_voce:
+          'Confirme em voz o que você entendeu (cliente, medidas, produto), avise o que foi INTERPRETADO e o que está faltando. Diga que o orçamento vai abrir preenchido na tela para ela conferir e criar. NÃO diga que criou — você não criou.',
+      }
     },
   },
 

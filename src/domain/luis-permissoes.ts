@@ -35,6 +35,7 @@ export const ESCOPO_FERRAMENTAS: Record<string, PapelLuis[]> = {
   catalogo_produtos: ['pcp', 'vendedor', 'financeiro'],
   cores_precos: ['pcp', 'vendedor', 'financeiro'],
   funil_crm: ['vendedor', 'pcp', 'financeiro'],
+  preparar_orcamento: ['vendedor', 'pcp', 'financeiro'],
 
   // Só do dono
   equipe: ['admin'],
