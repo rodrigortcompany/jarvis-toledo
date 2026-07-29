@@ -133,7 +133,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
       {!aberto && (
         <button
           onClick={() => setAberto(true)}
-          aria-label="Abrir o Luís (assistente)"
+          aria-label="Abrir o Luizinho (assistente)"
           className="luis-fab group fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl ring-1 ring-black/10 transition hover:scale-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-verde/40 print:hidden"
         >
           <MascoteLuis className="h-10 w-10 rounded-full" />
@@ -150,8 +150,8 @@ export default function LuisWidget({ nome }: { nome?: string }) {
               <MascoteLuis className="h-8 w-8 rounded-full" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-bold leading-tight">Luís</p>
-              <p className="text-[11px] text-white/70 leading-tight">Assistente do Toledo OS · só leitura</p>
+              <p className="font-bold leading-tight">Luizinho</p>
+              <p className="text-[11px] text-white/70 leading-tight">Assistente do Toledo OS</p>
             </div>
             <button onClick={() => setAberto(false)} aria-label="Fechar" className="rounded-md p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -169,7 +169,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
                     <MascoteLuis className="h-6 w-6 rounded-full" />
                   </span>
                   <div className="rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-sm text-gray-700 shadow-sm">
-                    Oi{nome ? `, ${nome}` : ''}! Sou o <b>Luís</b>. Pergunta sobre pedidos, produção, máquinas, estoque ou funil que eu busco os dados do sistema pra você.
+                    Oi{nome ? `, ${nome}` : ''}! Sou o <b>Luizinho</b>. Pergunta sobre pedidos, produção, máquinas, estoque ou funil que eu busco os dados do sistema pra você.
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5 pl-10">
@@ -255,7 +255,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
               type="button"
               onClick={alternarGravacao}
               disabled={carregando || transcrevendo}
-              aria-label={gravando ? 'Parar gravação' : 'Falar com o Luís'}
+              aria-label={gravando ? 'Parar gravação' : 'Falar com o Luizinho'}
               title={gravando ? 'Parar e transcrever' : 'Falar em vez de digitar'}
               className={cls(
                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-40',
@@ -277,7 +277,7 @@ export default function LuisWidget({ nome }: { nome?: string }) {
               ref={inputRef}
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
-              placeholder={gravando ? 'Gravando… toque no microfone pra parar' : transcrevendo ? 'Transcrevendo…' : 'Pergunte ao Luís…'}
+              placeholder={gravando ? 'Gravando… toque no microfone pra parar' : transcrevendo ? 'Transcrevendo…' : 'Pergunte ao Luizinho…'}
               disabled={carregando}
               className="flex-1 rounded-full border border-gray-300 bg-gray-50 px-3.5 py-2 text-sm focus:border-verde focus:bg-white focus:outline-none focus:ring-2 focus:ring-verde/30 disabled:opacity-60"
             />

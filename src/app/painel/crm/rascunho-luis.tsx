@@ -70,7 +70,7 @@ export function RascunhoLuis() {
     <Card className="mb-6 border-verde/40 bg-verde/[0.04] p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold uppercase tracking-wide text-verde-escuro">
-          🤵 Rascunho do Luís — confira antes de criar
+          🤵 Rascunho do Luizinho — confira antes de criar
         </h2>
         <button type="button" onClick={descartar} className="text-xs font-semibold text-gray-500 hover:text-gray-800">
           descartar
@@ -144,7 +144,7 @@ export function RascunhoLuis() {
       {r.faltando.length > 0 && (
         <p className="mt-3 text-sm text-gray-600">
           Falta preencher: <strong className="text-grafite">{r.faltando.join(', ')}</strong>. Use o formulário abaixo —
-          o Luís não inventa o que não foi dito.
+          o Luizinho não inventa o que não foi dito.
         </p>
       )}
 

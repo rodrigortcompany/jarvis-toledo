@@ -40,7 +40,7 @@ export function MascoteLuis({
       src={arte.src}
       width={arte.tamanho}
       height={arte.tamanho}
-      alt="Luís, assistente do Toledo OS"
+      alt="Luizinho, assistente do Toledo OS"
       className={className}
       draggable={false}
     />

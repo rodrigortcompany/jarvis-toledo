@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     ;({ perfil } = await exigirPapel('pcp', 'producao', 'logistica', 'vendedor', 'financeiro'))
   } catch (e) {
     if (e instanceof AcessoNegado) {
-      return NextResponse.json({ resposta: 'Seu perfil não tem acesso ao Luís.', ferramentas: [] }, { status: 403 })
+      return NextResponse.json({ resposta: 'Seu perfil não tem acesso ao Luizinho.', ferramentas: [] }, { status: 403 })
     }
     throw e
   }
