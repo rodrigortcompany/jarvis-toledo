@@ -33,7 +33,12 @@ export default async function NovoPedidoPage({
       ? db().from('toledo_negocios').select('cliente_id, contato_nome, contato_telefone, cidade').eq('id', negocioId).maybeSingle()
       : Promise.resolve({ data: null }),
     negocioId
-      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_m2, desconto_pct').eq('negocio_id', negocioId).order('created_at')
+      // ⚠️ `preco_metro`, NÃO `preco_m2`. A coluna foi renomeada quando a venda
+      // virou METRO LINEAR (migration 024) e esta query ficou pedindo a antiga:
+      // o PostgREST erra a consulta INTEIRA, `data` volta null e o pedido nascia
+      // SEM MEDIDAS E SEM PREÇO — a vendedora redigitava tudo, e quando não
+      // redigitava saía pedido de valor ZERO (foi o que travou o 10007).
+      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_metro, desconto_pct').eq('negocio_id', negocioId).order('created_at')
       : Promise.resolve({ data: [] }),
   ])
 
@@ -97,7 +102,7 @@ export default async function NovoPedidoPage({
     produto_id: string | null
     acabamento: string | null
     medidas: unknown
-    preco_m2: number | string | null
+    preco_metro: number | string | null
     desconto_pct: number | string | null
   }[])
     .filter((np) => np.produto_id && produtoAtivo.has(np.produto_id))
@@ -124,7 +129,7 @@ export default async function NovoPedidoPage({
         pintura_face: '' as '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA',
         pintura_cor: '',
         com_filme: false,
-        preco_m2: np.preco_m2 != null ? String(np.preco_m2) : '',
+        preco_m2: np.preco_metro != null ? String(np.preco_metro) : '',
         desconto: np.desconto_pct != null && Number(np.desconto_pct) > 0 ? String(np.desconto_pct) : '',
         observacoes: np.acabamento ?? '',
         medidas,
