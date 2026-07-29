@@ -657,8 +657,15 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         for (const p of ps ?? []) nomes.set(p.user_id as string, p.nome as string)
       }
 
+      // dd/mm/aaaa hh:mm — o Luís repete o que recebe, então a data já sai formatada
+      // daqui. Devolver ISO fazia ele responder "2026-07-23", que ninguém fala.
+      const brDataHora = (iso: string): string => {
+        const [d, h] = String(iso).slice(0, 16).split('T')
+        const [a, m, dia] = d.split('-')
+        return `${dia}/${m}/${a} ${h ?? ''}`.trim()
+      }
       const registros = linhas.map((l) => ({
-        quando: String(l.ts).slice(0, 16).replace('T', ' '),
+        quando: brDataHora(String(l.ts)),
         quem: l.usuario_id ? (nomes.get(l.usuario_id as string) ?? 'desconhecido') : 'Sistema (automático)',
         o_que: rotuloAcao(String(l.acao)),
         area: areaDaAcao(String(l.acao)),
@@ -677,7 +684,7 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         ...(num != null
           ? {
               pedido_numero: num,
-              pedido_criado_em: pedidoCriadoEm ? pedidoCriadoEm.slice(0, 16).replace('T', ' ') : null,
+              pedido_criado_em: pedidoCriadoEm ? brDataHora(pedidoCriadoEm) : null,
               tem_registro_de_criacao: temCriacao,
               ...(temCriacao
                 ? {}
