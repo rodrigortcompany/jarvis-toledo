@@ -559,7 +559,14 @@ export async function liberarPedido(formData: FormData): Promise<void> {
   // O gate automático continua: quitar o pedido dispara a produção sozinho.
   // Aqui é o caminho manual, e quem liberou assume — fica no log.
   let extra = ''
-  const r = await gerarOrdensProducao(pedido_id, perfil, {})
+  // O override existe justamente pra isto: a liberação É a autorização humana.
+  // O gate `podeEntrarFilaPCP` continua exigindo PAGO no caminho AUTOMÁTICO —
+  // aqui a pessoa do financeiro está dizendo "pode produzir", e o motivo fica
+  // gravado com o nome dela.
+  const r = await gerarOrdensProducao(pedido_id, perfil, {
+    override: true,
+    motivoOverride: `Liberado pelo financeiro (${perfil.nome}) — pagamento ${pedido.status_pagamento}.`,
+  })
   if (r.ok) {
     revalidatePath('/painel/pcp')
     extra = ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
