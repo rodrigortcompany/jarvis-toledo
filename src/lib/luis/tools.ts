@@ -7,6 +7,7 @@ import 'server-only'
 import { db } from '@/lib/data'
 import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
 import { casaMaterial, montarPlanoInterno, type ConsumoDeOP } from '@/domain/producao-interna'
+import { dataPorExtenso } from '@/domain/entrega'
 import { ESCOPO_FERRAMENTAS, papelPodeUsar } from '@/domain/luis-permissoes'
 
 // ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
@@ -347,6 +348,77 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
     },
   },
 
+  // ── Cores e preço de pintura ───────────────────────────────────────────
+  // Buraco achado testando em produção: as cores foram importadas na v3.9 mas
+  // NENHUMA ferramenta lia elas. O Luís respondia "não encontrei preço" para uma
+  // cor que está cadastrada — errado e confiante.
+  cores_precos: {
+    def: {
+      name: 'cores_precos',
+      description:
+        'Cores disponíveis e o preço da pintura. Use para "quanto custa pintura eletrostática amarelo", "quais cores tem", "qual cor é mais barata", "tem azul?". Cobre as pré-pintadas (bobina colorida de fábrica) e as eletrostáticas (pintura aplicada, cobrada por m² de face).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          cor: { type: 'string', description: 'Nome ou parte do nome da cor, ex.: "amarelo", "cinza".' },
+          tipo: {
+            type: 'string',
+            enum: ['PP', 'NATURAL', 'ELETROSTATICA'],
+            description: 'PP = pré-pintada · NATURAL = galvalume sem pintura · ELETROSTATICA = pintura aplicada.',
+          },
+        },
+      },
+    },
+    executar: async (i) => {
+      let q = db()
+        .from('toledo_cores')
+        .select('nome, tipo, espessura_mm, preco_adicional_m2, codigo_fornecedor, ral, observacao')
+        .eq('ativo', true)
+        .order('ordem')
+      if (s(i.tipo)) q = q.eq('tipo', s(i.tipo)!)
+      const { data, error } = await q.limit(100)
+      if (error) return { erro: error.message }
+
+      type Cor = {
+        nome: string
+        tipo: string
+        espessura_mm: number | null
+        preco_adicional_m2: number | null
+        codigo_fornecedor: string | null
+        ral: string | null
+        observacao: string | null
+      }
+      let cores = (data ?? []) as unknown as Cor[]
+      const busca = s(i.cor)
+      if (busca) cores = cores.filter((c) => casaMaterial(c.nome, busca))
+      if (cores.length === 0) {
+        return { cores: [], nota: busca ? `Nenhuma cor cadastrada com "${busca}".` : 'Nenhuma cor cadastrada.' }
+      }
+
+      return {
+        cores: cores.map((c) => ({
+          cor: c.nome,
+          tipo:
+            c.tipo === 'ELETROSTATICA'
+              ? 'pintura eletrostática (aplicada)'
+              : c.tipo === 'PP'
+                ? 'pré-pintada (bobina de fábrica)'
+                : 'galvalume natural (sem pintura)',
+          ...(c.tipo === 'ELETROSTATICA'
+            ? {
+                preco_por_m2_de_face: c.preco_adicional_m2 != null ? Number(c.preco_adicional_m2) : null,
+                como_cobra:
+                  'Adicional por m² de face pintada, somado ao preço da telha. Pintar os dois lados cobra as duas áreas.',
+              }
+            : { espessura_da_bobina_mm: c.espessura_mm }),
+          ...(c.codigo_fornecedor ? { codigo_fornecedor: c.codigo_fornecedor } : {}),
+          ...(c.ral ? { ral: c.ral } : {}),
+          ...(c.observacao ? { ressalva: c.observacao } : {}),
+        })),
+      }
+    },
+  },
+
   // ── Logística (existe desde a v2.8 — o prompt dizia que não) ────────────
   logistica_cargas: {
     def: {
@@ -427,7 +499,7 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       return {
         cargas: cargas.map((c) => ({
           status: c.status,
-          data_prevista: c.data_prevista,
+          data_prevista: c.data_prevista ? dataPorExtenso(c.data_prevista) : 'sem data',
           caminhao: c.veiculo ? `${c.veiculo.identificacao}${c.veiculo.placa ? ` (${c.veiculo.placa})` : ''}` : 'sem veículo',
           motorista: c.motorista?.nome ?? 'sem motorista',
           entregas_na_ordem: porCarga.get(c.id) ?? [],
