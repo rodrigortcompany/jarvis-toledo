@@ -26,6 +26,9 @@ export const ESCOPO_FERRAMENTAS: Record<string, PapelLuis[]> = {
   estoque_materiais: ['pcp'],
   necessidade_producao: ['pcp'],
 
+  // Logística
+  logistica_cargas: ['logistica', 'pcp', 'vendedor', 'financeiro'],
+
   // Comercial e pedidos
   buscar_pedidos: ['pcp', 'vendedor', 'financeiro'],
   detalhe_pedido: ['pcp', 'vendedor', 'financeiro'],

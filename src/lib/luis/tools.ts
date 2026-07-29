@@ -347,6 +347,96 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
     },
   },
 
+  // ── Logística (existe desde a v2.8 — o prompt dizia que não) ────────────
+  logistica_cargas: {
+    def: {
+      name: 'logistica_cargas',
+      description:
+        'Cargas/romaneios de entrega: quais pedidos estão em cada carga, o caminhão, o motorista, a data prevista e o status (MONTANDO, CARREGANDO, EM_ROTA, ENTREGUE). Use para "o que sai hoje", "qual caminhão leva o pedido X", "cadê a entrega do fulano", "quantas cargas em rota".',
+      input_schema: {
+        type: 'object',
+        properties: {
+          status: {
+            type: 'string',
+            enum: ['MONTANDO', 'CARREGANDO', 'EM_ROTA', 'ENTREGUE', 'CANCELADO'],
+            description: 'Filtra por status da carga.',
+          },
+          numero_pedido: { type: 'number', description: 'Acha a carga que leva este pedido.' },
+        },
+      },
+    },
+    executar: async (i) => {
+      let q = db()
+        .from('toledo_romaneios')
+        .select(
+          'id, status, data_prevista, created_at, veiculo:veiculo_id(identificacao, placa), motorista:motorista_id(nome)',
+        )
+        .order('data_prevista', { ascending: true, nullsFirst: false })
+
+      if (s(i.status)) q = q.eq('status', s(i.status)!)
+
+      // Por pedido: descobre em qual carga ele está.
+      const num = n(i.numero_pedido)
+      if (num != null) {
+        const { data: ped } = await db().from('toledo_pedidos').select('id').eq('numero', num).maybeSingle()
+        if (!ped) return { erro: `Pedido ${num} não encontrado.` }
+        const { data: vinc } = await db()
+          .from('toledo_romaneio_pedidos')
+          .select('romaneio_id')
+          .eq('pedido_id', ped.id as string)
+        const ids = (vinc ?? []).map((v) => v.romaneio_id as string)
+        if (ids.length === 0) {
+          return { pedido: num, em_carga: false, nota: `O pedido ${num} ainda não está em nenhuma carga.` }
+        }
+        q = q.in('id', ids)
+      }
+
+      const { data, error } = await q.limit(CAP)
+      if (error) return { erro: error.message }
+      type Rom = {
+        id: string
+        status: string
+        data_prevista: string | null
+        created_at: string
+        veiculo: { identificacao: string; placa: string | null } | null
+        motorista: { nome: string } | null
+      }
+      const cargas = (data ?? []) as unknown as Rom[]
+      if (cargas.length === 0) return { cargas: [], nota: 'Nenhuma carga com esse filtro.' }
+
+      // Pedidos de cada carga (uma query só).
+      const { data: vincs } = await db()
+        .from('toledo_romaneio_pedidos')
+        .select('romaneio_id, ordem, pedido:pedido_id(numero, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade))')
+        .in('romaneio_id', cargas.map((c) => c.id))
+        .order('ordem')
+      type Vinc = {
+        romaneio_id: string
+        ordem: number | null
+        pedido: { numero: number; cliente: { nome: string } | null; endereco: { cidade: string } | null } | null
+      }
+      const porCarga = new Map<string, string[]>()
+      for (const v of (vincs ?? []) as unknown as Vinc[]) {
+        const lista = porCarga.get(v.romaneio_id) ?? []
+        lista.push(
+          `nº ${v.pedido?.numero ?? '?'} · ${v.pedido?.cliente?.nome ?? 'sem cliente'}${v.pedido?.endereco?.cidade ? ` (${v.pedido.endereco.cidade})` : ''}`,
+        )
+        porCarga.set(v.romaneio_id, lista)
+      }
+
+      return {
+        cargas: cargas.map((c) => ({
+          status: c.status,
+          data_prevista: c.data_prevista,
+          caminhao: c.veiculo ? `${c.veiculo.identificacao}${c.veiculo.placa ? ` (${c.veiculo.placa})` : ''}` : 'sem veículo',
+          motorista: c.motorista?.nome ?? 'sem motorista',
+          entregas_na_ordem: porCarga.get(c.id) ?? [],
+        })),
+        truncado: cargas.length >= CAP,
+      }
+    },
+  },
+
   // ── Necessidade de produção interna (§8) ───────────────────────────────
   // Exemplo do Rodrigo: "quanto de isopor EPS 30 precisamos ter para a produção
   // da semana que vem?". Reusa o MESMO motor da tela (domain/producao-interna),
