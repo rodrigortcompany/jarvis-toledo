@@ -38,7 +38,7 @@ export default async function NovoPedidoPage({
       // o PostgREST erra a consulta INTEIRA, `data` volta null e o pedido nascia
       // SEM MEDIDAS E SEM PREÇO — a vendedora redigitava tudo, e quando não
       // redigitava saía pedido de valor ZERO (foi o que travou o 10007).
-      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_metro, desconto_pct').eq('negocio_id', negocioId).order('created_at')
+      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_metro, desconto_pct, espessura_mm').eq('negocio_id', negocioId).order('created_at')
       : Promise.resolve({ data: [] }),
   ])
 
@@ -98,12 +98,29 @@ export default async function NovoPedidoPage({
   // vendedora estruturar cor/isolante/pintura no duplo check. Item livre (sem produto
   // do catálogo) é ignorado — a vendedora adiciona manualmente se precisar.
   const produtoAtivo = new Set(produtos.map((p) => p.id))
+  const produtoPorId = new Map(produtos.map((p) => [p.id, p]))
+
+  /**
+   * EPS do orçamento → isolante do item ("TIPO|ESPESSURA").
+   *
+   * A cascata do orçamento já perguntou a espessura; sem trazer pra cá, o item
+   * nasce SEM isolante e a produção roda sem consumir isopor — achado rodando o
+   * fluxo (pedido 10008 baixou bobina e cola, e nenhum EPS). Só resolve quando
+   * a espessura casa em UM tipo do produto; com ambiguidade, deixa em branco
+   * pra pessoa escolher em vez de eu chutar EPS ou PIR.
+   */
+  function isolanteDoOrcamento(produtoId: string, espessura: number | null): string {
+    if (espessura == null) return ''
+    const opcoes = (produtoPorId.get(produtoId)?.isolantes ?? []).filter((iso) => iso.espessuras_mm.includes(espessura))
+    return opcoes.length === 1 ? `${opcoes[0].tipo}|${espessura}` : ''
+  }
   const itensIniciais = ((rNegProd.data ?? []) as {
     produto_id: string | null
     acabamento: string | null
     medidas: unknown
     preco_metro: number | string | null
     desconto_pct: number | string | null
+    espessura_mm: number | null
   }[])
     .filter((np) => np.produto_id && produtoAtivo.has(np.produto_id))
     .map((np) => {
@@ -125,7 +142,7 @@ export default async function NovoPedidoPage({
         cor_superior: '',
         cor_inferior: '',
         acabamento_forro: '',
-        isolante: '',
+        isolante: isolanteDoOrcamento(np.produto_id as string, np.espessura_mm),
         pintura_face: '' as '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA',
         pintura_cor: '',
         com_filme: false,
