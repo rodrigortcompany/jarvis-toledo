@@ -64,15 +64,20 @@ export default async function PedidoDetalhePage({
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf, cep),
        vendedor:vendedor_id(nome),
-       liberador:liberado_por(nome)`,
+       liberado_por`,
     )
     .eq('id', id)
     .maybeSingle()
   if (!pedido) notFound()
 
-  // Nome de quem liberou (o embed devolve objeto ou array, conforme a relação).
-  const lib = (pedido as unknown as { liberador?: { nome?: string } | { nome?: string }[] | null }).liberador
-  const liberadorNome = Array.isArray(lib) ? lib[0]?.nome ?? null : lib?.nome ?? null
+  // Nome de quem liberou. Query SEPARADA de propósito: `liberado_por` NÃO tem
+  // foreign key para toledo_profiles (só vendedor_id tem), e sem FK o embed do
+  // PostgREST não resolve — ele ERRA a query inteira e a página vira 404.
+  let liberadorNome: string | null = null
+  if (pedido.liberado_por) {
+    const { data: quem } = await db().from('toledo_profiles').select('nome').eq('user_id', pedido.liberado_por).maybeSingle()
+    liberadorNome = (quem?.nome as string | undefined) ?? null
+  }
 
   const [{ data: itensData }, { data: opsData }, { data: pagData }] = await Promise.all([
     db()
