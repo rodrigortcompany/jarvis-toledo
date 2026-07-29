@@ -4,7 +4,7 @@
 
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { db, exigirPapel, fmtNum } from '@/lib/data'
+import { db, exigirTelaDaRota, fmtNum } from '@/lib/data'
 import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
 import {
   agruparKanban,
@@ -125,7 +125,7 @@ export default async function PcpPage({
   // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
   let perfilCtx
   try {
-    perfilCtx = await exigirPapel('pcp', 'producao')
+    perfilCtx = await exigirTelaDaRota('pcp', 'producao')
   } catch {
     redirect('/sem-acesso')
   }

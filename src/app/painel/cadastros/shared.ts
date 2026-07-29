@@ -2,14 +2,14 @@
 // Sem regra de negócio pesada aqui: cálculo/explosão vive em src/domain/*.
 
 import { redirect } from 'next/navigation'
-import { exigirPapel } from '@/lib/data'
+import { exigirPapel, exigirTelaDaRota } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import type { BadgeVariante } from '@/components/ui'
 
 /** Guard padrão do módulo: PCP (admin sempre passa). Sem papel → /sem-acesso. */
 export async function guardCadastros(): Promise<{ email: string; perfil: Perfil }> {
   try {
-    return await exigirPapel('pcp')
+    return await exigirTelaDaRota('pcp')
   } catch {
     redirect('/sem-acesso')
   }

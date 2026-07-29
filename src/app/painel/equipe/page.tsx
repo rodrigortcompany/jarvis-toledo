@@ -5,9 +5,19 @@
 import Link from 'next/link'
 import { db } from '@/lib/data'
 import { Badge, Btn, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
-import { guardEquipe, type VendedoraRow } from '@/app/painel/crm/shared'
+import { guardEquipe } from '@/app/painel/crm/shared'
 import { alternarAtivoPessoa, mudarPapel } from '@/app/painel/equipe/actions'
+import { definirCargoDaPessoa } from '@/app/painel/equipe/cargos/actions'
 import { PAPEIS, badgePapel, papelValido, rotuloPapel } from '@/app/painel/equipe/papeis'
+
+interface PessoaRow {
+  user_id: string
+  nome: string
+  papel: string
+  ativo: boolean
+  cargo_id: string | null
+  telas: unknown
+}
 
 export default async function EquipePage({
   searchParams,
@@ -17,13 +27,17 @@ export default async function EquipePage({
   const { perfil } = await guardEquipe()
   const sp = await searchParams
 
-  const { data, error } = await db()
-    .from('toledo_profiles')
-    .select('user_id, nome, papel, ativo')
-    .order('ativo', { ascending: false })
-    .order('nome')
-  if (error) throw new Error(`Erro ao carregar a equipe: ${error.message}`)
-  const pessoas = (data ?? []) as unknown as VendedoraRow[]
+  const [{ data, error }, { data: cargosData }] = await Promise.all([
+    db()
+      .from('toledo_profiles')
+      .select('user_id, nome, papel, ativo, cargo_id, telas')
+      .order('ativo', { ascending: false })
+      .order('nome'),
+    db().from('toledo_cargos').select('id, nome').eq('ativo', true).order('nome'),
+  ])
+  if (error) throw new Error('Erro ao carregar a equipe.')
+  const pessoas = (data ?? []) as unknown as PessoaRow[]
+  const cargos = (cargosData ?? []) as { id: string; nome: string }[]
 
   const total = pessoas.length
   const ativas = pessoas.filter((p) => p.ativo).length
@@ -67,6 +81,7 @@ export default async function EquipePage({
             <tr>
               <Th>Pessoa</Th>
               <Th>Papel</Th>
+              <Th>Cargo (telas)</Th>
               <Th>Situação</Th>
               <Th className="text-right">Acesso</Th>
             </tr>
@@ -102,6 +117,37 @@ export default async function EquipePage({
                           Salvar
                         </Btn>
                       </form>
+                    </div>
+                  </Td>
+
+                  {/* Cargo = template de telas. Sem cargo, vale o padrão do papel. */}
+                  <Td>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <form action={definirCargoDaPessoa} className="flex items-center gap-1.5">
+                        <input type="hidden" name="user_id" value={p.user_id} />
+                        <Select name="cargo_id" defaultValue={p.cargo_id ?? ''} className="w-44 py-1 text-xs">
+                          <option value="">— padrão do papel —</option>
+                          {cargos.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nome}
+                            </option>
+                          ))}
+                        </Select>
+                        <Btn variante="fantasma" className="px-2.5 py-1 text-xs">
+                          Salvar
+                        </Btn>
+                      </form>
+                      {p.telas !== null && p.telas !== undefined && (
+                        <Badge v="amarelo" className="whitespace-nowrap">
+                          acesso personalizado
+                        </Badge>
+                      )}
+                      <Link
+                        href={`/painel/equipe/${p.user_id}`}
+                        className="text-[11px] font-semibold text-verde-escuro hover:underline"
+                      >
+                        ajustar telas
+                      </Link>
                     </div>
                   </Td>
 

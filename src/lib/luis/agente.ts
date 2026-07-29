@@ -11,7 +11,7 @@
 import 'server-only'
 import type { Perfil } from '@/lib/supabase/server'
 import { db } from '@/lib/data'
-import { ferramentasDoPapel, executarFerramenta } from '@/lib/luis/tools'
+import { ferramentasDoEscopo, executarFerramenta, type EscopoLuis } from '@/lib/luis/tools'
 
 // Modelo trocável por env no Vercel SEM mexer no código. Padrão barato, que é o
 // que o Rodrigo pediu — a tarefa aqui é consultar dado, não escrever ensaio.
@@ -183,7 +183,11 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
   // Ferramentas no formato da OpenAI: {type:'function', function:{...}}.
   // Só as que ESTE papel pode usar (Rodrigo: "o Luisinho só pode funcionar na
   // tela que o funcionário tem acesso").
-  const ferramentas = ferramentasDoPapel(perfil.papel).map((f) => ({
+  // Escopo de quem pergunta: papel + telas JÁ RESOLVIDAS pela sessão. É o
+  // mesmo conjunto que monta o menu, então o Luís enxerga exatamente o que a
+  // pessoa enxerga navegando — inclusive telas concedidas por cargo.
+  const escopo: EscopoLuis = { papel: perfil.papel, user_id: perfil.user_id, telas: perfil.telas }
+  const ferramentas = ferramentasDoEscopo(escopo).map((f) => ({
     type: 'function' as const,
     function: { name: f.name, description: f.description, parameters: f.input_schema },
   }))
@@ -248,7 +252,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
         }
         let out: unknown
         try {
-          out = await executarFerramenta(nome, input, { papel: perfil.papel, user_id: perfil.user_id })
+          out = await executarFerramenta(nome, input, escopo)
         } catch (e) {
           out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
         }

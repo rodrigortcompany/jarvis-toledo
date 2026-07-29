@@ -1,12 +1,21 @@
 /**
- * PERMISSÕES DO LUÍS — o que cada papel pode perguntar.
+ * PERMISSÕES DO LUÍS — o que cada pessoa pode perguntar.
  *
  * REGRA (Rodrigo, 28/07/2026): "o Luisinho só pode funcionar na tela que o
  * funcionário tem acesso, ou ADM que é completão."
+ * REFORÇADA (29/07/2026): "o Luís de cada usuário deve ver e responder somente
+ * coisas a que o usuário TENHA acesso."
  *
- * O Luís não pode virar atalho para ver o que a pessoa não veria navegando.
- * Este mapa espelha `src/app/painel/nav.ts`: se a pessoa não vê a tela, também
- * não pode perguntar sobre aquele assunto.
+ * Por isso a ferramenta declara A TELA de onde a informação vem — e não uma
+ * lista de papéis. Antes existiam duas listas em paralelo (papéis na nav,
+ * papéis aqui) e elas DIVERGIRAM na prática: `logistica_cargas` liberava a
+ * rota de entrega inteira pra quem não tinha a tela de Romaneios. Com a tela
+ * como chave, o Luís acompanha automaticamente qualquer cargo que o admin
+ * criar, sem ninguém lembrar de vir aqui.
+ *
+ * Ferramenta que exige VÁRIAS telas exige TODAS elas: `resumo_operacional`
+ * mistura produção com dinheiro em aberto, então só entra quem enxerga as duas
+ * coisas. Cortar por "qualquer uma" transformaria o resumo num vazamento.
  *
  * Mora no domínio (e não junto das ferramentas) porque é REGRA DE NEGÓCIO e
  * precisa ser testável sem subir banco nem servidor.
@@ -15,58 +24,68 @@
 export type PapelLuis = 'admin' | 'vendedor' | 'pcp' | 'producao' | 'logistica' | 'motorista' | 'financeiro'
 
 /**
- * Ferramenta → papéis que podem usá-la. `admin` NÃO aparece aqui: ele passa em
- * tudo por regra, não por enumeração (senão um esquecimento vira bloqueio dele).
+ * Ferramenta → telas necessárias (TODAS). As chaves são os `href` da nav.
+ *
+ * `admin` não aparece: ele passa por regra, não por enumeração (senão um
+ * esquecimento aqui vira bloqueio dele).
  */
-export const ESCOPO_FERRAMENTAS: Record<string, PapelLuis[]> = {
+export const TELAS_DA_FERRAMENTA: Record<string, string[]> = {
   // Operação
-  resumo_operacional: ['pcp'],
-  producao_ops: ['pcp', 'producao'],
-  maquinas: ['pcp', 'producao'],
-  estoque_materiais: ['pcp'],
-  necessidade_producao: ['pcp'],
+  // Panorama que junta produção, estoque, funil E valor em aberto — exige as
+  // duas pontas justamente por misturar chão de fábrica com dinheiro.
+  resumo_operacional: ['/painel/pcp', '/painel/relatorios'],
+  producao_ops: ['/painel/pcp'],
+  maquinas: ['/painel/pcp'],
+  estoque_materiais: ['/painel/estoque'],
+  necessidade_producao: ['/painel/producao-interna'],
 
-  // Logística
-  // Alinhado à nav (Romaneios e Frota são de logistica+pcp). Antes vendedor e
-  // financeiro também tinham, e a ferramenta devolve a carga inteira: placa,
-  // motorista e a lista de entregas com CLIENTE e CIDADE de cada pedido — ou
-  // seja, o roteiro da empresa toda, incluindo clientes das colegas. Era porta
-  // lateral pro escopo do CRM. Se o Kaique quiser que a vendedora acompanhe a
-  // entrega DO CLIENTE DELA, o caminho é consulta por numero_pedido, não a
-  // listagem aberta.
-  logistica_cargas: ['logistica', 'pcp'],
+  // Logística — devolve a carga com cliente e cidade de cada entrega, então
+  // acompanha exatamente quem tem a tela de Romaneios.
+  logistica_cargas: ['/painel/logistica/romaneios'],
 
   // Comercial e pedidos
-  buscar_pedidos: ['pcp', 'vendedor', 'financeiro'],
-  detalhe_pedido: ['pcp', 'vendedor', 'financeiro'],
-  catalogo_produtos: ['pcp', 'vendedor', 'financeiro'],
-  cores_precos: ['pcp', 'vendedor', 'financeiro'],
-  funil_crm: ['vendedor', 'pcp', 'financeiro'],
-  preparar_orcamento: ['vendedor', 'pcp', 'financeiro'],
+  buscar_pedidos: ['/painel/pedidos'],
+  detalhe_pedido: ['/painel/pedidos'],
+  catalogo_produtos: ['/painel/crm/produtos'],
+  cores_precos: ['/painel/crm/produtos'],
+  funil_crm: ['/painel/crm'],
+  preparar_orcamento: ['/painel/crm'],
 
   // Só do dono
-  equipe: ['admin'],
-  buscar_log: ['admin'],
+  equipe: ['/painel/equipe'],
+  buscar_log: ['/painel/log'],
 }
 
-/** O papel pode usar esta ferramenta? Ferramenta sem escopo é NEGADA. */
-export function papelPodeUsar(papel: string, ferramenta: string): boolean {
-  const permitidos = ESCOPO_FERRAMENTAS[ferramenta]
-  if (!permitidos) return false // fail-closed: sem regra declarada, ninguém entra
-  if (papel === 'admin') return true
-  return (permitidos as string[]).includes(papel)
+/** Quem está perguntando, já com as telas resolvidas pela sessão. */
+export interface QuemPergunta {
+  papel: string
+  telas: string[]
 }
 
-/** Nomes das ferramentas que este papel pode usar. */
-export function ferramentasPermitidas(papel: string): string[] {
-  return Object.keys(ESCOPO_FERRAMENTAS).filter((f) => papelPodeUsar(papel, f))
+/**
+ * Esta pessoa pode usar esta ferramenta?
+ *
+ * Fail-closed em dois pontos: ferramenta sem telas declaradas é NEGADA, e
+ * ferramenta com lista vazia também — "não declarei nada" nunca pode virar
+ * "libera pra todo mundo".
+ */
+export function podeUsarFerramenta(quem: QuemPergunta, ferramenta: string): boolean {
+  if (quem.papel === 'admin') return true
+  const exigidas = TELAS_DA_FERRAMENTA[ferramenta]
+  if (!exigidas || exigidas.length === 0) return false
+  return exigidas.every((t) => quem.telas.includes(t))
+}
+
+/** Nomes das ferramentas que esta pessoa pode usar. */
+export function ferramentasPermitidas(quem: QuemPergunta): string[] {
+  return Object.keys(TELAS_DA_FERRAMENTA).filter((f) => podeUsarFerramenta(quem, f))
 }
 
 /**
  * Id da vendedora quando quem pergunta É vendedora; `null` para quem enxerga a
  * empresa toda (pcp, financeiro, admin).
  *
- * Existe porque autorizar por PAPEL responde "esta pessoa pode ver funil?" mas
+ * Existe porque autorizar por TELA responde "esta pessoa pode ver funil?" mas
  * não responde "QUAL funil". Sem isto, a vendedora pedia "me mostra o funil da
  * Maria" — ou nem isso, bastava "quais tarefas pra hoje" — e recebia a carteira
  * e as anotações de negociação da equipe inteira. É a mesma regra de

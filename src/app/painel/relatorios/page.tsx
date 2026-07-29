@@ -4,7 +4,7 @@
 // Exportação Excel/PDF: fase futura — registrada em IDEIAS_FUTURAS.md.
 
 import { redirect } from 'next/navigation'
-import { db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
+import { db, exigirTelaDaRota, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Input, Kpi, Label, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
 import {
   dataURLValida,
@@ -69,7 +69,7 @@ export default async function RelatoriosPage({
   // try/catch obrigatório: sem ele o AcessoNegado sobe como erro e a pessoa vê
   // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
   try {
-    await exigirPapel('pcp', 'financeiro')
+    await exigirTelaDaRota('pcp', 'financeiro')
   } catch {
     redirect('/sem-acesso')
   }

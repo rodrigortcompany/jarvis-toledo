@@ -3,7 +3,7 @@
 // aqui é orquestração + acesso a dados via src/lib/data.ts (CONVENTIONS).
 
 import { redirect } from 'next/navigation'
-import { auditar, db, exigirPapel, fmtData, registrarEventoStatus } from '@/lib/data'
+import { auditar, db, exigirPapel, exigirTelaDaRota, fmtData, registrarEventoStatus } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import { areaItem, comprimentoTotal, round2, validarComprimento } from '@/domain/area'
 import { podeEntrarFilaPCP } from '@/domain/status'
@@ -28,7 +28,7 @@ import type { ItemPayload, PesoProdutoInfo } from '@/app/painel/pedidos/tipos'
 
 export async function guardLeituraPedidos(): Promise<{ email: string; perfil: Perfil }> {
   try {
-    return await exigirPapel('pcp', 'vendedor', 'financeiro')
+    return await exigirTelaDaRota('pcp', 'vendedor', 'financeiro')
   } catch {
     redirect('/sem-acesso')
   }

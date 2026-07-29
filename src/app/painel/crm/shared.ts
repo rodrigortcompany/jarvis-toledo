@@ -4,7 +4,7 @@
 
 import { redirect } from 'next/navigation'
 import type { LinhaMatriz } from '@/domain/precificacao'
-import { db, exigirPapel } from '@/lib/data'
+import { db, exigirPapel, exigirTelaDaRota } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import type { BadgeVariante } from '@/components/ui'
 import { corEtapa, type EtapaFunil } from '@/domain/crm'
@@ -17,7 +17,7 @@ export { TEMP_ESTILO } from './estilos'
 /** Leitura do CRM: vendedor, pcp (gestão) e financeiro. Admin sempre passa. */
 export async function guardCRM(): Promise<{ email: string; perfil: Perfil }> {
   try {
-    return await exigirPapel('vendedor', 'pcp', 'financeiro')
+    return await exigirTelaDaRota('vendedor', 'pcp', 'financeiro')
   } catch {
     redirect('/sem-acesso')
   }

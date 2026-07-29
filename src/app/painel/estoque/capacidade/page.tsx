@@ -3,7 +3,7 @@
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { db, exigirPapel, fmtNum } from '@/lib/data'
+import { db, exigirTelaDaRota, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { capacidadeProducao, ordenarPorCapacidade, type ProdutoBobinas } from '@/domain/bobina'
 
@@ -14,7 +14,7 @@ interface ReceitaRow {
 
 export default async function CapacidadePage() {
   try {
-    await exigirPapel('pcp')
+    await exigirTelaDaRota('pcp')
   } catch {
     redirect('/sem-acesso')
   }

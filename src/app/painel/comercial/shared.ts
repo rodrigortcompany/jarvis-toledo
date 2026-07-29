@@ -2,7 +2,7 @@
 // importado por pages e actions. Regra pura vive em src/domain/cadencia.ts.
 
 import { redirect } from 'next/navigation'
-import { exigirPapel } from '@/lib/data'
+import { exigirPapel, exigirTelaDaRota } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 
 /**
@@ -11,7 +11,7 @@ import type { Perfil } from '@/lib/supabase/server'
  */
 export async function guardComercial(): Promise<{ email: string; perfil: Perfil }> {
   try {
-    return await exigirPapel('pcp') // admin sempre passa
+    return await exigirTelaDaRota('pcp') // admin sempre passa
   } catch {
     redirect('/sem-acesso')
   }

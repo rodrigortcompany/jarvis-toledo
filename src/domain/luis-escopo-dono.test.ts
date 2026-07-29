@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { donoObrigatorio, ferramentasPermitidas, papelPodeUsar } from './luis-permissoes'
+import { donoObrigatorio } from './luis-permissoes'
 
 // REGRESSÃO DE VAZAMENTO ENTRE VENDEDORAS.
 //
@@ -26,34 +26,5 @@ describe('donoObrigatorio', () => {
     // nem chega aqui. O que importa: papel estranho não recebe escopo de
     // vendedora e, portanto, não some com o filtro.
     expect(donoObrigatorio('inventado', ANA)).toBeNull()
-  })
-})
-
-describe('escopo de ferramentas — o que muda com o ajuste de logística', () => {
-  it('logistica_cargas volta a espelhar a nav: só logística e PCP', () => {
-    expect(papelPodeUsar('logistica', 'logistica_cargas')).toBe(true)
-    expect(papelPodeUsar('pcp', 'logistica_cargas')).toBe(true)
-    // A ferramenta devolve a rota inteira com CLIENTE e CIDADE de cada entrega
-    // — era porta lateral pro escopo do CRM.
-    expect(papelPodeUsar('vendedor', 'logistica_cargas')).toBe(false)
-    expect(papelPodeUsar('financeiro', 'logistica_cargas')).toBe(false)
-  })
-
-  it('admin continua passando em tudo', () => {
-    expect(papelPodeUsar('admin', 'logistica_cargas')).toBe(true)
-    expect(papelPodeUsar('admin', 'buscar_log')).toBe(true)
-  })
-
-  it('motorista não tem nenhuma ferramenta', () => {
-    expect(ferramentasPermitidas('motorista')).toEqual([])
-  })
-
-  it('vendedora mantém o que precisa pro trabalho dela', () => {
-    const dela = ferramentasPermitidas('vendedor')
-    expect(dela).toContain('funil_crm')
-    expect(dela).toContain('preparar_orcamento')
-    expect(dela).toContain('cores_precos')
-    expect(dela).not.toContain('buscar_log')
-    expect(dela).not.toContain('equipe')
   })
 })

@@ -12,8 +12,26 @@ import { createServerClient } from '@supabase/ssr'
 // máquina.
 const ROTAS_PUBLICAS = ['/login', '/api/health', '/api/notif/cron']
 
+/**
+ * O layout do /painel precisa saber QUAL rota está sendo aberta pra checar a
+ * permissão de tela, e Server Component não tem acesso ao pathname. O caminho
+ * suportado é o middleware carimbar num header de REQUISIÇÃO, que o
+ * `headers()` do RSC lê do outro lado.
+ */
+const HEADER_ROTA = 'x-toledo-rota'
+/**
+ * ⚠️ E o MÉTODO junto, que é o que torna o header acima seguro de usar como
+ * base de autorização. Server action é um POST que pode ser disparado a partir
+ * de QUALQUER rota — então a rota não diz nada sobre o que a ação faz. Só a
+ * renderização de página (GET) pode ser autorizada pelo caminho.
+ */
+const HEADER_METODO = 'x-toledo-metodo'
+
 export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({ request })
+  const cabecalhos = new Headers(request.headers)
+  cabecalhos.set(HEADER_ROTA, request.nextUrl.pathname)
+  cabecalhos.set(HEADER_METODO, request.method)
+  let response = NextResponse.next({ request: { headers: cabecalhos } })
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,7 +43,8 @@ export async function middleware(request: NextRequest) {
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
-          response = NextResponse.next({ request })
+          // Preserva o header da rota ao recriar a resposta no refresh de sessão.
+          response = NextResponse.next({ request: { headers: cabecalhos } })
           cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
         },
       },

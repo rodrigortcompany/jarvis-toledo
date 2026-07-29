@@ -6,7 +6,9 @@
 // um Client Component por um import de VALOR. Next declara 'server-only' no
 // compilador — não precisa da dependência instalada.
 import 'server-only'
+import { headers } from 'next/headers'
 import { supabaseService, usuarioAtual, type Papel, type Perfil } from '@/lib/supabase/server'
+import { telaDaRota } from '@/app/painel/nav'
 import type { ContextoAlcada } from '@/domain/alcada'
 
 export class AcessoNegado extends Error {
@@ -35,6 +37,70 @@ export async function exigirPapel(...papeis: Papel[]): Promise<{ email: string; 
   if (u.perfil.papel !== 'admin' && !permitidos.includes(u.perfil.papel)) {
     throw new AcessoNegado(`Papel ${u.perfil.papel} sem acesso`)
   }
+  return u
+}
+
+/**
+ * Garante que a pessoa pode abrir ESTA TELA.
+ *
+ * É o gate que o Rodrigo pediu em 29/07/2026 ("escolher CADA tela que os
+ * funcionários terão acesso"). Substitui o `exigirPapel` nas PÁGINAS — nas
+ * server actions o gate de papel continua, porque ação não é tela: quem pode
+ * ver Pedidos não necessariamente pode marcar PAGO.
+ *
+ * Quem não tem cargo nem override cai no padrão do papel, que é exatamente o
+ * que o sistema fazia antes — por isso trocar `exigirPapel` por `exigirTela`
+ * numa página não muda o acesso de ninguém enquanto o admin não configurar.
+ *
+ * `tela` é o href da nav (ver TODAS_AS_TELAS).
+ */
+export async function exigirTela(tela: string): Promise<{ email: string; perfil: Perfil }> {
+  const u = await usuarioAtual()
+  if (!u) throw new AcessoNegado('Não autenticado')
+  if (u.perfil.papel === 'admin') return u
+  if (!u.perfil.telas.includes(tela)) {
+    throw new AcessoNegado(`Sem acesso à tela ${tela}`)
+  }
+  return u
+}
+
+/**
+ * Igual a `exigirTela`, mas descobre a tela sozinho a partir da rota que está
+ * sendo aberta (header carimbado pelo middleware + `telaDaRota`).
+ *
+ * É o que permite os guards de módulo (guardFinanceiro, guardCRM, …) passarem
+ * a valer POR TELA sem que nenhuma das ~70 páginas precise ser editada: cada
+ * uma já chama o guard do seu módulo, e o guard agora sabe onde está.
+ *
+ * `papeisMinimos` continua sendo checado: é o piso que existia antes. Assim,
+ * enquanto ninguém configurar cargo, o comportamento é byte a byte o de hoje.
+ * Quando o admin CONCEDE uma tela a alguém, o piso precisa deixar passar — por
+ * isso quem tem a tela liberada explicitamente pula o piso.
+ */
+export async function exigirTelaDaRota(...papeisMinimos: Papel[]): Promise<{ email: string; perfil: Perfil }> {
+  const u = await usuarioAtual()
+  if (!u) throw new AcessoNegado('Não autenticado')
+  if (u.perfil.papel === 'admin') return u
+
+  const h = await headers()
+  const rota = h.get('x-toledo-rota')
+  // ⚠️ SÓ GET. Server action é POST e pode ser disparada de qualquer rota:
+  // autorizar uma ação pelo caminho de onde ela foi chamada seria deixar o
+  // atacante escolher o próprio gate. Em POST caímos no piso de papel, que é
+  // exatamente o que valia antes desta feature.
+  const ehRenderizacaoDePagina = (h.get('x-toledo-metodo') ?? 'GET') === 'GET'
+  const tela = ehRenderizacaoDePagina && rota ? telaDaRota(rota) : null
+
+  if (tela) {
+    // A tela manda: se está na lista da pessoa, entra (mesmo que o papel dela
+    // não fosse o padrão dessa tela — isso é a CONCESSÃO funcionando).
+    if (u.perfil.telas.includes(tela)) return u
+    throw new AcessoNegado(`Sem acesso à tela ${tela}`)
+  }
+
+  // Rota sem tela no catálogo (sub-rota utilitária): cai no piso de papel.
+  const permitidos: Papel[] = papeisMinimos.length > 0 ? papeisMinimos : ['admin']
+  if (!permitidos.includes(u.perfil.papel)) throw new AcessoNegado(`Papel ${u.perfil.papel} sem acesso`)
   return u
 }
 

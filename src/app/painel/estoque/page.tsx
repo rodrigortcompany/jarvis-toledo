@@ -3,7 +3,7 @@
 // (ENTRADA/AJUSTE), consumo teórico por período e histórico de movimentações.
 
 import { redirect } from 'next/navigation'
-import { db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
+import { db, exigirTelaDaRota, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Input, Kpi, Label, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { registrarMovimentacao } from '@/app/painel/estoque/actions'
 import {
@@ -69,7 +69,7 @@ export default async function EstoquePage({
   // try/catch obrigatório: sem ele o AcessoNegado sobe como erro e a pessoa vê
   // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
   try {
-    await exigirPapel('pcp')
+    await exigirTelaDaRota('pcp')
   } catch {
     redirect('/sem-acesso')
   }

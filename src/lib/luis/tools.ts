@@ -9,7 +9,7 @@ import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
 import { casaMaterial, montarPlanoInterno, type ConsumoDeOP } from '@/domain/producao-interna'
 import { dataPorExtenso } from '@/domain/entrega'
 import { montarRascunho, resumoDoRascunho } from '@/domain/rascunho-orcamento'
-import { donoObrigatorio, ESCOPO_FERRAMENTAS, papelPodeUsar } from '@/domain/luis-permissoes'
+import { donoObrigatorio, podeUsarFerramenta, TELAS_DA_FERRAMENTA } from '@/domain/luis-permissoes'
 
 // ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
 export interface FerramentaDef {
@@ -34,6 +34,8 @@ export interface FerramentaDef {
 export interface EscopoLuis {
   papel: string
   user_id: string
+  /** Telas resolvidas da pessoa (usuário > cargo > papel). */
+  telas: string[]
 }
 
 type Handler = (input: Record<string, unknown>, escopo: EscopoLuis) => Promise<unknown>
@@ -799,8 +801,9 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
 // Trava anti-deriva: ferramenta registrada sem escopo declarado quebra o boot,
 // em vez de ficar silenciosamente inacessível (ou, pior, acessível demais).
 for (const nome of Object.keys(REGISTRO)) {
-  if (!ESCOPO_FERRAMENTAS[nome]) {
-    throw new Error(`[luis] Ferramenta "${nome}" sem escopo em domain/luis-permissoes.ts`)
+  const telas = TELAS_DA_FERRAMENTA[nome]
+  if (!telas || telas.length === 0) {
+    throw new Error(`[luis] Ferramenta "${nome}" sem tela declarada em domain/luis-permissoes.ts`)
   }
 }
 
@@ -808,9 +811,9 @@ for (const nome of Object.keys(REGISTRO)) {
  * Definições que ESTE papel pode usar (enviadas ao modelo).
  * O modelo só enxerga o que a pessoa veria navegando — primeira barreira.
  */
-export function ferramentasDoPapel(papel: string): FerramentaDef[] {
+export function ferramentasDoEscopo(escopo: EscopoLuis): FerramentaDef[] {
   return Object.entries(REGISTRO)
-    .filter(([nome]) => papelPodeUsar(papel, nome))
+    .filter(([nome]) => podeUsarFerramenta(escopo, nome))
     .map(([, r]) => r.def)
 }
 
@@ -828,7 +831,7 @@ export async function executarFerramenta(
 ): Promise<unknown> {
   const t = REGISTRO[nome]
   if (!t) throw new Error(`Ferramenta desconhecida: ${nome}`)
-  if (!papelPodeUsar(escopo.papel, nome)) return { erro: 'Você não tem acesso a essa informação no sistema.' }
+  if (!podeUsarFerramenta(escopo, nome)) return { erro: 'Você não tem acesso a essa informação no sistema.' }
   return t.executar(input ?? {}, escopo)
 }
 

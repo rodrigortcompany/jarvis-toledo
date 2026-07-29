@@ -8,7 +8,7 @@
 // operação, é tela de dono.
 
 import { redirect } from 'next/navigation'
-import { db, exigirPapel, fmtData } from '@/lib/data'
+import { db, exigirTelaDaRota, fmtData } from '@/lib/data'
 import { Badge, Card, Input, PageHeader, Select, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
 import { AREAS, areaDaAcao, descreverMudanca, rotuloAcao, type AreaAuditoria } from '@/domain/auditoria'
 
@@ -47,7 +47,7 @@ export default async function LogPage({
   // vê uma PÁGINA EM BRANCO em vez de "sem acesso". Descoberto testando com a
   // vendedora — o dado não vazava, mas ela ficava sem entender o que aconteceu.
   try {
-    await exigirPapel('admin')
+    await exigirTelaDaRota('admin')
   } catch {
     redirect('/sem-acesso')
   }

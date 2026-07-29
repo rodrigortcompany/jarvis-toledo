@@ -13,7 +13,7 @@
 
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { db, exigirPapel, fmtNum } from '@/lib/data'
+import { db, exigirTelaDaRota, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { deltaEstoque, type TipoMovimentacao } from '@/app/painel/estoque/apoio'
 import { hojeSP } from '@/domain/kanban'
@@ -48,7 +48,7 @@ export default async function ProducaoInternaPage({
   // try/catch obrigatório: sem ele o AcessoNegado sobe como erro e a pessoa vê
   // uma PÁGINA EM BRANCO em vez de "sem acesso" (achado testando com a vendedora).
   try {
-    await exigirPapel('pcp')
+    await exigirTelaDaRota('pcp')
   } catch {
     redirect('/sem-acesso')
   }

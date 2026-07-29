@@ -44,6 +44,12 @@ export const IC = {
   receber: 'M12 2v9m0 0 3.5-3.5M12 11 8.5 7.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3',
 } as const
 
+/**
+ * A CHAVE de uma tela é o próprio `href`. É o que fica gravado no cargo e no
+ * override da pessoa, então não pode mudar à toa: renomear href = quebrar a
+ * permissão de quem já tinha (o `normalizarTelas` derruba a chave órfã, o que
+ * é seguro, mas silencioso — se mexer, migrar os cargos junto).
+ */
 export const SETORES: SetorNav[] = [
   {
     key: 'inicio',
@@ -111,7 +117,48 @@ export const SETORES: SetorNav[] = [
       { href: '/painel/cadastros', label: 'Cadastros', icon: IC.cadastro, papeis: ['pcp'] },
       { href: '/painel/notificacoes', label: 'Notificações', icon: IC.sino, papeis: ['admin'] },
       { href: '/painel/equipe', label: 'Equipe & Permissões', icon: IC.users, papeis: ['admin'] },
+      { href: '/painel/equipe/cargos', label: 'Cargos & Acessos', icon: IC.config, papeis: ['admin'] },
       { href: '/painel/log', label: 'Log do sistema', icon: IC.cadastro, papeis: ['admin'] },
     ],
   },
 ]
+
+// ── Catálogo de telas (base do sistema de permissão) ────────────────────────
+
+/** Todas as telas, na ordem do menu. É o catálogo que o domínio valida contra. */
+export const TODAS_AS_TELAS: string[] = SETORES.flatMap((s) => s.itens.map((i) => i.href))
+
+/** Tela → rótulo legível ("/painel/crm" → "Comercial › Funil de vendas"). */
+export const ROTULO_DA_TELA: Record<string, string> = Object.fromEntries(
+  SETORES.flatMap((s) => s.itens.map((i) => [i.href, `${s.label} › ${i.label}`])),
+)
+
+/**
+ * O que este papel SEMPRE viu — o fallback de quem ainda não tem cargo.
+ * `papeis: []` no item significa "todos os papéis".
+ */
+export function telasPadraoDoPapel(papel: string): string[] {
+  if (papel === 'admin') return [...TODAS_AS_TELAS]
+  return SETORES.flatMap((s) =>
+    s.itens.filter((i) => i.papeis.length === 0 || (i.papeis as string[]).includes(papel)).map((i) => i.href),
+  )
+}
+
+/**
+ * Rota aberta → tela do catálogo que a governa.
+ *
+ * Casa pelo PREFIXO MAIS LONGO respeitando a fronteira de segmento, pra que
+ * `/painel/financeiro/a-pagar/novo` caia em "Contas a pagar" e não no
+ * "Cockpit", e pra que `/painel/pedidos-secreto` não case com `/painel/pedidos`.
+ *
+ * Devolve null pra rota que não pertence a nenhuma tela do menu (ex.: uma
+ * futura rota utilitária). Quem chama decide o que fazer — o layout NEGA.
+ */
+export function telaDaRota(pathname: string): string | null {
+  let melhor: string | null = null
+  for (const tela of TODAS_AS_TELAS) {
+    const casa = pathname === tela || pathname.startsWith(`${tela}/`)
+    if (casa && (melhor === null || tela.length > melhor.length)) melhor = tela
+  }
+  return melhor
+}

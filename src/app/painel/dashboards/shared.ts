@@ -1,12 +1,12 @@
 // Dashboards — guards e mapa de visibilidade por papel. NÃO é 'use server'.
 import { redirect } from 'next/navigation'
-import { exigirPapel } from '@/lib/data'
+import { exigirPapel, exigirTelaDaRota } from '@/lib/data'
 import type { Papel, Perfil } from '@/lib/supabase/server'
 
 /** Guard de uma página de dashboard por área (admin sempre passa). */
 export async function guardArea(...papeis: Papel[]): Promise<{ email: string; perfil: Perfil }> {
   try {
-    return await exigirPapel(...papeis)
+    return await exigirTelaDaRota(...papeis)
   } catch {
     redirect('/sem-acesso')
   }
