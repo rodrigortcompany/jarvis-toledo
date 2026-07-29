@@ -27,10 +27,28 @@ export const AREA_TITULO: Record<string, string> = {
   estoque: 'Estoque MP',
 }
 
-/** Chaves das áreas que um papel enxerga na tela inicial. */
-export function areasVisiveis(papel: Papel): string[] {
-  if (papel === 'admin') return ['comercial', 'producao', 'financeiro', 'estoque']
-  return Object.entries(AREAS_PAPEIS)
-    .filter(([, ps]) => ps.includes(papel))
+/**
+ * Tela do dashboard de cada área. A home reusa isto pra decidir quais BLOCOS
+ * mostrar, então o bloco acompanha a permissão de tela em vez do papel cru.
+ */
+export const AREA_TELA: Record<string, string> = {
+  comercial: '/painel/dashboards/comercial',
+  producao: '/painel/dashboards/producao',
+  financeiro: '/painel/dashboards/financeiro',
+  estoque: '/painel/dashboards/estoque',
+}
+
+/**
+ * Chaves das áreas que ESTA PESSOA enxerga na tela inicial.
+ *
+ * ⚠️ Olha as TELAS, não o papel. Achado testando de verdade em produção: uma
+ * vendedora com cargo de Logística ficou com o menu Comercial escondido e
+ * mesmo assim a home dela estampava "VALOR NO FUNIL R$ 11.453". Esconder o
+ * menu não é esconder o dado — cada bloco precisa da própria checagem.
+ */
+export function areasVisiveis(perfil: { papel: Papel; telas: string[] }): string[] {
+  if (perfil.papel === 'admin') return Object.keys(AREA_TELA)
+  return Object.entries(AREA_TELA)
+    .filter(([, tela]) => perfil.telas.includes(tela))
     .map(([k]) => k)
 }

@@ -72,7 +72,7 @@ export default async function PainelPage({
   const sp = await searchParams
   const range = intervaloPeriodo(sp.periodo ?? '30d', hojeSP(), sp.de, sp.ate)
 
-  const vis = areasVisiveis(perfil.papel)
+  const vis = areasVisiveis(perfil)
   const [com, prod, fin, est] = await Promise.all([
     vis.includes('comercial') ? dashboardComercial(range) : Promise.resolve(null),
     vis.includes('producao') ? dashboardProducao(range) : Promise.resolve(null),
@@ -80,7 +80,7 @@ export default async function PainelPage({
     vis.includes('estoque') ? dashboardEstoque() : Promise.resolve(null),
   ])
 
-  const mostrarLogistica = perfil.papel === 'admin' || perfil.papel === 'pcp'
+  const mostrarLogistica = perfil.papel === 'admin' || perfil.telas.includes('/painel/logistica/romaneios')
 
   return (
     <div>
