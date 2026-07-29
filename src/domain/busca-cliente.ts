@@ -48,6 +48,24 @@ export function filtrarClientes<T extends ClienteBuscavel>(clientes: T[], busca:
   })
 }
 
+/**
+ * Casa um termo contra um texto livre OU um telefone, ignorando máscara.
+ *
+ * É a MESMA regra do campo do modal, extraída porque a busca do funil fazia
+ * `"nome telefone".includes(termo)` na string crua: o telefone está gravado
+ * como "34 99933-0003", então digitar "999330003" (do jeito que a pessoa copia
+ * do WhatsApp) não casava com nada. Duas caixas de busca na mesma tela com
+ * comportamentos diferentes é pior que uma busca ruim.
+ */
+export function casaBusca(texto: string, telefone: string | null | undefined, busca: string): boolean {
+  const termo = normalizar(busca)
+  if (termo === '') return true
+  if (normalizar(texto).includes(termo)) return true
+  const num = digitos(busca)
+  if (num.length < MIN_DIGITOS) return false
+  return digitos(String(telefone ?? '')).includes(num)
+}
+
 /** Primeiro telefone não vazio do cliente (mostrado abaixo do nome na lista). */
 export function telefonePrincipal(c: ClienteBuscavel): string | null {
   const t = (c.telefones ?? []).find((x) => String(x).trim() !== '')

@@ -21,7 +21,9 @@ import {
 } from '@/domain/crm'
 import { hojeSP } from '@/domain/kanban'
 import { guardCRM, escopoVendedor, podeGerirFunil, type VendedoraRow } from './shared'
+import { casaBusca } from '@/domain/busca-cliente'
 import { FunilBoard } from './board'
+import { FiltrosFunil } from './filtros-funil'
 
 // ── Linhas do PostgREST (embeds por FK) ─────────────────────────────────────
 
@@ -212,13 +214,16 @@ export default async function CrmPage({
   // Filtros leves aplicados em memória sobre o escopo (sem tocar nos KPIs, que
   // seguem refletindo o escopo inteiro — vendedor/funil).
   const busca = (sp.busca ?? '').trim()
-  const buscaNorm = semAcento(busca)
   const filtroOrigem = sp.origem && origensDisponiveis.includes(sp.origem) ? sp.origem : null
   const valorMinNum = sp.valorMin != null && sp.valorMin.trim() !== '' ? Number(sp.valorMin) : NaN
   const filtroValorMin = Number.isFinite(valorMinNum) && valorMinNum > 0 ? valorMinNum : null
 
   const cardsFiltrados = cardsEscopo.filter((c) => {
-    if (buscaNorm && !semAcento(`${c.cliente} ${c.telefone ?? ''}`).includes(buscaNorm)) return false
+    // casaBusca é a MESMA regra do campo do modal: casa por texto OU por
+    // telefone SEM MÁSCARA. Antes comparava a string crua, então digitar
+    // "999330003" não achava "34 99933-0003" — do jeito que a pessoa copia o
+    // número do WhatsApp, a busca não achava ninguém.
+    if (busca && !casaBusca(c.cliente, c.telefone, busca)) return false
     if (filtroOrigem && c.origem !== filtroOrigem) return false
     if (filtroValorMin != null && (c.valorEstimado ?? 0) < filtroValorMin) return false
     return true
@@ -290,89 +295,25 @@ export default async function CrmPage({
         <Kpi titulo="Perdidos no mês" valor={String(perdidosMes)} v="vermelho" />
       </div>
 
-      {/* Busca + filtros. A busca por texto/origem/valor é pra todos; o filtro por
-          vendedora só aparece pra gestão (escopoVendedor === null) — a vendedora
-          fica travada na própria carteira (anti-IDOR). Tudo via GET (searchParams). */}
+      {/* Filtros que aplicam SOZINHOS — ver filtros-funil.tsx. A busca/origem/
+          valor é pra todos; o filtro por vendedora só aparece pra gestão
+          (escopoVendedor === null): a vendedora fica travada na própria carteira
+          (anti-IDOR). Continua tudo via searchParams, filtragem no servidor. */}
       <Card className="mb-6 p-4">
-        <form method="get" action="/painel/crm" className="flex flex-wrap items-end gap-2">
-          <label className="block grow">
-            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Buscar</span>
-            <Input
-              name="busca"
-              defaultValue={sp.busca ?? ''}
-              placeholder="Cliente, contato ou telefone…"
-              className="min-w-52"
-              autoComplete="off"
-            />
-          </label>
-          {gestao && (
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Vendedora</span>
-              <Select name="vendedor" defaultValue={sp.vendedor ?? ''} className="w-52">
-                <option value="">Todas as vendedoras</option>
-                {vendedoras.map((v) => (
-                  <option key={v.user_id} value={v.user_id}>
-                    {v.nome}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Funil</span>
-            <Select name="funil" defaultValue={sp.funil ?? ''} className="w-48">
-              <option value="">Os dois funis</option>
-              {TIPOS_FUNIL.map((t) => (
-                <option key={t.valor} value={t.valor}>
-                  {t.rotulo}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {origensDisponiveis.length > 0 && (
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Origem</span>
-              <Select name="origem" defaultValue={filtroOrigem ?? ''} className="w-44">
-                <option value="">Todas as origens</option>
-                {origensDisponiveis.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Valor mínimo</span>
-            <Input
-              name="valorMin"
-              type="number"
-              min={0}
-              step={100}
-              inputMode="numeric"
-              defaultValue={sp.valorMin ?? ''}
-              placeholder="R$ 0"
-              className="w-32"
-            />
-          </label>
-          {/* Filtro da tag de liberação (mapa mental 1.2) — o vendedor usa para
-              cobrar o financeiro dos que estão travados. */}
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-400">Liberação</span>
-            <Select name="liberacao" defaultValue={filtroLiberacao ?? ''} className="w-44">
-              <option value="">Todas</option>
-              <option value="AGUARDANDO">⏳ Aguardando liberação</option>
-              <option value="LIBERADO">✓ Liberado</option>
-            </Select>
-          </label>
-          <Btn variante="secundario">Filtrar</Btn>
-          <Link
-            href="/painel/crm"
-            className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-          >
-            Limpar
-          </Link>
-        </form>
+        <FiltrosFunil
+          inicial={{
+            busca: sp.busca ?? '',
+            vendedor: sp.vendedor ?? '',
+            funil: sp.funil ?? '',
+            origem: filtroOrigem ?? '',
+            valorMin: sp.valorMin ?? '',
+            liberacao: filtroLiberacao ?? '',
+          }}
+          vendedoras={vendedoras.map((v) => ({ user_id: v.user_id, nome: v.nome }))}
+          origens={origensDisponiveis}
+          gestao={gestao}
+          tiposFunil={TIPOS_FUNIL.map((t) => ({ valor: t.valor, rotulo: t.rotulo }))}
+        />
       </Card>
 
       <FunilBoard colunas={colunas} vendedoras={vendedoras} clientes={clientes} podeGerir={gestao} />

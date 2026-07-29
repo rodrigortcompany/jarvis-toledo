@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { db, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader } from '@/components/ui'
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
+import { liberarPedido } from '@/app/painel/pedidos/actions'
 import { diaSP, custoEfetivo } from '@/app/painel/estoque/apoio'
 import { saldoConta, saldoConsolidado, type MovimentoCaixa } from '@/domain/tesouraria'
 import { saldoAReceber } from '@/domain/pagamento'
@@ -120,8 +121,44 @@ export default async function CockpitFinanceiro() {
   }
   const dre = montarDRE({ receitaBruta: receitaMes, deducoes: 0, cmv: cmvMes, despOperacional: despOp, despFinanceira: despFin })
 
+  // ── Fila de liberação ──
+  // Query própria (a de cima não traz liberado_em nem o nome do cliente). Mesma
+  // regra do aviso do canto: não liberado = está na fila. Ordena pelos que já
+  // têm dinheiro na mão — são os acionáveis; o resto é só contexto.
+  const { data: liberacaoRaw } = await db()
+    .from('toledo_pedidos')
+    .select('id, numero, valor_total, cliente:cliente_id(nome)')
+    .is('liberado_em', null)
+    .order('criado_em', { ascending: true })
+    .limit(30)
+
+  const pagoPorPedido = new Map<string, number>()
+  for (const p of (pagRes.data ?? []) as { pedido_id: string; valor: number }[]) {
+    pagoPorPedido.set(p.pedido_id, (pagoPorPedido.get(p.pedido_id) ?? 0) + Number(p.valor ?? 0))
+  }
+
+  const aguardandoLiberacao = ((liberacaoRaw ?? []) as unknown as {
+    id: string
+    numero: number
+    valor_total: number | null
+    cliente: { nome: string } | null
+  }[])
+    .map((p) => {
+      const total = Number(p.valor_total ?? 0)
+      const pago = pagoPorPedido.get(p.id) ?? 0
+      return { id: p.id, numero: p.numero, cliente: p.cliente?.nome ?? '—', total, pago, saldo: Math.max(0, total - pago) }
+    })
+    .sort((a, b) => a.saldo - b.saldo || a.numero - b.numero)
+
   // ── Semáforo ──
   const alertas: { txt: string; sev: 'alta' | 'media' }[] = []
+  if (aguardandoLiberacao.length > 0) {
+    const prontos = aguardandoLiberacao.filter((p) => p.saldo === 0).length
+    alertas.push({
+      txt: `${aguardandoLiberacao.length} pedido(s) aguardando liberação${prontos > 0 ? ` — ${prontos} já com pagamento completo` : ''}`,
+      sev: 'media',
+    })
+  }
   if (saldoCaixa < 0) alertas.push({ txt: `Caixa negativo hoje (${reais(saldoCaixa)})`, sev: 'alta' })
   if (runway != null && runway <= 2) alertas.push({ txt: `Runway curto: ${runway} ${runway === 1 ? 'mês' : 'meses'} de fôlego`, sev: 'alta' })
   if (vencendo7d > saldoCaixa && vencendo7d > 0) alertas.push({ txt: `A pagar em 7 dias (${reais(vencendo7d)}) maior que o caixa`, sev: 'alta' })
@@ -150,6 +187,74 @@ export default async function CockpitFinanceiro() {
             </Card>
           ))}
         </div>
+      )}
+
+      {/* ── LIBERAR PEDIDO ─────────────────────────────────────────────────
+          Rodrigo (29/07): "onde está no Financeiro a informação pra confirmar
+          pagamento do pedido 10007? Só aparece no canto superior?"
+
+          Estava certo: liberar só existia dentro do pedido e num aviso que some
+          quando a pessoa fecha. Liberar É trabalho do financeiro e o pedido
+          NÃO entra na fila do PCP sem isso — então a fila mora aqui, no
+          primeiro bloco da tela que o financeiro abre. Não aparece em Contas a
+          receber de propósito: lá é dinheiro que falta entrar; aqui é dinheiro
+          que já entrou e falta alguém confirmar. */}
+      {aguardandoLiberacao.length > 0 && (
+        <Card className="mb-6 border-amber-300 bg-amber-50/60 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-amber-900">
+              ⏳ Aguardando sua liberação · {aguardandoLiberacao.length}
+            </h2>
+            <span className="text-xs text-amber-800">Sem liberar, o pedido não entra na fila da produção.</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-[11px] uppercase tracking-wide text-amber-900/70">
+                  <th className="pb-1 pr-3 font-bold">Pedido</th>
+                  <th className="pb-1 pr-3 font-bold">Cliente</th>
+                  <th className="pb-1 pr-3 text-right font-bold">Total</th>
+                  <th className="pb-1 pr-3 text-right font-bold">Pago</th>
+                  <th className="pb-1 pr-3 text-right font-bold">Saldo</th>
+                  <th className="pb-1" />
+                </tr>
+              </thead>
+              <tbody>
+                {aguardandoLiberacao.map((p) => (
+                  <tr key={p.id} className="border-t border-amber-200/70">
+                    <td className="py-2 pr-3 font-bold text-grafite">
+                      <Link href={`/painel/pedidos/${p.id}`} className="hover:underline">
+                        Nº {p.numero}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-3 text-gray-700">{p.cliente}</td>
+                    <td className="py-2 pr-3 text-right text-gray-700">{reais(p.total)}</td>
+                    <td className="py-2 pr-3 text-right font-semibold text-verde-escuro">{reais(p.pago)}</td>
+                    <td className={`py-2 pr-3 text-right font-semibold ${p.saldo > 0 ? 'text-red-700' : 'text-gray-400'}`}>
+                      {p.saldo > 0 ? reais(p.saldo) : '—'}
+                    </td>
+                    <td className="py-2 text-right">
+                      <form action={liberarPedido}>
+                        <input type="hidden" name="pedido_id" value={p.id} />
+                        <button
+                          type="submit"
+                          className="rounded-lg bg-verde px-3 py-1.5 text-xs font-bold text-white transition hover:bg-verde-escuro"
+                        >
+                          {p.saldo > 0 ? 'Liberar mesmo assim' : 'Liberar'}
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {aguardandoLiberacao.some((p) => p.saldo > 0) && (
+            <p className="mt-2 text-xs text-amber-900">
+              Os que ainda têm saldo aparecem em vermelho — liberar antes de receber é decisão sua, e fica registrada no log.
+            </p>
+          )}
+        </Card>
       )}
 
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">

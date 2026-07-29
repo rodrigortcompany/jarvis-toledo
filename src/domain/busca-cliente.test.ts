@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filtrarClientes } from './busca-cliente'
+import { filtrarClientes, casaBusca } from './busca-cliente'
 
 const base = [
   { id: '1', nome: 'Construtora Horizonte', telefones: ['(19) 99909-0592'] },
@@ -49,5 +49,36 @@ describe('filtrarClientes — busca por nome ou celular (mapa mental 1.1)', () =
 
   it('preserva a ordem original (a lista já vem ordenada por nome)', () => {
     expect(filtrarClientes(base, 'a').map((c) => c.id)).toEqual(['1', '2', '3', '4'])
+  })
+})
+
+// ── casaBusca: telefone SEM máscara ──────────────────────────────────────
+// Bug real (29/07/2026): a busca do funil comparava a string crua, então quem
+// colava "999330003" do WhatsApp não achava "34 99933-0003".
+describe('casaBusca', () => {
+  it('acha pelo telefone digitado SEM máscara', () => {
+    expect(casaBusca('Agropecuária Boa Vista', '34 99933-0003', '999330003')).toBe(true)
+    expect(casaBusca('Agropecuária Boa Vista', '34 99933-0003', '34999330003')).toBe(true)
+  })
+
+  it('acha por um pedaço do meio do telefone', () => {
+    expect(casaBusca('Depósito Aparecida', '(19) 99909-0592', '9909')).toBe(true)
+  })
+
+  it('continua achando por nome, com e sem acento', () => {
+    expect(casaBusca('Agropecuária Boa Vista', null, 'agropecuaria')).toBe(true)
+    expect(casaBusca('José Aparecido', null, 'JOSE')).toBe(true)
+  })
+
+  it('não casa telefone errado', () => {
+    expect(casaBusca('Construtora Tibery', '34 99922-0002', '99933')).toBe(false)
+  })
+
+  it('1 a 2 dígitos não filtram por telefone (todo mundo tem "19")', () => {
+    expect(casaBusca('Construtora Tibery', '19 99922-0002', '19')).toBe(false)
+  })
+
+  it('busca vazia casa com todo mundo', () => {
+    expect(casaBusca('Qualquer', null, '')).toBe(true)
   })
 })
