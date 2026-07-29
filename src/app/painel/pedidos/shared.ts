@@ -409,7 +409,18 @@ export async function prepararItens(
     // Antes o valor era area × preço — isso subfaturava todo pedido.
     const metros = comprimentoTotal(item.medidas.map((md) => ({ quantidade: md.quantidade, comprimento_m: md.comprimento_m })))
     const preco = item.preco_m2 ?? precos.get(produto.id) ?? null
-    if (preco == null) avisos.push(`${rotulo} (${produto.nome}): sem preço na tabela vigente — valor ficou 0.`)
+    // ITEM SEM PREÇO NÃO VIRA PEDIDO. Antes isto era só um aviso e o pedido
+    // nascia com valor 0 — e pedido de valor zero fica PRESO PRA SEMPRE:
+    // `statusPagamento` exige total > 0, então ele nunca fica PAGO por mais que
+    // o cliente pague, some do financeiro e não fecha (caso real do 10007:
+    // R$ 2.000 recebidos, status PENDENTE). Barrar aqui, na conversão, é o
+    // único lugar onde o erro ainda é barato de corrigir.
+    if (preco == null) {
+      return {
+        ok: false,
+        erro: `${rotulo} (${produto.nome}): sem preço definido. Preencha o preço por metro no orçamento antes de gerar o pedido — pedido com valor zero não fecha no financeiro.`,
+      }
+    }
     // Alçada de desconto (domain/alcada): teto por vendedora. Antes o desconto só
     // era grampeado em 0–100 — 90% passava com alçada de 5%.
     const vd = validarDesconto(item.desconto_pct, alcada)

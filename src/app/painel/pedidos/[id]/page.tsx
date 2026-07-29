@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
-import { enviarParaProducao, liberarPedido, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
+import { definirPrecoItem, enviarParaProducao, liberarPedido, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, percentualPago, saldoAReceber } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
@@ -197,7 +197,33 @@ export default async function PedidoDetalhePage({
                   </ul>
                 </Td>
                 <Td className="text-right font-semibold">{fmtNum(Number(i.area_m2))}</Td>
-                <Td className="text-right text-gray-500">{i.preco_m2 != null ? fmtNum(Number(i.preco_m2)) : '—'}</Td>
+                {/* Preço em branco = pedido preso: com valor 0 ele nunca fica
+                    PAGO e não fecha no financeiro. Deixa completar aqui em vez
+                    de obrigar a refazer o pedido. */}
+                <Td className="text-right text-gray-500">
+                  {i.preco_m2 != null && Number(i.preco_m2) > 0 ? (
+                    fmtNum(Number(i.preco_m2))
+                  ) : podeAgirPagamento ? (
+                    <form action={definirPrecoItem} className="flex items-center justify-end gap-1">
+                      <input type="hidden" name="pedido_id" value={pedido.id} />
+                      <input type="hidden" name="item_id" value={i.id} />
+                      <input
+                        name="preco_metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        placeholder="R$/m"
+                        className="w-24 rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-right text-sm focus:border-verde focus:outline-none"
+                      />
+                      <BtnSubmit variante="primario" className="px-2 py-1 text-xs">
+                        Definir
+                      </BtnSubmit>
+                    </form>
+                  ) : (
+                    <span className="font-semibold text-amber-700">sem preço</span>
+                  )}
+                </Td>
               </tr>
             ))}
           </tbody>

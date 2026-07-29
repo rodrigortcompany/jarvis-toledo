@@ -39,12 +39,12 @@ export default async function ContasAReceberPage({
     db().from('toledo_pedidos').select('id, numero, valor_total, status_pagamento, cliente_id, previsao_entrega').neq('status_pagamento', 'PAGO').limit(5000),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
     db().from('toledo_clientes').select('id, nome').limit(5000),
-    db().from('toledo_fin_recebiveis').select('pedido_id, vencimento_previsto, status').limit(20000),
+    db().from('toledo_fin_recebiveis').select('pedido_id, parcela, vencimento_previsto, valor_previsto, status').order('parcela').limit(20000),
   ])
   const pedidos = (pedRes.data ?? []) as unknown as { id: string; numero: number; valor_total: number | string; status_pagamento: string; cliente_id: string | null; previsao_entrega: string | null }[]
   const pagamentos = (pagRes.data ?? []) as unknown as { pedido_id: string; valor: number | string; data: string | null }[]
   const clientes = (cliRes.data ?? []) as unknown as { id: string; nome: string }[]
-  const recebiveis = (recRes.data ?? []) as unknown as { pedido_id: string; vencimento_previsto: string; status: string }[]
+  const recebiveis = (recRes.data ?? []) as unknown as { pedido_id: string; parcela: number; vencimento_previsto: string; valor_previsto: number | string; status: string }[]
 
   const pagoPorPedido = new Map<string, number>()
   for (const p of pagamentos) pagoPorPedido.set(p.pedido_id, (pagoPorPedido.get(p.pedido_id) ?? 0) + Number(p.valor))
@@ -66,6 +66,18 @@ export default async function ContasAReceberPage({
     saldo: number
     vencimento: string | null
   }
+  // PARCELAS por pedido — o "Gerar cobrança" criava estas linhas e NADA na tela
+  // mostrava. A pessoa escolhia 30/60/90, gerava três, e parecia que o pedido
+  // tinha sumido: na verdade só mudava o vencimento (a lista é ordenada por
+  // ele) e as parcelas ficavam invisíveis.
+  const parcelasPorPedido = new Map<string, { parcela: number; vencimento: string; valor: number }[]>()
+  for (const r of recebiveis) {
+    const l = parcelasPorPedido.get(r.pedido_id) ?? []
+    l.push({ parcela: r.parcela, vencimento: r.vencimento_previsto, valor: Number(r.valor_previsto ?? 0) })
+    parcelasPorPedido.set(r.pedido_id, l)
+  }
+  for (const l of parcelasPorPedido.values()) l.sort((a, b) => a.parcela - b.parcela)
+
   const carteira: Linha[] = []
   for (const p of pedidos) {
     const saldo = saldoAReceber(pagoPorPedido.get(p.id) ?? 0, Number(p.valor_total ?? 0))
@@ -188,7 +200,23 @@ export default async function ContasAReceberPage({
                     </Link>
                   </Td>
                   <Td className="text-gray-600">{l.cliente}</Td>
-                  <Td className="tnum whitespace-nowrap text-gray-600">{dataBR(l.vencimento)}</Td>
+                  <Td className="tnum whitespace-nowrap text-gray-600">
+                    {dataBR(l.vencimento)}
+                    {/* As parcelas geradas ficam VISÍVEIS aqui — é a resposta pra
+                        "gerei a cobrança, foi pra onde?". */}
+                    {(() => {
+                      const ps = parcelasPorPedido.get(l.id) ?? []
+                      if (ps.length === 0) {
+                        return <span className="block text-[10px] font-semibold text-gray-400">sem cobrança gerada</span>
+                      }
+                      return (
+                        <span className="mt-0.5 block text-[10px] leading-tight text-verde-escuro">
+                          {ps.length === 1 ? '1 parcela' : `${ps.length} parcelas`}:{' '}
+                          {ps.map((p) => `${dataBR(p.vencimento)} (${reais(p.valor)})`).join(' · ')}
+                        </span>
+                      )
+                    })()}
+                  </Td>
                   <Td className="tnum text-right text-gray-500">{reais(l.total)}</Td>
                   <Td className="tnum text-right font-medium text-verde-escuro">
                     {l.pago > 0.005 ? reais(l.pago) : <span className="text-gray-300">—</span>}

@@ -589,3 +589,88 @@ export async function liberarPedido(formData: FormData): Promise<void> {
   revalidatePath(ROTA_LISTA)
   irCom(pedido_id, 'ok', `Pedido ${pedido.numero} liberado.${extra}`)
 }
+
+// ── Completar preço que faltou (resgate do pedido de valor zero) ────────────
+//
+// NÃO é "editar pedido" (que continua fora de escopo por imutabilidade): só
+// PREENCHE um preço que nasceu vazio. A guarda em prepararItens impede novos
+// casos, mas os que já existem — como o 10007 — ficariam presos pra sempre:
+// valor 0 nunca fica PAGO, então não fecha no financeiro nem sai do lugar.
+//
+// Só age quando o preço está REALMENTE ausente. Item com preço já definido não
+// é tocado por aqui — mudar preço de pedido fechado é outra conversa, e passa
+// por alçada.
+export async function definirPrecoItem(formData: FormData): Promise<void> {
+  const pedido_id = String(formData.get('pedido_id') ?? '')
+  const item_id = String(formData.get('item_id') ?? '')
+  const preco = num(formData.get('preco_metro'))
+  if (!pedido_id || !item_id) redirect(ROTA_LISTA)
+
+  let perfil: Perfil
+  try {
+    perfil = (await exigirPapel('financeiro', 'pcp')).perfil
+  } catch {
+    irCom(pedido_id, 'erro', 'Sem permissão: só financeiro ou PCP definem preço.')
+  }
+  if (preco == null || !Number.isFinite(preco) || preco <= 0) {
+    irCom(pedido_id, 'erro', 'Informe um preço por metro maior que zero.')
+  }
+
+  const { data: item } = await db()
+    .from('toledo_itens_pedido')
+    .select('id, pedido_id, preco_m2, desconto_pct')
+    .eq('id', item_id)
+    .eq('pedido_id', pedido_id)
+    .maybeSingle()
+  if (!item) irCom(pedido_id, 'erro', 'Item não encontrado neste pedido.')
+  if (item.preco_m2 != null && Number(item.preco_m2) > 0) {
+    irCom(pedido_id, 'erro', 'Este item já tem preço. Alterar preço de pedido existente não é feito por aqui.')
+  }
+
+  const { error: eUp } = await db().from('toledo_itens_pedido').update({ preco_m2: preco }).eq('id', item_id)
+  if (eUp) {
+    console.error('[pedido] falha ao definir preço do item:', eUp.message)
+    irCom(pedido_id, 'erro', 'Não consegui salvar o preço.')
+  }
+
+  // Recalcula o pedido inteiro a partir dos itens — metro linear × preço ×
+  // (1 - desconto), a mesma conta de prepararItens. Recalcular tudo (e não só
+  // somar o item novo) evita divergência se outro item também for corrigido.
+  const { data: itens } = await db()
+    .from('toledo_itens_pedido')
+    .select('preco_m2, desconto_pct, medidas:toledo_medidas(quantidade, comprimento_m)')
+    .eq('pedido_id', pedido_id)
+  const valorProdutos =
+    Math.round(
+      ((itens ?? []) as unknown as { preco_m2: number | null; desconto_pct: number | null; medidas: { quantidade: number; comprimento_m: number }[] }[]).reduce((acc, i) => {
+        if (i.preco_m2 == null) return acc
+        const metros = (i.medidas ?? []).reduce((a, m) => a + Number(m.quantidade) * Number(m.comprimento_m), 0)
+        return acc + metros * Number(i.preco_m2) * (1 - Number(i.desconto_pct ?? 0) / 100)
+      }, 0) * 100,
+    ) / 100
+
+  const { data: ped } = await db().from('toledo_pedidos').select('numero, valor_frete').eq('id', pedido_id).maybeSingle()
+  const frete = Number(ped?.valor_frete ?? 0)
+  const valorTotal = Math.round((valorProdutos + frete) * 100) / 100
+  await db().from('toledo_pedidos').update({ valor_produtos: valorProdutos, valor_total: valorTotal }).eq('id', pedido_id)
+
+  // O status de pagamento é DERIVADO do que já foi recebido: com o valor certo,
+  // um pedido já quitado precisa refletir isso na hora.
+  const { data: pgs } = await db().from('toledo_pedido_pagamentos').select('valor').eq('pedido_id', pedido_id)
+  const pago = somaPagamentos((pgs ?? []).map((p) => ({ valor: Number(p.valor) })))
+  const novoStatus = statusPagamento(pago, valorTotal)
+  await db().from('toledo_pedidos').update({ status_pagamento: novoStatus }).eq('id', pedido_id)
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.definir_preco_item',
+    entidade: 'toledo_itens_pedido',
+    entidade_id: item_id,
+    antes: { preco_m2: null },
+    depois: { preco_m2: preco, valor_total: valorTotal, status_pagamento: novoStatus },
+  })
+  revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
+  revalidatePath(ROTA_LISTA)
+  revalidatePath('/painel/financeiro')
+  irCom(pedido_id, 'ok', `Preço definido. Pedido Nº ${ped?.numero} agora vale R$ ${valorTotal.toFixed(2)} · pagamento ${novoStatus}.`)
+}
