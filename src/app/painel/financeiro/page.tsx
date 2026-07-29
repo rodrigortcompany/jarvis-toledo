@@ -63,6 +63,12 @@ export default async function CockpitFinanceiro() {
   const resumoAP: TituloResumo[] = titulos.map((t) => ({ vencimento: t.vencimento, saldo: saldoAPagar(pagoTitulo.get(t.id) ?? 0, Number(t.valor)), armazenado: t.status }))
   const aPagarAberto = totalEmAberto(resumoAP)
   const agendaAP = resumoAgenda(resumoAP, hoje)
+  // Inclui o VENCIDO de propósito: pro cockpit o que importa é quanto precisa
+  // sair da conta agora, e conta atrasada é a mais urgente de todas.
+  // ⚠️ Por isso NÃO pode se chamar só "em 7 dias": a tela de Contas a pagar usa
+  // esse mesmo rótulo para a faixa que EXCLUI o vencido, e os dois números
+  // diferentes com o mesmo nome (R$ 3.800 aqui, R$ 2.000 lá) fazem quem confere
+  // achar que o sistema erra. Achado comparando as duas telas com a conta na mão.
   const vencendo7d = agendaAP.VENCIDO.valor + agendaAP.HOJE.valor + agendaAP.ATE_7D.valor
 
   // ── A receber ──
@@ -161,7 +167,7 @@ export default async function CockpitFinanceiro() {
   }
   if (saldoCaixa < 0) alertas.push({ txt: `Caixa negativo hoje (${reais(saldoCaixa)})`, sev: 'alta' })
   if (runway != null && runway <= 2) alertas.push({ txt: `Runway curto: ${runway} ${runway === 1 ? 'mês' : 'meses'} de fôlego`, sev: 'alta' })
-  if (vencendo7d > saldoCaixa && vencendo7d > 0) alertas.push({ txt: `A pagar em 7 dias (${reais(vencendo7d)}) maior que o caixa`, sev: 'alta' })
+  if (vencendo7d > saldoCaixa && vencendo7d > 0) alertas.push({ txt: `A pagar vencido + próximos 7 dias (${reais(vencendo7d)}) maior que o caixa`, sev: 'alta' })
   if (vencidoAR > 0) alertas.push({ txt: `${reais(vencidoAR)} a receber vencido (inadimplência ${fmtNum(inadimplenciaPct, 0)}%)`, sev: 'media' })
   if (dre.resultado < 0) alertas.push({ txt: `Resultado do mês negativo (${reais(dre.resultado)})`, sev: 'media' })
   alertas.sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'alta' ? -1 : 1))
@@ -261,7 +267,7 @@ export default async function CockpitFinanceiro() {
         <Kpi titulo="Caixa hoje" valor={reais(saldoCaixa)} sub="tesouraria consolidada" v={saldoCaixa >= 0 ? 'verde' : 'vermelho'} />
         <Kpi titulo="Runway" valor={runway != null ? `${runway} ${runway === 1 ? 'mês' : 'meses'}` : '∞'} sub={runway != null ? 'no ritmo atual' : 'não queima caixa'} v={runway != null && runway <= 2 ? 'vermelho' : 'azul'} />
         <Kpi titulo="A receber" valor={reais(aReceber)} sub={`${reais(vencidoAR)} vencido`} v="laranja" />
-        <Kpi titulo="A pagar" valor={reais(aPagarAberto)} sub={`${reais(vencendo7d)} em 7 dias`} v="laranja" />
+        <Kpi titulo="A pagar" valor={reais(aPagarAberto)} sub={`${reais(vencendo7d)} vencido + 7 dias`} v="laranja" />
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
