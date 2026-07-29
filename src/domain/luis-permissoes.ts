@@ -27,7 +27,14 @@ export const ESCOPO_FERRAMENTAS: Record<string, PapelLuis[]> = {
   necessidade_producao: ['pcp'],
 
   // Logística
-  logistica_cargas: ['logistica', 'pcp', 'vendedor', 'financeiro'],
+  // Alinhado à nav (Romaneios e Frota são de logistica+pcp). Antes vendedor e
+  // financeiro também tinham, e a ferramenta devolve a carga inteira: placa,
+  // motorista e a lista de entregas com CLIENTE e CIDADE de cada pedido — ou
+  // seja, o roteiro da empresa toda, incluindo clientes das colegas. Era porta
+  // lateral pro escopo do CRM. Se o Kaique quiser que a vendedora acompanhe a
+  // entrega DO CLIENTE DELA, o caminho é consulta por numero_pedido, não a
+  // listagem aberta.
+  logistica_cargas: ['logistica', 'pcp'],
 
   // Comercial e pedidos
   buscar_pedidos: ['pcp', 'vendedor', 'financeiro'],
@@ -53,4 +60,18 @@ export function papelPodeUsar(papel: string, ferramenta: string): boolean {
 /** Nomes das ferramentas que este papel pode usar. */
 export function ferramentasPermitidas(papel: string): string[] {
   return Object.keys(ESCOPO_FERRAMENTAS).filter((f) => papelPodeUsar(papel, f))
+}
+
+/**
+ * Id da vendedora quando quem pergunta É vendedora; `null` para quem enxerga a
+ * empresa toda (pcp, financeiro, admin).
+ *
+ * Existe porque autorizar por PAPEL responde "esta pessoa pode ver funil?" mas
+ * não responde "QUAL funil". Sem isto, a vendedora pedia "me mostra o funil da
+ * Maria" — ou nem isso, bastava "quais tarefas pra hoje" — e recebia a carteira
+ * e as anotações de negociação da equipe inteira. É a mesma regra de
+ * `escopoVendedor` em painel/crm/shared.ts, só que aplicável às ferramentas.
+ */
+export function donoObrigatorio(papel: string, userId: string): string | null {
+  return papel === 'vendedor' ? userId : null
 }

@@ -53,6 +53,25 @@ export interface MidiaAnexo {
   tipo: TipoMidia
   url: string
   nome: string
+  /**
+   * Caminho do arquivo dentro do bucket, guardado pra conseguir APAGAR de
+   * verdade depois. Opcional porque os anexos enviados antes desta mudança não
+   * têm — nesses, o caminho é deduzido da URL pública (ver caminhoNoBucket).
+   */
+  path?: string
+}
+
+/**
+ * Extrai o caminho dentro do bucket a partir da URL pública do Storage
+ * (…/object/public/toledo-notif/<caminho>). Devolve null se a URL não for do
+ * bucket — assim um valor estranho no banco não vira um delete às cegas.
+ */
+export function caminhoNoBucket(url: string, bucket: string): string | null {
+  const marca = `/object/public/${bucket}/`
+  const i = url.indexOf(marca)
+  if (i < 0) return null
+  const caminho = url.slice(i + marca.length).split('?')[0]
+  return caminho ? decodeURIComponent(caminho) : null
 }
 
 /**

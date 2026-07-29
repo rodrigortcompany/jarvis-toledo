@@ -4,6 +4,10 @@
 // do time (auth user + perfil), alterna ativo e troca papel. Admin-only.
 // CONVENTIONS #1: exigirPapel no topo. #2: auditar() em toda mutação.
 
+// `server-only` além do 'use server': este arquivo lê a SERVICE ROLE KEY pra
+// falar com a Admin API do Auth. Se alguém tirar o 'use server' num refactor,
+// o build QUEBRA aqui em vez de a chave escorregar pro bundle do navegador.
+import 'server-only'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'

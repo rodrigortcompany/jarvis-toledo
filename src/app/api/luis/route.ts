@@ -3,6 +3,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { exigirPapel, AcessoNegado } from '@/lib/data'
 import { perguntarLuis, type MsgEntrada } from '@/lib/luis/agente'
+import { consumir, TETO_CHAT } from '@/lib/luis/limite'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,6 +17,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ resposta: 'Seu perfil não tem acesso ao Luís.', ferramentas: [] }, { status: 403 })
     }
     throw e
+  }
+
+  // Teto por pessoa ANTES de ler o corpo: uma mensagem daqui pode virar até 6
+  // chamadas pagas ao modelo, então o freio tem que vir antes do trabalho.
+  const limite = consumir('chat', perfil.user_id, TETO_CHAT)
+  if (!limite.liberado) {
+    return NextResponse.json(
+      { resposta: 'Calma que eu não fujo. 🤵 Muitas perguntas em pouco tempo — tenta de novo em instantes.', ferramentas: [] },
+      { status: 429, headers: { 'Retry-After': String(limite.esperarSegundos) } },
+    )
   }
 
   const body = await req.json().catch(() => null)

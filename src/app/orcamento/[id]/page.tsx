@@ -13,7 +13,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
-import { produtosDoNegocio } from '@/app/painel/crm/shared'
+import { escopoVendedor, produtosDoNegocio } from '@/app/painel/crm/shared'
 import { fmtComprimento } from '@/domain/area'
 import { BotaoImprimirSimples } from './botao-imprimir'
 
@@ -48,9 +48,11 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const { id } = await params
 
   let perfilId: string
+  let escopo: string | null
   try {
     const { perfil } = await exigirPapel('vendedor', 'pcp', 'financeiro')
     perfilId = perfil.user_id
+    escopo = escopoVendedor(perfil)
   } catch (e) {
     if (e instanceof AcessoNegado) redirect('/sem-acesso')
     throw e
@@ -67,6 +69,14 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
     .maybeSingle()
   const negocio = data as unknown as NegocioRow | null
   if (!negocio) notFound()
+
+  // ESCOPO POR DONO — a vendedora só imprime o orçamento da PRÓPRIA carteira.
+  // Sem isto, quem tem o uuid de um negócio alheio lê a proposta inteira da
+  // colega: cliente, CPF/CNPJ, telefone, preço por metro e desconto. A tela
+  // irmã (/painel/crm/[id]) já fazia esta checagem; aqui tinha ficado de fora.
+  // `notFound()` em vez de "sem acesso" de propósito: não confirma que o
+  // negócio existe.
+  if (escopo && negocio.vendedor_id !== escopo) notFound()
 
   const produtos = await produtosDoNegocio(negocio.id)
   const total = Math.round(produtos.reduce((a, p) => a + p.subtotal, 0) * 100) / 100

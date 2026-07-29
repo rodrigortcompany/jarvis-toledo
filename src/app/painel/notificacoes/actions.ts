@@ -9,14 +9,43 @@ import { redirect } from 'next/navigation'
 import { auditar, db } from '@/lib/data'
 import { guardNotif } from '@/app/painel/notificacoes/shared'
 import { enviarTeste } from '@/app/painel/notificacoes/enviar'
-import { validarTemplate, type MidiaAnexo, type TipoMidia } from '@/domain/notificacao'
+import { caminhoNoBucket, validarTemplate, type MidiaAnexo, type TipoMidia } from '@/domain/notificacao'
 
 const ROTA = '/painel/notificacoes'
+const BUCKET = 'toledo-notif'
 const limpo = (s: FormDataEntryValue | null): string | null => {
   const t = String(s ?? '').trim()
   return t || null
 }
 const tipoDaMime = (mime: string): TipoMidia => (mime.startsWith('image/') ? 'imagem' : mime.startsWith('video/') ? 'video' : 'documento')
+
+// ── Allowlist de anexo ───────────────────────────────────────────────────────
+// O que a Toledo manda pro cliente no WhatsApp: foto do produto, PDF e vídeo
+// curto. Nada além disso precisa entrar. Casar EXTENSÃO e MIME (os dois) evita
+// tanto o .html disfarçado de imagem quanto a imagem com Content-Type mentido.
+// Não exportar: arquivo 'use server' só pode exportar função async.
+const MAX_ANEXO_MB = 16 // teto do WhatsApp pra mídia; acima disso não envia mesmo
+const MAX_ANEXO_BYTES = MAX_ANEXO_MB * 1024 * 1024
+
+const ANEXOS_ACEITOS: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+  '.mp4': 'video/mp4',
+}
+
+function tipoPermitido(nome: string, mimeDoCliente: string): { mime: string } | null {
+  const ponto = nome.lastIndexOf('.')
+  if (ponto < 0) return null
+  const mime = ANEXOS_ACEITOS[nome.slice(ponto).toLowerCase()]
+  if (!mime) return null
+  // O MIME do navegador só precisa NÃO contradizer a extensão (alguns
+  // navegadores mandam vazio, e isso é aceitável).
+  if (mimeDoCliente && mimeDoCliente !== mime) return null
+  return { mime }
+}
 
 // ── Config do canal (uazapi) ─────────────────────────────────────────────────
 export async function salvarConfig(fd: FormData): Promise<void> {
@@ -54,14 +83,31 @@ export async function salvarTemplate(fd: FormData): Promise<void> {
   const midia: MidiaAnexo[] = Array.isArray(atual.midia) ? (atual.midia as MidiaAnexo[]) : []
 
   // Novos anexos → Supabase Storage (bucket público 'toledo-notif').
+  //
+  // ⚠️ O bucket é PÚBLICO: tudo que sobe vira URL aberta na internet, servida
+  // pelo domínio do nosso projeto Supabase. Por isso o tipo é decidido AQUI, a
+  // partir de uma allowlist, e nunca a partir do `file.type` que o navegador
+  // mandou — sem isso alguém sobe um .html/.svg com Content-Type text/html e
+  // ganha hospedagem de phishing na nossa origem. O `accept` do input é dica
+  // de UI e some com um curl; a regra de verdade é esta.
   const arquivos = fd.getAll('arquivos').filter((a): a is File => a instanceof File && a.size > 0)
   for (const file of arquivos) {
+    const permitido = tipoPermitido(file.name, file.type)
+    if (!permitido) {
+      redirect(`${back}?erro=${encodeURIComponent(`Arquivo "${file.name}" não permitido. Aceitos: JPG, PNG, WEBP, PDF, MP4.`)}`)
+    }
+    if (file.size > MAX_ANEXO_BYTES) {
+      redirect(`${back}?erro=${encodeURIComponent(`"${file.name}" tem mais de ${MAX_ANEXO_MB} MB.`)}`)
+    }
     const nome = file.name.replace(/[^\w.\-]+/g, '_').slice(-80)
     const path = `${evento}/${globalThis.crypto.randomUUID()}-${nome}`
-    const { error: upErr } = await db().storage.from('toledo-notif').upload(path, file, { contentType: file.type || undefined, upsert: false })
-    if (upErr) redirect(`${back}?erro=${encodeURIComponent('Falha no upload: ' + upErr.message)}`)
-    const { data: pub } = db().storage.from('toledo-notif').getPublicUrl(path)
-    midia.push({ tipo: tipoDaMime(file.type || ''), url: pub.publicUrl, nome: file.name })
+    const { error: upErr } = await db().storage.from(BUCKET).upload(path, file, { contentType: permitido.mime, upsert: false })
+    if (upErr) {
+      console.error('[notif] falha no upload:', upErr.message)
+      redirect(`${back}?erro=${encodeURIComponent('Falha no upload do anexo.')}`)
+    }
+    const { data: pub } = db().storage.from(BUCKET).getPublicUrl(path)
+    midia.push({ tipo: tipoDaMime(permitido.mime), url: pub.publicUrl, nome: file.name, path })
   }
 
   const { error } = await db().from('toledo_notif_templates').update({ corpo, ativo, midia }).eq('evento', evento)
@@ -80,7 +126,19 @@ export async function removerMidia(fd: FormData): Promise<void> {
   const back = `${ROTA}/templates/${evento}`
   const { data: atual } = await db().from('toledo_notif_templates').select('midia').eq('evento', evento).maybeSingle()
   if (!atual) redirect(`${back}?erro=${encodeURIComponent('Template não encontrado.')}`)
-  const midia = (Array.isArray(atual.midia) ? (atual.midia as MidiaAnexo[]) : []).filter((m) => m.url !== url)
+  const todas = Array.isArray(atual.midia) ? (atual.midia as MidiaAnexo[]) : []
+  const midia = todas.filter((m) => m.url !== url)
+
+  // APAGAR DO BUCKET, não só do JSON. Antes a tela dizia "Anexo removido" e o
+  // arquivo continuava no bucket PÚBLICO respondendo 200 pra sempre — mensagem
+  // falsa, e o pior tipo: quem confiou nela achou que tinha despublicado.
+  const alvo = todas.find((m) => m.url === url)
+  const caminho = alvo?.path ?? caminhoNoBucket(url, BUCKET)
+  if (caminho) {
+    const { error: delErr } = await db().storage.from(BUCKET).remove([caminho])
+    if (delErr) console.error('[notif] falha ao apagar anexo do bucket:', delErr.message)
+  }
+
   await db().from('toledo_notif_templates').update({ midia }).eq('evento', evento)
   await auditar({ usuario_id: perfil.user_id, acao: 'notif.midia_remover', entidade: 'notif_template', entidade_id: evento })
   revalidatePath(back)

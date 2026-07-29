@@ -248,7 +248,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
         }
         let out: unknown
         try {
-          out = await executarFerramenta(nome, input, perfil.papel)
+          out = await executarFerramenta(nome, input, { papel: perfil.papel, user_id: perfil.user_id })
         } catch (e) {
           out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
         }

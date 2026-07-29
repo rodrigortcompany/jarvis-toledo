@@ -1,7 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 
-const ROTAS_PUBLICAS = ['/login', '/api/health']
+// Rotas que respondem SEM sessão. Comparação EXATA, não `startsWith`: com
+// prefixo, uma rota futura chamada /loginha ou /api/healthcheck nasceria
+// pública sem ninguém perceber.
+//
+// /api/notif/cron entra aqui porque quem chama é um AGENDADOR (Vercel Cron ou
+// cron do VPS), que não tem cookie de sessão — o middleware devolvia 307 pro
+// login antes do handler rodar e as notificações D+7 nunca disparavam. A rota
+// se autoprotege com NOTIF_CRON_SECRET, que é o modelo certo pra chamador de
+// máquina.
+const ROTAS_PUBLICAS = ['/login', '/api/health', '/api/notif/cron']
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request })
@@ -28,7 +37,7 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const { pathname } = request.nextUrl
-  const publica = ROTAS_PUBLICAS.some((r) => pathname.startsWith(r))
+  const publica = ROTAS_PUBLICAS.includes(pathname)
 
   if (!user && !publica) {
     const url = request.nextUrl.clone()

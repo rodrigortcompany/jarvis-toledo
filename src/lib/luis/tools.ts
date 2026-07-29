@@ -9,7 +9,7 @@ import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
 import { casaMaterial, montarPlanoInterno, type ConsumoDeOP } from '@/domain/producao-interna'
 import { dataPorExtenso } from '@/domain/entrega'
 import { montarRascunho, resumoDoRascunho } from '@/domain/rascunho-orcamento'
-import { ESCOPO_FERRAMENTAS, papelPodeUsar } from '@/domain/luis-permissoes'
+import { donoObrigatorio, ESCOPO_FERRAMENTAS, papelPodeUsar } from '@/domain/luis-permissoes'
 
 // ── Tipos do protocolo (formato da Messages API da Anthropic) ─────────────
 export interface FerramentaDef {
@@ -22,7 +22,21 @@ export interface FerramentaDef {
   }
 }
 
-type Handler = (input: Record<string, unknown>) => Promise<unknown>
+/**
+ * Quem está perguntando. Vem SEMPRE da sessão do servidor — nunca do corpo da
+ * requisição nem do histórico da conversa.
+ *
+ * Precisa do `user_id`, não só do papel: autorizar por papel responde "esta
+ * pessoa pode ver funil?", mas não responde "QUAL funil". Sem o id, o Luís
+ * virava atalho pra ler a carteira das colegas — exatamente o que a regra no
+ * topo de domain/luis-permissoes.ts proíbe.
+ */
+export interface EscopoLuis {
+  papel: string
+  user_id: string
+}
+
+type Handler = (input: Record<string, unknown>, escopo: EscopoLuis) => Promise<unknown>
 
 
 
@@ -296,20 +310,30 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         },
       },
     },
-    executar: async (i) => {
-      let vendedorIds: string[] | null = null
-      if (s(i.vendedor)) {
+    executar: async (i, escopo) => {
+      // Vendedora fica presa na própria carteira, e o parâmetro `vendedor`
+      // é IGNORADO — senão bastava pedir "o funil da Maria". Gestão (pcp,
+      // financeiro, admin) continua vendo tudo e podendo filtrar por nome.
+      const dono = donoObrigatorio(escopo.papel, escopo.user_id)
+      let vendedorIds: string[] | null = dono ? [dono] : null
+      if (!dono && s(i.vendedor)) {
         vendedorIds = await idsPorNome('toledo_profiles', 'nome', 'user_id', s(i.vendedor)!)
         if (vendedorIds.length === 0) return { _nota: 'Nenhuma vendedora com esse nome.' }
       }
       if (i.tarefas_hoje === true) {
-        const tq = db()
+        // `!inner` é obrigatório pra poder filtrar por coluna do negócio
+        // embutido — mesmo padrão da tela em painel/crm/tarefas.
+        let tq = db()
           .from('toledo_atividades_crm')
-          .select('texto, data_tarefa, tipo, negocio:negocio_id(contato_nome, etapa, vendedor:vendedor_id(nome), cliente:cliente_id(nome))')
+          .select('texto, data_tarefa, tipo, negocio:negocio_id!inner(contato_nome, etapa, vendedor_id, vendedor:vendedor_id(nome), cliente:cliente_id(nome))')
           .eq('tipo', 'TAREFA')
           .eq('concluida', false)
           .lte('data_tarefa', hojeSP())
           .order('data_tarefa', { ascending: true })
+        // Antes o filtro por vendedora era CALCULADO e jogado fora neste ramo:
+        // "quais tarefas pra hoje" devolvia a agenda da equipe inteira, com o
+        // texto livre da anotação de negociação junto.
+        if (vendedorIds) tq = tq.in('negocio.vendedor_id', vendedorIds)
         const { data, error } = await tq.limit(CAP + 1)
         if (error) return { erro: error.message }
         return { tarefas: (data ?? []).slice(0, CAP), total: Math.min((data ?? []).length, CAP), truncado: (data ?? []).length > CAP }
@@ -800,12 +824,12 @@ export function ferramentasDoPapel(papel: string): FerramentaDef[] {
 export async function executarFerramenta(
   nome: string,
   input: Record<string, unknown>,
-  papel: string,
+  escopo: EscopoLuis,
 ): Promise<unknown> {
   const t = REGISTRO[nome]
   if (!t) throw new Error(`Ferramenta desconhecida: ${nome}`)
-  if (!papelPodeUsar(papel, nome)) return { erro: 'Você não tem acesso a essa informação no sistema.' }
-  return t.executar(input ?? {})
+  if (!papelPodeUsar(escopo.papel, nome)) return { erro: 'Você não tem acesso a essa informação no sistema.' }
+  return t.executar(input ?? {}, escopo)
 }
 
 /** Nomes de todas as ferramentas (para testes e diagnóstico). */

@@ -90,8 +90,12 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
   const { id } = await params
 
   // Guard próprio: motorista também abre; admin passa (exigirPapel).
+  let ehMotorista = false
+  let usuarioId = ''
   try {
-    await exigirPapel('logistica', 'pcp', 'motorista')
+    const { perfil } = await exigirPapel('logistica', 'pcp', 'motorista')
+    ehMotorista = perfil.papel === 'motorista'
+    usuarioId = perfil.user_id
   } catch (e) {
     if (e instanceof AcessoNegado) redirect('/sem-acesso')
     throw e
@@ -101,11 +105,17 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
   const { data: romData } = await db()
     .from('toledo_romaneios')
     .select(
-      'id, status, data_prevista, observacoes, created_at, veiculo:veiculo_id(identificacao, placa), motorista:motorista_id(nome)',
+      'id, status, data_prevista, observacoes, created_at, motorista_id, veiculo:veiculo_id(identificacao, placa), motorista:motorista_id(nome)',
     )
     .eq('id', id)
     .maybeSingle()
   if (!romData) notFound()
+
+  // MOTORISTA SÓ IMPRIME A PRÓPRIA CARGA. O papel `motorista` existe só pra
+  // isto — e sem esta linha ele abria o romaneio de qualquer colega, que traz
+  // nome, TELEFONE e ENDEREÇO COMPLETO de cada cliente da rota. Logística e
+  // PCP continuam vendo todos (é o trabalho deles montarem as cargas).
+  if (ehMotorista && (romData as { motorista_id: string | null }).motorista_id !== usuarioId) notFound()
   const romaneio = romData as unknown as RomaneioRow
 
   // ── Pedidos da carga, na ORDEM de entrega ──────────────────────────────
