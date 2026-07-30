@@ -5,22 +5,52 @@
 
 import { diffDias, dataCurta } from './kanban'
 
-export type EtapaFunil = 'LEAD' | 'ATENDIMENTO' | 'ORCAMENTO' | 'NEGOCIACAO' | 'VENDIDO' | 'PERDIDO'
+/**
+ * Etapas do funil — as mesmas 7 do relatório de avanço que a RT já usa
+ * (Rodrigo, 30/07/2026). PROSPECTANDO e FECHAMENTO entraram; ATENDIMENTO virou
+ * BRIEFING, que é a mesma etapa com o nome deles (migration 033 renomeou o
+ * dado e o histórico junto).
+ *
+ * Por que duas etapas a mais importam: sem PROSPECTANDO, "mandei mensagem e
+ * ninguém respondeu" ficava indistinguível de "estou conversando"; sem
+ * FECHAMENTO, o pulo de Negociação direto pra Ganho escondia onde a venda
+ * quase-fechada empaca. É justamente entre esses dois que o relatório do
+ * Kaique mostra a maior queda (27%).
+ */
+export type EtapaFunil =
+  | 'LEAD'
+  | 'PROSPECTANDO'
+  | 'BRIEFING'
+  | 'ORCAMENTO'
+  | 'NEGOCIACAO'
+  | 'FECHAMENTO'
+  | 'VENDIDO'
+  | 'PERDIDO'
 export type TipoFunil = 'NOVO' | 'RECORRENCIA'
 export type MotivoPerda = 'PRECO' | 'PRAZO' | 'CONCORRENTE' | 'SUMIU' | 'OUTRO'
 export type VarianteCor = 'cinza' | 'azul' | 'amarelo' | 'laranja' | 'roxo' | 'verde' | 'vermelho' | 'ouro'
 
 export const ETAPAS: { valor: EtapaFunil; rotulo: string; v: VarianteCor }[] = [
-  { valor: 'LEAD', rotulo: 'Lead', v: 'cinza' },
-  { valor: 'ATENDIMENTO', rotulo: 'Em atendimento', v: 'azul' },
-  { valor: 'ORCAMENTO', rotulo: 'Orçamento enviado', v: 'amarelo' },
+  { valor: 'LEAD', rotulo: 'Novo lead', v: 'cinza' },
+  { valor: 'PROSPECTANDO', rotulo: 'Prospectando', v: 'azul' },
+  { valor: 'BRIEFING', rotulo: 'Conversando/Briefing', v: 'roxo' },
+  { valor: 'ORCAMENTO', rotulo: 'Em orçamento', v: 'amarelo' },
   { valor: 'NEGOCIACAO', rotulo: 'Negociação', v: 'laranja' },
-  { valor: 'VENDIDO', rotulo: 'Vendido', v: 'verde' },
+  { valor: 'FECHAMENTO', rotulo: 'Fechamento', v: 'ouro' },
+  { valor: 'VENDIDO', rotulo: 'Ganho', v: 'verde' },
   { valor: 'PERDIDO', rotulo: 'Perdido', v: 'vermelho' },
 ]
 
 /** Colunas do board (PERDIDO é terminal off-board — vira filtro/relatório). */
-export const COLUNAS_FUNIL: EtapaFunil[] = ['LEAD', 'ATENDIMENTO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO']
+export const COLUNAS_FUNIL: EtapaFunil[] = [
+  'LEAD',
+  'PROSPECTANDO',
+  'BRIEFING',
+  'ORCAMENTO',
+  'NEGOCIACAO',
+  'FECHAMENTO',
+  'VENDIDO',
+]
 
 export const TIPOS_FUNIL: { valor: TipoFunil; rotulo: string }[] = [
   { valor: 'NOVO', rotulo: 'Lead novo' },

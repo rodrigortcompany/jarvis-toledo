@@ -43,9 +43,12 @@ export const TELAS_DA_FERRAMENTA: Record<string, string[]> = {
   // acompanha exatamente quem tem a tela de Romaneios.
   logistica_cargas: ['/painel/logistica/romaneios'],
 
-  // Comercial e pedidos
-  buscar_pedidos: ['/painel/pedidos'],
-  detalhe_pedido: ['/painel/pedidos'],
+  // Comercial e pedidos. Estas duas leem toledo_pedidos INTEIRA — orçamento e
+  // pedido são a mesma tabela — então exigem as duas telas. É fail-closed de
+  // propósito: quem não pode abrir a aba de orçamentos também não pode ouvir
+  // deles pelo Luizinho.
+  buscar_pedidos: ['/painel/orcamentos', '/painel/pedidos'],
+  detalhe_pedido: ['/painel/orcamentos', '/painel/pedidos'],
   catalogo_produtos: ['/painel/crm/produtos'],
   cores_precos: ['/painel/crm/produtos'],
   funil_crm: ['/painel/crm'],

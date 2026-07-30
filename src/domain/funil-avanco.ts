@@ -14,17 +14,22 @@
  * ganho é ganhos ÷ leads que entraram, não ganhos ÷ negócios abertos hoje.
  */
 
-/** Ordem das etapas do funil. PERDIDO fica fora: é saída, não avanço. */
-export const ORDEM_FUNIL = ['LEAD', 'ATENDIMENTO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO'] as const
-export type EtapaFunilAvanco = (typeof ORDEM_FUNIL)[number]
+import { COLUNAS_FUNIL, rotuloEtapa } from './crm'
 
-export const ROTULO_ETAPA_AVANCO: Record<EtapaFunilAvanco, string> = {
-  LEAD: 'Novo lead',
-  ATENDIMENTO: 'Em atendimento',
-  ORCAMENTO: 'Orçamento enviado',
-  NEGOCIACAO: 'Negociação',
-  VENDIDO: 'Ganho',
-}
+/**
+ * Ordem das etapas do funil. PERDIDO fica fora: é saída, não avanço.
+ *
+ * ⚠️ Deriva de COLUNAS_FUNIL/ETAPAS do CRM de propósito — o board e este
+ * relatório TÊM que falar das mesmas etapas. Duplicar a lista aqui já custou
+ * caro uma vez: bastaria alguém acrescentar uma coluna no kanban para o
+ * relatório calar sobre ela sem erro nenhum aparecer.
+ */
+export const ORDEM_FUNIL = COLUNAS_FUNIL
+export type EtapaFunilAvanco = (typeof COLUNAS_FUNIL)[number]
+
+export const ROTULO_ETAPA_AVANCO = Object.fromEntries(
+  COLUNAS_FUNIL.map((e) => [e, rotuloEtapa(e)]),
+) as Record<EtapaFunilAvanco, string>
 
 export interface NegocioAvanco {
   id: string

@@ -5,7 +5,7 @@
 import 'server-only'
 import { db, fmtNum } from '@/lib/data'
 import { hojeSP } from '@/domain/kanban'
-import { statusTarefa } from '@/domain/crm'
+import { ETAPAS, statusTarefa } from '@/domain/crm'
 import { intervaloPeriodo, dentroDoIntervalo, pct, somar, contarPor, type Intervalo, type Kpi } from '@/domain/dashboard'
 import { avancoFunil, type AvancoFunil } from '@/domain/funil-avanco'
 import { saldoAReceber } from '@/domain/pagamento'
@@ -33,13 +33,12 @@ export interface DashComercial {
   periodoRotulo: string
 }
 
-const ETAPAS_ORDEM = ['LEAD', 'ATENDIMENTO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO', 'PERDIDO']
-const ROTULO_ETAPA: Record<string, string> = {
-  LEAD: 'Lead', ATENDIMENTO: 'Em atendimento', ORCAMENTO: 'Orçamento', NEGOCIACAO: 'Negociação', VENDIDO: 'Vendido', PERDIDO: 'Perdido',
-}
-const TOM_ETAPA: Record<string, PontoGrafico['tom']> = {
-  Lead: 'cinza', 'Em atendimento': 'azul', Orçamento: 'amarelo', Negociação: 'laranja', Vendido: 'verde',
-}
+// Etapas, rótulos e cores vêm do CRM (domain/crm.ts) — o dashboard não pode ter
+// opinião própria sobre o funil. Antes esta lista era uma cópia, e cópia de
+// enum é onde etapa nova some do gráfico sem ninguém perceber.
+const ETAPAS_ORDEM = ETAPAS.map((e) => e.valor)
+const ROTULO_ETAPA: Record<string, string> = Object.fromEntries(ETAPAS.map((e) => [e.valor, e.rotulo]))
+const TOM_ETAPA: Record<string, PontoGrafico['tom']> = Object.fromEntries(ETAPAS.map((e) => [e.rotulo, e.v]))
 
 export async function dashboardComercial(range?: Intervalo): Promise<DashComercial> {
   const r = range ?? periodoPadrao()

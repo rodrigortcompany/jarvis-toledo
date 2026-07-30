@@ -6,6 +6,7 @@
 import 'server-only'
 import { db } from '@/lib/data'
 import { areaDaAcao, descreverMudanca, rotuloAcao } from '@/domain/auditoria'
+import { ETAPAS } from '@/domain/crm'
 import { casaMaterial, montarPlanoInterno, type ConsumoDeOP } from '@/domain/producao-interna'
 import { dataPorExtenso } from '@/domain/entrega'
 import { montarRascunho, type RascunhoOrcamento } from '@/domain/rascunho-orcamento'
@@ -354,7 +355,7 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         type: 'object',
         properties: {
           vendedor: { type: 'string', description: 'Parte do nome da vendedora.' },
-          etapa: { type: 'string', enum: ['LEAD', 'ATENDIMENTO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO', 'PERDIDO'], description: 'Filtra por etapa.' },
+          etapa: { type: 'string', enum: ETAPAS.map((e) => e.valor), description: 'Filtra por etapa.' },
           tarefas_hoje: { type: 'boolean', description: 'true = retorna as tarefas em aberto com prazo até hoje.' },
         },
       },

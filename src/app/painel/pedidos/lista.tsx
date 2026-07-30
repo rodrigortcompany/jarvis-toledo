@@ -1,0 +1,241 @@
+// LISTA DE ORÇAMENTOS / PEDIDOS — a mesma tabela vista dos dois lados.
+//
+// REGRA (Rodrigo, 30/07/2026): "esses PEDIDOS se tornaram Orçamentos. E pedidos
+// somente depois que aprovados pelo financeiro e enviado para PCP. E saem dos
+// Orçamentos e vão para a aba Pedidos."
+//
+// ⚠️ Não criamos coluna nem numeração nova: o sinal já existia e é exatamente
+// `liberado_em`. Orçamento é o registro sem liberação; pedido é o liberado. O
+// 10007 continua sendo o 10007 — quem procura pelo número acha nos dois lados,
+// e o histórico não se parte em duas vidas.
+//
+// Leitura: pcp, vendedor, financeiro (CONVENTIONS #1; admin sempre passa).
+// m² é a moeda universal: a lista mostra m² e telhas (PLANO 0.3).
+
+import Link from 'next/link'
+import { db, fmtData, fmtNum } from '@/lib/data'
+import { Badge, Card, Tabela, Td, Th, Vazio, PageHeader } from '@/components/ui'
+import { fmtDataSo, guardLeituraPedidos, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
+import { FiltrosLista } from '@/app/painel/pedidos/filtros-lista'
+import { filtrarClientes } from '@/domain/busca-cliente'
+
+export type ModoLista = 'ORCAMENTO' | 'PEDIDO'
+
+interface PedidoLinha {
+  id: string
+  numero: number
+  cliente: { nome: string } | null
+  origem: string
+  status_pagamento: string
+  cliente_retira: boolean
+  prioridade: boolean
+  criado_em: string
+  vendido_em: string | null
+  liberado_em: string | null
+  previsao_entrega: string | null
+  valor_total: number
+}
+
+interface ItemLinha {
+  pedido_id: string
+  area_m2: number
+  produto: { nome: string } | null
+  medidas: { quantidade: number }[]
+}
+
+const COPY: Record<ModoLista, { titulo: string; sub: string; vazio: string; base: string; termo: string }> = {
+  ORCAMENTO: {
+    titulo: 'Orçamentos',
+    sub: 'Ainda não aprovados — viram Pedido quando o financeiro liberar para o PCP',
+    vazio: 'Nenhum orçamento ainda — crie um manual ou importe o PDF do ERP.',
+    base: '/painel/orcamentos',
+    termo: 'orçamento(s)',
+  },
+  PEDIDO: {
+    titulo: 'Pedidos',
+    sub: 'Aprovados pelo financeiro e liberados para o PCP',
+    vazio: 'Nenhum pedido ainda — um orçamento vira pedido quando o financeiro libera.',
+    base: '/painel/pedidos',
+    termo: 'pedido(s)',
+  },
+}
+
+export async function ListaPedidos({
+  modo,
+  sp,
+}: {
+  modo: ModoLista
+  sp: { q?: string; status?: string; origem?: string; ok?: string; erro?: string }
+}) {
+  await guardLeituraPedidos()
+  const copy = COPY[modo]
+  const q = (sp.q ?? '').trim()
+  const status = ['PENDENTE', 'PARCIAL', 'PAGO'].includes(sp.status ?? '') ? sp.status! : ''
+  const origem = ['MANUAL', 'CRM', 'IMPORTADO_PDF'].includes(sp.origem ?? '') ? sp.origem! : ''
+
+  let query = db()
+    .from('toledo_pedidos')
+    .select(
+      'id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em, liberado_em, previsao_entrega, valor_total, cliente:toledo_clientes(nome)',
+    )
+    .order('criado_em', { ascending: false })
+    .limit(200)
+
+  // O corte que separa as duas abas.
+  query = modo === 'PEDIDO' ? query.not('liberado_em', 'is', null) : query.is('liberado_em', null)
+
+  if (status) query = query.eq('status_pagamento', status)
+  if (origem) query = query.eq('origem', origem)
+
+  if (q) {
+    // Busca por nome OU telefone, ignorando máscara — a mesma regra do funil
+    // (domain/busca-cliente). Filtrar em memória é de propósito: "999090592"
+    // não casa com "19 99909-0592" gravado no banco, e o ilike do PostgREST
+    // não sabe tirar máscara de um text[].
+    const { data: clientesData } = await db().from('toledo_clientes').select('id, nome, telefones').limit(2000)
+    const ids = filtrarClientes(clientesData ?? [], q).map((c) => c.id)
+    const ehNumero = /^\d+$/.test(q)
+
+    if (ehNumero && ids.length > 0) {
+      query = query.or(`numero.eq.${Number(q)},cliente_id.in.(${ids.join(',')})`)
+    } else if (ehNumero) {
+      query = query.eq('numero', Number(q))
+    } else if (ids.length > 0) {
+      query = query.in('cliente_id', ids)
+    } else {
+      query = query.eq('id', '00000000-0000-0000-0000-000000000000')
+    }
+  }
+
+  const { data: pedidosData } = await query
+  const pedidos = (pedidosData ?? []) as unknown as PedidoLinha[]
+
+  // Itens (produtos, m², telhas) por registro
+  const porPedido = new Map<string, { produtos: string[]; area: number; telhas: number }>()
+  if (pedidos.length > 0) {
+    const { data: itensData } = await db()
+      .from('toledo_itens_pedido')
+      .select('pedido_id, area_m2, produto:toledo_produtos(nome), medidas:toledo_medidas(quantidade)')
+      .in(
+        'pedido_id',
+        pedidos.map((p) => p.id),
+      )
+    for (const item of (itensData ?? []) as unknown as ItemLinha[]) {
+      const acc = porPedido.get(item.pedido_id) ?? { produtos: [], area: 0, telhas: 0 }
+      const nome = item.produto?.nome
+      if (nome && !acc.produtos.includes(nome)) acc.produtos.push(nome)
+      acc.area += Number(item.area_m2)
+      acc.telhas += (item.medidas ?? []).reduce((a, m) => a + Number(m.quantidade), 0)
+      porPedido.set(item.pedido_id, acc)
+    }
+  }
+
+  const linkBtn = 'inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold transition'
+
+  return (
+    <>
+      <PageHeader
+        titulo={copy.titulo}
+        sub={copy.sub}
+        acoes={
+          // Só o orçamento se cria. Pedido ninguém digita: ele nasce da liberação.
+          modo === 'ORCAMENTO' ? (
+            <>
+              <Link
+                href="/painel/pedidos/importar"
+                className={`${linkBtn} bg-white text-gray-700 border border-gray-300 hover:bg-gray-50`}
+              >
+                Importar PDF do ERP
+              </Link>
+              <Link href="/painel/pedidos/novo" className={`${linkBtn} bg-verde text-white hover:bg-verde-escuro`}>
+                + Novo orçamento
+              </Link>
+            </>
+          ) : null
+        }
+      />
+
+      {sp.ok && <Card className="p-3 mb-4 border-green-300 bg-green-50 text-sm text-green-800">{sp.ok}</Card>}
+      {sp.erro && <Card className="p-3 mb-4 border-red-300 bg-red-50 text-sm text-red-800">{sp.erro}</Card>}
+
+      <FiltrosLista base={copy.base} inicial={{ q, status, origem }} />
+
+      {pedidos.length === 0 ? (
+        <Card>
+          <Vazio msg={q || status || origem ? `Nenhum ${modo === 'PEDIDO' ? 'pedido' : 'orçamento'} com esses filtros.` : copy.vazio} />
+        </Card>
+      ) : (
+        <Tabela>
+          <thead>
+            <tr>
+              <Th>Nº</Th>
+              <Th>Cliente</Th>
+              <Th>Produto(s)</Th>
+              <Th className="text-right">m²</Th>
+              <Th className="text-right">Telhas</Th>
+              <Th>Pagamento</Th>
+              <Th>Origem</Th>
+              <Th>{modo === 'PEDIDO' ? 'Liberado' : 'Criado'}</Th>
+              <Th>Previsão</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {pedidos.map((p) => {
+              const agg = porPedido.get(p.id)
+              const pag = PAGAMENTO_BADGE[p.status_pagamento] ?? { label: p.status_pagamento, v: 'cinza' as const }
+              const ori = ORIGEM_BADGE[p.origem] ?? { label: p.origem, v: 'cinza' as const }
+              return (
+                <tr key={p.id} className="hover:bg-gray-50">
+                  <Td className="font-bold whitespace-nowrap">
+                    <Link href={`/painel/pedidos/${p.id}`} className="text-verde hover:underline">
+                      {p.numero}
+                    </Link>
+                    {p.prioridade && (
+                      <Badge v="laranja" className="ml-2">
+                        Prioridade
+                      </Badge>
+                    )}
+                  </Td>
+                  <Td>
+                    {p.cliente?.nome ?? '—'}
+                    {p.cliente_retira && (
+                      <Badge v="roxo" className="ml-2">
+                        Retira
+                      </Badge>
+                    )}
+                  </Td>
+                  <Td className="max-w-64">
+                    <span className="line-clamp-2">{agg?.produtos.join(' · ') || '—'}</span>
+                  </Td>
+                  <Td className="text-right font-semibold whitespace-nowrap">{fmtNum(agg?.area ?? 0)}</Td>
+                  <Td className="text-right whitespace-nowrap">{fmtNum(agg?.telhas ?? 0, 0)}</Td>
+                  <Td>
+                    <Badge v={pag.v}>{pag.label}</Badge>
+                  </Td>
+                  <Td>
+                    <Badge v={ori.v}>{ori.label}</Badge>
+                  </Td>
+                  <Td className="whitespace-nowrap text-gray-500">
+                    {fmtData(modo === 'PEDIDO' ? (p.liberado_em ?? p.criado_em) : (p.vendido_em ?? p.criado_em))}
+                  </Td>
+                  <Td className="whitespace-nowrap text-gray-500">{fmtDataSo(p.previsao_entrega)}</Td>
+                  <Td className="whitespace-nowrap">
+                    <Link href={`/pdf-producao/${p.id}`} className="text-sm text-gray-500 hover:text-verde underline">
+                      PDF
+                    </Link>
+                  </Td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </Tabela>
+      )}
+      <p className="text-xs text-gray-400 mt-3">
+        {pedidos.length} {copy.termo}
+        {pedidos.length === 200 ? ' — mostrando os 200 mais recentes; refine a busca' : ''} ·{' '}
+        {fmtNum([...porPedido.values()].reduce((a, x) => a + x.area, 0))} m² somados
+      </p>
+    </>
+  )
+}

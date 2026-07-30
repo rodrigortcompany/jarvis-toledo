@@ -134,11 +134,14 @@ export default async function Avisos({ perfil }: { perfil: Perfil }) {
     cartoes.push(
       <AvisoDispensavel key="liberacao" id={`liberacao:${liberacao.length}:${liberacao[0].numero}`}>
         <Cartao
-          href="/painel/pedidos"
+          // Aguardando liberação = ainda é ORÇAMENTO, e é na aba de orçamentos
+          // que ele está. Mandar para /painel/pedidos levava a uma lista onde
+          // justamente estes não aparecem mais.
+          href="/painel/orcamentos"
           emoji="⏳"
           tom="ambar"
           titulo={liberacao.length === 1 ? 'Pendente de liberação' : `${liberacao.length} pendentes de liberação`}
-          linha={`PEDIDO ${liberacao[0].numero}${resto > 0 ? ` e mais ${resto}` : ''}`}
+          linha={`ORÇAMENTO ${liberacao[0].numero}${resto > 0 ? ` e mais ${resto}` : ''}`}
         />
       </AvisoDispensavel>,
     )

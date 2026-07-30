@@ -125,11 +125,13 @@ export default async function PedidoDetalhePage({
   return (
     <>
       <PageHeader
-        titulo={`Pedido Nº ${pedido.numero}`}
+        // Antes de liberar é ORÇAMENTO; depois vira PEDIDO. Mesmo registro,
+        // mesmo número — só o nome muda, e o "Voltar" leva à aba certa.
+        titulo={`${pedido.liberado_em ? 'Pedido' : 'Orçamento'} Nº ${pedido.numero}`}
         sub={cliente?.nome ?? undefined}
         acoes={
           <>
-            <Link href="/painel/pedidos" className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+            <Link href={pedido.liberado_em ? '/painel/pedidos' : '/painel/orcamentos'} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
               ← Voltar
             </Link>
             <Link href={`/pdf-producao/${pedido.id}`} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">

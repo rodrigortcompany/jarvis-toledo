@@ -24,7 +24,7 @@ describe('funil — transições', () => {
   })
 
   it('ir para PERDIDO exige motivo', () => {
-    const r = podeMoverEtapa('ATENDIMENTO', 'PERDIDO', false)
+    const r = podeMoverEtapa('BRIEFING', 'PERDIDO', false)
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.exigeMotivo).toBe(true)
   })
@@ -34,7 +34,7 @@ describe('funil — transições', () => {
   })
 
   it('avanço/recuo livre entre etapas ativas', () => {
-    expect(podeMoverEtapa('LEAD', 'ATENDIMENTO', false).ok).toBe(true)
+    expect(podeMoverEtapa('LEAD', 'PROSPECTANDO', false).ok).toBe(true)
     expect(podeMoverEtapa('NEGOCIACAO', 'LEAD', false).ok).toBe(true)
   })
 

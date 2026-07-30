@@ -29,6 +29,8 @@ interface PedidoRow {
   vendedor_id: string | null
   criado_em: string
   vendido_em: string | null
+  /** Liberação do financeiro — é o que separa ORÇAMENTO de PEDIDO. */
+  liberado_em: string | null
   previsao_producao: string | null
   previsao_entrega: string | null
   observacoes: string | null
@@ -144,8 +146,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   try {
     await exigirPapel('pcp', 'producao', 'vendedor')
     const { id } = await params
-    const { data } = await db().from('toledo_pedidos').select('numero').eq('id', id).maybeSingle()
-    if (data?.numero) return { title: `Pedido de Produção Nº ${data.numero}` }
+    const { data } = await db().from('toledo_pedidos').select('numero, liberado_em').eq('id', id).maybeSingle()
+    // O nome do arquivo salvo também segue a liberação — senão o "Pedido de
+    // Produção 10007.pdf" na pasta de alguém vira ordem de fábrica sozinho.
+    if (data?.numero) {
+      return { title: data.liberado_em ? `Pedido de Produção Nº ${data.numero}` : `Orçamento Nº ${data.numero}` }
+    }
   } catch {
     // sem acesso / id inválido — título genérico
   }
@@ -163,7 +169,7 @@ export default async function PdfProducaoPage({
   const { from } = await searchParams
   // Voltar contextual: quem veio do PCP volta pro Kanban (não pode ver a lista de
   // Pedidos — tela de Comercial, com valores). Demais voltam para Pedidos.
-  const voltar = from === 'pcp' ? { href: '/painel/pcp', label: '← Kanban PCP' } : { href: '/painel/pedidos', label: '← Pedidos' }
+  const veioDoPcp = from === 'pcp'
 
   let usuario: Awaited<ReturnType<typeof exigirPapel>>
   try {
@@ -177,12 +183,21 @@ export default async function PdfProducaoPage({
   const { data: pedidoData } = await db()
     .from('toledo_pedidos')
     .select(
-      'id, numero, cliente_id, endereco_entrega_id, cliente_retira, vendedor_id, criado_em, vendido_em, previsao_producao, previsao_entrega, observacoes',
+      'id, numero, cliente_id, endereco_entrega_id, cliente_retira, vendedor_id, criado_em, vendido_em, liberado_em, previsao_producao, previsao_entrega, observacoes',
     )
     .eq('id', id)
     .maybeSingle()
   if (!pedidoData) notFound()
   const pedido = pedidoData as PedidoRow
+
+  // Voltar contextual: quem veio do PCP volta pro Kanban (não pode ver a lista de
+  // Comercial, com valores). Os demais voltam para a aba onde o registro está —
+  // orçamento e pedido agora são listas diferentes.
+  const voltar = veioDoPcp
+    ? { href: '/painel/pcp', label: '← Kanban PCP' }
+    : pedido.liberado_em
+      ? { href: '/painel/pedidos', label: '← Pedidos' }
+      : { href: '/painel/orcamentos', label: '← Orçamentos' }
 
   // ── Cliente, vendedor e itens em paralelo ──────────────────────────────
   const [clienteQ, vendedorQ, itensQ] = await Promise.all([
@@ -308,7 +323,9 @@ export default async function PdfProducaoPage({
           <Link href={voltar.href} className="text-gray-300 hover:text-white whitespace-nowrap transition">
             {voltar.label}
           </Link>
-          <span className="font-semibold truncate">PDF de Produção — Pedido Nº {pedido.numero}</span>
+          <span className="font-semibold truncate">
+            {pedido.liberado_em ? `PDF de Produção — Pedido Nº ${pedido.numero}` : `Orçamento Nº ${pedido.numero}`}
+          </span>
         </div>
         <BotaoImprimir pedidoId={pedido.id} />
       </div>
@@ -338,7 +355,29 @@ export default async function PdfProducaoPage({
           </div>
           {/* Linha 2: título centralizado (linha própria — não disputa espaço com a logo). */}
           <div style={{ textAlign: 'center', marginTop: '4mm' }}>
-            <div style={{ fontSize: '25pt', fontWeight: 700, lineHeight: 1.1 }}>PEDIDO DE PRODUÇÃO</div>
+            {/* Sem liberação do financeiro isto NÃO é ordem de produção. A folha
+                dizia "PEDIDO DE PRODUÇÃO" em qualquer caso — bastava alguém
+                imprimir um orçamento e levar pra fábrica pra furar o gate que
+                o sistema inteiro existe pra segurar. */}
+            <div style={{ fontSize: '25pt', fontWeight: 700, lineHeight: 1.1 }}>
+              {pedido.liberado_em ? 'PEDIDO DE PRODUÇÃO' : 'ORÇAMENTO'}
+            </div>
+            {!pedido.liberado_em && (
+              <div
+                style={{
+                  fontSize: '11pt',
+                  fontWeight: 700,
+                  color: '#b45309',
+                  border: '1.5pt solid #b45309',
+                  borderRadius: '2mm',
+                  display: 'inline-block',
+                  padding: '1mm 3mm',
+                  marginTop: '1.5mm',
+                }}
+              >
+                NÃO LIBERADO PARA PRODUÇÃO
+              </div>
+            )}
             <div style={{ fontSize: '20pt', fontWeight: 700 }}>
               Nº {pedido.numero}
               {/* "1/4": sem isto o operador não sabe quantas folhas o pedido tem

@@ -209,9 +209,11 @@ export default async function CockpitFinanceiro() {
         <Card className="mb-6 border-amber-300 bg-amber-50/60 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wide text-amber-900">
-              ⏳ Aguardando sua liberação · {aguardandoLiberacao.length}
+              ⏳ Orçamentos aguardando sua liberação · {aguardandoLiberacao.length}
             </h2>
-            <span className="text-xs text-amber-800">Sem liberar, o pedido não entra na fila da produção.</span>
+            <span className="text-xs text-amber-800">
+              Liberar é o que transforma o orçamento em PEDIDO e o joga na fila do PCP.
+            </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

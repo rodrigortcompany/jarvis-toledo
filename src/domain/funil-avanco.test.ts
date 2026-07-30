@@ -5,7 +5,7 @@ const semEventos: EventoAvanco[] = []
 
 describe('etapaMaxima — até onde o negócio chegou', () => {
   it('usa a etapa atual quando não há histórico', () => {
-    expect(etapaMaxima({ id: 'a', etapa: 'NEGOCIACAO' }, semEventos)).toBe(3)
+    expect(etapaMaxima({ id: 'a', etapa: 'NEGOCIACAO' }, semEventos)).toBe(4)
     expect(etapaMaxima({ id: 'a', etapa: 'LEAD' }, semEventos)).toBe(0)
   })
 
@@ -13,10 +13,10 @@ describe('etapaMaxima — até onde o negócio chegou', () => {
     // perdeu em orçamento — tem que contar como tendo chegado ao orçamento
     expect(
       etapaMaxima({ id: 'a', etapa: 'PERDIDO' }, [
-        { entidade_id: 'a', para: 'ATENDIMENTO' },
+        { entidade_id: 'a', para: 'BRIEFING' },
         { entidade_id: 'a', para: 'ORCAMENTO' },
       ]),
-    ).toBe(2)
+    ).toBe(3)
   })
 
   it('perdido sem histórico nenhum não some do relatório — fica no começo', () => {
@@ -25,15 +25,15 @@ describe('etapaMaxima — até onde o negócio chegou', () => {
 
   it('voltar de etapa não reduz o alcance (já tinha chegado lá)', () => {
     expect(
-      etapaMaxima({ id: 'a', etapa: 'ATENDIMENTO' }, [
+      etapaMaxima({ id: 'a', etapa: 'BRIEFING' }, [
         { entidade_id: 'a', para: 'ORCAMENTO' },
-        { entidade_id: 'a', para: 'ATENDIMENTO' },
+        { entidade_id: 'a', para: 'BRIEFING' },
       ]),
-    ).toBe(2)
+    ).toBe(3)
   })
 
   it('pular etapa conta como ter passado — arrastar LEAD direto pra VENDIDO acontece', () => {
-    expect(etapaMaxima({ id: 'a', etapa: 'VENDIDO' }, [{ entidade_id: 'a', para: 'VENDIDO' }])).toBe(4)
+    expect(etapaMaxima({ id: 'a', etapa: 'VENDIDO' }, [{ entidade_id: 'a', para: 'VENDIDO' }])).toBe(6)
   })
 })
 
@@ -41,18 +41,18 @@ describe('avancoFunil', () => {
   it('conta quantos chegaram em cada etapa, acumulando pra trás', () => {
     const negocios: NegocioAvanco[] = [
       { id: '1', etapa: 'LEAD' },
-      { id: '2', etapa: 'ATENDIMENTO' },
+      { id: '2', etapa: 'BRIEFING' },
       { id: '3', etapa: 'NEGOCIACAO' },
       { id: '4', etapa: 'VENDIDO' },
     ]
     const r = avancoFunil(negocios, [])
-    expect(r.etapas.map((e) => e.alcancaram)).toEqual([4, 3, 2, 2, 1])
+    expect(r.etapas.map((e) => e.alcancaram)).toEqual([4, 3, 3, 2, 2, 1, 1])
   })
 
   it('a conversão é sempre sobre a etapa anterior', () => {
     const negocios: NegocioAvanco[] = [
       ...Array.from({ length: 10 }, (_, i) => ({ id: `l${i}`, etapa: 'LEAD' })),
-      ...Array.from({ length: 5 }, (_, i) => ({ id: `a${i}`, etapa: 'ATENDIMENTO' })),
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `a${i}`, etapa: 'BRIEFING' })),
     ]
     const r = avancoFunil(negocios, [])
     expect(r.etapas[0].conversaoPct).toBeNull() // a primeira não tem de onde converter
@@ -76,16 +76,16 @@ describe('avancoFunil', () => {
   it('o perdido entra na contagem das etapas por onde passou', () => {
     const negocios: NegocioAvanco[] = [{ id: '1', etapa: 'PERDIDO' }]
     const r = avancoFunil(negocios, [
-      { entidade_id: '1', para: 'ATENDIMENTO' },
+      { entidade_id: '1', para: 'BRIEFING' },
       { entidade_id: '1', para: 'ORCAMENTO' },
     ])
-    expect(r.etapas.map((e) => e.alcancaram)).toEqual([1, 1, 1, 0, 0])
+    expect(r.etapas.map((e) => e.alcancaram)).toEqual([1, 1, 1, 1, 0, 0, 0])
     expect(r.taxaGanhoPct).toBe(0)
   })
 
   it('evento de OUTRO negócio não contamina', () => {
     const r = avancoFunil([{ id: '1', etapa: 'LEAD' }], [{ entidade_id: '2', para: 'VENDIDO' }])
-    expect(r.etapas.map((e) => e.alcancaram)).toEqual([1, 0, 0, 0, 0])
+    expect(r.etapas.map((e) => e.alcancaram)).toEqual([1, 0, 0, 0, 0, 0, 0])
   })
 
   it('sem negócio nenhum não quebra nem inventa 0%', () => {
