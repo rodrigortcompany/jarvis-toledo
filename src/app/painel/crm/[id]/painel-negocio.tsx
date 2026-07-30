@@ -29,7 +29,7 @@ import {
   opcoesCascata,
   adicionalEletrostaticoPorMetro,
   precoComPintura,
-  descricaoEletrostatica,
+  linhasEletrostatica,
   precoDoItem,
   validarPrecoPraticado,
   type LinhaMatriz,
@@ -1164,9 +1164,12 @@ function FormProduto({
               </label>
             </div>
             {adicionalEletro > 0 && (
-              <p className="mt-2 text-xs font-semibold text-verde-escuro">
-                + {reais(adicionalEletro)}/m de pintura · {descricaoEletrostatica(eletroSup || null, eletroInf || null)}
-              </p>
+              <div className="mt-2 space-y-0.5 text-xs font-semibold text-verde-escuro">
+                <p>+ {reais(adicionalEletro)}/m de pintura</p>
+                {linhasEletrostatica(eletroSup || null, eletroInf || null).map((l) => (
+                  <p key={l}>{l}</p>
+                ))}
+              </div>
             )}
           </div>
         )}

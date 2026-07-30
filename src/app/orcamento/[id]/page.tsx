@@ -15,7 +15,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { escopoVendedor, produtosDoNegocio } from '@/app/painel/crm/shared'
 import { fmtComprimento } from '@/domain/area'
-import { descricaoEletrostatica } from '@/domain/precificacao'
+import { linhasEletrostatica } from '@/domain/precificacao'
 import { BotaoImprimirSimples } from './botao-imprimir'
 
 const VERDE = '#23803e'
@@ -192,11 +192,11 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                       {/* PINTURA ELETROSTÁTICA descrita — pedido do Rodrigo
                           (29/07): "precisa estar descrito no orçamento". O
                           cliente está pagando por ela; tem que ler o que é. */}
-                      {descricaoEletrostatica(p.eletrostatica_superior, p.eletrostatica_inferior) && (
-                        <div style={{ fontSize: '10pt', color: VERDE, marginTop: '0.5mm', fontWeight: 600 }}>
-                          {descricaoEletrostatica(p.eletrostatica_superior, p.eletrostatica_inferior)}
+                      {linhasEletrostatica(p.eletrostatica_superior, p.eletrostatica_inferior).map((linha) => (
+                        <div key={linha} style={{ fontSize: '10pt', color: VERDE, marginTop: '0.5mm', fontWeight: 600 }}>
+                          {linha}
                         </div>
-                      )}
+                      ))}
                       {p.medidas.length > 0 && (
                         <div style={{ fontSize: '10pt', color: CINZA, marginTop: '0.5mm' }}>
                           {p.medidas

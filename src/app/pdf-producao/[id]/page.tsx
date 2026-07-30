@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { agruparFolhasProducao, rotuloFolha } from '@/domain/folha-producao'
-import { descricaoEletrostatica } from '@/domain/precificacao'
+import { linhasEletrostatica } from '@/domain/precificacao'
 import { BotaoImprimir } from './botao-imprimir'
 
 // Cores do original (spec §2.3) — cada destaque existe porque a produção já errou aquilo (PLANO §0.3).
@@ -377,16 +377,17 @@ export default async function PdfProducaoPage({
 
         {/* Bloco de produto — repete por item (spec §2.3) */}
         {folha.itens.map((item) => {
-          // ⚠️ A ELETROSTÁTICA ficava de fora desta tag e a folha saía SEM
-          // avisar que a peça tem que ser pintada — a fábrica produzia cru.
-          // Agora cada face aparece com a sua cor.
-          const tagEletro = descricaoEletrostatica(item.eletrostatica_superior, item.eletrostatica_inferior)
+          // ⚠️ A ELETROSTÁTICA ficava de fora e a folha saía SEM avisar que a
+          // peça é pintada — a fábrica produzia cru. Agora cada FACE vira uma
+          // tag própria: quem está na máquina lê rápido, e uma linha com duas
+          // cores é exatamente onde se troca uma pela outra.
+          const tagsEletro = linhasEletrostatica(item.eletrostatica_superior, item.eletrostatica_inferior).map((l) =>
+            l.toUpperCase(),
+          )
           const tagPintura =
-            tagEletro
-              ? tagEletro.toUpperCase()
-              : item.pintura_face && item.pintura_face !== 'ELETROSTATICA' && item.pintura_cor
-                ? `PINTURA ${item.pintura_face} ${item.pintura_cor}`.toUpperCase()
-                : null
+            tagsEletro.length === 0 && item.pintura_face && item.pintura_face !== 'ELETROSTATICA' && item.pintura_cor
+              ? `PINTURA ${item.pintura_face} ${item.pintura_cor}`.toUpperCase()
+              : null
           const caixaIsolante = item.isolante_tipo
             ? [
                 item.isolante_tipo.toUpperCase(),
@@ -400,6 +401,24 @@ export default async function PdfProducaoPage({
           return (
             <section key={item.id}>
               <Linha />
+
+              {/* Uma tarja POR FACE — bloco separado, como o Rodrigo pediu. */}
+              {tagsEletro.map((tag) => (
+                <div key={tag} style={{ marginBottom: '2mm' }}>
+                  <span
+                    style={{
+                      background: LARANJA,
+                      color: '#fff',
+                      fontWeight: 700,
+                      fontSize: '13pt',
+                      padding: '1mm 3.5mm',
+                      display: 'inline-block',
+                    }}
+                  >
+                    {tag}
+                  </span>
+                </div>
+              ))}
 
               {tagPintura && (
                 <div style={{ marginBottom: '2mm' }}>

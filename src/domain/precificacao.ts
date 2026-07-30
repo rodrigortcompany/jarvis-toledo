@@ -355,14 +355,23 @@ export function adicionalEletrostaticoPorMetro(
   return arredondar(val(precoSuperiorM2) + val(precoInferiorM2))
 }
 
-/** Texto de uma linha para descrever a pintura no orçamento do cliente. */
-export function descricaoEletrostatica(corSuperior: string | null, corInferior: string | null): string | null {
-  if (corSuperior && corInferior) {
-    return corSuperior === corInferior
-      ? `Pintura eletrostática ${corSuperior} nas duas faces`
-      : `Pintura eletrostática — face superior ${corSuperior}, face inferior ${corInferior}`
-  }
-  if (corSuperior) return `Pintura eletrostática ${corSuperior} na face superior`
-  if (corInferior) return `Pintura eletrostática ${corInferior} na face inferior`
-  return null
+/**
+ * Descrição da pintura, UMA LINHA POR FACE.
+ *
+ * PEDIDO (Rodrigo, 29/07/2026): "a cor da pintura deve ficar separado por FACE
+ * — Pintura eletrostática: FACE SUPERIOR, COR xxxxxx. E outro bloco se tiver
+ * face inferior."
+ *
+ * Antes era uma frase só juntando as duas ("face superior Amarelo, face
+ * inferior Branco"). Na folha de produção isso é pior do que parece: quem está
+ * na máquina lê rápido e uma linha com duas cores é exatamente onde se troca
+ * uma pela outra. Bloco separado por face não deixa dúvida.
+ *
+ * Devolve [] quando não há pintura — quem chama decide se some ou mostra nada.
+ */
+export function linhasEletrostatica(corSuperior: string | null, corInferior: string | null): string[] {
+  const linhas: string[] = []
+  if (corSuperior) linhas.push(`Pintura eletrostática: FACE SUPERIOR, cor ${corSuperior}`)
+  if (corInferior) linhas.push(`Pintura eletrostática: FACE INFERIOR, cor ${corInferior}`)
+  return linhas
 }

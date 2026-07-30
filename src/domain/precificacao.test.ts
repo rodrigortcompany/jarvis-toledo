@@ -15,7 +15,7 @@ import {
   precoNaFaixa,
   validarPrecoPraticado,
   adicionalEletrostaticoPorMetro,
-  descricaoEletrostatica,
+  linhasEletrostatica,
   type CorDisponivel,
 } from './precificacao'
 
@@ -377,18 +377,30 @@ describe('adicionalEletrostaticoPorMetro', () => {
   })
 })
 
-describe('descricaoEletrostatica — o cliente precisa ler no orçamento', () => {
-  it('descreve uma face', () => {
-    expect(descricaoEletrostatica('Amarelo', null)).toBe('Pintura eletrostática Amarelo na face superior')
-    expect(descricaoEletrostatica(null, 'Branco')).toBe('Pintura eletrostática Branco na face inferior')
+describe('linhasEletrostatica — um bloco por face', () => {
+  it('uma face vira uma linha só', () => {
+    expect(linhasEletrostatica('Amarelo', null)).toEqual(['Pintura eletrostática: FACE SUPERIOR, cor Amarelo'])
+    expect(linhasEletrostatica(null, 'Branco')).toEqual(['Pintura eletrostática: FACE INFERIOR, cor Branco'])
   })
-  it('mesma cor nas duas vira uma frase só', () => {
-    expect(descricaoEletrostatica('Branco', 'Branco')).toBe('Pintura eletrostática Branco nas duas faces')
+
+  it('duas faces viram DUAS linhas — nunca uma frase juntando as cores', () => {
+    expect(linhasEletrostatica('Amarelo', 'Branco')).toEqual([
+      'Pintura eletrostática: FACE SUPERIOR, cor Amarelo',
+      'Pintura eletrostática: FACE INFERIOR, cor Branco',
+    ])
   })
-  it('cores diferentes aparecem separadas', () => {
-    expect(descricaoEletrostatica('Amarelo', 'Branco')).toBe('Pintura eletrostática — face superior Amarelo, face inferior Branco')
+
+  it('mesma cor nas duas faces AINDA são dois blocos (quem pinta confere face a face)', () => {
+    expect(linhasEletrostatica('Branco', 'Branco')).toHaveLength(2)
   })
-  it('sem pintura não descreve nada', () => {
-    expect(descricaoEletrostatica(null, null)).toBeNull()
+
+  it('superior sempre antes da inferior — ordem de leitura na máquina', () => {
+    const l = linhasEletrostatica('Amarelo', 'Branco')
+    expect(l[0]).toContain('SUPERIOR')
+    expect(l[1]).toContain('INFERIOR')
+  })
+
+  it('sem pintura devolve lista vazia', () => {
+    expect(linhasEletrostatica(null, null)).toEqual([])
   })
 })
