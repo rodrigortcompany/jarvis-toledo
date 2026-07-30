@@ -328,3 +328,41 @@ export function precoComPintura(base: PrecoItem, adicionalMetro: number | null):
     descontoMaximoPct: piso == null || cheio <= 0 ? null : arredondar(100 * (1 - piso / cheio)),
   }
 }
+
+/**
+ * Adicional da pintura eletrostática, em R$ POR METRO LINEAR.
+ *
+ * DECISÃO (Rodrigo, 29/07/2026): "por face, somando ao preço" e
+ * "metro linear (mesmo esquema do metro da telha)".
+ *
+ * Ou seja: o valor cadastrado na cor entra DIRETO no preço por metro, sem
+ * multiplicar por largura — exatamente como o preço da telha, onde a largura do
+ * perfil já está embutida no valor de cada modelo. É também o que ele já tinha
+ * dito em 28/07: "quando falamos m² = 1 unidade".
+ *
+ * ⚠️ Por isso NÃO usar `adicionalPorMetro` (que multiplica pela largura útil)
+ * neste caminho. As duas funções coexistem de propósito: esta é a regra da
+ * Toledo; a outra é a conversão geométrica pura, caso um dia a cobrança passe a
+ * ser por área real de face.
+ *
+ * Pintar os DOIS lados soma as duas faces — são duas demãos, dois custos.
+ */
+export function adicionalEletrostaticoPorMetro(
+  precoSuperiorM2: number | null | undefined,
+  precoInferiorM2: number | null | undefined,
+): number {
+  const val = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+  return arredondar(val(precoSuperiorM2) + val(precoInferiorM2))
+}
+
+/** Texto de uma linha para descrever a pintura no orçamento do cliente. */
+export function descricaoEletrostatica(corSuperior: string | null, corInferior: string | null): string | null {
+  if (corSuperior && corInferior) {
+    return corSuperior === corInferior
+      ? `Pintura eletrostática ${corSuperior} nas duas faces`
+      : `Pintura eletrostática — face superior ${corSuperior}, face inferior ${corInferior}`
+  }
+  if (corSuperior) return `Pintura eletrostática ${corSuperior} na face superior`
+  if (corInferior) return `Pintura eletrostática ${corInferior} na face inferior`
+  return null
+}

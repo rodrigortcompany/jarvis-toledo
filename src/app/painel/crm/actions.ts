@@ -8,7 +8,12 @@
 import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { validarDesconto } from '@/domain/alcada'
-import { precoDoItem, validarPrecoPraticado } from '@/domain/precificacao'
+import {
+  adicionalEletrostaticoPorMetro,
+  precoComPintura,
+  precoDoItem,
+  validarPrecoPraticado,
+} from '@/domain/precificacao'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { comprimentoTotal } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
@@ -385,7 +390,15 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
 
     // TRAVA DO MÍNIMO no servidor. O formulário já barra, mas o cliente é
     // sugestão: quem chamar a action direto tem que bater na mesma trava.
-    const tab = await precoDaMatriz(payload, qtdM)
+    // PINTURA ELETROSTÁTICA — o preço vem do CADASTRO, nunca do que o cliente
+    // mandou: o form é sugestão, e aceitar valor de face pelo payload deixaria
+    // qualquer um pintar de graça. Snapshot do R$/m² fica gravado pra proposta
+    // antiga não mudar quando a tabela mudar.
+    const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
+    const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
+
+    const tabSemTinta = await precoDaMatriz(payload, qtdM)
+    const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
     if (tab) {
       const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
       const vp = validarPrecoPraticado(praticado, tab.piso)
@@ -420,6 +433,12 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
         cor_externa: limpo(payload.cor_externa),
         preco_cheio: tab?.cheio ?? null,
         preco_piso: tab?.piso ?? null,
+        // Pintura por face + SNAPSHOT do R$/m² de cada uma: mudar a tabela de
+        // cores depois não pode reescrever proposta já enviada ao cliente.
+        eletrostatica_superior: limpo(payload.eletrostatica_superior),
+        eletrostatica_inferior: limpo(payload.eletrostatica_inferior),
+        eletrostatica_preco_sup_m2: eletro.superior,
+        eletrostatica_preco_inf_m2: eletro.inferior,
         desconto_pct: desconto,
         subtotal,
       })
@@ -465,7 +484,15 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
 
     // TRAVA DO MÍNIMO no servidor. O formulário já barra, mas o cliente é
     // sugestão: quem chamar a action direto tem que bater na mesma trava.
-    const tab = await precoDaMatriz(payload, qtdM)
+    // PINTURA ELETROSTÁTICA — o preço vem do CADASTRO, nunca do que o cliente
+    // mandou: o form é sugestão, e aceitar valor de face pelo payload deixaria
+    // qualquer um pintar de graça. Snapshot do R$/m² fica gravado pra proposta
+    // antiga não mudar quando a tabela mudar.
+    const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
+    const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
+
+    const tabSemTinta = await precoDaMatriz(payload, qtdM)
+    const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
     if (tab) {
       const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
       const vp = validarPrecoPraticado(praticado, tab.piso)
@@ -497,6 +524,12 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
         cor_externa: limpo(payload.cor_externa),
         preco_cheio: tab?.cheio ?? null,
         preco_piso: tab?.piso ?? null,
+        // Pintura por face + SNAPSHOT do R$/m² de cada uma: mudar a tabela de
+        // cores depois não pode reescrever proposta já enviada ao cliente.
+        eletrostatica_superior: limpo(payload.eletrostatica_superior),
+        eletrostatica_inferior: limpo(payload.eletrostatica_inferior),
+        eletrostatica_preco_sup_m2: eletro.superior,
+        eletrostatica_preco_inf_m2: eletro.inferior,
         desconto_pct: desconto,
         subtotal,
       })
@@ -574,6 +607,36 @@ export async function editarNegocio(payload: EditarNegocioPayload): Promise<Resp
  * Devolve null quando a combinação não foi informada ou não existe na matriz —
  * aí o preço segue manual, como era antes, e quem segura é a alçada.
  */
+/**
+ * R$/m² de cada face, LIDO DO CADASTRO pelo nome da cor.
+ *
+ * Nunca confia no valor que veio da tela: o form manda só o NOME, e o preço
+ * sai daqui. Cor inexistente, inativa ou sem preço vira null — pintar de graça
+ * seria pior que recusar.
+ */
+async function precosEletrostatica(
+  corSuperior: string | null | undefined,
+  corInferior: string | null | undefined,
+): Promise<{ superior: number | null; inferior: number | null }> {
+  const nomes = [corSuperior, corInferior].filter((c): c is string => !!c && c.trim() !== '')
+  if (nomes.length === 0) return { superior: null, inferior: null }
+  const { data } = await db()
+    .from('toledo_cores')
+    .select('nome, preco_adicional_m2')
+    .eq('tipo', 'ELETROSTATICA')
+    .eq('ativo', true)
+    .in('nome', nomes)
+  const mapa = new Map(
+    ((data ?? []) as { nome: string; preco_adicional_m2: number | string | null }[])
+      .filter((c) => c.preco_adicional_m2 != null && Number(c.preco_adicional_m2) > 0)
+      .map((c) => [c.nome, Number(c.preco_adicional_m2)]),
+  )
+  return {
+    superior: corSuperior ? mapa.get(corSuperior) ?? null : null,
+    inferior: corInferior ? mapa.get(corInferior) ?? null : null,
+  }
+}
+
 async function precoDaMatriz(
   p: ProdutoNegocioPayload,
   metros: number,

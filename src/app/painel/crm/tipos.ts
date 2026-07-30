@@ -63,6 +63,9 @@ export interface ProdutoNegocioPayload {
   espessura_mm?: number | null
   cor_interna?: string | null
   cor_externa?: string | null
+  /** Pintura eletrostática por face (nome da cor). Cobrada em R$/metro. */
+  eletrostatica_superior?: string | null
+  eletrostatica_inferior?: string | null
 }
 
 /** Editar campos do negócio (dados comerciais, valor manual, previsão). */

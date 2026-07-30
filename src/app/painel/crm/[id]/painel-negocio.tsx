@@ -27,6 +27,9 @@ import {
   ROTULO_FAIXA,
   exigeEspessura,
   opcoesCascata,
+  adicionalEletrostaticoPorMetro,
+  precoComPintura,
+  descricaoEletrostatica,
   precoDoItem,
   validarPrecoPraticado,
   type LinhaMatriz,
@@ -116,6 +119,7 @@ interface Props {
   produtos: ProdutoNegocioView[]
   catalogo: CatalogoProdutoView[]
   matriz: LinhaMatriz[]
+  eletrostaticas: { nome: string; preco_m2: number }[]
   atividades: AtividadeView[]
   hoje: string
 }
@@ -166,7 +170,7 @@ const STATUS_TAREFA = {
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export function PainelNegocio({ negocio, produtos, catalogo, matriz, atividades, hoje }: Props) {
+export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostaticas, atividades, hoje }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
@@ -230,6 +234,8 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, atividades,
       espessura_mm: number | null
       cor_interna: string | null
       cor_externa: string | null
+      eletrostatica_superior: string | null
+      eletrostatica_inferior: string | null
     },
     aoSucesso: () => void,
   ) {
@@ -264,6 +270,8 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, atividades,
       espessura_mm: number | null
       cor_interna: string | null
       cor_externa: string | null
+      eletrostatica_superior: string | null
+      eletrostatica_inferior: string | null
     },
     aoSucesso: () => void,
   ) {
@@ -435,7 +443,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, atividades,
           </ul>
         )}
 
-        <FormProduto catalogo={catalogo} matriz={matriz} pendente={pendente} onAdicionar={adicionarProduto} />
+        <FormProduto catalogo={catalogo} matriz={matriz} eletrostaticas={eletrostaticas} pendente={pendente} onAdicionar={adicionarProduto} />
       </Card>
 
       {/* Registrar atividade */}
@@ -508,6 +516,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, atividades,
             <FormProduto
               catalogo={catalogo}
               matriz={matriz}
+              eletrostaticas={eletrostaticas}
               pendente={pendente}
               inicial={produtoParaInicial(editandoProduto)}
               rotuloBotao="Salvar produto"
@@ -851,6 +860,7 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
 function FormProduto({
   catalogo,
   matriz,
+  eletrostaticas,
   pendente,
   onAdicionar,
   inicial = null,
@@ -858,6 +868,7 @@ function FormProduto({
 }: {
   catalogo: CatalogoProdutoView[]
   matriz: LinhaMatriz[]
+  eletrostaticas: { nome: string; preco_m2: number }[]
   pendente: boolean
   inicial?: InicialProduto | null
   rotuloBotao?: string
@@ -874,6 +885,8 @@ function FormProduto({
       espessura_mm: number | null
       cor_interna: string | null
       cor_externa: string | null
+      eletrostatica_superior: string | null
+      eletrostatica_inferior: string | null
     },
     aoSucesso: () => void,
   ) => void
@@ -884,6 +897,10 @@ function FormProduto({
   const [preco, setPreco] = useState(inicial?.preco ?? '') // R$/m² editável
   const [desconto, setDesconto] = useState(inicial?.desconto ?? '')
   const [linhas, setLinhas] = useState<LinhaMedida[]>(inicial?.linhas?.length ? inicial.linhas : [novaLinha()])
+  // Pintura eletrostática: uma face pode ter cor e a outra não. Guarda o NOME
+  // (não o id) — é isso que vai pro orçamento e pra folha de produção.
+  const [eletroSup, setEletroSup] = useState('')
+  const [eletroInf, setEletroInf] = useState('')
   const [erroLocal, setErroLocal] = useState<string | null>(null)
 
   // ── Cascata de seleção (mapa mental 2.1), dirigida pela matriz de preço ──
@@ -934,10 +951,19 @@ function FormProduto({
   // Sincronizar um input com a tabela dava bug silencioso (escolher o produto do
   // catálogo depois da cascata zerava o preço). A negociação acontece pelo
   // DESCONTO, que é onde ela deve aparecer — e é o que o mínimo trava.
-  const precoBase = precoTabela ? precoTabela.cheio : precoNum != null && Number.isFinite(precoNum) ? precoNum : null
+  // PINTURA ELETROSTÁTICA — R$/metro linear, somado por face pintada.
+  // Rodrigo (29/07): "por face, somando ao preço" · "metro linear (mesmo
+  // esquema do metro da telha)". Some ao cheio E ao piso: tinta não é margem
+  // de negociação, então não pode virar brecha pra furar o mínimo.
+  const precoEletroSup = eletrostaticas.find((c) => c.nome === eletroSup)?.preco_m2 ?? null
+  const precoEletroInf = eletrostaticas.find((c) => c.nome === eletroInf)?.preco_m2 ?? null
+  const adicionalEletro = adicionalEletrostaticoPorMetro(precoEletroSup, precoEletroInf)
+  const precoTabelaComTinta = precoTabela ? precoComPintura(precoTabela, adicionalEletro) : null
+
+  const precoBase = precoTabelaComTinta ? precoTabelaComTinta.cheio : precoNum != null && Number.isFinite(precoNum) ? precoNum : null
   const descPct = Number.isFinite(descNum) ? descNum : 0
   const precoFinal = precoBase != null ? precoBase * (1 - descPct / 100) : null
-  const abaixoDoMinimo = precoTabela && precoFinal != null ? !validarPrecoPraticado(precoFinal, precoTabela.piso).ok : false
+  const abaixoDoMinimo = precoTabelaComTinta && precoFinal != null ? !validarPrecoPraticado(precoFinal, precoTabelaComTinta.piso).ok : false
   const subtotal = subtotalProdutoCRM(m2, precoBase, descPct)
 
   /** Reinicia os passos seguintes da cascata — senão sobra escolha inválida. */
@@ -956,6 +982,8 @@ function FormProduto({
     setAcabamento('')
     setPreco('')
     setDesconto('')
+    setEletroSup('')
+    setEletroInf('')
     setLinhas([novaLinha()])
   }
 
@@ -1005,6 +1033,8 @@ function FormProduto({
         espessura_mm: espessura ? Number(espessura) : null,
         cor_interna: corInterna || null,
         cor_externa: corExterna || null,
+        eletrostatica_superior: eletroSup || null,
+        eletrostatica_inferior: eletroInf || null,
       },
       limpar,
     )
@@ -1105,26 +1135,62 @@ function FormProduto({
           )}
         </div>
 
+        {/* PINTURA ELETROSTÁTICA — cobrada por face, em R$/metro.
+            Só aparece depois que a cascata resolveu a linha de preço: pintura
+            sem telha definida não tem em cima do que somar. */}
+        {precoTabela && eletrostaticas.length > 0 && (
+          <div className="mt-3 rounded-md border border-gray-200 bg-white p-3">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">
+              Pintura eletrostática (opcional) — cobrada por face
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-xs text-gray-500">Face superior</span>
+                <Select value={eletroSup} onChange={(e) => setEletroSup(e.target.value)}>
+                  <option value="">— sem pintura —</option>
+                  {eletrostaticas.map((c) => (
+                    <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
+                  ))}
+                </Select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-gray-500">Face inferior</span>
+                <Select value={eletroInf} onChange={(e) => setEletroInf(e.target.value)}>
+                  <option value="">— sem pintura —</option>
+                  {eletrostaticas.map((c) => (
+                    <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
+                  ))}
+                </Select>
+              </label>
+            </div>
+            {adicionalEletro > 0 && (
+              <p className="mt-2 text-xs font-semibold text-verde-escuro">
+                + {reais(adicionalEletro)}/m de pintura · {descricaoEletrostatica(eletroSup || null, eletroInf || null)}
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Preço resolvido: valor de tabela + mínimo da negociação */}
-        {precoTabela && (
+        {precoTabelaComTinta && (
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md bg-white px-3 py-2 text-sm">
             <span className="text-gray-500">
-              Faixa: <strong className="text-grafite">{ROTULO_FAIXA[precoTabela.faixa]}</strong>
+              Faixa: <strong className="text-grafite">{ROTULO_FAIXA[precoTabelaComTinta.faixa]}</strong>
             </span>
             <span className="text-gray-500">
-              Valor: <strong className="text-grafite">{reais(precoTabela.cheio)}</strong>/m
+              Valor: <strong className="text-grafite">{reais(precoTabelaComTinta.cheio)}</strong>/m
             </span>
             <span className="text-gray-500">
               Mínimo:{' '}
-              {precoTabela.piso != null ? (
-                <strong className="text-verde-escuro">{reais(precoTabela.piso)}</strong>
+              {precoTabelaComTinta.piso != null ? (
+                <strong className="text-verde-escuro">{reais(precoTabelaComTinta.piso)}</strong>
               ) : (
                 <strong className="text-amber-600">não definido</strong>
               )}
-              {precoTabela.piso != null && <span>/m</span>}
+              {precoTabelaComTinta.piso != null && <span>/m</span>}
             </span>
-            {precoTabela.descontoMaximoPct != null && (
-              <span className="text-gray-400">desconto máx. {NUM_BR.format(precoTabela.descontoMaximoPct)}%</span>
+            {precoTabelaComTinta.descontoMaximoPct != null && (
+              <span className="text-gray-400">desconto máx. {NUM_BR.format(precoTabelaComTinta.descontoMaximoPct)}%</span>
             )}
           </div>
         )}

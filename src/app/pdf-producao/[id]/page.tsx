@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { agruparFolhasProducao, rotuloFolha } from '@/domain/folha-producao'
+import { descricaoEletrostatica } from '@/domain/precificacao'
 import { BotaoImprimir } from './botao-imprimir'
 
 // Cores do original (spec §2.3) — cada destaque existe porque a produção já errou aquilo (PLANO §0.3).
@@ -57,6 +58,8 @@ interface ItemRow {
   isolante_espessura_mm: number | null
   pintura_face: 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA' | null
   pintura_cor: string | null
+  eletrostatica_superior: string | null
+  eletrostatica_inferior: string | null
   complementos: unknown
   observacoes: string | null
   area_m2: number
@@ -192,7 +195,7 @@ export default async function PdfProducaoPage({
     db()
       .from('toledo_itens_pedido')
       .select(
-        'id, produto_id, cor_superior, cor_inferior, acabamento_forro, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, complementos, observacoes, area_m2',
+        'id, produto_id, cor_superior, cor_inferior, acabamento_forro, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, eletrostatica_superior, eletrostatica_inferior, complementos, observacoes, area_m2',
       )
       .eq('pedido_id', pedido.id)
       .order('id'),
@@ -374,10 +377,16 @@ export default async function PdfProducaoPage({
 
         {/* Bloco de produto — repete por item (spec §2.3) */}
         {folha.itens.map((item) => {
+          // ⚠️ A ELETROSTÁTICA ficava de fora desta tag e a folha saía SEM
+          // avisar que a peça tem que ser pintada — a fábrica produzia cru.
+          // Agora cada face aparece com a sua cor.
+          const tagEletro = descricaoEletrostatica(item.eletrostatica_superior, item.eletrostatica_inferior)
           const tagPintura =
-            item.pintura_face && item.pintura_face !== 'ELETROSTATICA' && item.pintura_cor
-              ? `PINTURA ${item.pintura_face} ${item.pintura_cor}`.toUpperCase()
-              : null
+            tagEletro
+              ? tagEletro.toUpperCase()
+              : item.pintura_face && item.pintura_face !== 'ELETROSTATICA' && item.pintura_cor
+                ? `PINTURA ${item.pintura_face} ${item.pintura_cor}`.toUpperCase()
+                : null
           const caixaIsolante = item.isolante_tipo
             ? [
                 item.isolante_tipo.toUpperCase(),

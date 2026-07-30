@@ -14,6 +14,7 @@ import {
   TEMP_ESTILO,
   catalogoProdutosCRM,
   matrizPrecoCRM,
+  coresEletrostaticasCRM,
   produtosDoNegocio,
 } from '@/app/painel/crm/shared'
 import {
@@ -100,7 +101,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
 
   // Produtos anexados + catálogo (com preço vigente) alimentam o Card de produtos
   // do painel client, que compõe o valor estimado do negócio.
-  const [{ data: ativData }, pedido, produtos, catalogo, matriz] = await Promise.all([
+  const [{ data: ativData }, pedido, produtos, catalogo, matriz, eletrostaticas] = await Promise.all([
     db()
       .from('toledo_atividades_crm')
       .select('id, tipo, texto, data_tarefa, concluida, concluida_em, usuario_id, ts, autor:usuario_id(nome)')
@@ -112,6 +113,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
     produtosDoNegocio(id),
     catalogoProdutosCRM(),
     matrizPrecoCRM(),
+    coresEletrostaticasCRM(),
   ])
 
   const atividades: AtividadeView[] = ((ativData ?? []) as unknown as AtividadeRaw[]).map((a) => ({
@@ -246,6 +248,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         produtos={produtos}
         catalogo={catalogo}
         matriz={matriz}
+        eletrostaticas={eletrostaticas}
         atividades={atividades}
         hoje={hoje}
       />

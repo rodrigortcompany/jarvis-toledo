@@ -14,6 +14,8 @@ import {
   precoDoItem,
   precoNaFaixa,
   validarPrecoPraticado,
+  adicionalEletrostaticoPorMetro,
+  descricaoEletrostatica,
   type CorDisponivel,
 } from './precificacao'
 
@@ -333,5 +335,60 @@ describe('pintura eletrostática — R$ por m², convertido para R$/metro', () =
     const pequeno = precoComPintura(precoDoItem({ preco_cheio_base: 100, preco_piso_base: 80 }, 10), 12)
     expect(grande.cheio).toBe(112) // 100 + 12
     expect(pequeno.cheio).toBe(142) // 130 (faixa) + 12, e não 130 + 15,60
+  })
+})
+
+// ── Pintura eletrostática por face (29/07) ─────────────────────────────────
+// Achado conferindo as cores: as 15 eletrostáticas tinham preço cadastrado e
+// NENHUMA tela somava — vendia, pintava e não cobrava.
+describe('adicionalEletrostaticoPorMetro', () => {
+  it('uma face soma o valor dela', () => {
+    expect(adicionalEletrostaticoPorMetro(17, null)).toBe(17)
+    expect(adicionalEletrostaticoPorMetro(null, 12)).toBe(12)
+  })
+
+  it('duas faces somam as duas — são duas demãos', () => {
+    expect(adicionalEletrostaticoPorMetro(17, 12)).toBe(29)
+    expect(adicionalEletrostaticoPorMetro(12, 12)).toBe(24)
+  })
+
+  it('sem pintura é zero', () => {
+    expect(adicionalEletrostaticoPorMetro(null, null)).toBe(0)
+    expect(adicionalEletrostaticoPorMetro(0, 0)).toBe(0)
+  })
+
+  it('valor inválido não contamina a conta', () => {
+    expect(adicionalEletrostaticoPorMetro(Number.NaN, 12)).toBe(12)
+    expect(adicionalEletrostaticoPorMetro(-5, 12)).toBe(12)
+  })
+
+  it('NÃO multiplica por largura — é R$/metro direto, como o preço da telha', () => {
+    // a largura útil não entra em lugar nenhum desta conta
+    expect(adicionalEletrostaticoPorMetro(17, null)).toBe(17)
+  })
+
+  it('entra no preço somando ao cheio E ao piso (pintar não fura o mínimo)', () => {
+    const base = { faixa: 'ACIMA_50' as const, cheio: 78.84, piso: 69.17, descontoMaximoPct: 12.27 }
+    const comTinta = precoComPintura(base, adicionalEletrostaticoPorMetro(17, null))
+    expect(comTinta.cheio).toBe(95.84)
+    expect(comTinta.piso).toBe(86.17)
+    // o desconto máximo cai, porque a tinta não é negociável
+    expect(comTinta.descontoMaximoPct).toBeLessThan(base.descontoMaximoPct)
+  })
+})
+
+describe('descricaoEletrostatica — o cliente precisa ler no orçamento', () => {
+  it('descreve uma face', () => {
+    expect(descricaoEletrostatica('Amarelo', null)).toBe('Pintura eletrostática Amarelo na face superior')
+    expect(descricaoEletrostatica(null, 'Branco')).toBe('Pintura eletrostática Branco na face inferior')
+  })
+  it('mesma cor nas duas vira uma frase só', () => {
+    expect(descricaoEletrostatica('Branco', 'Branco')).toBe('Pintura eletrostática Branco nas duas faces')
+  })
+  it('cores diferentes aparecem separadas', () => {
+    expect(descricaoEletrostatica('Amarelo', 'Branco')).toBe('Pintura eletrostática — face superior Amarelo, face inferior Branco')
+  })
+  it('sem pintura não descreve nada', () => {
+    expect(descricaoEletrostatica(null, null)).toBeNull()
   })
 })

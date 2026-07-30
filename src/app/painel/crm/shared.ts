@@ -145,13 +145,16 @@ export interface ProdutoNegocioRow {
   preco_metro: number | null
   desconto_pct: number
   subtotal: number
+  /** Pintura eletrostática por face — descrita no orçamento do cliente. */
+  eletrostatica_superior: string | null
+  eletrostatica_inferior: string | null
 }
 
 /** Produtos anexados a um negócio (com o nome do produto do catálogo). */
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, subtotal, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, subtotal, eletrostatica_superior, eletrostatica_inferior, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -167,6 +170,8 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     preco_metro: r.preco_metro != null ? Number(r.preco_metro) : null,
     desconto_pct: Number(r.desconto_pct),
     subtotal: Number(r.subtotal),
+    eletrostatica_superior: r.eletrostatica_superior ?? null,
+    eletrostatica_inferior: r.eletrostatica_inferior ?? null,
   }))
 }
 
@@ -191,4 +196,31 @@ export async function matrizPrecoCRM(): Promise<LinhaMatriz[]> {
     preco_cheio_base: Number(r.preco_cheio_base),
     preco_piso_base: r.preco_piso_base != null ? Number(r.preco_piso_base) : null,
   }))
+}
+
+/**
+ * Cores de PINTURA ELETROSTÁTICA com o preço por face.
+ *
+ * Separado da matriz de propósito: pré-pintada é uma LINHA de preço (a bobina
+ * já vem colorida e o valor está embutido no modelo); eletrostática é um
+ * ADICIONAL por face aplicado sobre qualquer cor de chapa. Misturar os dois na
+ * mesma consulta faria a cascata oferecer combinação que não existe.
+ */
+export interface CorEletrostatica {
+  nome: string
+  preco_m2: number
+}
+
+export async function coresEletrostaticasCRM(): Promise<CorEletrostatica[]> {
+  const { data } = await db()
+    .from('toledo_cores')
+    .select('nome, preco_adicional_m2')
+    .eq('tipo', 'ELETROSTATICA')
+    .eq('ativo', true)
+    .order('ordem')
+    .order('nome')
+  return ((data ?? []) as { nome: string; preco_adicional_m2: number | string | null }[])
+    // Sem preço cadastrado a cor não pode ser vendida — cobrar 0 seria pintar de graça.
+    .filter((c) => c.preco_adicional_m2 != null && Number(c.preco_adicional_m2) > 0)
+    .map((c) => ({ nome: c.nome, preco_m2: Number(c.preco_adicional_m2) }))
 }
