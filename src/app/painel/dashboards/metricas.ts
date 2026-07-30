@@ -7,6 +7,7 @@ import { db, fmtNum } from '@/lib/data'
 import { hojeSP } from '@/domain/kanban'
 import { statusTarefa } from '@/domain/crm'
 import { intervaloPeriodo, dentroDoIntervalo, pct, somar, contarPor, type Intervalo, type Kpi } from '@/domain/dashboard'
+import { avancoFunil, type AvancoFunil } from '@/domain/funil-avanco'
 import { saldoAReceber } from '@/domain/pagamento'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
@@ -222,4 +223,40 @@ export async function dashboardEstoque(): Promise<DashEstoque> {
     { titulo: 'Valor em estoque', valor: reais(valorEstoque), sub: 'custo estimado', tom: 'azul' },
   ]
   return { kpis, total: mats.length, baixos, valorEstoque, porCategoria, graficoCategoria }
+}
+
+/**
+ * RELATÓRIO DE AVANÇO DO FUNIL — a safra que ENTROU no período.
+ *
+ * Diferente de `dashboardComercial`, que fotografa onde a carteira está agora.
+ * Aqui o recorte é por `criado_em`: pega quem entrou na janela e pergunta até
+ * onde cada um foi. É o "de cada 100 leads, quantos fecham" que o Kaique lê.
+ *
+ * O histórico vem de `toledo_eventos_status` — sem ele, quem PERDEU não teria
+ * como dizer em que etapa a venda morreu (a etapa atual só diz "PERDIDO").
+ */
+export async function avancoFunilComercial(range?: Intervalo): Promise<AvancoFunil> {
+  const r = range ?? periodoPadrao()
+  // `criado_em` é timestamp; o fim do intervalo é um dia, então compara com o
+  // dia seguinte pra não perder quem entrou no último dia depois das 00:00.
+  const fimExclusivo = `${r.fim}T23:59:59.999-03:00`
+
+  const { data: negs } = await db()
+    .from('toledo_negocios')
+    .select('id, etapa')
+    .gte('criado_em', `${r.inicio}T00:00:00-03:00`)
+    .lte('criado_em', fimExclusivo)
+    .limit(5000)
+
+  const negocios = (negs ?? []) as { id: string; etapa: string }[]
+  if (negocios.length === 0) return avancoFunil([], [])
+
+  const { data: evs } = await db()
+    .from('toledo_eventos_status')
+    .select('entidade_id, para')
+    .eq('entidade', 'negocio')
+    .in('entidade_id', negocios.map((n) => n.id))
+    .limit(20000)
+
+  return avancoFunil(negocios, (evs ?? []) as { entidade_id: string; para: string }[])
 }

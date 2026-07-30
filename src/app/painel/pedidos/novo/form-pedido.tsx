@@ -8,6 +8,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
 import { areaMedida, validarComprimento, round2, type Medida } from '@/domain/area'
+import { rotuloCorSuperior, temDuasFacesDeBobina } from '@/domain/faces-produto'
 import { criarPedidoManual } from '@/app/painel/pedidos/actions'
 import {
   numForm,
@@ -385,7 +386,10 @@ export function FormPedido({
                 )}
               </div>
               <div>
-                <Label>Cor superior</Label>
+                {/* REGRA DO KAIQUE (áudio 30/07): trapézio é chapa ÚNICA, sai
+                    de uma bobina só — logo tem UMA cor. "Cor superior" sem
+                    inferior confunde, então o rótulo muda junto. */}
+                <Label>{rotuloCorSuperior(produto?.tipo)}</Label>
                 {produto && produto.cores.length > 0 ? (
                   <Select value={item.cor_superior} onChange={(e) => mudarItem(idx, { cor_superior: e.target.value })}>
                     <option value="">— sem cor —</option>
@@ -399,21 +403,25 @@ export function FormPedido({
                   <Input value={item.cor_superior} onChange={(e) => mudarItem(idx, { cor_superior: e.target.value })} placeholder="Ex.: BRANCO" />
                 )}
               </div>
-              <div>
-                <Label>Cor inferior</Label>
-                {produto && produto.cores.length > 0 ? (
-                  <Select value={item.cor_inferior} onChange={(e) => mudarItem(idx, { cor_inferior: e.target.value })}>
-                    <option value="">— sem cor —</option>
-                    {produto.cores.map((cor) => (
-                      <option key={cor} value={cor}>
-                        {cor}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <Input value={item.cor_inferior} onChange={(e) => mudarItem(idx, { cor_inferior: e.target.value })} placeholder="Ex.: BRANCO" />
-                )}
-              </div>
+              {/* Só sanduíche e forro têm a segunda chapa. Numa telha simples
+                  este campo não existe fisicamente. */}
+              {temDuasFacesDeBobina(produto?.tipo) && (
+                <div>
+                  <Label>Cor inferior</Label>
+                  {produto && produto.cores.length > 0 ? (
+                    <Select value={item.cor_inferior} onChange={(e) => mudarItem(idx, { cor_inferior: e.target.value })}>
+                      <option value="">— sem cor —</option>
+                      {produto.cores.map((cor) => (
+                        <option key={cor} value={cor}>
+                          {cor}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <Input value={item.cor_inferior} onChange={(e) => mudarItem(idx, { cor_inferior: e.target.value })} placeholder="Ex.: BRANCO" />
+                  )}
+                </div>
+              )}
               <div>
                 <Label>Acabamento forro</Label>
                 <Input value={item.acabamento_forro} onChange={(e) => mudarItem(idx, { acabamento_forro: e.target.value })} placeholder="Ex.: LISO / FRISADO" />

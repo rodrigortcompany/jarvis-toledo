@@ -76,3 +76,67 @@ export function Rosca({ dados }: { dados: Ponto[] }) {
     </div>
   )
 }
+
+/**
+ * FUNIL DE AVANÇO — barras verticais com a conversão entre elas.
+ *
+ * Formato pedido pelo Rodrigo/Kaique (30/07/2026), igual ao relatório que eles
+ * já leem: uma barra por etapa com quantos chegaram, e entre duas barras a seta
+ * com o % que passou de uma pra outra.
+ *
+ * A última barra (o ganho) sai VERDE e as demais amarelas — a leitura de 2
+ * segundos é "quanto entrou × quanto virou venda", e a cor faz esse corte sem
+ * precisar ler rótulo.
+ *
+ * Sem estado (roda em Server Component) e sem lib de gráfico, como o resto.
+ */
+export interface EtapaFunilGrafico {
+  rotulo: string
+  valor: number
+  conversaoPct: number | null
+}
+
+export function FunilAvanco({ etapas }: { etapas: EtapaFunilGrafico[] }) {
+  const maior = Math.max(1, ...etapas.map((e) => e.valor))
+  const ALTURA = 150
+
+  if (etapas.every((e) => e.valor === 0)) {
+    return <p className="py-6 text-center text-sm text-gray-500">Nenhum lead entrou no funil neste período.</p>
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <div className="flex min-w-[560px] items-end gap-1">
+        {etapas.map((e, i) => {
+          const ultima = i === etapas.length - 1
+          return (
+            <div key={e.rotulo} className="flex flex-1 items-end gap-1">
+              {/* Seta de conversão entre a etapa anterior e esta */}
+              {i > 0 && (
+                <div className="flex shrink-0 flex-col items-center pb-9">
+                  <span
+                    className="rounded bg-gray-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                    title={`${e.conversaoPct ?? '—'}% de ${etapas[i - 1].rotulo} para ${e.rotulo}`}
+                  >
+                    {e.conversaoPct != null ? `${e.conversaoPct}%` : '—'}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex min-w-0 flex-1 flex-col items-center">
+                <span className="mb-1 text-sm font-bold text-grafite">{e.valor}</span>
+                <div
+                  className={cls('w-full rounded-t', ultima ? 'bg-verde' : 'bg-amber-400')}
+                  style={{ height: `${Math.max(3, (e.valor / maior) * ALTURA)}px` }}
+                />
+                <span className="mt-1.5 w-full truncate text-center text-[11px] leading-tight text-gray-600" title={e.rotulo}>
+                  {e.rotulo}
+                </span>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

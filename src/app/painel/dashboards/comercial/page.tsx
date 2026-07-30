@@ -5,9 +5,9 @@
 import Link from 'next/link'
 import { fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
-import { BarrasH } from '@/components/graficos'
+import { BarrasH, FunilAvanco } from '@/components/graficos'
 import { guardArea } from '@/app/painel/dashboards/shared'
-import { dashboardComercial } from '@/app/painel/dashboards/metricas'
+import { avancoFunilComercial, dashboardComercial } from '@/app/painel/dashboards/metricas'
 import { FiltroPeriodo } from '@/app/painel/dashboards/filtro-periodo'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
@@ -22,7 +22,7 @@ export default async function DashboardComercialPage({
   await guardArea('vendedor', 'pcp', 'financeiro')
   const sp = await searchParams
   const range = intervaloPeriodo(sp.periodo ?? '30d', hojeSP(), sp.de, sp.ate)
-  const dash = await dashboardComercial(range)
+  const [dash, avanco] = await Promise.all([dashboardComercial(range), avancoFunilComercial(range)])
 
   const totalFunil = dash.funil.reduce((s, e) => s + e.n, 0)
 
@@ -54,7 +54,28 @@ export default async function DashboardComercialPage({
         ))}
       </div>
 
-      {/* Gráfico: funil por etapa */}
+      {/* RELATÓRIO DE AVANÇO — a safra que entrou no período.
+          Pedido do Kaique: "quantos leads chegou e quanto fechou". Fica ANTES
+          da foto do funil porque é a pergunta que se faz primeiro; o gráfico de
+          baixo responde outra coisa (onde a carteira está parada agora). */}
+      <Card className="mt-6 p-5">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-gray-500">
+            Avanço do funil — quem entrou {dash.periodoRotulo ? `· ${dash.periodoRotulo}` : ''}
+          </h2>
+          <span className="text-sm text-gray-600">
+            Taxa de ganho: <strong className="text-verde-escuro">{fmtNum(avanco.taxaGanhoPct, 1)}%</strong>
+          </span>
+        </div>
+        <FunilAvanco etapas={avanco.etapas.map((e) => ({ rotulo: e.rotulo, valor: e.alcancaram, conversaoPct: e.conversaoPct }))} />
+        <p className="mt-4 text-xs text-gray-500">
+          {avanco.total} lead(s) entraram no período · {avanco.ganhos} ganho(s) · {avanco.perdidos} perdido(s) ·{' '}
+          {avanco.emAberto} ainda em aberto. A porcentagem entre as barras é quanto passou de uma etapa para a
+          seguinte.
+        </p>
+      </Card>
+
+      {/* Gráfico: funil por etapa (foto de agora) */}
       <Card className="mt-6 p-5">
         <h2 className="mb-4 text-xs font-bold uppercase tracking-wide text-gray-500">Funil por etapa (negócios)</h2>
         <BarrasH dados={dash.graficoFunil} formato={(n) => fmtNum(n, 0)} />
