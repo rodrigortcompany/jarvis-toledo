@@ -33,6 +33,9 @@ interface ItemForm {
   acabamento_forro: string
   isolante: string // "TIPO|ESPESSURA" ou ''
   pintura_face: '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA'
+  /** Vem do orçamento; segue até a folha de produção. */
+  eletrostatica_superior: string
+  eletrostatica_inferior: string
   pintura_cor: string
   com_filme: boolean
   preco_m2: string
@@ -51,6 +54,8 @@ function itemVazio(produtoId: string): ItemForm {
     acabamento_forro: '',
     isolante: '',
     pintura_face: '',
+    eletrostatica_superior: '',
+    eletrostatica_inferior: '',
     pintura_cor: '',
     com_filme: false,
     preco_m2: '',
@@ -209,6 +214,8 @@ export function FormPedido({
         isolante_espessura_mm: espIso != null ? Number(espIso) : null,
         pintura_face: item.pintura_face || null,
         pintura_cor: item.pintura_face && item.pintura_face !== 'ELETROSTATICA' ? item.pintura_cor.trim() || null : item.pintura_cor.trim() || null,
+        eletrostatica_superior: item.eletrostatica_superior.trim() || null,
+        eletrostatica_inferior: item.eletrostatica_inferior.trim() || null,
         com_filme: item.com_filme,
         observacoes: item.observacoes.trim() || null,
         preco_m2: numForm(item.preco_m2),

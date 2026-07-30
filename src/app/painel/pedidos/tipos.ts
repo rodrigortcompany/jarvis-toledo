@@ -21,6 +21,9 @@ export interface ItemPayload {
   isolante_espessura_mm: number | null
   pintura_face: 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA' | null
   pintura_cor: string | null
+  /** Pintura eletrostática por face — vem do orçamento e vai pra folha. */
+  eletrostatica_superior?: string | null
+  eletrostatica_inferior?: string | null
   com_filme: boolean
   observacoes: string | null
   /** Se null, usa a tabela de preço vigente do produto. */

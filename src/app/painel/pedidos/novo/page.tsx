@@ -38,7 +38,7 @@ export default async function NovoPedidoPage({
       // o PostgREST erra a consulta INTEIRA, `data` volta null e o pedido nascia
       // SEM MEDIDAS E SEM PREÇO — a vendedora redigitava tudo, e quando não
       // redigitava saía pedido de valor ZERO (foi o que travou o 10007).
-      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_metro, desconto_pct, espessura_mm').eq('negocio_id', negocioId).order('created_at')
+      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_metro, desconto_pct, espessura_mm, eletrostatica_superior, eletrostatica_inferior').eq('negocio_id', negocioId).order('created_at')
       : Promise.resolve({ data: [] }),
   ])
 
@@ -121,6 +121,8 @@ export default async function NovoPedidoPage({
     preco_metro: number | string | null
     desconto_pct: number | string | null
     espessura_mm: number | null
+    eletrostatica_superior: string | null
+    eletrostatica_inferior: string | null
   }[])
     .filter((np) => np.produto_id && produtoAtivo.has(np.produto_id))
     .map((np) => {
@@ -145,6 +147,8 @@ export default async function NovoPedidoPage({
         isolante: isolanteDoOrcamento(np.produto_id as string, np.espessura_mm),
         pintura_face: '' as '' | 'SUPERIOR' | 'INFERIOR' | 'ELETROSTATICA',
         pintura_cor: '',
+        eletrostatica_superior: np.eletrostatica_superior ?? '',
+        eletrostatica_inferior: np.eletrostatica_inferior ?? '',
         com_filme: false,
         preco_m2: np.preco_metro != null ? String(np.preco_metro) : '',
         desconto: np.desconto_pct != null && Number(np.desconto_pct) > 0 ? String(np.desconto_pct) : '',

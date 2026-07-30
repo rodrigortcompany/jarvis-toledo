@@ -283,6 +283,13 @@ export interface ItemPreparado {
   isolante_espessura_mm: number | null
   pintura_face: string | null
   pintura_cor: string | null
+  /**
+   * Pintura eletrostática por face. Fica FORA da explosão de receita de
+   * propósito: ela não troca a bobina nem muda o peso — é tinta aplicada sobre
+   * a chapa. Serve pra atravessar do orçamento até a folha de produção.
+   */
+  eletrostatica_superior: string | null
+  eletrostatica_inferior: string | null
   com_filme: boolean
   observacoes: string | null
   preco_m2: number | null
@@ -438,6 +445,10 @@ export async function prepararItens(
       isolante_espessura_mm: item.isolante_espessura_mm,
       pintura_face: item.pintura_face,
       pintura_cor: item.pintura_cor,
+      // Atravessa até a folha de produção: era COBRADA no orçamento e sumia ao
+      // virar pedido, então a fábrica recebia a ordem sem saber que é pintada.
+      eletrostatica_superior: item.eletrostatica_superior ?? null,
+      eletrostatica_inferior: item.eletrostatica_inferior ?? null,
       com_filme: item.com_filme,
       observacoes: item.observacoes,
       preco_m2: preco,
@@ -528,6 +539,8 @@ export async function inserirPedidoCompleto(args: {
         isolante_espessura_mm: i.isolante_espessura_mm,
         pintura_face: i.pintura_face,
         pintura_cor: i.pintura_cor,
+        eletrostatica_superior: i.eletrostatica_superior ?? null,
+        eletrostatica_inferior: i.eletrostatica_inferior ?? null,
         com_filme: i.com_filme,
         complementos: i.complementos,
         observacoes: i.observacoes,
