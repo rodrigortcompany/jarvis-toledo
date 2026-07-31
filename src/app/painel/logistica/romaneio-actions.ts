@@ -118,8 +118,19 @@ export async function moverStatusRomaneio(fd: FormData): Promise<void> {
   if (para === 'CARREGANDO') patch.carregado_em = new Date().toISOString()
   if (para === 'EM_ROTA') patch.em_rota_em = new Date().toISOString()
   if (para === 'ENTREGUE') patch.entregue_em = new Date().toISOString()
-  const { error } = await db().from('toledo_romaneios').update(patch).eq('id', id)
+  // GUARD ATÔMICO: só avança quem ainda está no status que foi lido. Sem o
+  // `.eq('status', rom.status)`, dois cliques seguidos passavam os dois pelo
+  // `podeAvancarRomaneio` e cada cliente da carga recebia DOIS WhatsApp
+  // "pedido entregue" + dois D+7 agendados. O Kanban do PCP já fazia isso
+  // certo (pcp/actions.ts); a logística tinha ficado de fora.
+  const { data: avancou, error } = await db()
+    .from('toledo_romaneios')
+    .update(patch)
+    .eq('id', id)
+    .eq('status', rom.status)
+    .select('id')
   if (error) redirect(`${back}?erro=${encodeURIComponent('Erro ao atualizar: ' + error.message)}`)
+  if (!avancou || avancou.length === 0) redirect(`${back}?ok=${encodeURIComponent('Status já estava atualizado.')}`)
 
   const evento = eventoNotifDoStatus(para)
   if (evento) {

@@ -125,7 +125,7 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
     },
     executar: async () => {
       const [ped, ops, maq, mat, neg] = await Promise.all([
-        db().from('toledo_pedidos').select('status_pagamento, prioridade, valor_total').limit(1000),
+        db().from('toledo_pedidos').select('status_pagamento, prioridade, valor_total, liberado_em').limit(1000),
         db().from('toledo_ordens_producao').select('status').limit(1000),
         db().from('toledo_maquinas').select('nome, status_operacional, status_motivo').eq('ativo', true).limit(200),
         db().from('toledo_materiais').select('nome, categoria, unidade, estoque_atual, min_kg, min_bobinas').eq('ativo', true).limit(500),
@@ -133,8 +133,13 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       ])
       const pedidos = ped.data ?? []
       const porPag = { PENDENTE: 0, PARCIAL: 0, PAGO: 0 } as Record<string, number>
+      // "Como estamos hoje" tem que responder sobre PEDIDO (liberado). Somar a
+      // tabela inteira punha orçamento não aprovado no total e no valor em
+      // aberto — número que o dono repetiria numa reunião.
+      const liberados = pedidos.filter((p) => p.liberado_em != null)
+      const orcamentosAbertos = pedidos.length - liberados.length
       let valorAberto = 0
-      for (const p of pedidos) {
+      for (const p of liberados) {
         porPag[p.status_pagamento] = (porPag[p.status_pagamento] ?? 0) + 1
         if (p.status_pagamento !== 'PAGO') valorAberto += Number(p.valor_total ?? 0)
       }
@@ -184,7 +189,10 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
     executar: async (i) => {
       let q = db()
         .from('toledo_pedidos')
-        .select('numero, valor_produtos, valor_frete, valor_total, status_pagamento, prioridade, origem, previsao_producao, previsao_entrega, criado_em, cliente:cliente_id(nome)')
+        // liberado_em é o que separa ORÇAMENTO de PEDIDO. Sem trazer a coluna,
+        // a instrução do system prompt ("se não foi liberado, chame de
+        // orçamento") é inexequível e ele chama tudo de pedido.
+        .select('numero, valor_produtos, valor_frete, valor_total, status_pagamento, prioridade, origem, previsao_producao, previsao_entrega, criado_em, liberado_em, cliente:cliente_id(nome)')
         .order('criado_em', { ascending: false })
       if (s(i.status_pagamento)) q = q.eq('status_pagamento', s(i.status_pagamento)!)
       if (typeof i.prioridade === 'boolean') q = q.eq('prioridade', i.prioridade)
@@ -214,10 +222,10 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       if (numero == null) return { erro: 'Informe o número do pedido.' }
       const { data: p } = await db()
         .from('toledo_pedidos')
-        .select('id, numero, status_pagamento, prioridade, origem, valor_produtos, valor_frete, valor_total, previsao_producao, previsao_entrega, cliente_retira, observacoes, cliente:cliente_id(nome, telefones), endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf), vendedor:vendedor_id(nome)')
+        .select('id, numero, status_pagamento, prioridade, origem, valor_produtos, valor_frete, valor_total, previsao_producao, previsao_entrega, liberado_em, cliente_retira, observacoes, cliente:cliente_id(nome, telefones), endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf), vendedor:vendedor_id(nome)')
         .eq('numero', numero)
         .maybeSingle()
-      if (!p) return { erro: `Pedido ${numero} não encontrado.` }
+      if (!p) return { erro: `Nº ${numero} não encontrado.` }
       const [{ data: itens }, { data: ops }] = await Promise.all([
         db().from('toledo_itens_pedido').select('cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2, peso_kg, desconto_pct, produto:produto_id(nome, tipo)').eq('pedido_id', p.id).limit(60),
         db().from('toledo_ordens_producao').select('status, entrada_ts, finalizado_ts, maquina:maquina_id(nome, status_operacional)').eq('pedido_id', p.id).limit(20),

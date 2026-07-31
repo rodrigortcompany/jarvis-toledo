@@ -17,6 +17,7 @@ import {
   adicionalEletrostaticoPorMetro,
   linhasEletrostatica,
   type CorDisponivel,
+  valorItemVenda,
 } from './precificacao'
 
 describe('faixaDeMetragem', () => {
@@ -402,5 +403,38 @@ describe('linhasEletrostatica — um bloco por face', () => {
 
   it('sem pintura devolve lista vazia', () => {
     expect(linhasEletrostatica(null, null)).toEqual([])
+  })
+})
+
+describe('valorItemVenda — a única fórmula de dinheiro do item', () => {
+  it('cobra por METRO LINEAR, sem multiplicar pela largura útil', () => {
+    // TR100: largura útil 0,92. 10 telhas × 5 m = 50 m lineares (área 46 m²).
+    // A tela fazia área × preço e mostrava 4.600 enquanto o sistema cobrava 5.000.
+    expect(valorItemVenda(50, 100, 0)).toBe(5000)
+  })
+
+  it('aplica o desconto uma vez só', () => {
+    expect(valorItemVenda(50, 100, 10)).toBe(4500)
+  })
+
+  it('grampeia desconto fora de 0–100 em vez de inverter o sinal do valor', () => {
+    expect(valorItemVenda(10, 50, 150)).toBe(0)
+    expect(valorItemVenda(10, 50, -30)).toBe(500)
+  })
+
+  it('sem preço não vira dinheiro (item sem preço não pode virar pedido)', () => {
+    expect(valorItemVenda(50, null, 0)).toBe(0)
+    expect(valorItemVenda(50, undefined, 0)).toBe(0)
+  })
+
+  it('metragem inválida ou zero devolve 0, nunca NaN', () => {
+    expect(valorItemVenda(0, 100, 0)).toBe(0)
+    expect(valorItemVenda(Number.NaN, 100, 0)).toBe(0)
+    expect(valorItemVenda(-5, 100, 0)).toBe(0)
+  })
+
+  it('arredonda UMA vez no fim (não parcela a parcela)', () => {
+    // 2,5 m × R$ 10,01 = 25,025 → 25,03 (half-up)
+    expect(valorItemVenda(2.5, 10.01, 0)).toBe(25.03)
   })
 })

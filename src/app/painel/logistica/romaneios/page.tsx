@@ -60,7 +60,10 @@ export default async function RomaneiosPage({
     db()
       .from('toledo_pedidos')
       .select('id, numero, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade, lat, lng)')
-      .not('endereco_entrega_id', 'is', null),
+      .not('endereco_entrega_id', 'is', null)
+      // O endereço é gravado já na criação, então orçamento não liberado
+      // aparecia como pin "sem carga" — entrega fantasma de venda que não houve.
+      .not('liberado_em', 'is', null),
     db().from('toledo_romaneio_pedidos').select('pedido_id, romaneio:romaneio_id(status)'),
   ])
   const emCargaMapa = new Set<string>()

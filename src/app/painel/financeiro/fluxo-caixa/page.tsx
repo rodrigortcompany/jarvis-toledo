@@ -39,7 +39,8 @@ export default async function FluxoCaixaPage() {
     db().from('toledo_fin_contas_bancarias').select('id, saldo_inicial, ativo'),
     db().from('toledo_fin_movimentos_caixa').select('conta_bancaria_id, tipo, valor, data, origem_tipo'),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
-    db().from('toledo_pedidos').select('id, valor_total, status_pagamento, previsao_entrega').neq('status_pagamento', 'PAGO').limit(5000),
+    // Orçamento não projeta entrada de caixa — o cliente ainda não fechou.
+    db().from('toledo_pedidos').select('id, valor_total, status_pagamento, previsao_entrega').neq('status_pagamento', 'PAGO').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_fin_recebiveis').select('pedido_id, vencimento_previsto, status').limit(20000),
     db().from('toledo_fin_titulos_pagar').select('id, valor, vencimento, status').in('status', ['ABERTO', 'PARCIAL']).limit(20000),
     db().from('toledo_fin_pagamentos').select('titulo_id, valor').limit(20000),

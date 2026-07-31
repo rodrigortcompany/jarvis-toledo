@@ -53,10 +53,15 @@ export async function dashboardComercial(range?: Intervalo): Promise<DashComerci
   const abertas = negocios.filter((n) => n.etapa !== 'VENDIDO' && n.etapa !== 'PERDIDO')
   const funil = ETAPAS_ORDEM.filter((e) => e !== 'PERDIDO').map((etapa) => {
     const da = negocios.filter((n) => n.etapa === etapa)
-    return { etapa: ROTULO_ETAPA[etapa] ?? etapa, n: da.length, valor: somar(da, (x) => x.valor_estimado) }
+    return { valor_etapa: etapa, etapa: ROTULO_ETAPA[etapa] ?? etapa, n: da.length, valor: somar(da, (x) => x.valor_estimado) }
   })
+  // ⚠️ Filtrar pelo VALOR da etapa, nunca pelo rótulo. Este filtro dizia
+  // `!== 'Vendido'` e parou de casar no dia em que o rótulo virou 'Ganho' —
+  // aí a barra de ganhos (que não tem corte de período, é de todos os tempos)
+  // entrou no gráfico e achatou o pipeline aberto até virar fiapo. Rótulo é
+  // texto de tela e muda; o valor é contrato.
   const graficoFunil: PontoGrafico[] = funil
-    .filter((f) => f.etapa !== 'Vendido')
+    .filter((f) => f.valor_etapa !== 'VENDIDO')
     .map((f) => ({ rotulo: f.etapa, valor: f.n, tom: TOM_ETAPA[f.etapa] ?? 'cinza' }))
 
   const vendidos = negocios.filter((n) => n.etapa === 'VENDIDO' && dentroDoIntervalo(n.ganho_em, r)).length
@@ -146,7 +151,8 @@ export interface DashFinanceiro {
 export async function dashboardFinanceiro(range?: Intervalo): Promise<DashFinanceiro> {
   const r = range ?? periodoPadrao()
   const [{ data: pedData }, { data: pagData }] = await Promise.all([
-    db().from('toledo_pedidos').select('id, status_pagamento, valor_total, prioridade').limit(5000),
+    // KPI financeiro conta PEDIDO, não orçamento (ver financeiro/page.tsx).
+    db().from('toledo_pedidos').select('id, status_pagamento, valor_total, prioridade').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
   ])
   const pedidos = (pedData ?? []) as { id: string; status_pagamento: string; valor_total: number | string | null; prioridade: boolean }[]

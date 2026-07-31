@@ -25,10 +25,10 @@ export default async function ImportarPage() {
   return (
     <>
       <PageHeader
-        titulo="Importar pedido do ERP"
-        sub="Ponte enquanto o comercial não migra: sobe o PDF do pedido de venda, confere e vira pedido"
+        titulo="Importar orçamento do ERP"
+        sub="Ponte enquanto o comercial não migra: sobe o PDF do pedido de venda, confere e entra como orçamento — vira pedido quando o financeiro liberar"
         acoes={
-          <Link href="/painel/pedidos" className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+          <Link href="/painel/orcamentos" className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
             ← Voltar
           </Link>
         }

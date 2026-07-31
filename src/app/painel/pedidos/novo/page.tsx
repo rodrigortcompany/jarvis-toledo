@@ -163,8 +163,8 @@ export default async function NovoPedidoPage({
         titulo={negocioId ? 'Confirmar venda → novo orçamento' : 'Novo orçamento manual'}
         sub="Isolante único por item · pingadeira por medida · área em m² em tempo real"
         acoes={
-          <Link href="/painel/pedidos" className="text-sm text-gray-500 hover:text-gray-700 underline">
-            ← Voltar para pedidos
+          <Link href="/painel/orcamentos" className="text-sm text-gray-500 hover:text-gray-700 underline">
+            ← Voltar para orçamentos
           </Link>
         }
       />

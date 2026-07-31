@@ -375,3 +375,31 @@ export function linhasEletrostatica(corSuperior: string | null, corInferior: str
   if (corInferior) linhas.push(`Pintura eletrostática: FACE INFERIOR, cor ${corInferior}`)
   return linhas
 }
+
+/**
+ * VALOR DE VENDA DE UM ITEM — a única fórmula do sistema.
+ *
+ * A telha é vendida por METRO LINEAR (planilha "PRECIFICACAO_METRO"): o preço
+ * NÃO se multiplica pela área nem pela largura útil.
+ *
+ * ⚠️ Existe porque a conta estava escrita DUAS vezes: o servidor
+ * (`prepararItens`) fazia `metros × preço` e a tela do pedido fazia
+ * `área × preço`. Como a largura útil é 0,92 na TR100, a vendedora lia
+ * R$ 4.600 na tela e o sistema cobrava R$ 5.000 do cliente — e nenhum teste
+ * pegava, porque cada lado estava internamente coerente. Fórmula de dinheiro
+ * duplicada é fórmula que vai divergir; a partir daqui os dois lados chamam
+ * esta função.
+ *
+ * O desconto é grampeado em 0–100 (a alçada por vendedora é validada antes,
+ * em domain/alcada) e o arredondamento acontece UMA vez, no fim.
+ */
+export function valorItemVenda(
+  metrosLineares: number,
+  precoPorMetro: number | null | undefined,
+  descontoPct: number,
+): number {
+  if (typeof precoPorMetro !== 'number' || !Number.isFinite(precoPorMetro)) return 0
+  if (!Number.isFinite(metrosLineares) || metrosLineares <= 0) return 0
+  const desc = Math.min(Math.max(Number.isFinite(descontoPct) ? descontoPct : 0, 0), 100)
+  return arredondar(metrosLineares * precoPorMetro * (1 - desc / 100))
+}

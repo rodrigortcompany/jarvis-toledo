@@ -5,6 +5,7 @@
 import { redirect } from 'next/navigation'
 import { db, exigirTelaDaRota, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Input, Kpi, Label, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
+import { BtnSubmit } from '@/components/btn-submit'
 import { registrarMovimentacao } from '@/app/painel/estoque/actions'
 import {
   custoEfetivo,
@@ -273,7 +274,11 @@ export default async function EstoquePage({
               ENTRADA soma no saldo (custo unitário recalcula o custo médio). AJUSTE aplica a diferença — negativo
               reduz — e exige motivo. A baixa por produção (CONSUMO) é automática quando a OP finaliza no Kanban.
             </p>
-            <Btn>Lançar movimentação</Btn>
+            {/* Trava no pending: o saldo é ler-somar-gravar, então dois cliques
+                inseriam duas movimentações e gravavam o MESMO saldo final —
+                Estoque dizia 600 e Produção interna (que soma as movimentações)
+                dizia 700, e é ela que decide a compra de bobina. */}
+            <BtnSubmit pendingText="Lançando…">Lançar movimentação</BtnSubmit>
           </div>
         </form>
       </Card>

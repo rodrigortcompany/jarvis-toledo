@@ -125,7 +125,7 @@ export function FormImportar({ produtos }: { produtos: ProdutoOpcao[] }) {
 
     start(async () => {
       const r = await importarPedido(payload)
-      if (r.ok) router.push(`/painel/pedidos/${r.id}?ok=${encodeURIComponent('Pedido importado do ERP.')}`)
+      if (r.ok) router.push(`/painel/pedidos/${r.id}?ok=${encodeURIComponent('Orçamento importado do ERP.')}`)
       else setErro(r.erro)
     })
   }

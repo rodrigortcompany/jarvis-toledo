@@ -36,7 +36,8 @@ export default async function ContasAReceberPage({
   const limiar30 = diaSP(-30)
 
   const [pedRes, pagRes, cliRes, recRes] = await Promise.all([
-    db().from('toledo_pedidos').select('id, numero, valor_total, status_pagamento, cliente_id, previsao_entrega').neq('status_pagamento', 'PAGO').limit(5000),
+    // Orçamento não é conta a receber — ninguém deve nada até o financeiro liberar.
+    db().from('toledo_pedidos').select('id, numero, valor_total, status_pagamento, cliente_id, previsao_entrega').neq('status_pagamento', 'PAGO').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
     db().from('toledo_clientes').select('id, nome').limit(5000),
     db().from('toledo_fin_recebiveis').select('pedido_id, parcela, vencimento_previsto, valor_previsto, status').order('parcela').limit(20000),

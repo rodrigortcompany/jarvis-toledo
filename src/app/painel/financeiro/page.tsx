@@ -37,7 +37,10 @@ export default async function CockpitFinanceiro() {
     db().from('toledo_fin_movimentos_caixa').select('conta_bancaria_id, tipo, valor, data, origem_tipo').gte('data', shiftMes(mes, -5) + '-01').limit(20000),
     db().from('toledo_fin_titulos_pagar').select('id, valor, vencimento, competencia, conta_id, status').neq('status', 'CANCELADO').limit(20000),
     db().from('toledo_fin_pagamentos').select('titulo_id, valor').limit(20000),
-    db().from('toledo_pedidos').select('id, valor_total, valor_produtos, status_pagamento, previsao_entrega, vendido_em, criado_em').limit(5000),
+    // Só PEDIDO (liberado) entra em carteira, receita e a receber. Orçamento
+    // nasce PENDENTE com saldo integral: sem este corte, o Jefferson cobrava
+    // cliente que nunca fechou e o mês fechava com receita que não existe.
+    db().from('toledo_pedidos').select('id, valor_total, valor_produtos, status_pagamento, previsao_entrega, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
     db().from('toledo_fin_recebiveis').select('pedido_id, vencimento_previsto, status').limit(20000),
     db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
@@ -161,7 +164,7 @@ export default async function CockpitFinanceiro() {
   if (aguardandoLiberacao.length > 0) {
     const prontos = aguardandoLiberacao.filter((p) => p.saldo === 0).length
     alertas.push({
-      txt: `${aguardandoLiberacao.length} pedido(s) aguardando liberação${prontos > 0 ? ` — ${prontos} já com pagamento completo` : ''}`,
+      txt: `${aguardandoLiberacao.length} orçamento(s) aguardando liberação${prontos > 0 ? ` — ${prontos} já com pagamento completo` : ''}`,
       sev: 'media',
     })
   }
@@ -219,7 +222,7 @@ export default async function CockpitFinanceiro() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-[11px] uppercase tracking-wide text-amber-900/70">
-                  <th className="pb-1 pr-3 font-bold">Pedido</th>
+                  <th className="pb-1 pr-3 font-bold">Orçamento</th>
                   <th className="pb-1 pr-3 font-bold">Cliente</th>
                   <th className="pb-1 pr-3 text-right font-bold">Total</th>
                   <th className="pb-1 pr-3 text-right font-bold">Pago</th>

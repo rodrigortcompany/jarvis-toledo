@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel, exigirTelaDaRota, fmtData, registrarEventoStatus } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import { areaItem, comprimentoTotal, round2, validarComprimento } from '@/domain/area'
+import { valorItemVenda } from '@/domain/precificacao'
 import { podeEntrarFilaPCP } from '@/domain/status'
 import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
 import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
@@ -433,7 +434,7 @@ export async function prepararItens(
     const vd = validarDesconto(item.desconto_pct, alcada)
     if (!vd.ok) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vd.motivo}` }
     const desconto = vd.desconto_pct
-    const valor = preco != null ? round2(metros * preco * (1 - desconto / 100)) : 0
+    const valor = valorItemVenda(metros, preco, desconto)
 
     preparados.push({
       produto_id: produto.id,
@@ -654,6 +655,20 @@ export async function gerarOrdensProducao(
     .is('producao_gerada_em', null)
     .select('id')
   if (!claim || claim.length === 0) return { ok: false, motivo: 'Pedido já foi enviado para produção.', permiteOverride: false, jaExiste: true, tipo: 'gate' }
+
+  // ENTROU EM PRODUÇÃO ⇒ É PEDIDO. Quando o PCP força o override sobre o gate
+  // da liberação, o registro passava a ser fabricado continuando ORÇAMENTO:
+  // ficava pra sempre fora da aba Pedidos, o financeiro seguia cobrando "libere
+  // isso" de algo já na máquina, a folha saía carimbada NÃO LIBERADO PARA
+  // PRODUÇÃO e — o pior — `liberado_por` ficava NULL, justo o campo que o
+  // Rodrigo pediu pra saber quem autorizou. Quem forçou assina.
+  if (pedido.liberado_em == null) {
+    await db()
+      .from('toledo_pedidos')
+      .update({ liberado_em: new Date().toISOString(), liberado_por: perfil.user_id })
+      .eq('id', pedidoId)
+      .is('liberado_em', null)
+  }
 
   const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
   const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo').in('id', produtoIds)

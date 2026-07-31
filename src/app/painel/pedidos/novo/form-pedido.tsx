@@ -7,8 +7,9 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
-import { areaMedida, validarComprimento, round2, type Medida } from '@/domain/area'
+import { areaItem, areaMedida, comprimentoTotal, validarComprimento, round2, type Medida } from '@/domain/area'
 import { rotuloCorSuperior, temDuasFacesDeBobina } from '@/domain/faces-produto'
+import { valorItemVenda } from '@/domain/precificacao'
 import { criarPedidoManual } from '@/app/painel/pedidos/actions'
 import {
   numForm,
@@ -138,7 +139,13 @@ export function FormPedido({
   const calc: CalcItem[] = itens.map((item) => {
     const produto = produtoPorId.get(item.produto_id)
     const errosComprimento: (string | null)[] = []
-    let area = 0
+    // ⚠️ Guardamos as medidas VÁLIDAS e calculamos área/metros com as MESMAS
+    // funções do servidor (domain/area). A tela fazia a conta por conta
+    // própria — somava a área arredondando medida a medida e multiplicava o
+    // preço pela ÁREA, enquanto o servidor grava METRO LINEAR × preço. Numa
+    // telha de 0,92 m de largura útil, a vendedora lia R$ 4.600 e o sistema
+    // cobrava R$ 5.000 do cliente. Preview que mente é pior que preview nenhum.
+    const medidasValidas: Medida[] = []
     let telhas = 0
     for (const m of item.medidas) {
       const q = numForm(m.quantidade)
@@ -150,11 +157,12 @@ export function FormPedido({
       }
       errosComprimento.push(erroC)
       if (q != null && q > 0 && c != null && c > 0 && produto) {
-        const medida: Medida = { quantidade: q, comprimento_m: c, largura_especial_cm: null }
-        area = round2(area + areaMedida(medida, produto.largura_util_m))
+        medidasValidas.push({ quantidade: q, comprimento_m: c, largura_especial_cm: null })
         telhas += q
       }
     }
+    const area = produto ? areaItem(medidasValidas, produto.largura_util_m) : 0
+    const metros = comprimentoTotal(medidasValidas)
     const isolante = item.isolante
       ? { tipo: item.isolante.split('|')[0], espessura_mm: Number(item.isolante.split('|')[1]) }
       : null
@@ -164,8 +172,10 @@ export function FormPedido({
     return {
       area,
       telhas,
-      peso: kgM2 != null ? round2(area * kgM2) : null,
-      valor: preco != null ? round2(area * preco * (1 - Math.min(Math.max(desconto, 0), 100) / 100)) : 0,
+      // Peso e valor por METRO LINEAR — idêntico a prepararItens (shared.ts).
+      // O número guardado no catálogo é por metro, apesar do nome herdado.
+      peso: kgM2 != null ? round2(metros * kgM2) : null,
+      valor: valorItemVenda(metros, preco, desconto),
       preco,
       errosComprimento,
     }
@@ -251,7 +261,7 @@ export function FormPedido({
 
     startTransition(async () => {
       const r = await criarPedidoManual(payload)
-      if (r.ok) router.push(`/painel/pedidos/${r.id}?ok=${encodeURIComponent(negocioId ? 'Venda confirmada e pedido criado.' : 'Pedido criado.')}`)
+      if (r.ok) router.push(`/painel/pedidos/${r.id}?ok=${encodeURIComponent(negocioId ? 'Venda confirmada — orçamento criado. Vai virar pedido quando o financeiro liberar.' : 'Orçamento criado.')}`)
       else setErro(r.erro)
     })
   }

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Input, Label, PageHeader, Select, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
+import { BtnSubmit } from '@/components/btn-submit'
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
 import { somaBaixas, saldoAPagar, statusTitulo, estaEmAberto } from '@/domain/conta-pagar'
@@ -188,7 +189,11 @@ export default async function TituloPage({
                   </Select>
                 </div>
                 <div className="flex justify-end pt-1">
-                  <Btn type="submit">Registrar baixa</Btn>
+                  {/* BtnSubmit trava no pending: a validação de saldo é
+                      ler-depois-inserir, então dois cliques seguidos passavam
+                      os dois e o fornecedor saía pago em dobro — duas saídas
+                      de caixa reais. */}
+                  <BtnSubmit pendingText="Registrando…">Registrar baixa</BtnSubmit>
                 </div>
               </form>
             </Card>

@@ -30,7 +30,10 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
   const proximoD = `${proximo}-01`
 
   const [pedRes, consumoRes, matsRes, titRes, contasRes, opAreaRes] = await Promise.all([
-    db().from('toledo_pedidos').select('valor_produtos, vendido_em, criado_em').limit(5000),
+    // Só PEDIDO é receita. Orçamento não aprovado (liberado_em null) entrava na
+    // Receita Bruta pela data de criação — 3 orçamentos montados e não fechados
+    // viravam faturamento do mês e inflavam o resultado.
+    db().from('toledo_pedidos').select('valor_produtos, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
     db().from('toledo_materiais').select('id, custo_medio, custo_referencia'),
     db().from('toledo_fin_titulos_pagar').select('valor, competencia, vencimento, conta_id, status').neq('status', 'CANCELADO').limit(20000),

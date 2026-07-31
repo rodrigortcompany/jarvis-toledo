@@ -162,7 +162,7 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
       await db().from('toledo_atividades_crm').insert({
         negocio_id: payload.negocio_id,
         tipo: 'ORCAMENTO_ENVIADO',
-        texto: `Venda confirmada e Pedido Nº ${ins.numero} gerado.`,
+        texto: `Venda confirmada — Orçamento Nº ${ins.numero} gerado (vira pedido na liberação do financeiro).`,
         usuario_id: perfil.user_id,
       })
       revalidatePath('/painel/crm')

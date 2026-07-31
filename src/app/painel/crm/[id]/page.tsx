@@ -108,7 +108,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
       .eq('negocio_id', id)
       .order('ts', { ascending: false }),
     neg.pedido_id
-      ? db().from('toledo_pedidos').select('numero').eq('id', neg.pedido_id).maybeSingle()
+      ? db().from('toledo_pedidos').select('numero, liberado_em').eq('id', neg.pedido_id).maybeSingle()
       : Promise.resolve({ data: null }),
     produtosDoNegocio(id),
     catalogoProdutosCRM(),
@@ -126,7 +126,12 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
     autor: a.autor?.nome ?? null,
     ts: a.ts,
   }))
-  const pedidoNumero = (pedido.data as { numero: number } | null)?.numero ?? null
+  const pedidoRow = pedido.data as { numero: number; liberado_em: string | null } | null
+  const pedidoNumero = pedidoRow?.numero ?? null
+  // Ganhar no funil gera um ORÇAMENTO; ele só vira pedido na liberação. O card
+  // dizia "virou pedido" e o botão "Ver Pedido", mas o destino abria "Orçamento
+  // Nº X" — o aviso verde contradizia o título logo abaixo dele.
+  const rotuloDoc = pedidoRow?.liberado_em ? 'Pedido' : 'Orçamento'
 
   const hoje = hojeSP()
   const nome = nomeNegocio({ cliente: neg.cliente?.nome ?? null, contatoNome: neg.contato_nome })
@@ -202,14 +207,17 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
               <div>
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-verde-escuro">Venda confirmada</h2>
                 <p className="mt-1 text-sm text-gray-600">
-                  {neg.ganho_em ? `Ganho em ${fmtData(neg.ganho_em, true)}. ` : ''}Este negócio virou pedido.
+                  {neg.ganho_em ? `Ganho em ${fmtData(neg.ganho_em, true)}. ` : ''}
+                  {rotuloDoc === 'Pedido'
+                    ? 'Este negócio virou pedido.'
+                    : 'Este negócio virou orçamento — vira pedido quando o financeiro liberar para o PCP.'}
                 </p>
               </div>
               <Link
                 href={`/painel/pedidos/${neg.pedido_id}`}
                 className="inline-flex items-center rounded-lg bg-verde px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-verde-escuro"
               >
-                Ver Pedido{pedidoNumero != null ? ` Nº ${pedidoNumero}` : ''} →
+                Ver {rotuloDoc}{pedidoNumero != null ? ` Nº ${pedidoNumero}` : ''} →
               </Link>
             </div>
           ) : (

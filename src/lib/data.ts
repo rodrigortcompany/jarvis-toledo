@@ -65,6 +65,16 @@ export async function exigirTela(tela: string): Promise<{ email: string; perfil:
 }
 
 /**
+ * Telas que autorizam uma à outra. Não é atalho de permissão: são duas visões
+ * da MESMA tabela (toledo_pedidos, cortada por `liberado_em`), e quem pode ver
+ * um lado não descobre nada de novo ao abrir o outro.
+ */
+const EQUIVALENTES: Record<string, string> = {
+  '/painel/pedidos': '/painel/orcamentos',
+  '/painel/orcamentos': '/painel/pedidos',
+}
+
+/**
  * Igual a `exigirTela`, mas descobre a tela sozinho a partir da rota que está
  * sendo aberta (header carimbado pelo middleware + `telaDaRota`).
  *
@@ -95,6 +105,13 @@ export async function exigirTelaDaRota(...papeisMinimos: Papel[]): Promise<{ ema
     // A tela manda: se está na lista da pessoa, entra (mesmo que o papel dela
     // não fosse o padrão dessa tela — isso é a CONCESSÃO funcionando).
     if (u.perfil.telas.includes(tela)) return u
+    // ORÇAMENTOS e PEDIDOS são a MESMA tabela vista dos dois lados, e o detalhe
+    // (/painel/pedidos/[id]), o "novo" e o "importar" moram sob /painel/pedidos.
+    // Sem esta equivalência, o cargo montado só com "Orçamentos" — que é a
+    // escolha natural pra uma vendedora — dá lista funcionando e /sem-acesso
+    // ao clicar em qualquer linha dela.
+    const gemea = EQUIVALENTES[tela]
+    if (gemea && u.perfil.telas.includes(gemea)) return u
     throw new AcessoNegado(`Sem acesso à tela ${tela}`)
   }
 
