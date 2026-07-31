@@ -141,8 +141,8 @@ export default async function PrecosPage({
         <Card className="mb-6 p-4">
           <h2 className="mb-1 text-sm font-bold uppercase tracking-wide text-gray-500">Pintura eletrostática</h2>
           <p className="mb-3 text-xs text-gray-500">
-            Adicional <strong>por m²</strong>, somado ao preço da telha. Vale por face — pintar os dois lados cobra as
-            duas áreas. No orçamento vira R$/metro multiplicando pela largura útil do perfil.
+            Adicional <strong>por metro linear</strong>, somado ao preço da telha — mesmo esquema do metro da telha, sem
+            multiplicar pela largura. Vale por face: pintar os dois lados soma os dois adicionais.
           </p>
           <div className="flex flex-wrap gap-2">
             {coresEletro.map((c) => (
@@ -153,7 +153,7 @@ export default async function PrecosPage({
               >
                 <strong className="text-grafite">{c.nome}</strong>
                 <span className="font-bold text-verde-escuro">
-                  + {c.preco_adicional_m2 != null ? `${reais(Number(c.preco_adicional_m2))}/m²` : '—'}
+                  + {c.preco_adicional_m2 != null ? `${reais(Number(c.preco_adicional_m2))}/m` : '—'}
                 </span>
                 {c.observacao && (
                   <span className="text-amber-600" title={c.observacao}>

@@ -554,7 +554,9 @@ export function FormPedido({
 
             <div className="grid sm:grid-cols-4 gap-3 mt-4">
               <div>
-                <Label>Preço R$/m² (vazio = tabela)</Label>
+                {/* É por METRO LINEAR, como no CRM. O rótulo dizia m² e é
+                    exatamente assim que se digita o número errado. */}
+                <Label>Preço R$/m — metro linear (vazio = tabela)</Label>
                 <Input
                   value={item.preco_m2}
                   onChange={(e) => mudarItem(idx, { preco_m2: e.target.value })}
@@ -608,7 +610,7 @@ export function FormPedido({
         </div>
         <div className="flex justify-end mt-4">
           <Btn type="button" onClick={enviar} disabled={pendente}>
-            {pendente ? 'Salvando…' : 'Salvar pedido'}
+            {pendente ? 'Salvando…' : 'Salvar orçamento'}
           </Btn>
         </div>
       </Card>
