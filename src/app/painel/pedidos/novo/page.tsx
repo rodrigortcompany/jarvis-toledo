@@ -38,7 +38,7 @@ export default async function NovoPedidoPage({
       // o PostgREST erra a consulta INTEIRA, `data` volta null e o pedido nascia
       // SEM MEDIDAS E SEM PREÇO — a vendedora redigitava tudo, e quando não
       // redigitava saía pedido de valor ZERO (foi o que travou o 10007).
-      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_metro, desconto_pct, espessura_mm, eletrostatica_superior, eletrostatica_inferior').eq('negocio_id', negocioId).order('created_at')
+      ? db().from('toledo_negocio_produtos').select('produto_id, acabamento, medidas, preco_metro, preco_cheio, preco_piso, desconto_pct, espessura_mm, eletrostatica_superior, eletrostatica_inferior').eq('negocio_id', negocioId).order('created_at')
       : Promise.resolve({ data: [] }),
   ])
 
@@ -119,6 +119,8 @@ export default async function NovoPedidoPage({
     acabamento: string | null
     medidas: unknown
     preco_metro: number | string | null
+    preco_cheio: number | string | null
+    preco_piso: number | string | null
     desconto_pct: number | string | null
     espessura_mm: number | null
     eletrostatica_superior: string | null
@@ -151,6 +153,11 @@ export default async function NovoPedidoPage({
         eletrostatica_inferior: np.eletrostatica_inferior ?? '',
         com_filme: false,
         preco_m2: np.preco_metro != null ? String(np.preco_metro) : '',
+        // Sugerido e mínimo vêm do orçamento (matriz, na faixa de metragem).
+        // A tela mostra os dois e barra abaixo do piso; o servidor relê do
+        // banco e barra de novo (a tela é sugestão).
+        precoSugerido: np.preco_cheio != null ? Number(np.preco_cheio) : null,
+        precoPiso: np.preco_piso != null ? Number(np.preco_piso) : null,
         desconto: np.desconto_pct != null && Number(np.desconto_pct) > 0 ? String(np.desconto_pct) : '',
         observacoes: np.acabamento ?? '',
         medidas,

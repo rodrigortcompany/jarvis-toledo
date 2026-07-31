@@ -56,6 +56,36 @@ async function inserirEndereco(cliente_id: string, e: EnderecoPayload): Promise<
   return (data?.id as string | undefined) ?? null
 }
 
+/**
+ * Piso de preço (R$/metro) por produto, vindo do ORÇAMENTO do CRM.
+ *
+ * `toledo_negocio_produtos.preco_piso` é o snapshot que a cascata calculou pela
+ * matriz na faixa de metragem daquele item. Reler do banco (em vez de aceitar
+ * pela tela) é o que impede o vendedor de escolher o próprio mínimo.
+ *
+ * Pedido MANUAL sem negócio devolve mapa vazio: não existe orçamento de onde
+ * tirar o piso, e inventar um seria pior que não ter. Quem segura esse caso é
+ * a alçada de desconto da vendedora.
+ *
+ * Quando o mesmo produto aparece em mais de uma linha do orçamento, vence o
+ * MAIOR piso — o mínimo mais protetor.
+ */
+async function pisosDoOrcamento(negocioId: string | null): Promise<Map<string, number>> {
+  const mapa = new Map<string, number>()
+  if (!negocioId) return mapa
+  const { data } = await db()
+    .from('toledo_negocio_produtos')
+    .select('produto_id, preco_piso')
+    .eq('negocio_id', negocioId)
+  for (const r of (data ?? []) as { produto_id: string | null; preco_piso: number | string | null }[]) {
+    if (!r.produto_id || r.preco_piso == null) continue
+    const piso = Number(r.preco_piso)
+    if (!Number.isFinite(piso) || piso <= 0) continue
+    mapa.set(r.produto_id, Math.max(mapa.get(r.produto_id) ?? 0, piso))
+  }
+  return mapa
+}
+
 // ── Criar pedido MANUAL (PLANO 1.3 origem MANUAL) ───────────────────────────
 
 export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<ResultadoAcao> {
@@ -115,7 +145,11 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
       endereco_entrega_id = await inserirEndereco(cliente_id, payload.endereco!)
     }
 
-    const prep = await prepararItens(payload.itens, [], await contextoAlcada(perfil))
+    // PISO por produto, lido do ORÇAMENTO no banco — nunca do payload. O
+    // preco_piso foi calculado pela matriz na faixa de metragem quando a
+    // vendedora montou o orçamento; é ele que segura o preço aqui.
+    const pisoPorProduto = await pisosDoOrcamento(payload.negocio_id ?? null)
+    const prep = await prepararItens(payload.itens, [], await contextoAlcada(perfil), pisoPorProduto)
     if (!prep.ok) return { ok: false, erro: prep.erro }
 
     const previsao = payload.previsao_entrega && /^\d{4}-\d{2}-\d{2}$/.test(payload.previsao_entrega) ? payload.previsao_entrega : null

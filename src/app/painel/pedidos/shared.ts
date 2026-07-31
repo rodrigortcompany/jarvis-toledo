@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel, exigirTelaDaRota, fmtData, registrarEventoStatus } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import { areaItem, comprimentoTotal, round2, validarComprimento } from '@/domain/area'
-import { valorItemVenda } from '@/domain/precificacao'
+import { valorItemVenda, validarPrecoPraticado } from '@/domain/precificacao'
 import { podeEntrarFilaPCP } from '@/domain/status'
 import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
 import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
@@ -363,6 +363,15 @@ export async function prepararItens(
   itensPayload: ItemPayload[],
   complementosPrimeiroItem: unknown[] = [],
   alcada: ContextoAlcada = { alcada_pct: null, eh_admin: true },
+  /**
+   * PISO por produto, R$/metro — vem do ORÇAMENTO (toledo_negocio_produtos.
+   * preco_piso, calculado pela matriz na faixa de metragem).
+   *
+   * ⚠️ Lido do BANCO por quem chama, nunca do payload: aceitar o piso pela tela
+   * seria deixar o vendedor escolher o próprio mínimo. Produto fora do mapa não
+   * tem piso conhecido e passa — quem segura esse caso é a alçada de desconto.
+   */
+  pisoPorProduto: Map<string, number> = new Map(),
 ): Promise<ResultadoPreparo> {
   if (!Array.isArray(itensPayload) || itensPayload.length === 0) {
     return { ok: false, erro: 'Adicione ao menos um item ao pedido.' }
@@ -458,6 +467,16 @@ export async function prepararItens(
     const vd = validarDesconto(item.desconto_pct, alcada)
     if (!vd.ok) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vd.motivo}` }
     const desconto = vd.desconto_pct
+
+    // TRAVA DO MÍNIMO também aqui (Rodrigo, 31/07: "não deixar o vendedor
+    // avançar abaixo do mínimo, de acordo com cada tabela de quantidade").
+    // O orçamento do CRM já barrava, mas o pedido não: bastava confirmar a
+    // venda e baixar o preço na tela seguinte pra furar o piso inteiro.
+    const piso = pisoPorProduto.get(produto.id) ?? null
+    const praticado = preco * (1 - desconto / 100)
+    const vp = validarPrecoPraticado(praticado, piso)
+    if (!vp.ok) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vp.motivo}` }
+
     const valor = valorItemVenda(metros, preco, desconto)
 
     preparados.push({

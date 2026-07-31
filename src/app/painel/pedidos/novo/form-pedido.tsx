@@ -44,6 +44,10 @@ interface ItemForm {
   desconto: string
   observacoes: string
   medidas: MedidaForm[]
+  /** Preço de tabela do orçamento (R$/m) — mostrado como sugestão. */
+  precoSugerido?: number | null
+  /** Mínimo do orçamento (R$/m) — abaixo disso não salva. */
+  precoPiso?: number | null
 }
 
 const MEDIDA_VAZIA: MedidaForm = { quantidade: '', comprimento: '', pingadeira: 'SEM', pingadeira_tamanho: '' }
@@ -64,6 +68,8 @@ function itemVazio(produtoId: string): ItemForm {
     desconto: '',
     observacoes: '',
     medidas: [{ ...MEDIDA_VAZIA }],
+    precoSugerido: null,
+    precoPiso: null,
   }
 }
 
@@ -129,6 +135,9 @@ export function FormPedido({
 
   // ── Cálculo vivo (domain/area) ────────────────────────────────────────────
   interface CalcItem {
+    piso: number | null
+    praticado: number | null
+    furouPiso: boolean
     area: number
     telhas: number
     peso: number | null
@@ -177,7 +186,16 @@ export function FormPedido({
     const kgM2 = pesoM2Escolhido(pesos[item.produto_id], isolante)
     const preco = numForm(item.preco_m2) ?? precos[item.produto_id] ?? null
     const desconto = numForm(item.desconto) ?? 0
+    // Piso do orçamento: o praticado (já com desconto) não pode cair abaixo.
+    // Mesma checagem roda no servidor lendo o piso do banco — aqui é só pra
+    // pessoa ver na hora, em vez de descobrir ao salvar.
+    const piso = item.precoPiso ?? null
+    const praticado = preco != null ? preco * (1 - Math.min(Math.max(desconto, 0), 100) / 100) : null
+    const furouPiso = piso != null && praticado != null && praticado + 0.005 < piso
     return {
+      piso,
+      praticado,
+      furouPiso,
       area,
       telhas,
       // Peso e valor por METRO LINEAR — idêntico a prepararItens (shared.ts).
@@ -188,6 +206,9 @@ export function FormPedido({
       errosComprimento,
     }
   })
+  // Não deixa avançar abaixo do mínimo (Rodrigo, 31/07). O servidor barra de
+  // novo lendo o piso do banco — aqui é pra não digitar tudo e levar erro no fim.
+  const algumFurouPiso = calc.some((c) => c.furouPiso)
   const totalArea = round2(calc.reduce((a, c) => a + c.area, 0))
   const totalTelhas = calc.reduce((a, c) => a + c.telhas, 0)
   const totalPeso = calc.some((c) => c.peso == null) ? null : round2(calc.reduce((a, c) => a + (c.peso ?? 0), 0))
@@ -588,9 +609,29 @@ export function FormPedido({
                 <Input
                   value={item.preco_m2}
                   onChange={(e) => mudarItem(idx, { preco_m2: e.target.value })}
-                  placeholder={precos[item.produto_id] != null ? fmt(precos[item.produto_id]) : 'sem tabela'}
+                  placeholder={
+                    item.precoSugerido != null
+                      ? fmt(item.precoSugerido)
+                      : precos[item.produto_id] != null
+                        ? fmt(precos[item.produto_id])
+                        : 'sem tabela'
+                  }
                   inputMode="decimal"
+                  className={c.furouPiso ? '!border-red-400 !ring-red-200' : undefined}
                 />
+                {/* Sugerido e mínimo do orçamento, na cara de quem digita. */}
+                {(item.precoSugerido != null || c.piso != null) && (
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    {item.precoSugerido != null && <>sugerido R$ {fmt(item.precoSugerido)}/m</>}
+                    {item.precoSugerido != null && c.piso != null && ' · '}
+                    {c.piso != null && <>mínimo R$ {fmt(c.piso)}/m</>}
+                  </p>
+                )}
+                {c.furouPiso && (
+                  <p className="mt-1 text-[11px] font-bold text-red-700">
+                    R$ {fmt(c.praticado ?? 0)}/m fica abaixo do mínimo de R$ {fmt(c.piso ?? 0)}/m.
+                  </p>
+                )}
               </div>
               <div>
                 <Label>Desconto %</Label>
@@ -636,8 +677,13 @@ export function FormPedido({
             <p className="text-lg font-extrabold">Total: R$ {fmt(round2(totalValor + freteNum))}</p>
           </div>
         </div>
+        {algumFurouPiso && (
+          <p className="mt-3 rounded-lg border border-red-300 bg-red-50 p-2.5 text-sm font-semibold text-red-800">
+            Tem item abaixo do preço mínimo. Ajuste o preço ou o desconto para salvar.
+          </p>
+        )}
         <div className="flex justify-end mt-4">
-          <Btn type="button" onClick={enviar} disabled={pendente}>
+          <Btn type="button" onClick={enviar} disabled={pendente || algumFurouPiso}>
             {pendente ? 'Salvando…' : 'Salvar orçamento'}
           </Btn>
         </div>
