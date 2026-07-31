@@ -59,6 +59,21 @@ const n = (v: unknown): number | undefined => {
 }
 const CAP = 40 // teto de linhas por lista (transparente: devolve `truncado`)
 
+/**
+ * Carimba ORÇAMENTO ou PEDIDO na linha antes de entregar ao modelo.
+ *
+ * Mandar `liberado_em` cru obriga o modelo a deduzir "null = orçamento" — e ele
+ * não deduz de forma confiável: perguntado "quantos pedidos estão sem
+ * pagamento?", listou dois ORÇAMENTOS chamando os dois de pedido. Dado
+ * ambíguo vira resposta errada com a mesma confiança de uma certa.
+ *
+ * A regra do Rodrigo (30/07) é categórica: o Luizinho nunca chama de pedido o
+ * que ainda não foi liberado, e nunca cria pedido — cria orçamento.
+ */
+function rotularDocumento<T extends { liberado_em?: string | null }>(row: T): T & { documento: 'ORÇAMENTO' | 'PEDIDO' } {
+  return { ...row, documento: row.liberado_em ? 'PEDIDO' : 'ORÇAMENTO' }
+}
+
 // Resolve nomes → ids (busca aproximada), p/ filtros por "cliente"/"vendedor"/"máquina".
 async function idsPorNome(tabela: string, coluna: string, id: string, busca: string): Promise<string[]> {
   const { data } = await db().from(tabela).select(id).ilike(coluna, `%${busca}%`).limit(50)
@@ -159,12 +174,21 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         funil[e].valor_estimado += Number(g.valor_estimado ?? 0)
       }
       return {
-        pedidos: { total: pedidos.length, por_pagamento: porPag, prioritarios: pedidos.filter((p) => p.prioridade).length, valor_em_aberto: valorAberto },
+        pedidos: {
+          total: liberados.length,
+          por_pagamento: porPag,
+          prioritarios: liberados.filter((p) => p.prioridade).length,
+          valor_em_aberto: valorAberto,
+        },
+        orcamentos_aguardando_liberacao: orcamentosAbertos,
         producao_ops: porOp,
         maquinas_fora_de_operacao: maquinasFora,
         materiais_estoque_baixo: estoqueBaixo,
         funil_comercial: funil,
-        _nota: 'Valores em R$; metragem em m². Gate p/ produção = pedido PAGO.',
+        _nota:
+          'Valores em R$; metragem em m². "pedidos" conta SÓ os liberados pelo financeiro; ' +
+          'orçamento não aprovado está em orcamentos_aguardando_liberacao e não é pedido. ' +
+          'Gate p/ produção = pedido PAGO **e** liberado pelo financeiro.',
       }
     },
   },
@@ -205,9 +229,16 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       const limite = Math.min(n(i.limite) ?? 25, CAP)
       const { data, error } = await q.limit(limite + 1)
       if (error) return { erro: error.message }
-      const rows = data ?? []
+      const rows = (data ?? []).map(rotularDocumento)
       const truncado = rows.length > limite
-      return { pedidos: rows.slice(0, limite), total: rows.slice(0, limite).length, truncado }
+      return {
+        registros: rows.slice(0, limite),
+        total: rows.slice(0, limite).length,
+        truncado,
+        _nota:
+          'Cada registro tem "documento": ORÇAMENTO ou PEDIDO. Chame cada um pelo que ele é — ' +
+          'orçamento NÃO é pedido. Se a pessoa perguntou "pedidos" e a lista tem orçamento, diga a diferença.',
+      }
     },
   },
 
@@ -232,7 +263,14 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       ])
       const area = (itens ?? []).reduce((a, it) => a + Number(it.area_m2 ?? 0), 0)
       const peso = (itens ?? []).reduce((a, it) => a + Number(it.peso_kg ?? 0), 0)
-      return { pedido: p, itens: itens ?? [], ordens_producao: ops ?? [], totais: { area_m2: area, peso_kg: peso } }
+      const doc = rotularDocumento(p as { liberado_em?: string | null })
+      return {
+        registro: doc,
+        itens: itens ?? [],
+        ordens_producao: ops ?? [],
+        totais: { area_m2: area, peso_kg: peso },
+        _nota: `Este registro é um ${doc.documento}. Chame-o assim — orçamento não é pedido.`,
+      }
     },
   },
 
