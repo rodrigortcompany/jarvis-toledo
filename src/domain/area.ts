@@ -3,9 +3,39 @@
 
 export interface Medida {
   quantidade: number
+  /** Comprimento da telha COMO DIGITADO — é o que a fábrica lê na folha. */
   comprimento_m: number
   /** Largura especial em cm (raro). Se ausente, usa a largura útil do produto. */
   largura_especial_cm?: number | null
+  /** Tem pingadeira (dobra na ponta)? Consome chapa a mais. */
+  pingadeira?: boolean | null
+  /** Tamanho da pingadeira em cm — só vale quando `pingadeira` é true. */
+  pingadeira_tamanho_cm?: number | null
+}
+
+/**
+ * COMPRIMENTO EFETIVO DA CHAPA: telha + pingadeira.
+ *
+ * REGRA (Rodrigo, 31/07/2026): "se houver pingadeira, somar o tamanho da telha
+ * + pingadeira e então fazer a multiplicação total do valor como se a telha
+ * inteira tivesse o comprimento. Ex.: 5 metros de telha + 3 cm de pingadeira =
+ * 5,03 metros lineares para soma."
+ *
+ * ⚠️ NÃO altera `comprimento_m`. Os dois números têm leitores diferentes: a
+ * FOLHA DE PRODUÇÃO imprime "5,00" e "COM PINGADEIRA 3 CM" em campos separados,
+ * porque é assim que o operador corta e dobra. Somar dentro do comprimento
+ * faria a máquina cortar 5,03 e dobrar mais 3 — telha errada. O efetivo existe
+ * só para VALOR e CONSUMO, que é onde a chapa a mais é real.
+ *
+ * Pingadeira marcada sem tamanho não vira centímetro chutado: soma zero. Chutar
+ * aqui seria cobrar do cliente um número que ninguém digitou.
+ */
+export function comprimentoEfetivoM(m: Medida): number {
+  const base = Number(m.comprimento_m)
+  if (!Number.isFinite(base) || base <= 0) return 0
+  if (!m.pingadeira) return base
+  const cm = Number(m.pingadeira_tamanho_cm)
+  return Number.isFinite(cm) && cm > 0 ? base + cm / 100 : base
 }
 
 /**
@@ -31,10 +61,10 @@ export function round2(x: number): number {
   return (sinal * Math.round(Math.abs(x) * 100 + 1e-9)) / 100
 }
 
-/** Área de uma medida: quantidade × comprimento × largura (m). */
+/** Área de uma medida: quantidade × comprimento EFETIVO × largura (m). */
 export function areaMedida(m: Medida, larguraUtilM: number): number {
   const largura = m.largura_especial_cm != null ? m.largura_especial_cm / 100 : larguraUtilM
-  return round2(m.quantidade * m.comprimento_m * largura)
+  return round2(m.quantidade * comprimentoEfetivoM(m) * largura)
 }
 
 /**
@@ -48,7 +78,7 @@ export function areaMedida(m: Medida, larguraUtilM: number): number {
 export function areaItem(medidas: Medida[], larguraUtilM: number): number {
   const total = medidas.reduce((acc, m) => {
     const largura = m.largura_especial_cm != null ? m.largura_especial_cm / 100 : larguraUtilM
-    return acc + m.quantidade * m.comprimento_m * largura
+    return acc + m.quantidade * comprimentoEfetivoM(m) * largura
   }, 0)
   return round2(total)
 }
@@ -112,11 +142,13 @@ export function fmtComprimento(m: number | null | undefined): string {
  * ⚠️ Não confundir com `areaItem`: a ÁREA continua existindo e é usada pela
  * PRODUÇÃO (receita, consumo de material, peso). Só o VALOR é por metro linear.
  */
-export function comprimentoTotal(medidas: { quantidade: number; comprimento_m: number }[]): number {
+export function comprimentoTotal(medidas: Medida[]): number {
   const total = medidas.reduce((soma, m) => {
     const q = Number(m.quantidade)
-    const c = Number(m.comprimento_m)
-    if (!Number.isFinite(q) || !Number.isFinite(c) || q <= 0 || c <= 0) return soma
+    // Pingadeira entra aqui (comprimentoEfetivoM): é chapa que sai da bobina,
+    // então é metro vendido e metro consumido.
+    const c = comprimentoEfetivoM(m)
+    if (!Number.isFinite(q) || q <= 0 || c <= 0) return soma
     return soma + q * c
   }, 0)
   return round2(total)

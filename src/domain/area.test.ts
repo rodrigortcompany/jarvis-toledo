@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areaItem, areaMedida, comprimentoTotal, fmtComprimento, round2, totalTelhas, validarComprimento } from './area'
+import { areaItem, areaMedida, comprimentoEfetivoM, comprimentoTotal, fmtComprimento, round2, totalTelhas, validarComprimento } from './area'
 
 // Este módulo não tinha teste NENHUM — e é a base de tudo que vira dinheiro e
 // material: metro linear (venda), área (produção/consumo/peso) e o arredondamento
@@ -158,5 +158,37 @@ describe('fmtComprimento — o "5,40" que a produção precisa ver', () => {
     expect(fmtComprimento(null)).toBe('')
     expect(fmtComprimento(undefined)).toBe('')
     expect(fmtComprimento(Number.NaN)).toBe('')
+  })
+})
+
+describe('pingadeira soma ao metro cobrado (Rodrigo, 31/07)', () => {
+  it('5 m de telha + 3 cm de pingadeira = 5,03 m lineares — o exemplo do Rodrigo', () => {
+    const m = { quantidade: 1, comprimento_m: 5, pingadeira: true, pingadeira_tamanho_cm: 3 }
+    expect(comprimentoEfetivoM(m)).toBe(5.03)
+    expect(comprimentoTotal([m])).toBe(5.03)
+  })
+
+  it('multiplica pela quantidade: 10 telhas de 5,00 + 3 cm = 50,30 m', () => {
+    expect(comprimentoTotal([{ quantidade: 10, comprimento_m: 5, pingadeira: true, pingadeira_tamanho_cm: 3 }])).toBe(50.3)
+  })
+
+  it('SEM pingadeira não muda nada', () => {
+    expect(comprimentoTotal([{ quantidade: 10, comprimento_m: 5, pingadeira: false, pingadeira_tamanho_cm: 3 }])).toBe(50)
+    expect(comprimentoTotal([{ quantidade: 10, comprimento_m: 5 }])).toBe(50)
+  })
+
+  it('pingadeira marcada SEM tamanho não vira centímetro chutado', () => {
+    expect(comprimentoEfetivoM({ quantidade: 1, comprimento_m: 5, pingadeira: true, pingadeira_tamanho_cm: null })).toBe(5)
+    expect(comprimentoEfetivoM({ quantidade: 1, comprimento_m: 5, pingadeira: true })).toBe(5)
+  })
+
+  it('a ÁREA (material) também conta a chapa a mais', () => {
+    // 1 telha de 5,00 + 3 cm, largura 1,00 → 5,03 m²
+    expect(areaItem([{ quantidade: 1, comprimento_m: 5, pingadeira: true, pingadeira_tamanho_cm: 3 }], 1)).toBe(5.03)
+  })
+
+  it('o comprimento DIGITADO não muda — é o que a fábrica corta', () => {
+    const m = { quantidade: 1, comprimento_m: 5, pingadeira: true, pingadeira_tamanho_cm: 3 }
+    expect(m.comprimento_m).toBe(5)
   })
 })

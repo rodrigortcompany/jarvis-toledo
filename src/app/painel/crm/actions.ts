@@ -378,8 +378,15 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
       const { data: prod } = await db().from('toledo_produtos').select('id').eq('id', payload.produto_id).maybeSingle()
       if (!prod) return { ok: false, erro: 'Produto não encontrado.' }
     }
+    // Pingadeira entra no metro cobrado (domain/area.comprimentoEfetivoM):
+    // 5,00 m de telha + 3 cm = 5,03 m lineares. Regra do Rodrigo (31/07).
     const qtdM = comprimentoTotal(
-      medidas.map((m) => ({ quantidade: Number(m.quantidade), comprimento_m: Number(m.comprimento_m) })),
+      medidas.map((m) => ({
+        quantidade: Number(m.quantidade),
+        comprimento_m: Number(m.comprimento_m),
+        pingadeira: Boolean(m.pingadeira),
+        pingadeira_tamanho_cm: m.tamanho_pingadeira_cm != null ? Number(m.tamanho_pingadeira_cm) : null,
+      })),
     )
     if (qtdM <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m — confira quantidade e comprimento.' }
 
@@ -473,8 +480,15 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
       const { data: prod } = await db().from('toledo_produtos').select('id').eq('id', payload.produto_id).maybeSingle()
       if (!prod) return { ok: false, erro: 'Produto não encontrado.' }
     }
+    // Pingadeira entra no metro cobrado (domain/area.comprimentoEfetivoM):
+    // 5,00 m de telha + 3 cm = 5,03 m lineares. Regra do Rodrigo (31/07).
     const qtdM = comprimentoTotal(
-      medidas.map((m) => ({ quantidade: Number(m.quantidade), comprimento_m: Number(m.comprimento_m) })),
+      medidas.map((m) => ({
+        quantidade: Number(m.quantidade),
+        comprimento_m: Number(m.comprimento_m),
+        pingadeira: Boolean(m.pingadeira),
+        pingadeira_tamanho_cm: m.tamanho_pingadeira_cm != null ? Number(m.tamanho_pingadeira_cm) : null,
+      })),
     )
     if (qtdM <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m — confira quantidade e comprimento.' }
     const preco = payload.preco_metro != null && Number.isFinite(payload.preco_metro) ? Number(payload.preco_metro) : null

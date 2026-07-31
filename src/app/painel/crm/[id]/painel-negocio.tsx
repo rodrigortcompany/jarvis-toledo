@@ -929,7 +929,14 @@ function FormProduto({
   // METRAGEM AO VIVO = Σ (quantidade × comprimento). A largura NÃO entra: a telha é
   // vendida por metro linear e a largura já está embutida no preço do modelo.
   const medidasValidas = linhas
-    .map((l) => ({ quantidade: Number(l.quantidade.replace(',', '.')), comprimento_m: Number(l.comprimento.replace(',', '.')) }))
+    .map((l) => ({
+      quantidade: Number(l.quantidade.replace(',', '.')),
+      comprimento_m: Number(l.comprimento.replace(',', '.')),
+      // Pingadeira soma ao metro cobrado (5,00 + 3 cm = 5,03) — o preview do
+      // orçamento tem que bater com o que o servidor grava.
+      pingadeira: l.pingadeira,
+      pingadeira_tamanho_cm: l.pingadeira && l.tamanhoPing.trim() ? Number(l.tamanhoPing.replace(',', '.')) : null,
+    }))
     .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
   const m2 = comprimentoTotal(medidasValidas)
   const precoNum = preco.trim() ? Number(preco.replace(',', '.')) : null

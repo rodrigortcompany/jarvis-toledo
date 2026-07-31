@@ -415,14 +415,16 @@ export async function prepararItens(
       }
     }
 
-    const area = areaItem(
-      item.medidas.map((md) => ({
-        quantidade: md.quantidade,
-        comprimento_m: md.comprimento_m,
-        largura_especial_cm: md.largura_especial_cm,
-      })),
-      Number(produto.largura_util_m),
-    )
+    // A pingadeira atravessa até a conta: é chapa a mais que sai da bobina, logo
+    // metro vendido e metro consumido (domain/area.comprimentoEfetivoM).
+    const medidasParaCalculo = item.medidas.map((md) => ({
+      quantidade: md.quantidade,
+      comprimento_m: md.comprimento_m,
+      largura_especial_cm: md.largura_especial_cm,
+      pingadeira: md.pingadeira,
+      pingadeira_tamanho_cm: md.pingadeira_tamanho_cm ?? null,
+    }))
+    const area = areaItem(medidasParaCalculo, Number(produto.largura_util_m))
 
     const opcoes = opcoesDoItem({
       isolante_tipo: item.isolante_tipo,
@@ -437,7 +439,7 @@ export async function prepararItens(
     // A telha é VENDIDA por METRO LINEAR (planilha "PRECIFICACAO_METRO"); a área
     // continua sendo calculada acima, mas serve à PRODUÇÃO (receita, consumo, peso).
     // Antes o valor era area × preço — isso subfaturava todo pedido.
-    const metros = comprimentoTotal(item.medidas.map((md) => ({ quantidade: md.quantidade, comprimento_m: md.comprimento_m })))
+    const metros = comprimentoTotal(medidasParaCalculo)
     const preco = item.preco_m2 ?? precos.get(produto.id) ?? null
     // ITEM SEM PREÇO NÃO VIRA PEDIDO. Antes isto era só um aviso e o pedido
     // nascia com valor 0 — e pedido de valor zero fica PRESO PRA SEMPRE:
@@ -722,8 +724,19 @@ export async function gerarOrdensProducao(
           const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme, pesoFacesDoItem(cat, item))
           // METROS LINEARES, não área: a chapa entra plana com largura fixa, então
           // o consumo por metro de telha independe do perfil (Rodrigo, 27/07/2026).
-          const medidasItem = ((item as { medidas?: { quantidade: number; comprimento_m: number }[] }).medidas ?? [])
-          const metrosItem = comprimentoTotal(medidasItem.map((md) => ({ quantidade: Number(md.quantidade), comprimento_m: Number(md.comprimento_m) })))
+          // A pingadeira consome chapa de verdade — entra no metro consumido,
+          // igual entra no metro cobrado (domain/area.comprimentoEfetivoM).
+          const medidasItem = ((item as {
+            medidas?: { quantidade: number; comprimento_m: number; pingadeira?: boolean; pingadeira_tamanho_cm?: number | null }[]
+          }).medidas ?? [])
+          const metrosItem = comprimentoTotal(
+            medidasItem.map((md) => ({
+              quantidade: Number(md.quantidade),
+              comprimento_m: Number(md.comprimento_m),
+              pingadeira: Boolean(md.pingadeira),
+              pingadeira_tamanho_cm: md.pingadeira_tamanho_cm != null ? Number(md.pingadeira_tamanho_cm) : null,
+            })),
+          )
           for (const c of consumoTeorico(explodido, metrosItem)) consumo.set(c.material_id, (consumo.get(c.material_id) ?? 0) + c.qtd_por_metro)
         } catch {
           consumoCompleto = false

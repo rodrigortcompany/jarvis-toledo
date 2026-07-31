@@ -7,7 +7,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
-import { areaItem, areaMedida, comprimentoTotal, validarComprimento, round2, type Medida } from '@/domain/area'
+import { areaItem, areaMedida, comprimentoEfetivoM, comprimentoTotal, validarComprimento, round2, type Medida } from '@/domain/area'
 import { rotuloCorSuperior, temDuasFacesDeBobina } from '@/domain/faces-produto'
 import { valorItemVenda } from '@/domain/precificacao'
 import { criarPedidoManual } from '@/app/painel/pedidos/actions'
@@ -157,7 +157,15 @@ export function FormPedido({
       }
       errosComprimento.push(erroC)
       if (q != null && q > 0 && c != null && c > 0 && produto) {
-        medidasValidas.push({ quantidade: q, comprimento_m: c, largura_especial_cm: null })
+        medidasValidas.push({
+          quantidade: q,
+          comprimento_m: c,
+          largura_especial_cm: null,
+          // A pingadeira soma ao metro cobrado (5,00 + 3 cm = 5,03) — o preview
+          // tem que mostrar o mesmo total que o servidor vai gravar.
+          pingadeira: m.pingadeira === 'COM',
+          pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+        })
         telhas += q
       }
     }
@@ -481,10 +489,20 @@ export function FormPedido({
                 {item.medidas.map((m, mIdx) => {
                   const q = numForm(m.quantidade)
                   const comp = numForm(m.comprimento)
+                  const medidaLinha: Medida = {
+                    quantidade: q ?? 0,
+                    comprimento_m: comp ?? 0,
+                    largura_especial_cm: null,
+                    pingadeira: m.pingadeira === 'COM',
+                    pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+                  }
                   const areaLinha =
                     q != null && q > 0 && comp != null && comp > 0 && produto
-                      ? areaMedida({ quantidade: q, comprimento_m: comp, largura_especial_cm: null }, produto.largura_util_m)
+                      ? areaMedida(medidaLinha, produto.largura_util_m)
                       : null
+                  // Quanto de chapa esta linha realmente consome/cobra.
+                  const efetivo = comprimentoEfetivoM(medidaLinha)
+                  const somouPingadeira = comp != null && efetivo > comp
                   const erroC = c.errosComprimento[mIdx]
                   return (
                     <div key={mIdx}>
@@ -527,6 +545,16 @@ export function FormPedido({
                             inputMode="decimal"
                             title="Tamanho da pingadeira em cm"
                           />
+                        )}
+                        {/* A vendedora precisa ver que a pingadeira entrou na conta —
+                            senão parece que digitou 5,00 e o sistema cobrou outra coisa. */}
+                        {somouPingadeira && (
+                          <span
+                            className="rounded bg-green-50 px-1.5 py-0.5 text-[11px] font-bold text-green-700"
+                            title="Comprimento cobrado = telha + pingadeira"
+                          >
+                            = {fmt(efetivo)} m
+                          </span>
                         )}
                         <span className={`text-sm font-semibold ${m.pingadeira === 'COM' ? 'text-green-700' : 'text-red-700'}`}>
                           {areaLinha != null ? `${fmt(areaLinha)} m²` : '—'}
