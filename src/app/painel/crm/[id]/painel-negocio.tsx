@@ -23,6 +23,7 @@ import {
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
 import { comprimentoTotal } from '@/domain/area'
+import { facesPintaveis, motivoBloqueio, type CorBobina } from '@/domain/eletrostatica'
 import {
   ROTULO_FAIXA,
   exigeEspessura,
@@ -120,6 +121,8 @@ interface Props {
   catalogo: CatalogoProdutoView[]
   matriz: LinhaMatriz[]
   eletrostaticas: { nome: string; preco_m2: number }[]
+  /** Cores de bobina com o tipo — libera eletrostática só em chapa NATURAL. */
+  coresBobina: CorBobina[]
   atividades: AtividadeView[]
   hoje: string
 }
@@ -170,7 +173,7 @@ const STATUS_TAREFA = {
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostaticas, atividades, hoje }: Props) {
+export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostaticas, coresBobina, atividades, hoje }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
@@ -443,7 +446,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
           </ul>
         )}
 
-        <FormProduto catalogo={catalogo} matriz={matriz} eletrostaticas={eletrostaticas} pendente={pendente} onAdicionar={adicionarProduto} />
+        <FormProduto catalogo={catalogo} matriz={matriz} eletrostaticas={eletrostaticas} coresBobina={coresBobina} pendente={pendente} onAdicionar={adicionarProduto} />
       </Card>
 
       {/* Registrar atividade */}
@@ -517,6 +520,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
               catalogo={catalogo}
               matriz={matriz}
               eletrostaticas={eletrostaticas}
+              coresBobina={coresBobina}
               pendente={pendente}
               inicial={produtoParaInicial(editandoProduto)}
               rotuloBotao="Salvar produto"
@@ -861,6 +865,7 @@ function FormProduto({
   catalogo,
   matriz,
   eletrostaticas,
+  coresBobina,
   pendente,
   onAdicionar,
   inicial = null,
@@ -869,6 +874,7 @@ function FormProduto({
   catalogo: CatalogoProdutoView[]
   matriz: LinhaMatriz[]
   eletrostaticas: { nome: string; preco_m2: number }[]
+  coresBobina: CorBobina[]
   pendente: boolean
   inicial?: InicialProduto | null
   rotuloBotao?: string
@@ -952,6 +958,9 @@ function FormProduto({
   }
   const casc = opcoesCascata(matriz, selecao)
   const usaEspessura = exigeEspessura(matriz, tipoTelha || null)
+  // Eletrostática só em chapa NUA: bobina pré-pintada já vem com tinta curada em
+  // forno, e pintar por cima é venda que a fábrica não entrega (domain/eletrostatica).
+  const pintavel = facesPintaveis(selecao, coresBobina)
   // Preço da faixa: quem leva mais metro paga menos por metro.
   const precoTabela = casc.linha ? precoDoItem(casc.linha, m2) : null
   // Com a tabela resolvida, o preço por metro NÃO é estado editável: é derivado.
@@ -1153,21 +1162,29 @@ function FormProduto({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1 block text-xs text-gray-500">Face superior</span>
-                <Select value={eletroSup} onChange={(e) => setEletroSup(e.target.value)}>
+                <Select value={eletroSup} onChange={(e) => setEletroSup(e.target.value)} disabled={!pintavel.superior}>
                   <option value="">— sem pintura —</option>
-                  {eletrostaticas.map((c) => (
-                    <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
-                  ))}
+                  {pintavel.superior &&
+                    eletrostaticas.map((c) => (
+                      <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
+                    ))}
                 </Select>
+                {!pintavel.superior && (
+                  <span className="mt-1 block text-[11px] text-amber-700">{motivoBloqueio(corExterna || corInterna)}</span>
+                )}
               </label>
               <label className="block">
                 <span className="mb-1 block text-xs text-gray-500">Face inferior</span>
-                <Select value={eletroInf} onChange={(e) => setEletroInf(e.target.value)}>
+                <Select value={eletroInf} onChange={(e) => setEletroInf(e.target.value)} disabled={!pintavel.inferior}>
                   <option value="">— sem pintura —</option>
-                  {eletrostaticas.map((c) => (
-                    <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
-                  ))}
+                  {pintavel.inferior &&
+                    eletrostaticas.map((c) => (
+                      <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
+                    ))}
                 </Select>
+                {!pintavel.inferior && (
+                  <span className="mt-1 block text-[11px] text-amber-700">{motivoBloqueio(corInterna || corExterna)}</span>
+                )}
               </label>
             </div>
             {adicionalEletro > 0 && (

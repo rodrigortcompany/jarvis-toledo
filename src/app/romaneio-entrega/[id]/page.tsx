@@ -38,6 +38,8 @@ interface EnderecoRow {
 interface PedidoRow {
   id: string
   numero: number
+  /** Data prometida ao cliente — vai impressa na folha do motorista. */
+  previsao_entrega: string | null
   cliente_id: string | null
   endereco_entrega_id: string | null
   cliente: { nome: string; telefones: string[] | null } | null
@@ -48,6 +50,15 @@ interface ItemRow {
   pedido_id: string
   produto_id: string
   area_m2: number
+}
+
+/** 'YYYY-MM-DD' → 'dd/mm/aaaa'. Meio-dia -03:00 pra a data não voltar um dia. */
+function dataBR(d: string): string {
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00-03:00` : d
+  const dt = new Date(iso)
+  return Number.isNaN(dt.getTime())
+    ? d
+    : new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(dt)
 }
 
 /** Nº do romaneio para humanos — não há coluna `numero`, então usamos um código
@@ -138,7 +149,7 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
     const [{ data: peds }, { data: itens }] = await Promise.all([
       db()
         .from('toledo_pedidos')
-        .select('id, numero, cliente_id, endereco_entrega_id, cliente:cliente_id(nome, telefones)')
+        .select('id, numero, previsao_entrega, cliente_id, endereco_entrega_id, cliente:cliente_id(nome, telefones)')
         .in('id', pedidoIds),
       db().from('toledo_itens_pedido').select('id, pedido_id, produto_id, area_m2').in('pedido_id', pedidoIds),
     ])
@@ -319,7 +330,13 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
                   <div style={{ fontSize: '13pt', fontWeight: 700, color: '#555' }}>
                     ENTREGA {idx + 1} de {pedidos.length}
                   </div>
-                  <div style={{ fontSize: '13pt', fontWeight: 700 }}>PEDIDO Nº {p.numero}</div>
+                  <div style={{ fontSize: '13pt', fontWeight: 700 }}>
+                    PEDIDO Nº {p.numero}
+                    {/* A data prometida vai junto: é o que o cliente cobra na porta. */}
+                    {p.previsao_entrega && (
+                      <span style={{ marginLeft: '4mm', fontWeight: 700 }}>· ENTREGA {dataBR(p.previsao_entrega)}</span>
+                    )}
+                  </div>
                 </div>
 
                 {/* CLIENTE — fonte bem grande */}

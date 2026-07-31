@@ -4,6 +4,7 @@
 
 import { redirect } from 'next/navigation'
 import type { LinhaMatriz } from '@/domain/precificacao'
+import type { CorBobina } from '@/domain/eletrostatica'
 import { db, exigirPapel, exigirTelaDaRota } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import type { BadgeVariante } from '@/components/ui'
@@ -223,4 +224,21 @@ export async function coresEletrostaticasCRM(): Promise<CorEletrostatica[]> {
     // Sem preço cadastrado a cor não pode ser vendida — cobrar 0 seria pintar de graça.
     .filter((c) => c.preco_adicional_m2 != null && Number(c.preco_adicional_m2) > 0)
     .map((c) => ({ nome: c.nome, preco_m2: Number(c.preco_adicional_m2) }))
+}
+
+/**
+ * Cores de BOBINA (natural e pré-pintada) com o tipo — a tela precisa saber
+ * qual chapa é nua para liberar a eletrostática (domain/eletrostatica).
+ *
+ * Traz NATURAL e PP juntos de propósito: a pergunta que a regra responde é
+ * "esta cor é natural?", e para respondê-la é preciso enxergar as duas famílias.
+ */
+export async function coresBobinaCRM(): Promise<CorBobina[]> {
+  const { data } = await db()
+    .from('toledo_cores')
+    .select('nome, tipo')
+    .in('tipo', ['NATURAL', 'PP'])
+    .eq('ativo', true)
+    .order('nome')
+  return ((data ?? []) as { nome: string; tipo: string }[]).map((c) => ({ nome: c.nome, tipo: c.tipo }))
 }

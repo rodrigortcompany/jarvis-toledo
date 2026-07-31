@@ -43,7 +43,7 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
   if (livres.length === 0) return []
 
   const [{ data: peds }, { data: itens }] = await Promise.all([
-    db().from('toledo_pedidos').select('id, numero, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade)').in('id', livres),
+    db().from('toledo_pedidos').select('id, numero, previsao_entrega, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade)').in('id', livres),
     db().from('toledo_itens_pedido').select('pedido_id, peso_kg, area_m2').in('pedido_id', livres),
   ])
   const peso = new Map<string, number>()
@@ -59,5 +59,6 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
     cidade: (p as unknown as { endereco: { cidade: string | null } | null }).endereco?.cidade ?? null,
     peso_kg: Math.round((peso.get(p.id as string) ?? 0) * 100) / 100,
     area_m2: Math.round((area.get(p.id as string) ?? 0) * 100) / 100,
+    previsao_entrega: (p as { previsao_entrega: string | null }).previsao_entrega ?? null,
   }))
 }

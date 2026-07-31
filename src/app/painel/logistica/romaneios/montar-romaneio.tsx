@@ -18,6 +18,15 @@ function fmtKg(n: number) {
 function fmtArea(n: number) {
   return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(n)
 }
+/** 'YYYY-MM-DD' → 'dd/mm'. Ancorado ao meio-dia -03:00 pra não voltar um dia. */
+function dataCurtaBR(d: string): string {
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00-03:00` : d
+  const dt = new Date(iso)
+  return Number.isNaN(dt.getTime())
+    ? d
+    : new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }).format(dt)
+}
+
 function capacidadeNum(v: VeiculoOpcao | undefined): number | null {
   if (!v || v.capacidade_peso_kg == null) return null
   const n = Number(v.capacidade_peso_kg)
@@ -201,6 +210,13 @@ export function MontarRomaneio({
                       <Badge v="cinza">#{p.numero}</Badge>
                       <span className="font-medium text-grafite">{p.cliente}</span>
                       {p.cidade && <span className="text-sm text-gray-500">· {p.cidade}</span>}
+                      {/* Data prometida ao cliente: quem monta a carga precisa
+                          ver o que vence primeiro, senão o mais antigo fica pra trás. */}
+                      {p.previsao_entrega && (
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">
+                          entrega {dataCurtaBR(p.previsao_entrega)}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="shrink-0 text-right tnum">

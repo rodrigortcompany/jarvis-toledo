@@ -14,6 +14,7 @@ import {
   precoDoItem,
   validarPrecoPraticado,
 } from '@/domain/precificacao'
+import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { comprimentoTotal } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
@@ -401,6 +402,12 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     // mandou: o form é sugestão, e aceitar valor de face pelo payload deixaria
     // qualquer um pintar de graça. Snapshot do R$/m² fica gravado pra proposta
     // antiga não mudar quando a tabela mudar.
+    // TRAVA DA CHAPA NUA (Rodrigo, 31/07): eletrostática só em bobina NATURAL.
+    // A tela já desabilita, mas o cliente é sugestão — quem chamar a action
+    // direto tem que bater na mesma trava. Fail-closed em cor desconhecida.
+    const bloqueio = await validarEletrostaticaNaFace(payload)
+    if (bloqueio) return { ok: false, erro: bloqueio }
+
     const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
     const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
 
@@ -502,6 +509,12 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     // mandou: o form é sugestão, e aceitar valor de face pelo payload deixaria
     // qualquer um pintar de graça. Snapshot do R$/m² fica gravado pra proposta
     // antiga não mudar quando a tabela mudar.
+    // TRAVA DA CHAPA NUA (Rodrigo, 31/07): eletrostática só em bobina NATURAL.
+    // A tela já desabilita, mas o cliente é sugestão — quem chamar a action
+    // direto tem que bater na mesma trava. Fail-closed em cor desconhecida.
+    const bloqueio = await validarEletrostaticaNaFace(payload)
+    if (bloqueio) return { ok: false, erro: bloqueio }
+
     const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
     const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
 
@@ -621,6 +634,38 @@ export async function editarNegocio(payload: EditarNegocioPayload): Promise<Resp
  * Devolve null quando a combinação não foi informada ou não existe na matriz —
  * aí o preço segue manual, como era antes, e quem segura é a alçada.
  */
+/**
+ * TRAVA DA CHAPA NUA: só se pinta bobina NATURAL.
+ *
+ * REGRA (Rodrigo, 31/07/2026): "se for cor de bobina PRÉ-PINTADA, somente
+ * liberar pintura eletrostática se for material NATURAL" — dito para a cor
+ * interna e repetido para a externa, ou seja, vale POR FACE.
+ *
+ * A bobina pré-pintada sai da siderúrgica com a tinta curada em forno; jogar
+ * eletrostática por cima é retrabalho que não adere. Barrar aqui evita vender
+ * o que a fábrica não entrega.
+ *
+ * Devolve a mensagem de erro, ou `null` quando está tudo liberado.
+ */
+async function validarEletrostaticaNaFace(sel: {
+  cor_interna?: string | null
+  cor_externa?: string | null
+  eletrostatica_superior?: string | null
+  eletrostatica_inferior?: string | null
+}): Promise<string | null> {
+  const querSup = Boolean(String(sel.eletrostatica_superior ?? '').trim())
+  const querInf = Boolean(String(sel.eletrostatica_inferior ?? '').trim())
+  if (!querSup && !querInf) return null
+
+  const { data } = await db().from('toledo_cores').select('nome, tipo').in('tipo', ['NATURAL', 'PP']).eq('ativo', true)
+  const cores = ((data ?? []) as { nome: string; tipo: string }[]).map((c) => ({ nome: c.nome, tipo: c.tipo }))
+  const pode = facesPintaveis({ cor_interna: sel.cor_interna, cor_externa: sel.cor_externa }, cores)
+
+  if (querSup && !pode.superior) return `Face superior: ${motivoBloqueio(sel.cor_externa || sel.cor_interna)}`
+  if (querInf && !pode.inferior) return `Face inferior: ${motivoBloqueio(sel.cor_interna || sel.cor_externa)}`
+  return null
+}
+
 /**
  * R$/m² de cada face, LIDO DO CADASTRO pelo nome da cor.
  *

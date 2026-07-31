@@ -74,4 +74,6 @@ export interface PedidoProntoOpcao {
   cidade: string | null
   peso_kg: number
   area_m2: number
+  /** Data prometida ao cliente — quem monta a carga precisa ver o que vence primeiro. */
+  previsao_entrega: string | null
 }
