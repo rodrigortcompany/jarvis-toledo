@@ -43,6 +43,28 @@ export async function guardMutacaoPedidos(): Promise<{ email: string; perfil: Pe
   }
 }
 
+/**
+ * Quem pode MONTAR ORÇAMENTO. Inclui a vendedora — montar orçamento é o
+ * trabalho dela.
+ *
+ * REGRA (Rodrigo, 30/07/2026): "a vendedora pode mover o lead para VENDIDO, mas
+ * só é VENDIDO e vira pedido quando o FINANCEIRO aprova o pagamento."
+ *
+ * Isto não afrouxa nada: o que ela cria nasce ORÇAMENTO (`liberado_em` null),
+ * fica fora da receita, fora do a receber, fora da fila do PCP e fora do
+ * caminhão até o financeiro liberar. O portão continua exatamente onde estava —
+ * só deixou de estar na frente de quem vende. Antes ela arrastava o card para
+ * Ganho e caía em /sem-acesso, com o negócio parado na etapa anterior e sem
+ * mensagem nenhuma.
+ */
+export async function guardCriarOrcamento(): Promise<{ email: string; perfil: Perfil }> {
+  try {
+    return await exigirPapel('pcp', 'financeiro', 'vendedor')
+  } catch {
+    redirect('/sem-acesso')
+  }
+}
+
 // ── Rótulos / badges (m² é a moeda; destaque visual = erro que já aconteceu) ─
 
 export const PAGAMENTO_BADGE: Record<string, { label: string; v: BadgeVariante }> = {

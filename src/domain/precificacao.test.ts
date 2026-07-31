@@ -4,8 +4,6 @@ import {
   bloqueiaPrePintada,
   chavePreco,
   coresParaEspessura,
-  adicionalPorM2,
-  adicionalPorMetro,
   precoComPintura,
   faixaDeMetragem,
   opcoesCascata,
@@ -267,45 +265,15 @@ describe('opcoesCascata — a cascata do mapa mental, dirigida pela matriz', () 
   })
 })
 
-describe('pintura eletrostática — R$ por m², convertido para R$/metro', () => {
-  // Rodrigo (28/07): "é por unidade a pintura sim. Na verdade quando falamos
-  // m² = 1 unidade." Tinta cobre ÁREA; a bobina entra com largura fixa. Por isso
-  // a largura útil volta à conta AQUI, e só aqui.
+describe('pintura eletrostática — somada DIRETO ao R$/metro', () => {
+  // Rodrigo (30/07): "a largura não importa, QUALQUER telha é cobrada por METRO
+  // LINEAR — a largura é a mesma matéria-prima para qualquer telha."
+  // A largura NÃO entra em nenhuma conta de dinheiro do sistema.
 
-  it('soma o R$/m² das duas faces — pintar os dois lados cobra as duas áreas', () => {
-    expect(adicionalPorM2({ face_superior: 12, face_inferior: 12 })).toBe(24)
-  })
-
-  it('só uma face pintada cobra só ela', () => {
-    expect(adicionalPorM2({ face_superior: 17, face_inferior: null })).toBe(17)
-  })
-
-  it('sem eletrostática, zero', () => {
-    expect(adicionalPorM2({})).toBe(0)
-    expect(adicionalPorM2({ face_superior: null, face_inferior: null })).toBe(0)
-  })
-
-  it('valor inválido não vira NaN no preço', () => {
-    expect(adicionalPorM2({ face_superior: NaN, face_inferior: -5 })).toBe(0)
-  })
-
-  it('R$/m² × largura útil = R$/metro linear', () => {
-    expect(adicionalPorMetro(12, 1.02)).toBe(12.24)
-    expect(adicionalPorMetro(12, 0.98)).toBe(11.76)
-    expect(adicionalPorMetro(17, 1)).toBe(17)
-  })
-
-  it('perfil mais LARGO custa mais de pintura — porque tem mais área', () => {
-    expect(adicionalPorMetro(12, 1.1)!).toBeGreaterThan(adicionalPorMetro(12, 0.92)!)
-  })
-
-  it('sem largura conhecida devolve null — não chuta preço', () => {
-    expect(adicionalPorMetro(12, null)).toBeNull()
-    expect(adicionalPorMetro(12, 0)).toBeNull()
-  })
-
-  it('sem pintura, a largura nem importa', () => {
-    expect(adicionalPorMetro(0, null)).toBe(0)
+  it('a largura do perfil NÃO muda o adicional de pintura', () => {
+    // Duas telhas de larguras diferentes, mesma cor: mesmo adicional por metro.
+    expect(adicionalEletrostaticoPorMetro(12, null)).toBe(12)
+    expect(adicionalEletrostaticoPorMetro(17, null)).toBe(17)
   })
 
   it('o adicional sobe o cheio E o mínimo — pintar não abre brecha no piso', () => {

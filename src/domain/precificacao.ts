@@ -272,41 +272,18 @@ export function exigeEspessura(linhas: LinhaMatriz[], tipo: string | null | unde
  * Fonte: tabela ITEM-CORES com valor + carta do fornecedor. A maioria R$ 12,
  * Preto R$ 13, Laranja e Vermelho R$ 14, Amarelo R$ 17.
  *
- * UNIDADE (Rodrigo, 28/07/2026): "é por unidade a pintura sim. Na verdade quando
- * falamos m² = 1 unidade." Ou seja: o valor da tabela é POR M².
+ * UNIDADE — REGRA FINAL (Rodrigo, 29 e 30/07/2026): "metro linear, mesmo
+ * esquema do metro da telha" · "a largura não importa, QUALQUER telha é cobrada
+ * por METRO LINEAR — a largura é a mesma matéria-prima para qualquer telha".
  *
- * E isso é fisicamente coerente com o resto do sistema, que parecia contraditório:
- *   · a TELHA é por METRO LINEAR — a chapa entra plana com largura fixa, então o
- *     aço consumido por metro não muda com o perfil;
- *   · a PINTURA é por M² — tinta cobre superfície, e superfície depende da largura.
+ * Ou seja: o valor da tabela de cores é somado DIRETO ao R$/metro. A largura
+ * útil NÃO entra em nenhuma conta de dinheiro deste sistema.
  *
- * Como m² = metros × largura útil, o adicional por METRO LINEAR (que é a unidade
- * em que o orçamento trabalha) sai de `R$/m² × largura útil`. A largura volta à
- * conta AQUI, e só aqui — de propósito.
+ * ⚠️ Aqui existiam `adicionalPorM2` e `adicionalPorMetro`, que convertiam o
+ * adicional multiplicando pela largura útil do perfil. Nenhuma tela chamava,
+ * mas ficaram removidas de propósito: função que multiplica preço por largura
+ * é convite para o bug voltar pela porta dos fundos.
  */
-export interface AdicionalPintura {
-  /** R$ por m² da cor escolhida em cada face (null = face sem eletrostática). */
-  face_superior?: number | null
-  face_inferior?: number | null
-}
-
-/** Soma o R$/m² das faces pintadas. Pintar os dois lados cobra as duas áreas. */
-export function adicionalPorM2(a: AdicionalPintura): number {
-  const val = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
-  return arredondar(val(a.face_superior) + val(a.face_inferior))
-}
-
-/**
- * Converte o adicional de R$/m² para R$/metro linear, usando a largura útil do
- * perfil. Sem largura conhecida, devolve null — não dá para converter e chutar
- * aqui erraria o preço em silêncio.
- */
-export function adicionalPorMetro(adicionalM2: number, larguraUtilM: number | null | undefined): number | null {
-  const larg = Number(larguraUtilM)
-  if (!Number.isFinite(adicionalM2) || adicionalM2 <= 0) return 0
-  if (!Number.isFinite(larg) || larg <= 0) return null
-  return arredondar(adicionalM2 * larg)
-}
 
 /**
  * Preço final por metro: tabela da faixa + adicional de pintura já convertido.
@@ -340,10 +317,9 @@ export function precoComPintura(base: PrecoItem, adicionalMetro: number | null):
  * perfil já está embutida no valor de cada modelo. É também o que ele já tinha
  * dito em 28/07: "quando falamos m² = 1 unidade".
  *
- * ⚠️ Por isso NÃO usar `adicionalPorMetro` (que multiplica pela largura útil)
- * neste caminho. As duas funções coexistem de propósito: esta é a regra da
- * Toledo; a outra é a conversão geométrica pura, caso um dia a cobrança passe a
- * ser por área real de face.
+ * Confirmado em 30/07: "a largura não importa — qualquer telha é cobrada por
+ * METRO LINEAR; a largura é a mesma matéria-prima para qualquer telha". Não
+ * existe mais nenhuma função de conversão por largura neste arquivo.
  *
  * Pintar os DOIS lados soma as duas faces — são duas demãos, dois custos.
  */

@@ -2,16 +2,32 @@
 // CARGA (com OP finalizada e fora de romaneio ativo) para montar/editar romaneios.
 import 'server-only'
 import { db } from '@/lib/data'
+import { pedidoProntoParaCarga } from '@/domain/carga'
 import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
 
 /**
- * Pedidos prontos para carga: têm ao menos uma OP FINALIZADA e não estão presos
- * num romaneio ativo (≠ ENTREGUE/CANCELADO). `incluirRomaneioId` mantém disponíveis
- * os pedidos já no romaneio que está sendo editado.
+ * Pedidos prontos para carga: TODAS as OPs ativas finalizadas (regra única em
+ * domain/carga.pedidoProntoParaCarga) e não presos num romaneio ativo
+ * (≠ ENTREGUE/CANCELADO). `incluirRomaneioId` mantém disponíveis os pedidos já
+ * no romaneio que está sendo editado.
+ *
+ * ⚠️ Aqui pedia UMA OP finalizada enquanto a carga automática pedia TODAS —
+ * meio pedido subia no caminhão com o peso do pedido inteiro. Agora as duas
+ * portas usam a mesma regra.
  */
 export async function listarPedidosProntos(incluirRomaneioId?: string | null): Promise<PedidoProntoOpcao[]> {
-  const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id').eq('status', 'FINALIZADO')
-  const finalizados = [...new Set((ops ?? []).map((o) => o.pedido_id as string).filter(Boolean))]
+  // Traz TODAS as OPs (não só as finalizadas): sem as outras não dá para saber
+  // se o pedido terminou por inteiro.
+  const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id, status')
+  const statusPorPedido = new Map<string, string[]>()
+  for (const o of ops ?? []) {
+    const id = o.pedido_id as string
+    if (!id) continue
+    const lista = statusPorPedido.get(id) ?? []
+    lista.push(o.status as string)
+    statusPorPedido.set(id, lista)
+  }
+  const finalizados = [...statusPorPedido.entries()].filter(([, st]) => pedidoProntoParaCarga(st)).map(([id]) => id)
   if (finalizados.length === 0) return []
 
   const { data: emCarga } = await db()

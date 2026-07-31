@@ -61,9 +61,9 @@ async function inserirEndereco(cliente_id: string, e: EnderecoPayload): Promise<
 export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<ResultadoAcao> {
   let perfil: Perfil
   try {
-    perfil = (await exigirPapel('pcp', 'financeiro')).perfil
+    perfil = (await exigirPapel('pcp', 'financeiro', 'vendedor')).perfil
   } catch (e) {
-    return { ok: false, erro: e instanceof AcessoNegado ? e.message : 'Sem permissão para criar pedidos.' }
+    return { ok: false, erro: e instanceof AcessoNegado ? e.message : 'Sem permissão para criar orçamentos.' }
   }
 
   try {

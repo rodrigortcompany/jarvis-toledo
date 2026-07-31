@@ -138,12 +138,17 @@ describe('situacaoLiberacao', () => {
 })
 
 describe('estiloLiberacao — cores literais do mapa', () => {
-  it('aguardando é amarelo com a tag pedida', () => {
-    expect(estiloLiberacao('AGUARDANDO')).toEqual({ tag: 'Aguardando liberação', v: 'amarelo' })
+  it('antes da liberação a tag diz ORÇAMENTO, em amarelo', () => {
+    const r = estiloLiberacao('AGUARDANDO')
+    expect(r?.v).toBe('amarelo')
+    expect(r?.tag.toLowerCase()).toContain('orçamento')
   })
 
-  it('liberado é verde', () => {
-    expect(estiloLiberacao('LIBERADO')?.v).toBe('verde')
+  it('depois da liberação a tag diz PEDIDO, em verde — a regra do Rodrigo', () => {
+    const r = estiloLiberacao('LIBERADO')
+    expect(r?.v).toBe('verde')
+    expect(r?.tag).toBe('Pedido')
+    expect(r?.tag.toLowerCase()).not.toContain('orçamento')
   })
 
   it('N_A não pinta nada', () => {

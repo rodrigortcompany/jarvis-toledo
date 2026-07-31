@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { db } from '@/lib/data'
 import { Card, PageHeader } from '@/components/ui'
 import { fmtComprimento } from '@/domain/area'
-import { carregarCatalogoReceitas, diaSP, guardMutacaoPedidos, montarPesoInfo } from '@/app/painel/pedidos/shared'
+import { carregarCatalogoReceitas, diaSP, guardCriarOrcamento, montarPesoInfo } from '@/app/painel/pedidos/shared'
 import { normalizarProdutoOpcao, type PesoProdutoInfo, type ProdutoOpcao } from '@/app/painel/pedidos/tipos'
 import { FormPedido } from '@/app/painel/pedidos/novo/form-pedido'
 
@@ -15,7 +15,7 @@ export default async function NovoPedidoPage({
 }: {
   searchParams: Promise<{ negocio?: string }>
 }) {
-  await guardMutacaoPedidos()
+  await guardCriarOrcamento()
 
   const sp = await searchParams
   const negocioId = typeof sp.negocio === 'string' && sp.negocio.trim() ? sp.negocio.trim() : null

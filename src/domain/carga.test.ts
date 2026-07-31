@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sugerirVeiculo, chaveCidade, type VeiculoCapacidade } from './carga'
+import { sugerirVeiculo, chaveCidade, pedidoProntoParaCarga, type VeiculoCapacidade } from './carga'
 
 const frota: VeiculoCapacidade[] = [
   { id: 'p', identificacao: 'Toco', capacidadeKg: 4000 },
@@ -29,5 +29,28 @@ describe('chaveCidade', () => {
     expect(chaveCidade(' Ribeirão Preto ')).toBe('RIBEIRÃO PRETO')
     expect(chaveCidade(null)).toBe('SEM CIDADE')
     expect(chaveCidade('')).toBe('SEM CIDADE')
+  })
+})
+
+describe('pedidoProntoParaCarga — meio pedido não sobe no caminhão', () => {
+  it('todas finalizadas: pronto', () => {
+    expect(pedidoProntoParaCarga(['FINALIZADO', 'FINALIZADO'])).toBe(true)
+  })
+
+  it('UMA finalizada e outra em produção: NÃO está pronto (era o bug do meio pedido)', () => {
+    expect(pedidoProntoParaCarga(['FINALIZADO', 'EM_PRODUCAO'])).toBe(false)
+    expect(pedidoProntoParaCarga(['FINALIZADO', 'PENDENTE'])).toBe(false)
+  })
+
+  it('OP cancelada não prende o pedido fora da carga', () => {
+    expect(pedidoProntoParaCarga(['FINALIZADO', 'CANCELADO'])).toBe(true)
+  })
+
+  it('só cancelada não é pronto — não há o que entregar', () => {
+    expect(pedidoProntoParaCarga(['CANCELADO'])).toBe(false)
+  })
+
+  it('sem OP nenhuma não é pronto (nada foi produzido)', () => {
+    expect(pedidoProntoParaCarga([])).toBe(false)
   })
 })

@@ -36,3 +36,25 @@ export function chaveCidade(cidade: string | null | undefined): string {
   const c = String(cidade ?? '').trim().toUpperCase()
   return c || 'SEM CIDADE'
 }
+
+/**
+ * O PEDIDO ESTÁ PRONTO PARA CARGA?
+ *
+ * Pronto = TODAS as ordens de produção ativas do pedido finalizaram (e existe ao
+ * menos uma). OP CANCELADA não conta: um item cancelado não pode prender o
+ * pedido inteiro fora da carga para sempre.
+ *
+ * ⚠️ Existe porque a regra estava escrita duas vezes e DIFERENTE. A carga
+ * automática exigia todas as OPs; a lista "pedidos prontos para carga" da tela
+ * de montar romaneio exigia UMA. Um pedido de telha + forro gera duas OPs: bastava
+ * a do trapézio finalizar para o pedido aparecer disponível com o PESO E O M²
+ * DO PEDIDO INTEIRO. O caminhão saía com metade, o cliente recebia "pedido
+ * entregue", e quando a segunda OP finalizasse o automático montava OUTRA carga
+ * com o mesmo pedido — o "dois fretes, dois tudo" que o Kaique descreveu.
+ *
+ * Regra de carga mora aqui, uma vez só.
+ */
+export function pedidoProntoParaCarga(statusDasOps: string[]): boolean {
+  const ativas = statusDasOps.filter((s) => s !== 'CANCELADO')
+  return ativas.length > 0 && ativas.every((s) => s === 'FINALIZADO')
+}

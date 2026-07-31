@@ -208,8 +208,15 @@ export function situacaoLiberacao(args: {
 
 /** Aparência do card por situação — amarelo aguardando, verde liberado. */
 export function estiloLiberacao(s: SituacaoLiberacao): { tag: string; v: VarianteCor } | null {
-  if (s === 'AGUARDANDO') return { tag: 'Aguardando liberação', v: 'amarelo' }
-  if (s === 'LIBERADO') return { tag: 'Liberado', v: 'verde' }
+  // REGRA (Rodrigo, 30/07/2026): "a vendedora pode mover o lead para VENDIDO,
+  // mas só é VENDIDO e vira pedido quando o FINANCEIRO aprova o pagamento.
+  // Após aprovar, o card fica com a TAG PEDIDO, e não ORÇAMENTO."
+  //
+  // Por isso a tag nomeia o DOCUMENTO, não o estado do processo: quem olha o
+  // board tem que ler "isto ainda é orçamento" / "isto virou pedido". "Liberado"
+  // dizia o que aconteceu no financeiro, não o que o card é agora.
+  if (s === 'AGUARDANDO') return { tag: 'Orçamento · aguardando liberação', v: 'amarelo' }
+  if (s === 'LIBERADO') return { tag: 'Pedido', v: 'verde' }
   return null
 }
 

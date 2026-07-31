@@ -4,7 +4,7 @@
 // o caminhão e despacha (avança o status), o que já avisa o cliente.
 import 'server-only'
 import { db } from '@/lib/data'
-import { chaveCidade } from '@/domain/carga'
+import { chaveCidade, pedidoProntoParaCarga } from '@/domain/carga'
 
 /** Cidade de entrega do pedido (normalizada) — chave de agrupamento da carga. */
 async function cidadeDoPedido(pedidoId: string): Promise<string> {
@@ -15,10 +15,9 @@ async function cidadeDoPedido(pedidoId: string): Promise<string> {
 
 async function pedidoTotalmenteFinalizado(pedidoId: string): Promise<boolean> {
   const { data } = await db().from('toledo_ordens_producao').select('status').eq('pedido_id', pedidoId)
-  // OPs canceladas NÃO contam: um item cancelado não pode prender o pedido inteiro
-  // fora da carga para sempre. Pronto = todas as OPs ATIVAS finalizaram (e há ≥1).
-  const ativas = (data ?? []).filter((o) => o.status !== 'CANCELADO')
-  return ativas.length > 0 && ativas.every((o) => o.status === 'FINALIZADO')
+  // Mesma regra da lista de "prontos para carga" (domain/carga) — era aqui que
+  // a versão CERTA morava, enquanto a tela de montar romaneio usava outra.
+  return pedidoProntoParaCarga((data ?? []).map((o) => o.status as string))
 }
 
 async function jaEmCargaAtiva(pedidoId: string): Promise<boolean> {
