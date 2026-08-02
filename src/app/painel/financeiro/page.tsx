@@ -40,7 +40,7 @@ export default async function CockpitFinanceiro() {
     // Só PEDIDO (liberado) entra em carteira, receita e a receber. Orçamento
     // nasce PENDENTE com saldo integral: sem este corte, o Jefferson cobrava
     // cliente que nunca fechou e o mês fechava com receita que não existe.
-    db().from('toledo_pedidos').select('id, valor_total, valor_produtos, status_pagamento, previsao_entrega, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
+    db().from('toledo_pedidos').select('id, valor_total, valor_produtos, valor_frete, status_pagamento, previsao_entrega, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
     db().from('toledo_fin_recebiveis').select('pedido_id, vencimento_previsto, status').limit(20000),
     db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
@@ -109,12 +109,18 @@ export default async function CockpitFinanceiro() {
 
   // ── DRE do mês ──
   const recebidoMes = Math.round(pagamentos.filter((p) => p.data && p.data >= inicioD && p.data < proximoD).reduce((a, p) => a + Number(p.valor), 0) * 100) / 100
-  const receitaMes = Math.round(pedidos.reduce((a, p) => {
+  // Receita em DUAS linhas: telha e frete (Rodrigo, 31/07 — "pode entrar na
+  // receita, porém não como TELHA, mas como FRETE"). Antes o frete ficava fora.
+  const pedidosDoMes = pedidos.filter((p) => {
     const d = p.vendido_em ?? p.criado_em
-    if (!d) return a
+    if (!d) return false
     const t = new Date(d).getTime()
-    return t >= ini && t < fim ? a + Number(p.valor_produtos ?? 0) : a
-  }, 0) * 100) / 100
+    return t >= ini && t < fim
+  })
+  const cent2 = (n: number) => Math.round(n * 100) / 100
+  const receitaProdutosMes = cent2(pedidosDoMes.reduce((a, p) => a + Number(p.valor_produtos ?? 0), 0))
+  const receitaFreteMes = cent2(pedidosDoMes.reduce((a, p) => a + Number((p as { valor_frete?: number | string | null }).valor_frete ?? 0), 0))
+  const receitaMes = cent2(receitaProdutosMes + receitaFreteMes)
   const custoMat = new Map(((matsRes.data ?? []) as unknown as { id: string; custo_medio: number | null; custo_referencia: number | null }[]).map((m) => [m.id, custoEfetivo({ custo_medio: m.custo_medio, custo_referencia: m.custo_referencia }).valor]))
   const linhasCMV: LinhaConsumo[] = ((consumoRes.data ?? []) as unknown as { material_id: string; qtd: number; custo_unit_snapshot: number | null }[]).map((c) => ({ qtd: Number(c.qtd), custoUnit: c.custo_unit_snapshot != null ? Number(c.custo_unit_snapshot) : custoMat.get(c.material_id) ?? null }))
   const cmvMes = cmvTotal(linhasCMV)
@@ -128,7 +134,7 @@ export default async function CockpitFinanceiro() {
     if (g === 'DESP_OPERACIONAL') despOp += Number(t.valor)
     else if (g === 'DESP_FINANCEIRA') despFin += Number(t.valor)
   }
-  const dre = montarDRE({ receitaBruta: receitaMes, deducoes: 0, cmv: cmvMes, despOperacional: despOp, despFinanceira: despFin })
+  const dre = montarDRE({ receitaProdutos: receitaProdutosMes, receitaFrete: receitaFreteMes, deducoes: 0, cmv: cmvMes, despOperacional: despOp, despFinanceira: despFin })
 
   // ── Fila de liberação ──
   // Query própria (a de cima não traz liberado_em nem o nome do cliente). Mesma
@@ -277,7 +283,13 @@ export default async function CockpitFinanceiro() {
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi titulo="Recebido no mês" valor={reais(recebidoMes)} sub="entrou no caixa" v="verde" />
-        <Kpi titulo="Receita do mês" valor={reais(dre.receitaBruta)} sub="vendas (competência)" v="azul" />
+        <Kpi
+          titulo="Receita do mês"
+          valor={reais(dre.receitaBruta)}
+          // Frete aparece destacado: entra na receita, mas não é telha.
+          sub={dre.receitaFrete > 0 ? `${reais(dre.receitaProdutos)} telha + ${reais(dre.receitaFrete)} frete` : 'vendas (competência)'}
+          v="azul"
+        />
         <Kpi titulo="Margem bruta" valor={`${fmtNum(dre.margemBrutaPct, 0)}%`} sub={reais(dre.margemBruta)} v={dre.margemBruta >= 0 ? 'verde' : 'vermelho'} />
         <Kpi titulo="Resultado do mês" valor={reais(dre.resultado)} sub={`${fmtNum(dre.margemLiquidaPct, 0)}% margem líq.`} v={dre.resultado >= 0 ? 'verde' : 'vermelho'} />
       </div>

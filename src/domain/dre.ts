@@ -5,7 +5,18 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 const pct = (parte: number, total: number) => (total > 0 ? Math.round((parte / total) * 1000) / 10 : 0)
 
 export interface EntradaDRE {
-  receitaBruta: number
+  /** Receita de PRODUTO (telha) — o que saiu da máquina. */
+  receitaProdutos: number
+  /**
+   * Receita de FRETE, separada da telha.
+   *
+   * DECISÃO (Rodrigo, 31/07/2026): "pode entrar na receita, porém não como
+   * TELHA, mas como FRETE". Antes o frete ficava FORA da receita inteira — um
+   * pedido de R$ 10.000 + R$ 500 de frete entrava como R$ 10.000 e a entrega
+   * some do resultado. Somar dentro da telha seria pior: sujaria o R$/m² e a
+   * margem do produto com uma receita que não é de fabricação.
+   */
+  receitaFrete: number
   deducoes: number // impostos sobre venda + devoluções (rascunho até o fiscal)
   cmv: number
   despOperacional: number
@@ -13,6 +24,8 @@ export interface EntradaDRE {
 }
 
 export interface DRE {
+  receitaProdutos: number
+  receitaFrete: number
   receitaBruta: number
   deducoes: number
   receitaLiquida: number
@@ -27,7 +40,9 @@ export interface DRE {
 }
 
 export function montarDRE(e: EntradaDRE): DRE {
-  const receitaBruta = round2(e.receitaBruta)
+  const receitaProdutos = round2(e.receitaProdutos)
+  const receitaFrete = round2(e.receitaFrete)
+  const receitaBruta = round2(receitaProdutos + receitaFrete)
   const deducoes = round2(e.deducoes)
   const receitaLiquida = round2(receitaBruta - deducoes)
   const cmv = round2(e.cmv)
@@ -37,6 +52,8 @@ export function montarDRE(e: EntradaDRE): DRE {
   const despTotal = round2(despOperacional + despFinanceira)
   const resultado = round2(margemBruta - despTotal)
   return {
+    receitaProdutos,
+    receitaFrete,
     receitaBruta,
     deducoes,
     receitaLiquida,

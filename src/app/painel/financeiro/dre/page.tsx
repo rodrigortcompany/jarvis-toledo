@@ -33,7 +33,7 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
     // Só PEDIDO é receita. Orçamento não aprovado (liberado_em null) entrava na
     // Receita Bruta pela data de criação — 3 orçamentos montados e não fechados
     // viravam faturamento do mês e inflavam o resultado.
-    db().from('toledo_pedidos').select('valor_produtos, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
+    db().from('toledo_pedidos').select('valor_produtos, valor_frete, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
     db().from('toledo_materiais').select('id, custo_medio, custo_referencia'),
     db().from('toledo_fin_titulos_pagar').select('valor, competencia, vencimento, conta_id, status').neq('status', 'CANCELADO').limit(20000),
@@ -41,14 +41,24 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
     db().from('toledo_ordens_producao').select('finalizado_ts, op_itens:toledo_op_itens(item:toledo_itens_pedido(area_m2))').eq('status', 'FINALIZADO').gte('finalizado_ts', inicioISO).lt('finalizado_ts', proximoISO).limit(20000),
   ])
 
-  // Receita bruta = vendas do mês (por data de venda).
-  const pedidos = (pedRes.data ?? []) as unknown as { valor_produtos: number | string | null; vendido_em: string | null; criado_em: string | null }[]
-  const receitaBruta = Math.round(pedidos.reduce((a, p) => {
+  // Receita bruta = vendas do mês (por data de venda), em DUAS linhas.
+  // Rodrigo (31/07): "pode entrar na receita, porém não como TELHA, mas como
+  // FRETE". Antes o frete ficava de fora da receita inteira.
+  const pedidos = (pedRes.data ?? []) as unknown as {
+    valor_produtos: number | string | null
+    valor_frete: number | string | null
+    vendido_em: string | null
+    criado_em: string | null
+  }[]
+  const doMes = pedidos.filter((p) => {
     const d = p.vendido_em ?? p.criado_em
-    if (!d) return a
+    if (!d) return false
     const t = new Date(d).getTime()
-    return t >= ini && t < fim ? a + Number(p.valor_produtos ?? 0) : a
-  }, 0) * 100) / 100
+    return t >= ini && t < fim
+  })
+  const cent = (n: number) => Math.round(n * 100) / 100
+  const receitaProdutos = cent(doMes.reduce((a, p) => a + Number(p.valor_produtos ?? 0), 0))
+  const receitaFrete = cent(doMes.reduce((a, p) => a + Number(p.valor_frete ?? 0), 0))
 
   // CMV = consumo do mês valorizado (snapshot no consumo, ou custo médio como fallback).
   const mats = (matsRes.data ?? []) as unknown as { id: string; custo_medio: number | null; custo_referencia: number | null }[]
@@ -84,7 +94,7 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
   despOperacional = Math.round(despOperacional * 100) / 100
   despFinanceira = Math.round(despFinanceira * 100) / 100
 
-  const dre = montarDRE({ receitaBruta, deducoes: 0, cmv, despOperacional, despFinanceira })
+  const dre = montarDRE({ receitaProdutos, receitaFrete, deducoes: 0, cmv, despOperacional, despFinanceira })
 
   const Linha = ({ rotulo, valor, tipo = 'normal', pct }: { rotulo: string; valor: number; tipo?: 'normal' | 'subtotal' | 'total' | 'menos'; pct?: number }) => (
     <div
@@ -123,6 +133,8 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-1 lg:col-span-2">
+          <Linha rotulo="Receita de produtos (telhas)" valor={dre.receitaProdutos} />
+          <Linha rotulo="Receita de frete" valor={dre.receitaFrete} />
           <Linha rotulo="Receita bruta de vendas" valor={dre.receitaBruta} />
           <Linha rotulo="Impostos / deduções" valor={-dre.deducoes} tipo="menos" />
           <Linha rotulo="Receita líquida" valor={dre.receitaLiquida} tipo="subtotal" />
