@@ -73,6 +73,7 @@ function Icone({ d, className }: { d: string; className?: string }) {
 }
 
 const ICONE = {
+  cifrao: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   calendario: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
   pessoa: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   relogio: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
@@ -618,6 +619,21 @@ function CardBoard({ card, maquinas, podeGerenciar, pendente, selecao, onSelecio
         >
           <Icone d={ICONE.caixa} className="h-3 w-3" /> Ver folha
         </Link>
+        {/* FOLHA COM VALOR — Rodrigo (31/07): "aparecer somente quando
+            finalizado em PCP Kanban, ao lado do Ver folha". Só depois de
+            produzido porque é a folha de EXPEDIÇÃO (o que falta receber na
+            porta do cliente); antes disso só serviria para vazar preço no chão
+            de fábrica. `podeGerenciar` é false para o papel `producao`. */}
+        {podeGerenciar && card.status === 'FINALIZADO' && (
+          <Link
+            href={`/pedido-valores/${card.pedidoId}`}
+            target="_blank"
+            title="Folha do pedido COM VALORES e condição de pagamento (expedição)"
+            className="inline-flex items-center gap-1 rounded border border-verde/40 bg-verde-claro px-2 py-1 text-[11px] font-semibold text-verde-escuro transition hover:bg-verde-claro/70"
+          >
+            <Icone d={ICONE.cifrao} className="h-3 w-3" /> Folha c/ valor
+          </Link>
+        )}
       </div>
     </div>
   )

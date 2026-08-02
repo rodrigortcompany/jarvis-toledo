@@ -48,6 +48,7 @@ const ROTULOS: Record<string, string> = {
   'estoque.movimentar': 'movimentou o estoque',
   // Faltavam: o log imprimia o nome cru da ação para o dono ler.
   'pedido.enviar_producao': 'enviou o pedido para produção',
+  'pedido.folha_valores': 'abriu a folha do pedido com valores',
   'pedido.definir_preco_item': 'definiu o preço de um item',
   'pedido.importar_pdf': 'importou o pedido do PDF do ERP',
   'negocio.vendido': 'fechou a venda (gerou o orçamento)',
