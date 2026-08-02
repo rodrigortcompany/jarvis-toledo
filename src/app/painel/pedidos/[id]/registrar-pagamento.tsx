@@ -6,6 +6,11 @@
 import { Input, Label, Select } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
 
+/** Hoje no fuso da fábrica — default do campo Data (YYYY-MM-DD). */
+function hojeSPISO(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+}
+
 export default function RegistrarPagamento({
   pedidoId,
   saldo,
@@ -33,7 +38,11 @@ export default function RegistrarPagamento({
         </label>
         <label className="block">
           <Label>Data</Label>
-          <Input name="data" type="date" />
+          {/* ⚠️ OBRIGATÓRIA e já preenchida com hoje. Sem data, o pagamento é
+              gravado com `data: null` e SOME do "Realizado do mês" e do DSO —
+              o caixa do dia mostrava a entrada e o relatório do mês dizia
+              R$ 0 recebido, se contradizendo na mesma tela. */}
+          <Input name="data" type="date" required defaultValue={hojeSPISO()} />
         </label>
         <label className="block">
           <Label>Obs (opcional)</Label>

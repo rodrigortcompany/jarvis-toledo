@@ -46,18 +46,65 @@ const ROTULOS: Record<string, string> = {
   'romaneio.otimizar_rota': 'otimizou a rota do romaneio',
   'romaneio.reordenar': 'mudou a ordem de entrega',
   'estoque.movimentar': 'movimentou o estoque',
+  // Faltavam: o log imprimia o nome cru da ação para o dono ler.
+  'pedido.enviar_producao': 'enviou o pedido para produção',
+  'pedido.definir_preco_item': 'definiu o preço de um item',
+  'pedido.importar_pdf': 'importou o pedido do PDF do ERP',
+  'negocio.vendido': 'fechou a venda (gerou o orçamento)',
+  'crm.atividade': 'registrou uma atividade no negócio',
+  'crm.tarefa_editar': 'editou uma tarefa',
+  'crm.tarefa_excluir': 'excluiu uma tarefa',
+  'romaneio.criar': 'criou a carga',
+  'romaneio.add_pedido': 'adicionou um pedido à carga',
+  'romaneio.remover_pedido': 'removeu um pedido da carga',
+  'romaneio.veiculo': 'trocou o caminhão da carga',
+  'veiculo.salvar': 'salvou um veículo',
+  'veiculo.excluir': 'excluiu um veículo',
+  'veiculo.toggle': 'ativou/desativou um veículo',
+  MOVIMENTAR_ESTOQUE_ENTRADA: 'deu entrada no estoque',
+  MOVIMENTAR_ESTOQUE_AJUSTE: 'ajustou o estoque',
+  MOVIMENTAR_ESTOQUE_CONSUMO: 'baixou consumo do estoque',
+  APLICAR_CONSUMO_TEORICO: 'aplicou o consumo teórico da produção',
+  estornar_baixa: 'estornou uma baixa',
+  gerar_cobranca: 'gerou a cobrança do pedido',
+  ajuste_caixa: 'ajustou o caixa da conta',
+  baixar: 'registrou a baixa',
+  'equipe.criar_pessoa': 'cadastrou uma pessoa na equipe',
+  'equipe.mudar_papel': 'mudou o papel de alguém',
+  'equipe.alternar_ativo': 'ativou/desativou alguém',
+  'pessoa.cargo': 'mudou o cargo de alguém',
+  'pessoa.telas': 'mudou as telas de alguém',
+  'cargo.criar': 'criou um cargo',
+  'cargo.editar': 'editou um cargo',
+  'cargo.ativo': 'ativou/desativou um cargo',
 }
 
 /** Área do sistema a que a ação pertence — dá o filtro por assunto. */
 export type AreaAuditoria = 'COMERCIAL' | 'PEDIDOS' | 'PRODUCAO' | 'LOGISTICA' | 'ESTOQUE' | 'FINANCEIRO' | 'OUTRO'
 
-export function areaDaAcao(acao: string): AreaAuditoria {
+export function areaDaAcao(acao: string, entidade?: string | null): AreaAuditoria {
+  // ⚠️ Metade das ações gravadas é VERBO SOLTO ('criar', 'baixar', 'cancelar',
+  // 'atualizar'): sozinhas não dizem de que assunto são. Por isso a entidade
+  // entra na conta. Sem ela, "criar" de um título a pagar caía em OUTRO junto
+  // com "criar" de um produto, e o filtro do log virava enfeite.
+  const ent = String(entidade ?? '')
+
   if (acao.startsWith('negocio.') || acao.startsWith('crm.') || acao.startsWith('orcamento.')) return 'COMERCIAL'
   if (acao.startsWith('op.') || acao.startsWith('gerar_pdf')) return 'PRODUCAO'
-  if (acao.startsWith('romaneio.')) return 'LOGISTICA'
-  if (acao.startsWith('estoque.')) return 'ESTOQUE'
-  if (acao.includes('pagamento') || acao.startsWith('fin.')) return 'FINANCEIRO'
-  if (acao.startsWith('pedido.') || acao.startsWith('cliente.')) return 'PEDIDOS'
+  if (acao.startsWith('romaneio.') || acao.startsWith('veiculo.')) return 'LOGISTICA'
+  // Estoque grava MOVIMENTAR_ESTOQUE_<TIPO> e APLICAR_CONSUMO_TEORICO — nenhum
+  // dos dois começa com 'estoque.', então filtrar por Estoque não trazia NADA.
+  if (
+    acao.startsWith('estoque.') ||
+    acao.startsWith('MOVIMENTAR_ESTOQUE') ||
+    acao === 'APLICAR_CONSUMO_TEORICO' ||
+    ent === 'toledo_movimentacao_estoque' ||
+    ent === 'toledo_materiais'
+  ) {
+    return 'ESTOQUE'
+  }
+  if (acao.includes('pagamento') || acao.startsWith('fin.') || ent.startsWith('toledo_fin_')) return 'FINANCEIRO'
+  if (acao.startsWith('pedido.') || acao.startsWith('cliente.') || ent === 'toledo_pedidos') return 'PEDIDOS'
   return 'OUTRO'
 }
 

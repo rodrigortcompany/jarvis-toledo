@@ -13,6 +13,12 @@ import { Badge, Card, Input, PageHeader, Select, Tabela, Td, Th, Vazio, type Bad
 import { AREAS, areaDaAcao, descreverMudanca, rotuloAcao, type AreaAuditoria } from '@/domain/auditoria'
 
 const POR_PAGINA = 100
+/**
+ * Janela lida do banco quando há filtro de ÁREA (que só existe em memória).
+ * Grande o bastante para o uso real do log e limitada de propósito — sem teto,
+ * escolher uma área faria a tela puxar a auditoria inteira.
+ */
+const JANELA_AREA = 3000
 
 const COR_AREA: Record<AreaAuditoria, BadgeVariante> = {
   COMERCIAL: 'roxo',
@@ -66,18 +72,23 @@ export default async function LogPage({
   if (sp.ate) q = q.lte('ts', `${sp.ate}T23:59:59-03:00`)
   if (busca) q = q.or(`acao.ilike.%${busca}%,entidade.ilike.%${busca}%`)
 
+  // ⚠️ A ÁREA é derivada da ação (regra pura), então o banco não sabe filtrar
+  // por ela. Antes o filtro rodava DEPOIS do range() de paginação: a página 1
+  // podia vir vazia com registros nas seguintes, e o total ignorava o filtro.
+  // Com área escolhida, paginamos EM MEMÓRIA sobre uma janela maior.
+  const filtrandoArea = areaFiltro != null
   const [{ data, count, error }, { data: pessoas }] = await Promise.all([
-    q.range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1),
+    filtrandoArea ? q.limit(JANELA_AREA) : q.range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1),
     db().from('toledo_profiles').select('user_id, nome').order('nome'),
   ])
   if (error) throw new Error(`Erro ao carregar o log: ${error.message}`)
 
   const nomePorId = new Map((pessoas ?? []).map((p) => [p.user_id as string, p.nome as string]))
   const todas = (data ?? []) as unknown as LinhaLog[]
-  // Filtro de ÁREA é derivado da ação (regra pura), então acontece aqui.
-  const linhas = areaFiltro ? todas.filter((l) => areaDaAcao(l.acao) === areaFiltro) : todas
+  const daArea = filtrandoArea ? todas.filter((l) => areaDaAcao(l.acao, l.entidade) === areaFiltro) : todas
+  const linhas = filtrandoArea ? daArea.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA) : daArea
 
-  const total = count ?? 0
+  const total = filtrandoArea ? daArea.length : count ?? 0
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA))
   const qs = (p: number) => {
     const u = new URLSearchParams()
@@ -181,7 +192,7 @@ export default async function LogPage({
           </thead>
           <tbody>
             {linhas.map((l) => {
-              const area = areaDaAcao(l.acao)
+              const area = areaDaAcao(l.acao, l.entidade)
               const mudancas = descreverMudanca(l.antes, l.depois)
               return (
                 <tr key={l.id}>

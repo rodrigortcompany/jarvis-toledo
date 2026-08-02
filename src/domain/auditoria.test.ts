@@ -94,3 +94,49 @@ describe('frase', () => {
     expect(frase({ usuarioNome: '  ', acao: 'pedido.criar' })).toBe('Sistema criou o pedido')
   })
 })
+
+describe('areaDaAcao — as ações que o log realmente grava (varredura 31/07)', () => {
+  it('estoque grava MOVIMENTAR_ESTOQUE_* e APLICAR_CONSUMO_TEORICO, não "estoque."', () => {
+    // Filtrar o log por Estoque não trazia NADA — nenhuma dessas casava.
+    expect(areaDaAcao('MOVIMENTAR_ESTOQUE_ENTRADA')).toBe('ESTOQUE')
+    expect(areaDaAcao('MOVIMENTAR_ESTOQUE_AJUSTE')).toBe('ESTOQUE')
+    expect(areaDaAcao('APLICAR_CONSUMO_TEORICO')).toBe('ESTOQUE')
+  })
+
+  it('verbo solto só se classifica com a ENTIDADE junto', () => {
+    expect(areaDaAcao('criar')).toBe('OUTRO')
+    expect(areaDaAcao('criar', 'toledo_fin_titulos_pagar')).toBe('FINANCEIRO')
+    expect(areaDaAcao('baixar', 'toledo_fin_titulos_pagar')).toBe('FINANCEIRO')
+    expect(areaDaAcao('estornar_baixa', 'toledo_fin_titulos_pagar')).toBe('FINANCEIRO')
+    expect(areaDaAcao('ajuste_caixa', 'toledo_fin_contas_bancarias')).toBe('FINANCEIRO')
+  })
+
+  it('veículo é logística', () => {
+    expect(areaDaAcao('veiculo.salvar')).toBe('LOGISTICA')
+  })
+
+  it('as ações novas do pedido continuam em Pedidos', () => {
+    expect(areaDaAcao('pedido.enviar_producao')).toBe('PEDIDOS')
+    expect(areaDaAcao('pedido.importar_pdf')).toBe('PEDIDOS')
+  })
+
+  it('toda ação gravada tem rótulo em português (nada de nome cru pro dono)', () => {
+    const gravadas = [
+      'pedido.enviar_producao',
+      'pedido.definir_preco_item',
+      'pedido.importar_pdf',
+      'negocio.vendido',
+      'crm.atividade',
+      'romaneio.criar',
+      'romaneio.add_pedido',
+      'veiculo.salvar',
+      'MOVIMENTAR_ESTOQUE_ENTRADA',
+      'APLICAR_CONSUMO_TEORICO',
+      'estornar_baixa',
+      'gerar_cobranca',
+      'equipe.criar_pessoa',
+      'cargo.criar',
+    ]
+    for (const a of gravadas) expect(rotuloAcao(a)).not.toBe(a)
+  })
+})
