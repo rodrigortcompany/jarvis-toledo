@@ -25,6 +25,7 @@ import {
   type EtapaFunil,
   type MotivoPerda,
 } from '@/domain/crm'
+import { rotuloDocumento } from '@/domain/numeracao'
 import { BuscaCliente } from '@/components/busca-cliente'
 import { BOARD, TEMP_ESTILO } from './estilos'
 import type { VendedoraRow } from './shared'
@@ -370,12 +371,12 @@ function CardFunil({
                o card travado no financeiro tem que dar na vista de longe. */
             <span className="tag-aguardando-liberacao inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] uppercase">
               ⏳ {estiloLib.tag}
-              {card.pedidoNumero != null && ` · Nº ${card.pedidoNumero}`}
+              {card.pedidoNumero != null && ` · ${rotuloDocumento({ numero: card.pedidoNumero, criado_em: card.pedidoCriadoEm, liberado_em: null })}`}
             </span>
           ) : (
             <Badge v={estiloLib.v}>
               ✓ {estiloLib.tag}
-              {card.pedidoNumero != null && ` · nº ${card.pedidoNumero}`}
+              {card.pedidoNumero != null && ` · ${rotuloDocumento({ numero: card.pedidoNumero, criado_em: card.pedidoCriadoEm, liberado_em: card.pedidoLiberadoEm })}`}
             </Badge>
           )}
         </div>

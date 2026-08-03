@@ -23,6 +23,9 @@ export const STATUS_EM_LOGISTICA = ['MONTANDO', 'CARREGANDO', 'EM_ROTA'] as cons
 export interface PedidoSaindo {
   pedido_id: string
   numero: number
+  /** `criado_em` e `liberado_em` do pedido — dão o rótulo ORC/PEDIDO xxxx/ano. */
+  criado_em?: string | null
+  liberado_em?: string | null
   cliente: string | null
   vendedor_id: string | null
   /** Quanto ainda falta receber. Só entra no aviso se for > 0. */

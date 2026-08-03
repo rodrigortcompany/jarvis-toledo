@@ -192,15 +192,17 @@ export default async function CrmPage({
   if (pedidoIdPorNegocio.size > 0) {
     const { data: peds } = await db()
       .from('toledo_pedidos')
-      .select('id, numero, liberado_em')
+      .select('id, numero, criado_em, liberado_em')
       .in('id', [...pedidoIdPorNegocio.values()])
     const porPedido = new Map(
-      ((peds ?? []) as { id: string; numero: number; liberado_em: string | null }[]).map((p) => [p.id, p]),
+      ((peds ?? []) as { id: string; numero: number; criado_em: string; liberado_em: string | null }[]).map((p) => [p.id, p]),
     )
     for (const c of cardsEscopo) {
       const ped = porPedido.get(pedidoIdPorNegocio.get(c.id) ?? '')
       if (!ped) continue
       c.pedidoNumero = ped.numero
+      c.pedidoCriadoEm = ped.criado_em
+      c.pedidoLiberadoEm = ped.liberado_em
       c.liberacao = situacaoLiberacao({ etapa: c.etapa, temPedido: true, liberadoEm: ped.liberado_em })
     }
   }

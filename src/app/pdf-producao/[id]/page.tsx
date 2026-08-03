@@ -12,6 +12,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { agruparFolhasProducao, rotuloFolha } from '@/domain/folha-producao'
 import { linhasEletrostatica } from '@/domain/precificacao'
+import { rotuloDocumento, numeroComAno } from '@/domain/numeracao'
 import { BotaoImprimir } from './botao-imprimir'
 
 // Cores do original (spec §2.3) — cada destaque existe porque a produção já errou aquilo (PLANO §0.3).
@@ -146,11 +147,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   try {
     await exigirPapel('pcp', 'producao', 'vendedor')
     const { id } = await params
-    const { data } = await db().from('toledo_pedidos').select('numero, liberado_em').eq('id', id).maybeSingle()
+    const { data } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', id).maybeSingle()
     // O nome do arquivo salvo também segue a liberação — senão o "Pedido de
     // Produção 10007.pdf" na pasta de alguém vira ordem de fábrica sozinho.
     if (data?.numero) {
-      return { title: data.liberado_em ? `Pedido de Produção Nº ${data.numero}` : `Orçamento Nº ${data.numero}` }
+      return { title: data.liberado_em ? `Produção — ${rotuloDocumento(data)}` : rotuloDocumento(data) }
     }
   } catch {
     // sem acesso / id inválido — título genérico
@@ -324,7 +325,7 @@ export default async function PdfProducaoPage({
             {voltar.label}
           </Link>
           <span className="font-semibold truncate">
-            {pedido.liberado_em ? `PDF de Produção — Pedido Nº ${pedido.numero}` : `Orçamento Nº ${pedido.numero}`}
+            {pedido.liberado_em ? `PDF de Produção — ${rotuloDocumento(pedido)}` : rotuloDocumento(pedido)}
           </span>
         </div>
         <BotaoImprimir pedidoId={pedido.id} />
@@ -379,7 +380,7 @@ export default async function PdfProducaoPage({
               </div>
             )}
             <div style={{ fontSize: '20pt', fontWeight: 700 }}>
-              Nº {pedido.numero}
+              {numeroComAno(pedido)}
               {/* "1/4": sem isto o operador não sabe quantas folhas o pedido tem
                   (Kaique: "se colocar só 'pedido' o cara não sabe quantos tem"). */}
               {rotuloFolha(folha.numero, folha.total) && (

@@ -9,6 +9,7 @@
 // Server Component: as consultas rodam no servidor e o recorte por papel/vendedor
 // vem do perfil autenticado — nada de esconder no CSS.
 
+import { rotuloDocumento } from '@/domain/numeracao'
 import Link from 'next/link'
 import { db } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
@@ -29,11 +30,11 @@ function ehFinanceiro(papel: string): boolean {
 async function pendentesDeLiberacao() {
   const { data } = await db()
     .from('toledo_pedidos')
-    .select('id, numero')
+    .select('id, numero, criado_em')
     .is('liberado_em', null)
     .order('criado_em', { ascending: true })
     .limit(20)
-  return (data ?? []) as { id: string; numero: number }[]
+  return (data ?? []) as { id: string; numero: number; criado_em: string }[]
 }
 
 /**
@@ -57,7 +58,7 @@ async function pedidosSaindoComSaldo(): Promise<PedidoSaindo[]> {
   if (pedidoIds.length === 0) return []
 
   const [{ data: peds }, { data: pagts }] = await Promise.all([
-    db().from('toledo_pedidos').select('id, numero, valor_total, vendedor_id, cliente:cliente_id(nome)').in('id', pedidoIds),
+    db().from('toledo_pedidos').select('id, numero, criado_em, liberado_em, valor_total, vendedor_id, cliente:cliente_id(nome)').in('id', pedidoIds),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor').in('pedido_id', pedidoIds),
   ])
 
@@ -66,10 +67,12 @@ async function pedidosSaindoComSaldo(): Promise<PedidoSaindo[]> {
     pagoPorPedido.set(p.pedido_id as string, (pagoPorPedido.get(p.pedido_id as string) ?? 0) + Number(p.valor))
   }
 
-  type Linha = { id: string; numero: number; valor_total: number | string; vendedor_id: string | null; cliente: { nome: string } | null }
+  type Linha = { id: string; numero: number; criado_em: string; liberado_em: string | null; valor_total: number | string; vendedor_id: string | null; cliente: { nome: string } | null }
   return ((peds ?? []) as unknown as Linha[]).map((p) => ({
     pedido_id: p.id,
     numero: p.numero,
+    criado_em: p.criado_em,
+    liberado_em: p.liberado_em,
     cliente: p.cliente?.nome ?? null,
     vendedor_id: p.vendedor_id,
     saldo: saldoAReceber(pagoPorPedido.get(p.id) ?? 0, Number(p.valor_total ?? 0)),
@@ -141,7 +144,7 @@ export default async function Avisos({ perfil }: { perfil: Perfil }) {
           emoji="⏳"
           tom="ambar"
           titulo={liberacao.length === 1 ? 'Pendente de liberação' : `${liberacao.length} pendentes de liberação`}
-          linha={`ORÇAMENTO ${liberacao[0].numero}${resto > 0 ? ` e mais ${resto}` : ''}`}
+          linha={`${rotuloDocumento({ numero: liberacao[0].numero, criado_em: liberacao[0].criado_em, liberado_em: null })}${resto > 0 ? ` e mais ${resto}` : ''}`}
         />
       </AvisoDispensavel>,
     )
@@ -178,7 +181,7 @@ export default async function Avisos({ perfil }: { perfil: Perfil }) {
             emoji="📞"
             tom="vermelho"
             titulo="Cobre seu cliente — saiu para entrega"
-            linha={`PEDIDO ${p.numero}: falta ${BRL.format(p.saldo)}${resto > 0 ? ` · e mais ${resto}` : ''}`}
+            linha={`${rotuloDocumento({ numero: p.numero, criado_em: p.criado_em, liberado_em: p.liberado_em })}: falta ${BRL.format(p.saldo)}${resto > 0 ? ` · e mais ${resto}` : ''}`}
           />
         </AvisoDispensavel>,
       )

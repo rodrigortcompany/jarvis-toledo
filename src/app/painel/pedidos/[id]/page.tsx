@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
+import { rotuloDocumento } from '@/domain/numeracao'
 import { BtnSubmit } from '@/components/btn-submit'
 import { definirPrecoItem, enviarParaProducao, liberarPedido, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
@@ -127,7 +128,7 @@ export default async function PedidoDetalhePage({
       <PageHeader
         // Antes de liberar é ORÇAMENTO; depois vira PEDIDO. Mesmo registro,
         // mesmo número — só o nome muda, e o "Voltar" leva à aba certa.
-        titulo={`${pedido.liberado_em ? 'Pedido' : 'Orçamento'} Nº ${pedido.numero}`}
+        titulo={rotuloDocumento(pedido)}
         sub={cliente?.nome ?? undefined}
         acoes={
           <>

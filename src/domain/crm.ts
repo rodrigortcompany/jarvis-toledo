@@ -181,6 +181,10 @@ export interface CardNegocio {
   liberacao?: SituacaoLiberacao
   /** Nº do pedido vinculado — usado no aviso "PEDIDO XXXX PENDENTE DE LIBERAÇÃO". */
   pedidoNumero?: number | null
+  /** `criado_em` do pedido — dá o ANO do rótulo ORC/PEDIDO xxxx/ano. */
+  pedidoCriadoEm?: string | null
+  /** `liberado_em` do pedido — decide se o rótulo é ORC ou PEDIDO. */
+  pedidoLiberadoEm?: string | null
 }
 
 /**

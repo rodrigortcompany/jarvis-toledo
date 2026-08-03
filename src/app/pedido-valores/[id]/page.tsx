@@ -19,6 +19,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
+import { rotuloDocumento } from '@/domain/numeracao'
 import { BotaoImprimirSimples } from '@/app/orcamento/[id]/botao-imprimir'
 
 const VERDE = '#23803e'
@@ -45,6 +46,7 @@ interface PedidoRow {
   cliente_retira: boolean
   previsao_entrega: string | null
   liberado_em: string | null
+  criado_em: string
   cliente: { nome: string; telefones: string[] | null; cpf_cnpj: string | null } | null
 }
 
@@ -59,8 +61,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   try {
     await exigirPapel('pcp', 'financeiro', 'vendedor')
     const { id } = await params
-    const { data } = await db().from('toledo_pedidos').select('numero').eq('id', id).maybeSingle()
-    if (data?.numero) return { title: `Pedido Nº ${data.numero} — valores` }
+    const { data } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', id).maybeSingle()
+    if (data?.numero) return { title: `${rotuloDocumento(data)} — valores` }
   } catch {
     // sem acesso / id inválido — título genérico
   }
@@ -82,7 +84,7 @@ export default async function FolhaValoresPage({ params }: { params: Promise<{ i
   const { data: pedidoData } = await db()
     .from('toledo_pedidos')
     .select(
-      'id, numero, valor_produtos, valor_frete, valor_total, status_pagamento, cliente_retira, previsao_entrega, liberado_em, cliente:cliente_id(nome, telefones, cpf_cnpj)',
+      'id, numero, criado_em, valor_produtos, valor_frete, valor_total, status_pagamento, cliente_retira, previsao_entrega, liberado_em, cliente:cliente_id(nome, telefones, cpf_cnpj)',
     )
     .eq('id', id)
     .maybeSingle()
@@ -123,7 +125,7 @@ export default async function FolhaValoresPage({ params }: { params: Promise<{ i
           <Link href="/painel/pcp" className="whitespace-nowrap text-gray-300 transition hover:text-white">
             ← Kanban PCP
           </Link>
-          <span className="truncate font-semibold">Pedido Nº {pedido.numero} — valores</span>
+          <span className="truncate font-semibold">{rotuloDocumento(pedido)} — valores</span>
         </div>
         <BotaoImprimirSimples />
       </div>
@@ -133,7 +135,7 @@ export default async function FolhaValoresPage({ params }: { params: Promise<{ i
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6mm' }}>
           <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '16mm' }} />
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '18pt', fontWeight: 800 }}>PEDIDO Nº {pedido.numero}</div>
+            <div style={{ fontSize: '18pt', fontWeight: 800 }}>{rotuloDocumento(pedido)}</div>
             <div style={{ fontSize: '10pt', color: CINZA }}>
               Entrega prevista: <b>{dataBR(pedido.previsao_entrega)}</b>
             </div>

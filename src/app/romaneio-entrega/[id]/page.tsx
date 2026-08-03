@@ -8,6 +8,7 @@
 // Guard próprio (não usa guardLogistica): o MOTORISTA também precisa abrir isto,
 // além de logística/pcp — e admin sempre passa (exigirPapel).
 
+import { numeroComAno } from '@/domain/numeracao'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
@@ -38,6 +39,7 @@ interface EnderecoRow {
 interface PedidoRow {
   id: string
   numero: number
+  criado_em: string
   /** Data prometida ao cliente — vai impressa na folha do motorista. */
   previsao_entrega: string | null
   cliente_id: string | null
@@ -149,7 +151,7 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
     const [{ data: peds }, { data: itens }] = await Promise.all([
       db()
         .from('toledo_pedidos')
-        .select('id, numero, previsao_entrega, cliente_id, endereco_entrega_id, cliente:cliente_id(nome, telefones)')
+        .select('id, numero, criado_em, previsao_entrega, cliente_id, endereco_entrega_id, cliente:cliente_id(nome, telefones)')
         .in('id', pedidoIds),
       db().from('toledo_itens_pedido').select('id, pedido_id, produto_id, area_m2').in('pedido_id', pedidoIds),
     ])
@@ -331,7 +333,7 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
                     ENTREGA {idx + 1} de {pedidos.length}
                   </div>
                   <div style={{ fontSize: '13pt', fontWeight: 700 }}>
-                    PEDIDO Nº {p.numero}
+                    PEDIDO {numeroComAno(p)}
                     {/* A data prometida vai junto: é o que o cliente cobra na porta. */}
                     {p.previsao_entrega && (
                       <span style={{ marginLeft: '4mm', fontWeight: 700 }}>· ENTREGA {dataBR(p.previsao_entrega)}</span>

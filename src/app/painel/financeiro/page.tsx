@@ -14,6 +14,7 @@ import { agingPedidos, totalVencido } from '@/domain/recebivel'
 import { resumoMensal, queimaMedia, runwayMeses, mesesSequencia, shiftMes, type Lancamento } from '@/domain/fluxo-caixa'
 import { cmvTotal, type LinhaConsumo } from '@/domain/cmv'
 import { montarDRE } from '@/domain/dre'
+import { rotuloDocumento } from '@/domain/numeracao'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
 const MES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
@@ -142,7 +143,7 @@ export default async function CockpitFinanceiro() {
   // têm dinheiro na mão — são os acionáveis; o resto é só contexto.
   const { data: liberacaoRaw } = await db()
     .from('toledo_pedidos')
-    .select('id, numero, valor_total, cliente:cliente_id(nome)')
+    .select('id, numero, criado_em, valor_total, cliente:cliente_id(nome)')
     .is('liberado_em', null)
     .order('criado_em', { ascending: true })
     .limit(30)
@@ -155,13 +156,14 @@ export default async function CockpitFinanceiro() {
   const aguardandoLiberacao = ((liberacaoRaw ?? []) as unknown as {
     id: string
     numero: number
+    criado_em: string
     valor_total: number | null
     cliente: { nome: string } | null
   }[])
     .map((p) => {
       const total = Number(p.valor_total ?? 0)
       const pago = pagoPorPedido.get(p.id) ?? 0
-      return { id: p.id, numero: p.numero, cliente: p.cliente?.nome ?? '—', total, pago, saldo: Math.max(0, total - pago) }
+      return { id: p.id, numero: p.numero, criado_em: p.criado_em, cliente: p.cliente?.nome ?? '—', total, pago, saldo: Math.max(0, total - pago) }
     })
     .sort((a, b) => a.saldo - b.saldo || a.numero - b.numero)
 
@@ -241,7 +243,7 @@ export default async function CockpitFinanceiro() {
                   <tr key={p.id} className="border-t border-amber-200/70">
                     <td className="py-2 pr-3 font-bold text-grafite">
                       <Link href={`/painel/pedidos/${p.id}`} className="hover:underline">
-                        Nº {p.numero}
+                        {rotuloDocumento({ numero: p.numero, criado_em: p.criado_em, liberado_em: null })}
                       </Link>
                     </td>
                     <td className="py-2 pr-3 text-gray-700">{p.cliente}</td>

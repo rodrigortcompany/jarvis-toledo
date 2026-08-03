@@ -16,6 +16,7 @@ import {
   prepararItens,
 } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
+import { rotuloDocumento } from '@/domain/numeracao'
 import { num } from '@/app/painel/cadastros/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
 import type {
@@ -110,10 +111,10 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
         .maybeSingle()
       if (!neg) return { ok: false, erro: 'Negócio não encontrado.' }
       if (neg.pedido_id) {
-        const { data: ped } = await db().from('toledo_pedidos').select('numero').eq('id', neg.pedido_id).maybeSingle()
+        const { data: ped } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', neg.pedido_id).maybeSingle()
         return {
           ok: false,
-          erro: ped?.numero != null ? `Este negócio já virou o Pedido Nº ${ped.numero}.` : 'Este negócio já virou um pedido.',
+          erro: ped?.numero != null ? `Este negócio já virou o ${rotuloDocumento(ped)}.` : 'Este negócio já virou um documento.',
         }
       }
       negocioEtapaAnterior = neg.etapa as string

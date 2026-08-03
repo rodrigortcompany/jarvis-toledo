@@ -18,6 +18,7 @@ import { Badge, Card, Tabela, Td, Th, Vazio, PageHeader } from '@/components/ui'
 import { fmtDataSo, guardLeituraPedidos, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { FiltrosLista } from '@/app/painel/pedidos/filtros-lista'
 import { filtrarClientes } from '@/domain/busca-cliente'
+import { rotuloDocumento } from '@/domain/numeracao'
 
 export type ModoLista = 'ORCAMENTO' | 'PEDIDO'
 
@@ -189,7 +190,8 @@ export async function ListaPedidos({
                 <tr key={p.id} className="hover:bg-gray-50">
                   <Td className="font-bold whitespace-nowrap">
                     <Link href={`/painel/pedidos/${p.id}`} className="text-verde hover:underline">
-                      {p.numero}
+                      {/* ORC até liberar, PEDIDO depois — mesmo número (domain/numeracao). */}
+                      {rotuloDocumento(p)}
                     </Link>
                     {p.prioridade && (
                       <Badge v="laranja" className="ml-2">
