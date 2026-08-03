@@ -1,6 +1,13 @@
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
+  // A tela de Documentação lê os .md de `docs/` do disco. Sem declarar aqui, os
+  // arquivos não sobem no bundle da Vercel: funciona no Mac e some em produção.
+  outputFileTracingIncludes: {
+    '/painel/documentacao': ['./docs/**/*.md'],
+    '/painel/documentacao/[secao]/[arquivo]': ['./docs/**/*.md'],
+  },
+
   // Sistema interno: sem indexação + cabeçalhos de segurança.
   //
   // O sistema tem ações que mexem em dinheiro e em produção (marcar PAGO,

@@ -33,6 +33,7 @@ export const IC = {
   romaneio: 'M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2M9 4h6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 12h8M8 16h5',
   pedido: 'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4H6zM3 6h18M16 10a4 4 0 0 1-8 0',
   upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 8l5-5 5 5M12 3v12',
+  doc: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM9 7h7M9 11h7',
   relatorio: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM14 2v6h6M9 13h6M9 17h4',
   dinheiro: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   config:
@@ -115,6 +116,7 @@ export const SETORES: SetorNav[] = [
     label: 'Configurações',
     icon: IC.config,
     itens: [
+      { href: '/painel/documentacao', label: 'Documentação', icon: IC.doc, papeis: ['pcp', 'vendedor', 'financeiro', 'producao', 'logistica'] },
       { href: '/painel/cadastros', label: 'Cadastros', icon: IC.cadastro, papeis: ['pcp'] },
       { href: '/painel/notificacoes', label: 'Notificações', icon: IC.sino, papeis: ['admin'] },
       { href: '/painel/equipe', label: 'Equipe & Permissões', icon: IC.users, papeis: ['admin'] },

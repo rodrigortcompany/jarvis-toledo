@@ -135,3 +135,33 @@ table,
     box-shadow: 0 0 12px 2px rgba(251, 255, 0, 0.75);
   }
 }
+
+/* ── Documentação (.md renderizado) ─────────────────────────────────────────
+   Tipografia de leitura longa. Sem plugin de typography: o projeto não usa
+   nenhum, e são poucas regras. */
+.doc-md { color: #374151; line-height: 1.65; }
+.doc-md > *:first-child { margin-top: 0; }
+.doc-md h1 { font-size: 1.65rem; font-weight: 800; color: #23272a; margin: 1.8rem 0 .7rem; }
+.doc-md h2 { font-size: 1.25rem; font-weight: 800; color: #23272a; margin: 1.8rem 0 .6rem; padding-bottom: .3rem; border-bottom: 1px solid #e5e7eb; }
+.doc-md h3 { font-size: 1.05rem; font-weight: 700; color: #23272a; margin: 1.4rem 0 .4rem; }
+.doc-md h4 { font-size: .95rem; font-weight: 700; color: #374151; margin: 1.1rem 0 .3rem; }
+.doc-md p { margin: .7rem 0; }
+.doc-md ul, .doc-md ol { margin: .7rem 0; padding-left: 1.3rem; }
+.doc-md ul { list-style: disc; }
+.doc-md ol { list-style: decimal; }
+.doc-md li { margin: .3rem 0; }
+.doc-md a { color: #23803e; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.doc-md a:hover { color: #1a6330; }
+.doc-md strong { color: #23272a; font-weight: 700; }
+.doc-md code { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: .25rem; padding: .08rem .3rem; font-size: .85em; }
+.doc-md pre { background: #23272a; color: #e5e7eb; border-radius: .5rem; padding: .9rem 1rem; overflow-x: auto; margin: .9rem 0; font-size: .82rem; line-height: 1.5; }
+.doc-md pre code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; }
+.doc-md blockquote { border-left: 3px solid #23803e; background: #f0f7f2; border-radius: 0 .4rem .4rem 0; padding: .6rem .9rem; margin: .9rem 0; }
+.doc-md blockquote p { margin: .25rem 0; }
+.doc-md hr { border: 0; border-top: 1px solid #e5e7eb; margin: 1.6rem 0; }
+/* Tabela larga rola sozinha em vez de estourar a página no celular. */
+.doc-md .tabela-rolavel { overflow-x: auto; margin: .9rem 0; }
+.doc-md table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.doc-md th { background: #f9fafb; text-align: left; font-weight: 700; color: #4b5563; padding: .5rem .6rem; border-bottom: 2px solid #e5e7eb; white-space: nowrap; }
+.doc-md td { padding: .5rem .6rem; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+.doc-md tr:hover td { background: #fafafa; }
