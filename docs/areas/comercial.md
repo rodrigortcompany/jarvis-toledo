@@ -27,6 +27,13 @@ Fechamento → Ganho`, com `Perdido` fora do board.
 São as mesmas do relatório de avanço que a RT usa. O histórico fica em
 `toledo_eventos_status` — sem ele, quem perdeu não diria em que etapa morreu.
 
+## Numeração do documento
+`ORC 10007/2026` enquanto é orçamento · `PEDIDO 10007/2026` depois da liberação.
+
+**O número não muda — muda o prefixo.** E o **ano é o de criação**, não o da
+liberação: um orçamento de dezembro liberado em janeiro continua /2026, senão o
+cliente com a proposta na mão não acha mais o documento.
+
 ## Regras que não se quebram
 
 **Preço por metro linear.** `valorItemVenda(metros, preço, desconto)` é a única
