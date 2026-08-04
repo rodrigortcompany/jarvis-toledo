@@ -31,6 +31,7 @@ import {
   adicionalEletrostaticoPorMetro,
   precoComPintura,
   precoNaFaixa,
+  rotuloTipoTelha,
   linhasEletrostatica,
   precoDoItem,
   validarPrecoPraticado,
@@ -1184,7 +1185,7 @@ function FormProduto({
                 {/* Lê do PRODUTO, não do state: o state só é preenchido no
                     onChange, então ao reabrir o form o texto saía sozinho,
                     como um travessão órfão. */}
-                <strong className="text-verde-escuro">{itemEscolhido?.matrizTipo ?? tipoTelha}</strong>{' '}
+                <strong className="text-verde-escuro">{rotuloTipoTelha(itemEscolhido?.matrizTipo ?? tipoTelha)}</strong>{' '}
                 <span className="text-gray-400">— definido pelo produto</span>
               </p>
               <label className="block">
@@ -1204,7 +1205,7 @@ function FormProduto({
                 <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
                   <option value="">Escolha o tipo…</option>
                   {casc.tipos.map((t) => (
-                    <option key={t} value={t}>{t}</option>
+                    <option key={t} value={t}>{rotuloTipoTelha(t)}</option>
                   ))}
                 </Select>
               </label>

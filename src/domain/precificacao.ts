@@ -379,3 +379,31 @@ export function valorItemVenda(
   const desc = Math.min(Math.max(Number.isFinite(descontoPct) ? descontoPct : 0, 0), 100)
   return arredondar(metrosLineares * precoPorMetro * (1 - desc / 100))
 }
+
+/**
+ * NOME COMERCIAL DO TIPO DE TELHA.
+ *
+ * REGRA (Rodrigo, 04/08/2026):
+ *   TELHA TERMO       → Telha Termoacústica
+ *   TELHA SEMI TERMO  → Telha Semi-Termoacústica
+ *   TELHA SIMPLES     → Telha Galvalume
+ *   TELHA TERMOFORRO  → Telha Termoacústica Forro
+ *
+ * ⚠️ É um MAPA DE EXIBIÇÃO, não um rename na matriz. A chave `tipo` está em 437
+ * linhas de preço e no vínculo de cada produto (`matriz_tipo`) — renomear ali
+ * arrisca o preço inteiro por uma questão de nome. Aqui só muda o que a pessoa
+ * lê; se um tipo novo aparecer sem entrada no mapa, ele aparece como está.
+ */
+const NOME_COMERCIAL: Record<string, string> = {
+  'TELHA TERMO': 'Telha Termoacústica',
+  'TELHA SEMI TERMO': 'Telha Semi-Termoacústica',
+  'TELHA SIMPLES': 'Telha Galvalume',
+  'TELHA TERMOFORRO': 'Telha Termoacústica Forro',
+  'TELHA TERMOPIR': 'Telha Termoacústica PIR',
+}
+
+export function rotuloTipoTelha(tipo: string | null | undefined): string {
+  const t = String(tipo ?? '').trim()
+  if (!t) return ''
+  return NOME_COMERCIAL[t.toUpperCase()] ?? t
+}

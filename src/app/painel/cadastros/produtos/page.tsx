@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { db, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { guardCadastros, rotuloTipoProduto, type ProdutoRow } from '@/app/painel/cadastros/shared'
+import { rotuloTipoTelha } from '@/domain/precificacao'
 import { Banner, CadastrosTabs, LinkBtn } from '@/app/painel/cadastros/partes'
 
 export default async function ProdutosPage({
@@ -63,7 +64,7 @@ export default async function ProdutosPage({
                       não é perfil — pode ser qualquer um. O campo continua no
                       banco porque máquinas e receitas indexam por ele; só deixou
                       de ser o que se mostra. */}
-                  <Badge v="azul">{p.matriz_tipo ?? rotuloTipoProduto(p.tipo)}</Badge>
+                  <Badge v="azul">{p.matriz_tipo ? rotuloTipoTelha(p.matriz_tipo) : rotuloTipoProduto(p.tipo)}</Badge>
                 </Td>
                 <Td className="text-right">{fmtNum(Number(p.largura_util_m))}</Td>
                 <Td className="text-right">{fmtNum(Number(p.comprimento_max_m))}</Td>
