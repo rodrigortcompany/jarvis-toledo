@@ -22,14 +22,25 @@ export default async function VendedorasPage({
   await guardComercial()
   const sp = await searchParams
 
-  const { data: perfis, error } = await db()
-    .from('toledo_profiles')
-    .select('user_id, nome, ativo')
-    .eq('papel', 'vendedor')
-    .order('ativo', { ascending: false })
-    .order('nome')
+  // QUEM APARECE AQUI: papel `vendedor` MAIS quem já tem negócio na carteira.
+  //
+  // ORIGEM (Rodrigo, 04/08/2026): "não tem opção da META MENSAL". O campo sempre
+  // existiu no formulário — o que faltava era ELE aparecer na lista: Kaique é
+  // `admin` e atende cliente, então filtrar só por papel = vendedor escondia
+  // dele a própria meta. Mesma correção já feita no filtro do painel comercial.
+  const [{ data: perfis, error }, { data: comNegocio }] = await Promise.all([
+    db()
+      .from('toledo_profiles')
+      .select('user_id, nome, ativo, papel')
+      .order('ativo', { ascending: false })
+      .order('nome'),
+    db().from('toledo_negocios').select('vendedor_id').not('vendedor_id', 'is', null).limit(3000),
+  ])
   if (error) throw new Error(`Erro ao carregar as vendedoras: ${error.message}`)
-  const vendedoras = (perfis ?? []) as unknown as ProfileVendedora[]
+  const temCarteira = new Set((comNegocio ?? []).map((n) => n.vendedor_id as string))
+  const vendedoras = ((perfis ?? []) as unknown as (ProfileVendedora & { papel: string })[]).filter(
+    (v) => v.papel === 'vendedor' || temCarteira.has(v.user_id),
+  ) as unknown as ProfileVendedora[]
   const ids = vendedoras.map((v) => v.user_id)
 
   // Config + catálogo de cadências (um por vendedora / catálogo pequeno).
@@ -78,7 +89,7 @@ export default async function VendedorasPage({
 
       {vendedoras.length === 0 ? (
         <Card>
-          <Vazio msg="Nenhuma vendedora ainda. Crie o acesso em Equipe (papel Vendedor) e volte aqui para configurar metas e carteira." />
+          <Vazio msg="Ninguém com carteira ainda. Crie o acesso em Equipe (papel Vendedor) — ou atribua um lead a alguém — e volte aqui para configurar metas e alçada." />
         </Card>
       ) : (
         <Tabela>
