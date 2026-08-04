@@ -7,7 +7,17 @@ import { ListaPedidos } from '@/app/painel/pedidos/lista'
 export default async function PedidosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; origem?: string; ok?: string; erro?: string }>
+  searchParams: Promise<{
+    q?: string
+    status?: string
+    origem?: string
+    ok?: string
+    erro?: string
+    periodo?: string
+    de?: string
+    ate?: string
+    vendedora?: string
+  }>
 }) {
   return <ListaPedidos modo="PEDIDO" sp={await searchParams} />
 }

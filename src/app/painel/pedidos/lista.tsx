@@ -23,6 +23,10 @@ import { comprimentoTotal } from '@/domain/area'
 import { filtrarClientes } from '@/domain/busca-cliente'
 import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { escopoCarteira } from '@/domain/carteira'
+import { intervaloPeriodo } from '@/domain/dashboard'
+import { hojeSP } from '@/domain/kanban'
+import { FiltroPeriodoPills } from '@/components/filtro-periodo'
+import { FiltroVendedora as FiltroVendedoraLista } from '@/app/painel/dashboards/filtro-vendedora'
 
 export type ModoLista = 'ORCAMENTO' | 'PEDIDO'
 
@@ -78,7 +82,17 @@ export async function ListaPedidos({
   sp,
 }: {
   modo: ModoLista
-  sp: { q?: string; status?: string; origem?: string; ok?: string; erro?: string }
+  sp: {
+    q?: string
+    status?: string
+    origem?: string
+    ok?: string
+    erro?: string
+    periodo?: string
+    de?: string
+    ate?: string
+    vendedora?: string
+  }
 }) {
   const { perfil } = await guardLeituraPedidos()
   const copy = COPY[modo]
@@ -103,6 +117,20 @@ export async function ListaPedidos({
   const escopo = escopoCarteira(perfil)
   if (escopo) query = query.eq('vendedor_id', escopo)
 
+  // PERÍODO (Rodrigo, 04/08/2026) — recorta pela data que a coluna da lista já
+  // mostra: liberação no caso de PEDIDO, criação no caso de ORÇAMENTO. Filtrar
+  // por outra data faria a linha sumir sem o número da tela explicar por quê.
+  const range = intervaloPeriodo(sp.periodo ?? 'tudo', hojeSP(), sp.de, sp.ate)
+  const campoData = modo === 'PEDIDO' ? 'liberado_em' : 'criado_em'
+  if (range.tipo !== 'tudo') {
+    query = query.gte(campoData, `${range.inicio}T00:00:00-03:00`).lt(campoData, `${range.fim}T00:00:00-03:00`)
+  }
+
+  // VENDEDORA — só a gestão escolhe; a vendedora já está presa à própria
+  // carteira pela linha acima, e o `escopo` vence o parâmetro da URL.
+  const filtroVendedora = !escopo && sp.vendedora?.trim() ? sp.vendedora.trim() : null
+  if (filtroVendedora) query = query.eq('vendedor_id', filtroVendedora)
+
   if (status) query = query.eq('status_pagamento', status)
   if (origem) query = query.eq('origem', origem)
 
@@ -125,6 +153,14 @@ export async function ListaPedidos({
       query = query.eq('id', '00000000-0000-0000-0000-000000000000')
     }
   }
+
+  // Vendedoras do filtro — só a gestão vê o select, então só ela paga a query.
+  const vendedoras = escopo
+    ? []
+    : (((await db().from('toledo_profiles').select('user_id, nome').eq('ativo', true).order('nome')).data ?? []) as {
+        user_id: string
+        nome: string
+      }[])
 
   const { data: pedidosData } = await query
   const pedidos = (pedidosData ?? []) as unknown as PedidoLinha[]
@@ -193,6 +229,13 @@ export async function ListaPedidos({
 
       {sp.ok && <Card className="p-3 mb-4 border-green-300 bg-green-50 text-sm text-green-800">{sp.ok}</Card>}
       {sp.erro && <Card className="p-3 mb-4 border-red-300 bg-red-50 text-sm text-red-800">{sp.erro}</Card>}
+
+      <Card className="mb-4 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <FiltroPeriodoPills intervaloRotulo={range.tipo === 'tudo' ? undefined : range.rotulo} />
+          {!escopo && <FiltroVendedoraLista vendedoras={vendedoras} />}
+        </div>
+      </Card>
 
       <FiltrosLista base={copy.base} inicial={{ q, status, origem }} />
 

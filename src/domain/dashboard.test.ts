@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { intervaloMesAtual, pct, somar, contarPor, intervaloPeriodo, dentroDoIntervalo } from './dashboard'
+import { intervaloMesAtual, pct, somar, contarPor, intervaloPeriodo, dentroDoIntervalo, PERIODOS } from './dashboard'
 
 describe('intervaloMesAtual', () => {
   it('mês normal', () => {
@@ -66,5 +66,48 @@ describe('dentroDoIntervalo', () => {
     expect(dentroDoIntervalo('2026-08-01', r)).toBe(false)
     expect(dentroDoIntervalo('2026-06-30', r)).toBe(false)
     expect(dentroDoIntervalo(null, r)).toBe(false)
+  })
+})
+
+describe('presets de período (Rodrigo, 04/08/2026)', () => {
+  const HOJE = '2026-08-04'
+
+  it('7d, 30d e 90d incluem HOJE e contam para trás', () => {
+    // Janela de 7 dias = hoje + 6 anteriores. Sem o -1 seriam 8 dias.
+    expect(intervaloPeriodo('7d', HOJE).inicio).toBe('2026-07-29')
+    expect(intervaloPeriodo('30d', HOJE).inicio).toBe('2026-07-06')
+    expect(intervaloPeriodo('90d', HOJE).inicio).toBe('2026-05-07')
+    // `fim` é EXCLUSIVO: precisa ser amanhã para hoje entrar.
+    expect(intervaloPeriodo('7d', HOJE).fim).toBe('2026-08-05')
+  })
+
+  it('YTD é o ano CORRENTE, não 12 meses', () => {
+    const r = intervaloPeriodo('ytd', HOJE)
+    expect(r.inicio).toBe('2026-01-01')
+    expect(r.rotulo).toBe('Ano de 2026')
+  })
+
+  it('12M anda um ano para trás — diferente de YTD', () => {
+    expect(intervaloPeriodo('12m', HOJE).inicio).toBe('2025-08-05')
+    expect(intervaloPeriodo('12m', HOJE).inicio).not.toBe(intervaloPeriodo('ytd', HOJE).inicio)
+  })
+
+  it('TUDO pega qualquer registro, e mantém rótulo e tipo', () => {
+    const r = intervaloPeriodo('tudo', HOJE)
+    expect(dentroDoIntervalo('2019-03-01', r)).toBe(true)
+    expect(dentroDoIntervalo(HOJE, r)).toBe(true)
+    expect(r.tipo).toBe('tudo')
+  })
+
+  it('tipo desconhecido cai em 30d — filtro nunca fica sem intervalo', () => {
+    expect(intervaloPeriodo('xpto', HOJE).tipo).toBe('30d')
+  })
+
+  it('todo preset da barra devolve um intervalo válido', () => {
+    for (const p of PERIODOS) {
+      const r = intervaloPeriodo(p.valor, HOJE, '2026-01-01', '2026-02-01')
+      expect(r.inicio <= r.fim).toBe(true)
+      expect(r.rotulo.length).toBeGreaterThan(0)
+    }
   })
 })

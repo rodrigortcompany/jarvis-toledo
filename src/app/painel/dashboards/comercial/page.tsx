@@ -8,7 +8,7 @@ import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/component
 import { BarrasH, FunilAvanco } from '@/components/graficos'
 import { guardArea } from '@/app/painel/dashboards/shared'
 import { avancoFunilComercial, dashboardComercial } from '@/app/painel/dashboards/metricas'
-import { FiltroPeriodo } from '@/app/painel/dashboards/filtro-periodo'
+import { FiltroPeriodoPills } from '@/components/filtro-periodo'
 import { FiltroVendedora, type VendedoraOpcao } from '@/app/painel/dashboards/filtro-vendedora'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
@@ -82,8 +82,8 @@ export default async function DashboardComercialPage({
 
       {/* Filtros: período + vendedora (a vendedora não recebe o segundo) */}
       <Card className="mb-6 p-4">
-        <div className="flex flex-wrap items-end gap-4">
-          <FiltroPeriodo />
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <FiltroPeriodoPills intervaloRotulo={dash.periodoRotulo} />
           {podeFiltrar && <FiltroVendedora vendedoras={vendedoras} />}
         </div>
         <p className="mt-3 text-xs text-gray-400">

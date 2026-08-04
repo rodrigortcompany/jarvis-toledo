@@ -29,12 +29,35 @@ export function pct(parte: number, total: number): number {
 }
 
 // ── Filtro de período ────────────────────────────────────────────────────────
-export type PeriodoTipo = '30d' | 'mes_atual' | 'mes_passado' | 'custom'
+export type PeriodoTipo =
+  | 'mes_atual'
+  | 'mes_passado'
+  | '7d'
+  | '30d'
+  | '90d'
+  | '6m'
+  | 'ytd'
+  | '12m'
+  | 'tudo'
+  | 'custom'
 
+/**
+ * Presets do filtro, na ordem em que aparecem na barra.
+ *
+ * REGRA (Rodrigo, 04/08/2026): mesma régua do print que ele mandou — mês atual,
+ * mês passado, 7d, 30d, 90d, 6M, YTD, 12M, tudo e personalizado. Rótulos curtos
+ * de propósito: a barra tem que caber numa linha.
+ */
 export const PERIODOS: { valor: PeriodoTipo; rotulo: string }[] = [
-  { valor: '30d', rotulo: 'Últimos 30 dias' },
   { valor: 'mes_atual', rotulo: 'Mês atual' },
   { valor: 'mes_passado', rotulo: 'Mês passado' },
+  { valor: '7d', rotulo: '7d' },
+  { valor: '30d', rotulo: '30d' },
+  { valor: '90d', rotulo: '90d' },
+  { valor: '6m', rotulo: '6M' },
+  { valor: 'ytd', rotulo: 'YTD' },
+  { valor: '12m', rotulo: '12M' },
+  { valor: 'tudo', rotulo: 'Tudo' },
   { valor: 'custom', rotulo: 'Personalizado' },
 ]
 
@@ -70,6 +93,30 @@ export function intervaloPeriodo(tipo: string, hojeISO: string, de?: string | nu
     const [ini, atef] = a <= b ? [a, b] : [b, a]
     return { inicio: ini, fim: somarDias(atef, 1), rotulo: `${ini} a ${atef}`, tipo: 'custom' }
   }
+  // Janelas em dias corridos, todas INCLUINDO hoje (por isso -(n-1) e fim+1).
+  const dias: Record<string, { d: number; rotulo: string; tipo: PeriodoTipo }> = {
+    '7d': { d: 7, rotulo: 'Últimos 7 dias', tipo: '7d' },
+    '30d': { d: 30, rotulo: 'Últimos 30 dias', tipo: '30d' },
+    '90d': { d: 90, rotulo: 'Últimos 90 dias', tipo: '90d' },
+    '6m': { d: 182, rotulo: 'Últimos 6 meses', tipo: '6m' },
+    '12m': { d: 365, rotulo: 'Últimos 12 meses', tipo: '12m' },
+  }
+  const j = dias[tipo]
+  if (j) return { inicio: somarDias(hoje, -(j.d - 1)), fim: somarDias(hoje, 1), rotulo: j.rotulo, tipo: j.tipo }
+
+  // YTD — do dia 1º de janeiro até hoje. É o ano CORRENTE, não 12 meses.
+  if (tipo === 'ytd') {
+    const ano = hoje.slice(0, 4)
+    return { inicio: `${ano}-01-01`, fim: somarDias(hoje, 1), rotulo: `Ano de ${ano}`, tipo: 'ytd' }
+  }
+
+  // TUDO — início bem antes de qualquer registro da Toledo. Não usa string vazia
+  // porque as comparações do domínio são lexicográficas: '' passaria a valer
+  // "tudo é depois", mas o rótulo e o tipo se perderiam nas telas.
+  if (tipo === 'tudo') {
+    return { inicio: '1900-01-01', fim: somarDias(hoje, 1), rotulo: 'Todo o período', tipo: 'tudo' }
+  }
+
   // Default: últimos 30 dias (inclui hoje).
   return { inicio: somarDias(hoje, -29), fim: somarDias(hoje, 1), rotulo: 'Últimos 30 dias', tipo: '30d' }
 }
