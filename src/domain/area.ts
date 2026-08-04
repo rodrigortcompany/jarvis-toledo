@@ -11,31 +11,54 @@ export interface Medida {
   pingadeira?: boolean | null
   /** Tamanho da pingadeira em cm — só vale quando `pingadeira` é true. */
   pingadeira_tamanho_cm?: number | null
+  /** REMONTE — também é chapa que sai da bobina, logo também soma (04/08/2026). */
+  remonte?: boolean | null
+  remonte_posicao?: string | null
+  remonte_tamanho_cm?: number | string | null
 }
 
 /**
- * COMPRIMENTO EFETIVO DA CHAPA: telha + pingadeira.
+ * COMPRIMENTO EFETIVO DA CHAPA: telha + pingadeira + remonte.
  *
- * REGRA (Rodrigo, 31/07/2026): "se houver pingadeira, somar o tamanho da telha
- * + pingadeira e então fazer a multiplicação total do valor como se a telha
- * inteira tivesse o comprimento. Ex.: 5 metros de telha + 3 cm de pingadeira =
- * 5,03 metros lineares para soma."
+ * REGRA DA PINGADEIRA (Rodrigo, 31/07/2026): "se houver pingadeira, somar o
+ * tamanho da telha + pingadeira e então fazer a multiplicação total do valor
+ * como se a telha inteira tivesse o comprimento. Ex.: 5 metros de telha + 3 cm
+ * de pingadeira = 5,03 metros lineares para soma."
+ *
+ * REGRA DO REMONTE (Rodrigo, 04/08/2026): "SOMA SIM. Exemplo: telha tem 5
+ * metros, e remonte de 50 cm, valor tem que ser em cima de 5,5 metros."
+ *
+ * As duas somam pelo mesmo motivo: são chapa que sai da bobina. Uma peça com as
+ * duas soma as duas (5 m + 3 cm + 50 cm = 5,53 m).
  *
  * ⚠️ NÃO altera `comprimento_m`. Os dois números têm leitores diferentes: a
- * FOLHA DE PRODUÇÃO imprime "5,00" e "COM PINGADEIRA 3 CM" em campos separados,
- * porque é assim que o operador corta e dobra. Somar dentro do comprimento
- * faria a máquina cortar 5,03 e dobrar mais 3 — telha errada. O efetivo existe
- * só para VALOR e CONSUMO, que é onde a chapa a mais é real.
+ * FOLHA DE PRODUÇÃO imprime "5,00", "COM PINGADEIRA 3 CM" e "REMONTE 50 CM" em
+ * campos separados, porque é assim que o operador corta e dobra. Somar dentro
+ * do comprimento faria a máquina cortar 5,53 e dobrar mais — telha errada. O
+ * efetivo existe só para VALOR e CONSUMO, que é onde a chapa a mais é real.
  *
- * Pingadeira marcada sem tamanho não vira centímetro chutado: soma zero. Chutar
- * aqui seria cobrar do cliente um número que ninguém digitou.
+ * Marcado sem tamanho não vira centímetro chutado: soma zero. Chutar aqui seria
+ * cobrar do cliente um número que ninguém digitou.
  */
 export function comprimentoEfetivoM(m: Medida): number {
   const base = Number(m.comprimento_m)
   if (!Number.isFinite(base) || base <= 0) return 0
-  if (!m.pingadeira) return base
-  const cm = Number(m.pingadeira_tamanho_cm)
-  return Number.isFinite(cm) && cm > 0 ? base + cm / 100 : base
+
+  let total = base
+
+  if (m.pingadeira) {
+    const cm = Number(m.pingadeira_tamanho_cm)
+    if (Number.isFinite(cm) && cm > 0) total += cm / 100
+  }
+
+  // Remonte só conta com a ponta definida — dado quebrado não vira cobrança
+  // (mesma trava de domain/remonte.temRemonte).
+  if (m.remonte && (m.remonte_posicao === 'SUPERIOR' || m.remonte_posicao === 'INFERIOR')) {
+    const cm = Number(m.remonte_tamanho_cm)
+    if (Number.isFinite(cm) && cm > 0) total += cm / 100
+  }
+
+  return total
 }
 
 /**

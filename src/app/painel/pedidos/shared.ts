@@ -467,6 +467,10 @@ export async function prepararItens(
       largura_especial_cm: md.largura_especial_cm,
       pingadeira: md.pingadeira,
       pingadeira_tamanho_cm: md.pingadeira_tamanho_cm ?? null,
+      // Remonte também é chapa da bobina e SOMA (Rodrigo, 04/08/2026).
+      remonte: md.remonte ?? false,
+      remonte_posicao: md.remonte_posicao ?? null,
+      remonte_tamanho_cm: md.remonte_tamanho_cm ?? null,
     }))
     const area = areaItem(medidasParaCalculo, Number(produto.largura_util_m))
 
@@ -831,7 +835,15 @@ export async function gerarOrdensProducao(
           // A pingadeira consome chapa de verdade — entra no metro consumido,
           // igual entra no metro cobrado (domain/area.comprimentoEfetivoM).
           const medidasItem = ((item as {
-            medidas?: { quantidade: number; comprimento_m: number; pingadeira?: boolean; pingadeira_tamanho_cm?: number | null }[]
+            medidas?: {
+              quantidade: number
+              comprimento_m: number
+              pingadeira?: boolean
+              pingadeira_tamanho_cm?: number | null
+              remonte?: boolean
+              remonte_posicao?: string | null
+              remonte_tamanho_cm?: number | null
+            }[]
           }).medidas ?? [])
           const metrosItem = comprimentoTotal(
             medidasItem.map((md) => ({
@@ -839,6 +851,9 @@ export async function gerarOrdensProducao(
               comprimento_m: Number(md.comprimento_m),
               pingadeira: Boolean(md.pingadeira),
               pingadeira_tamanho_cm: md.pingadeira_tamanho_cm != null ? Number(md.pingadeira_tamanho_cm) : null,
+              remonte: Boolean(md.remonte),
+              remonte_posicao: md.remonte_posicao ?? null,
+              remonte_tamanho_cm: md.remonte_tamanho_cm != null ? Number(md.remonte_tamanho_cm) : null,
             })),
           )
           for (const c of consumoTeorico(explodido, metrosItem)) consumo.set(c.material_id, (consumo.get(c.material_id) ?? 0) + c.qtd_por_metro)

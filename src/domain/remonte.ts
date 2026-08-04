@@ -9,12 +9,11 @@
  * Marcar remonte sem dizer a ponta produz uma peça que ninguém sabe fabricar —
  * por isso a validação é dura aqui e no banco (constraint de coerência na 034).
  *
- * ⚠️ O remonte NÃO entra no metro linear cobrado nem na área consumida.
- * A pingadeira soma porque o Rodrigo mandou somar com a conta na mão ("5 m de
- * telha + 3 cm = 5,03 m lineares"). Para o remonte ele descreveu a cascata e o
- * aviso ao PCP — não a conta. Somar por dedução mudaria o preço de todo
- * orçamento com remonte sem ninguém ter pedido (Constitution Art. IV).
- * Se for para somar, é uma linha em `comprimentoEfetivoM` (src/domain/area.ts).
+ * ⚠️ O remonte SOMA ao metro cobrado (Rodrigo, 04/08/2026): "SOMA SIM, exemplo:
+ * telha tem 5 metros, e remonte de 50 cm, valor tem que ser em cima de 5,5
+ * metros." A conta vive em `comprimentoEfetivoM` (src/domain/area.ts), junto com
+ * a da pingadeira — as duas somam pelo mesmo motivo: são chapa que sai da
+ * bobina. Aqui ficam só a cascata, a validação e o rótulo da folha.
  *
  * ⚠️ A pingadeira DO REMONTE é independente da pingadeira DA TELHA. A telha pode
  * ter pingadeira na ponta de baixo e o remonte ter a dele em cima — são dois

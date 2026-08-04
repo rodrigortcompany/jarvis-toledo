@@ -91,25 +91,46 @@ describe('remonte — folha de produção', () => {
   })
 })
 
-describe('remonte — não mexe no dinheiro (decisão registrada, Art. IV)', () => {
+describe('remonte — SOMA ao metro cobrado (Rodrigo, 04/08/2026)', () => {
   const base = { quantidade: 10, comprimento_m: 5, largura_especial_cm: null, pingadeira: false }
 
-  it('comprimento efetivo ignora o remonte', () => {
-    const semRemonte = comprimentoEfetivoM(base)
-    const comRemonte = comprimentoEfetivoM({ ...base, remonte: true, remonte_posicao: 'SUPERIOR', remonte_tamanho_cm: 20 } as typeof base)
-    expect(comRemonte).toBe(semRemonte)
-    expect(comRemonte).toBe(5)
+  it('o exemplo do Rodrigo: telha de 5 m + remonte de 50 cm = 5,50 m', () => {
+    // "SOMA SIM, exemplo: telha tem 5 metros, e remonte de 50 cm, valor tem que
+    // ser em cima de 5,5 metros."
+    const m = { ...base, remonte: true, remonte_posicao: 'SUPERIOR', remonte_tamanho_cm: 50 }
+    expect(comprimentoEfetivoM(m)).toBeCloseTo(5.5, 10)
+    expect(comprimentoTotal([m])).toBeCloseTo(55, 10)
   })
 
-  it('metro linear e área do item não mudam com remonte', () => {
-    const comRemonte = { ...base, remonte: true, remonte_posicao: 'INFERIOR', remonte_tamanho_cm: 20 } as typeof base
-    expect(comprimentoTotal([comRemonte])).toBe(comprimentoTotal([base]))
-    expect(areaMedida(comRemonte, 1)).toBe(areaMedida(base, 1))
+  it('pingadeira e remonte somam JUNTOS — as duas são chapa da bobina', () => {
+    const m = {
+      ...base,
+      pingadeira: true,
+      pingadeira_tamanho_cm: 3,
+      remonte: true,
+      remonte_posicao: 'INFERIOR',
+      remonte_tamanho_cm: 50,
+    }
+    expect(comprimentoEfetivoM(m)).toBeCloseTo(5.53, 10)
   })
 
-  it('a pingadeira DA TELHA continua somando, independente do remonte', () => {
-    // Guarda contra alguém "limpar" a lógica e derrubar a regra do Rodrigo junto.
-    const comPingadeira = { ...base, pingadeira: true, pingadeira_tamanho_cm: 3, remonte: true, remonte_posicao: 'SUPERIOR' } as typeof base
-    expect(comprimentoEfetivoM(comPingadeira)).toBeCloseTo(5.03, 10)
+  it('a área também cresce: é chapa a mais de verdade', () => {
+    const m = { ...base, remonte: true, remonte_posicao: 'SUPERIOR', remonte_tamanho_cm: 50 }
+    expect(areaMedida(m, 1)).toBeCloseTo(55, 10)
+    expect(areaMedida(base, 1)).toBeCloseTo(50, 10)
+  })
+
+  it('remonte SEM tamanho não vira centímetro chutado', () => {
+    const m = { ...base, remonte: true, remonte_posicao: 'SUPERIOR', remonte_tamanho_cm: null }
+    expect(comprimentoEfetivoM(m)).toBe(5)
+  })
+
+  it('remonte sem POSIÇÃO não cobra — dado quebrado não vira cobrança', () => {
+    const m = { ...base, remonte: true, remonte_posicao: null, remonte_tamanho_cm: 50 }
+    expect(comprimentoEfetivoM(m)).toBe(5)
+  })
+
+  it('sem remonte, nada muda', () => {
+    expect(comprimentoEfetivoM(base)).toBe(5)
   })
 })

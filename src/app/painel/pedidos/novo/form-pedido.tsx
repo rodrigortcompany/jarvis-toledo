@@ -197,6 +197,9 @@ export function FormPedido({
           // tem que mostrar o mesmo total que o servidor vai gravar.
           pingadeira: m.pingadeira === 'COM',
           pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+          // O remonte soma ao metro cobrado — o preview TEM que mostrar o mesmo
+          // total que o servidor grava (preview que mente já custou caro aqui).
+          ...remonteDaMedida(m),
         })
         telhas += q
       }
@@ -553,6 +556,7 @@ export function FormPedido({
                     largura_especial_cm: null,
                     pingadeira: m.pingadeira === 'COM',
                     pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+                    ...remonteDaMedida(m),
                   }
                   const areaLinha =
                     q != null && q > 0 && comp != null && comp > 0 && produto
