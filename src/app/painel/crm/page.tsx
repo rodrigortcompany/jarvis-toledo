@@ -8,6 +8,7 @@
 import Link from 'next/link'
 import { db, fmtNum } from '@/lib/data'
 import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
+import { colunasDoBoard, type EtapaConfig } from '@/domain/etapas-funil'
 import {
   agruparFunil,
   situacaoLiberacao,
@@ -92,6 +93,16 @@ export default async function CrmPage({
   // Início do mês no fuso da fábrica (para os KPIs de resultado).
   const mesInicioISO = `${hoje.slice(0, 8)}01T00:00:00-03:00`
 
+  // ETAPAS CONFIGURADAS (migration 038) — ordem, nome e quais entram no board
+  // vêm da tabela, não mais de um array no código. É o que faz a tela de Etapas
+  // do funil ter efeito aqui.
+  const { data: etapasData } = await db().from('toledo_etapas_funil').select('*').order('ordem')
+  const etapasCfg = (etapasData ?? []) as EtapaConfig[]
+  const colunasCfg = colunasDoBoard(etapasCfg)
+  // Fallback para o padrão do código enquanto a tabela não tiver linhas — o
+  // funil nunca pode aparecer sem colunas.
+  const chavesBoard = colunasCfg.length > 0 ? colunasCfg.map((c) => c.chave) : [...COLUNAS_FUNIL]
+
   // ── Board (negócios nas colunas ativas do funil) ──
   let qBoard = db()
     .from('toledo_negocios')
@@ -100,7 +111,7 @@ export default async function CrmPage({
        cliente:cliente_id(nome, telefones),
        vendedor:vendedor_id(nome)`,
     )
-    .in('etapa', COLUNAS_FUNIL)
+    .in('etapa', chavesBoard)
     .order('atualizado_em', { ascending: false })
   if (filtroVendedor) qBoard = qBoard.eq('vendedor_id', filtroVendedor)
   if (filtroFunil) qBoard = qBoard.eq('tipo_funil', filtroFunil)
@@ -233,7 +244,11 @@ export default async function CrmPage({
   // Filtro da tag de liberação (mapa mental 1.2): "o vendedor quer ver os que
   // estão aguardando liberação pra cobrar o financeiro pra liberar logo".
   const filtroLiberacao = sp.liberacao === 'AGUARDANDO' || sp.liberacao === 'LIBERADO' ? sp.liberacao : null
-  const colunas = agruparFunil(filtrarPorLiberacao(cardsFiltrados, filtroLiberacao), hoje)
+  const colunas = agruparFunil(
+    filtrarPorLiberacao(cardsFiltrados, filtroLiberacao),
+    hoje,
+    colunasCfg.map((c) => ({ chave: c.chave, rotulo: c.rotulo, cor: c.cor })),
+  )
 
   const vendedoras: VendedoraRow[] = ((rVendedoras.data ?? []) as unknown as VendedoraRow[]).map((v) => ({
     user_id: v.user_id,

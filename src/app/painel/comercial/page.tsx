@@ -25,6 +25,11 @@ export default async function ComercialPage() {
       titulo: 'Cadências de follow-up',
       sub: 'Sequências de tarefas que disparam automaticamente na entrada de um lead',
     },
+    {
+      href: '/painel/comercial/etapas',
+      titulo: 'Etapas do funil',
+      sub: 'Ordem das colunas, nome de cada etapa e desativação com destino dos leads',
+    },
   ]
 
   return (

@@ -242,16 +242,32 @@ export interface ColunaFunil {
   cards: CardNegocio[]
 }
 
-/** Agrupa negócios nas colunas do board, ordenando por mais parado no topo. */
-export function agruparFunil(cards: CardNegocio[], hoje: string): ColunaFunil[] {
-  return COLUNAS_FUNIL.map((etapa) => {
+/**
+ * Agrupa negócios nas colunas do board, ordenando por mais parado no topo.
+ *
+ * `colunas` vem de toledo_etapas_funil (migration 038) — é o que faz a ordem e
+ * o nome configurados na tela de Etapas valerem no funil. Sem ele, cai no
+ * padrão do código, que é o comportamento de antes de as etapas virarem dado.
+ */
+export function agruparFunil(
+  cards: CardNegocio[],
+  hoje: string,
+  colunas?: { chave: string; rotulo: string; cor: string }[],
+): ColunaFunil[] {
+  const usar: { chave: string; rotulo: string; cor: string }[] =
+    colunas && colunas.length > 0
+      ? colunas
+      : COLUNAS_FUNIL.map((c) => ({ chave: c, rotulo: rotuloEtapa(c), cor: corEtapa(c) }))
+
+  return usar.map((col) => {
+    const etapa = col.chave as EtapaFunil
     const daColuna = cards
       .filter((c) => c.etapa === etapa)
       .sort((a, b) => diasParado(b.atualizadoISO, hoje) - diasParado(a.atualizadoISO, hoje))
     return {
       etapa,
-      rotulo: rotuloEtapa(etapa),
-      cor: corEtapa(etapa),
+      rotulo: col.rotulo,
+      cor: col.cor as VarianteCor,
       n: daColuna.length,
       valor: Math.round(daColuna.reduce((s, c) => s + (c.valorEstimado ?? 0), 0) * 100) / 100,
       cards: daColuna,
