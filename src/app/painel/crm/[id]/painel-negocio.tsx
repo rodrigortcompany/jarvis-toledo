@@ -993,8 +993,16 @@ function FormProduto({
   // R$ 0,00. A matriz tem "Natural 0,40" / "Natural 0,50" com preço próprio.
   // Aqui o vazio é RESOLVIDO para a cor natural disponível, que é o que o
   // rótulo promete.
+  // ⚠️ O TIPO VEM DO PRODUTO, não do state.
+  //
+  // `tipoTelha` só é preenchido no onChange de escolher produto; se o form for
+  // remontado (ou o produto vier pré-selecionado), o state fica vazio e a
+  // cascata perde o filtro — foi assim que a Telha Termoacústica Forro, que só
+  // existe em TM40/980, oferecia as SEIS máquinas (Rodrigo, 04/08/2026).
+  const tipoEfetivo = itemEscolhido?.matrizTipo ?? tipoTelha ?? ''
+
   const casc0 = opcoesCascata(matriz, {
-    tipo: tipoTelha || null,
+    tipo: tipoEfetivo || null,
     maquina: maquina || null,
     espessura_mm: espessura ? Number(espessura) : null,
     cor_interna: null,
@@ -1005,14 +1013,14 @@ function FormProduto({
   const corExternaEfetiva = corExterna || naturalDe(casc0.coresExternas)
 
   const selecao = {
-    tipo: tipoTelha || null,
+    tipo: tipoEfetivo || null,
     maquina: maquina || null,
     espessura_mm: espessura ? Number(espessura) : null,
     cor_interna: corInternaEfetiva,
     cor_externa: corExternaEfetiva,
   }
   const casc = opcoesCascata(matriz, selecao)
-  const usaEspessura = exigeEspessura(matriz, tipoTelha || null)
+  const usaEspessura = exigeEspessura(matriz, tipoEfetivo || null)
 
   // CHAPA ÚNICA — telha SIMPLES é uma chapa só: pinta um lado OU o outro, nunca
   // os dois (Rodrigo, 04/08/2026: "quando telha SIMPLES só pode ter pintura
@@ -1023,7 +1031,7 @@ function FormProduto({
   // telha simples traz cor interna e externa ao mesmo tempo. Assim, se o Kaique
   // cadastrar um tipo novo com a mesma característica, a trava já vale.
   const linhasDoTipo = matriz.filter(
-    (l) => (!tipoTelha || l.tipo === tipoTelha) && (!maquina || l.maquina === maquina),
+    (l) => (!tipoEfetivo || l.tipo === tipoEfetivo) && (!maquina || l.maquina === maquina),
   )
   const chapaUnica = linhasDoTipo.length > 0 && !linhasDoTipo.some((l) => l.cor_interna && l.cor_externa)
   const pintouInterna = chapaUnica && corInterna !== ''
@@ -1136,8 +1144,10 @@ function FormProduto({
             <option value="">Escolha um produto…</option>
             {catalogo.map((c) => (
               <option key={c.id} value={c.id}>
+                {/* Sem o "— sem preço": o preço não vem mais do produto e sim
+                    da matriz, resolvido pela cascata logo abaixo. O aviso dizia
+                    que o produto não tinha preço quando ele tem. */}
                 {c.nome}
-                {c.precoM2 != null ? ` — ${reais(c.precoM2)}/m` : ' — sem preço'}
               </option>
             ))}
             <option value={ITEM_LIVRE}>Item livre (fora do catálogo)</option>
@@ -1185,7 +1195,7 @@ function FormProduto({
                 {/* Lê do PRODUTO, não do state: o state só é preenchido no
                     onChange, então ao reabrir o form o texto saía sozinho,
                     como um travessão órfão. */}
-                <strong className="text-verde-escuro">{rotuloTipoTelha(itemEscolhido?.matrizTipo ?? tipoTelha)}</strong>{' '}
+                <strong className="text-verde-escuro">{rotuloTipoTelha(tipoEfetivo)}</strong>{' '}
                 <span className="text-gray-400">— definido pelo produto</span>
               </p>
               <label className="block">
