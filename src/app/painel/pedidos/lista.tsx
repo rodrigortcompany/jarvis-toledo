@@ -18,7 +18,8 @@ import { Badge, Card, Tabela, Td, Th, Vazio, PageHeader } from '@/components/ui'
 import { fmtDataSo, guardLeituraPedidos, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { FiltrosLista } from '@/app/painel/pedidos/filtros-lista'
 import { filtrarClientes } from '@/domain/busca-cliente'
-import { rotuloDocumento } from '@/domain/numeracao'
+import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
+import { escopoCarteira } from '@/domain/carteira'
 
 export type ModoLista = 'ORCAMENTO' | 'PEDIDO'
 
@@ -68,7 +69,7 @@ export async function ListaPedidos({
   modo: ModoLista
   sp: { q?: string; status?: string; origem?: string; ok?: string; erro?: string }
 }) {
-  await guardLeituraPedidos()
+  const { perfil } = await guardLeituraPedidos()
   const copy = COPY[modo]
   const q = (sp.q ?? '').trim()
   const status = ['PENDENTE', 'PARCIAL', 'PAGO'].includes(sp.status ?? '') ? sp.status! : ''
@@ -84,6 +85,12 @@ export async function ListaPedidos({
 
   // O corte que separa as duas abas.
   query = modo === 'PEDIDO' ? query.not('liberado_em', 'is', null) : query.is('liberado_em', null)
+
+  // CARTEIRA: vendedora só lista o que é dela (Rodrigo, 04/08/2026). O filtro é
+  // no BANCO, não na renderização — esconder no JSX deixaria os dados chegarem
+  // ao navegador e a contagem do rodapé continuaria denunciando o resto.
+  const escopo = escopoCarteira(perfil)
+  if (escopo) query = query.eq('vendedor_id', escopo)
 
   if (status) query = query.eq('status_pagamento', status)
   if (origem) query = query.eq('origem', origem)
@@ -189,7 +196,9 @@ export async function ListaPedidos({
               return (
                 <tr key={p.id} className="hover:bg-gray-50">
                   <Td className="font-bold whitespace-nowrap">
-                    <Link href={`/painel/pedidos/${p.id}`} className="text-verde hover:underline">
+                    {/* ORC abre em /painel/orcamentos, PEDIDO em /painel/pedidos:
+                        a rota segue o que o documento é (domain/numeracao). */}
+                    <Link href={hrefDocumento(p)} className="text-verde hover:underline">
                       {/* ORC até liberar, PEDIDO depois — mesmo número (domain/numeracao). */}
                       {rotuloDocumento(p)}
                     </Link>

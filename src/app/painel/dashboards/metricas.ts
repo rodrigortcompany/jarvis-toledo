@@ -40,13 +40,27 @@ const ETAPAS_ORDEM = ETAPAS.map((e) => e.valor)
 const ROTULO_ETAPA: Record<string, string> = Object.fromEntries(ETAPAS.map((e) => [e.valor, e.rotulo]))
 const TOM_ETAPA: Record<string, PontoGrafico['tom']> = Object.fromEntries(ETAPAS.map((e) => [e.rotulo, e.v]))
 
-export async function dashboardComercial(range?: Intervalo): Promise<DashComercial> {
+/**
+ * @param vendedorId Recorta o painel na carteira de UMA vendedora. `null` = time
+ *   inteiro (só a gestão escolhe isso — ver dashboards/comercial/page.tsx).
+ */
+export async function dashboardComercial(range?: Intervalo, vendedorId?: string | null): Promise<DashComercial> {
   const r = range ?? periodoPadrao()
   const hoje = hojeSP()
 
+  let qNeg = db().from('toledo_negocios').select('id, etapa, valor_estimado, ganho_em, perdido_em').limit(3000)
+  if (vendedorId) qNeg = qNeg.eq('vendedor_id', vendedorId)
+
   const [{ data: negs }, { data: tars }] = await Promise.all([
-    db().from('toledo_negocios').select('etapa, valor_estimado, ganho_em, perdido_em').limit(3000),
-    db().from('toledo_atividades_crm').select('data_tarefa').eq('tipo', 'TAREFA').eq('concluida', false).limit(3000),
+    qNeg,
+    // Tarefa não tem vendedor próprio: ela é da vendedora DO NEGÓCIO. Por isso
+    // vem o negocio_id e o recorte acontece logo abaixo, contra a carteira.
+    db()
+      .from('toledo_atividades_crm')
+      .select('data_tarefa, negocio_id')
+      .eq('tipo', 'TAREFA')
+      .eq('concluida', false)
+      .limit(3000),
   ])
   const negocios = negs ?? []
 
@@ -70,7 +84,9 @@ export async function dashboardComercial(range?: Intervalo): Promise<DashComerci
 
   let atrasadas = 0
   let hojeT = 0
+  const idsDaCarteira = vendedorId ? new Set(negocios.map((n) => n.id as string)) : null
   for (const t of tars ?? []) {
+    if (idsDaCarteira && !idsDaCarteira.has(t.negocio_id as string)) continue
     const s = statusTarefa(t.data_tarefa, hoje)
     if (s === 'ATRASADA') atrasadas++
     else if (s === 'HOJE') hojeT++
@@ -240,18 +256,21 @@ export async function dashboardEstoque(): Promise<DashEstoque> {
  * O histórico vem de `toledo_eventos_status` — sem ele, quem PERDEU não teria
  * como dizer em que etapa a venda morreu (a etapa atual só diz "PERDIDO").
  */
-export async function avancoFunilComercial(range?: Intervalo): Promise<AvancoFunil> {
+export async function avancoFunilComercial(range?: Intervalo, vendedorId?: string | null): Promise<AvancoFunil> {
   const r = range ?? periodoPadrao()
   // `criado_em` é timestamp; o fim do intervalo é um dia, então compara com o
   // dia seguinte pra não perder quem entrou no último dia depois das 00:00.
   const fimExclusivo = `${r.fim}T23:59:59.999-03:00`
 
-  const { data: negs } = await db()
+  let q = db()
     .from('toledo_negocios')
     .select('id, etapa')
     .gte('criado_em', `${r.inicio}T00:00:00-03:00`)
     .lte('criado_em', fimExclusivo)
     .limit(5000)
+  if (vendedorId) q = q.eq('vendedor_id', vendedorId)
+
+  const { data: negs } = await q
 
   const negocios = (negs ?? []) as { id: string; etapa: string }[]
   if (negocios.length === 0) return avancoFunil([], [])

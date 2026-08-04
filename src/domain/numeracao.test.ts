@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { rotuloDocumento, numeroComAno, tipoDocumento, palavraDocumento } from './numeracao'
+import { rotuloDocumento, numeroComAno, tipoDocumento, palavraDocumento, hrefDocumento } from './numeracao'
+
+describe('hrefDocumento — a rota diz o que o documento é', () => {
+  it('orçamento abre em /painel/orcamentos', () => {
+    // Bug do Rodrigo (04/08/2026): clicar no ORC abria em Pedidos, acendia a aba
+    // errada no menu e o "Voltar" caía na lista onde ele nem aparece.
+    expect(hrefDocumento({ id: 'abc', numero: 10001, liberado_em: null })).toBe('/painel/orcamentos/abc')
+  })
+
+  it('depois de liberado, o MESMO id abre em /painel/pedidos', () => {
+    expect(hrefDocumento({ id: 'abc', numero: 10001, liberado_em: '2026-08-04T10:00:00Z' })).toBe('/painel/pedidos/abc')
+  })
+})
 
 describe('rotuloDocumento — ORC até liberar, PEDIDO depois', () => {
   it('sem liberação é ORC com o ano', () => {

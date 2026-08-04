@@ -3,26 +3,59 @@
 // Acesso: vendedor, pcp, financeiro (admin sempre passa) via guardArea.
 
 import Link from 'next/link'
-import { fmtNum } from '@/lib/data'
+import { db, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { BarrasH, FunilAvanco } from '@/components/graficos'
 import { guardArea } from '@/app/painel/dashboards/shared'
 import { avancoFunilComercial, dashboardComercial } from '@/app/painel/dashboards/metricas'
 import { FiltroPeriodo } from '@/app/painel/dashboards/filtro-periodo'
+import { FiltroVendedora, type VendedoraOpcao } from '@/app/painel/dashboards/filtro-vendedora'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
+import { escopoCarteira } from '@/domain/carteira'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
+
+/**
+ * Quem aparece no filtro: as vendedoras ativas MAIS qualquer pessoa que já tenha
+ * negócio na mão. O segundo grupo existe porque o Kaique é `admin` e atende
+ * cliente — filtrar só por papel = vendedor esconderia a carteira dele do
+ * próprio filtro que ele usa.
+ */
+async function vendedorasDoFiltro(): Promise<VendedoraOpcao[]> {
+  const [{ data: perfis }, { data: negs }] = await Promise.all([
+    db().from('toledo_profiles').select('user_id, nome, papel').eq('ativo', true).limit(200),
+    db().from('toledo_negocios').select('vendedor_id').not('vendedor_id', 'is', null).limit(3000),
+  ])
+  const comCarteira = new Set((negs ?? []).map((n) => n.vendedor_id as string))
+  return ((perfis ?? []) as { user_id: string; nome: string; papel: string }[])
+    .filter((p) => p.papel === 'vendedor' || comCarteira.has(p.user_id))
+    .map((p) => ({ user_id: p.user_id, nome: p.nome }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+}
 
 export default async function DashboardComercialPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string; de?: string; ate?: string }>
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string; vendedora?: string }>
 }) {
-  await guardArea('vendedor', 'pcp', 'financeiro')
+  const { perfil } = await guardArea('vendedor', 'pcp', 'financeiro')
   const sp = await searchParams
   const range = intervaloPeriodo(sp.periodo ?? '30d', hojeSP(), sp.de, sp.ate)
-  const [dash, avanco] = await Promise.all([dashboardComercial(range), avancoFunilComercial(range)])
+
+  // CARTEIRA: a vendedora vê o painel DELA e só. O escopo vem do perfil e
+  // IGNORA o ?vendedora= da URL — senão bastava editar o endereço para ver o
+  // resultado da colega (Rodrigo, 04/08/2026).
+  const forcado = escopoCarteira(perfil)
+  const vendedorId = forcado ?? (sp.vendedora?.trim() || null)
+  const podeFiltrar = forcado == null
+
+  const [dash, avanco, vendedoras] = await Promise.all([
+    dashboardComercial(range, vendedorId),
+    avancoFunilComercial(range, vendedorId),
+    podeFiltrar ? vendedorasDoFiltro() : Promise.resolve([] as VendedoraOpcao[]),
+  ])
+  const nomeFiltrada = vendedorId ? (vendedoras.find((v) => v.user_id === vendedorId)?.nome ?? null) : null
 
   const totalFunil = dash.funil.reduce((s, e) => s + e.n, 0)
 
@@ -30,7 +63,13 @@ export default async function DashboardComercialPage({
     <div>
       <PageHeader
         titulo="Comercial"
-        sub="Visão do funil de vendas — leads, negociações e fechamento do período"
+        sub={
+          forcado
+            ? 'Seu funil — leads, negociações e fechamento do período'
+            : nomeFiltrada
+              ? `Funil de ${nomeFiltrada} — leads, negociações e fechamento do período`
+              : 'Visão do funil de vendas — leads, negociações e fechamento do período'
+        }
         acoes={
           <Link
             href="/painel/crm"
@@ -41,10 +80,16 @@ export default async function DashboardComercialPage({
         }
       />
 
-      {/* Filtro de período */}
+      {/* Filtros: período + vendedora (a vendedora não recebe o segundo) */}
       <Card className="mb-6 p-4">
-        <FiltroPeriodo />
-        <p className="mt-3 text-xs text-gray-400">Período: {dash.periodoRotulo}</p>
+        <div className="flex flex-wrap items-end gap-4">
+          <FiltroPeriodo />
+          {podeFiltrar && <FiltroVendedora vendedoras={vendedoras} />}
+        </div>
+        <p className="mt-3 text-xs text-gray-400">
+          Período: {dash.periodoRotulo}
+          {podeFiltrar ? ` · ${nomeFiltrada ? `Vendedora: ${nomeFiltrada}` : 'Todas as vendedoras'}` : ' · Sua carteira'}
+        </p>
       </Card>
 
       {/* KPIs da área */}

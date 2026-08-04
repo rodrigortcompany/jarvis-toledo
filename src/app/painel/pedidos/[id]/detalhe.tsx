@@ -1,0 +1,402 @@
+// DETALHE DO DOCUMENTO (orçamento ou pedido) — itens, valores, gate de pagamento
+// (PLANO 2.4) e envio para produção (PLANO 3.4, com override registrado).
+// Leitura ampla; ações (pagamento/produção) via server actions que redirecionam
+// com ?ok/?erro.
+//
+// Vive FORA do page.tsx porque é servido por DUAS rotas — /painel/pedidos/[id] e
+// /painel/orcamentos/[id]. O Next não deixa um page.tsx exportar nada além do
+// default e dos campos que ele conhece, então o componente compartilhado mora
+// aqui e cada page.tsx é só o wrapper que diz de qual rota veio.
+
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { db, fmtData, fmtNum } from '@/lib/data'
+import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
+import { hrefDocumento, rotuloDocumento, tipoDocumento } from '@/domain/numeracao'
+import { podeVerDocumento } from '@/domain/carteira'
+import { BtnSubmit } from '@/components/btn-submit'
+import { definirPrecoItem, enviarParaProducao, liberarPedido, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
+import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
+import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
+import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
+import RegistrarPagamento from '@/app/painel/pedidos/[id]/registrar-pagamento'
+
+interface MedidaRow {
+  quantidade: number
+  comprimento_m: number | string
+  largura_especial_cm: number | string | null
+  pingadeira: boolean
+  ordem: number
+}
+interface ItemRow {
+  id: string
+  cor: string | null
+  isolante_tipo: string | null
+  isolante_espessura_mm: number | string | null
+  pintura_face: string | null
+  pintura_cor: string | null
+  com_filme: boolean
+  observacoes: string | null
+  preco_m2: number | string | null
+  area_m2: number | string
+  produto: { nome: string } | null
+  medidas: MedidaRow[]
+}
+
+function descItem(i: ItemRow): string {
+  const p: string[] = []
+  if (i.cor) p.push(i.cor)
+  if (i.isolante_tipo && i.isolante_espessura_mm != null) p.push(`${i.isolante_tipo} ${i.isolante_espessura_mm} MM`)
+  if (i.pintura_face) p.push(i.pintura_face === 'ELETROSTATICA' ? 'PINTURA ELETROSTÁTICA' : `PINTURA ${i.pintura_face}${i.pintura_cor ? ` ${i.pintura_cor}` : ''}`)
+  if (i.com_filme) p.push('COM FILME')
+  return p.join(' · ')
+}
+
+
+/**
+ * O DETALHE, servido nas DUAS rotas: /painel/pedidos/<id> e /painel/orcamentos/<id>.
+ *
+ * `rota` é onde a pessoa entrou; o que o documento É vem de `liberado_em`. Quando
+ * discordam, a página redireciona para o endereço certo em vez de renderizar —
+ * assim o menu lateral acende a aba certa (ele decide pelo pathname), o "Voltar"
+ * cai na lista onde aquele documento existe, e link antigo de orçamento continua
+ * funcionando depois que ele vira pedido.
+ */
+export async function DetalheDocumento({
+  id,
+  sp,
+  rota,
+}: {
+  id: string
+  sp: { ok?: string; erro?: string }
+  rota: 'PEDIDO' | 'ORCAMENTO'
+}) {
+  const { perfil } = await guardLeituraPedidos()
+
+  const { data: pedido } = await db()
+    .from('toledo_pedidos')
+    .select(
+      `id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em,
+       previsao_entrega, previsao_producao, data_maxima_entrega, data_prevista_pcp, liberado_em,
+       valor_produtos, valor_frete, valor_total, observacoes, vendedor_id,
+       cliente:cliente_id(nome, telefones, cpf_cnpj),
+       endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf, cep),
+       vendedor:vendedor_id(nome),
+       liberado_por`,
+    )
+    .eq('id', id)
+    .maybeSingle()
+  if (!pedido) notFound()
+
+  // CARTEIRA: a vendedora não abre a venda da colega nem digitando o id na URL.
+  // notFound() e não "sem acesso" de propósito — a mensagem de acesso negado
+  // confirmaria que o documento existe (Rodrigo, 04/08/2026).
+  if (!podeVerDocumento(perfil, pedido)) notFound()
+
+  // A rota tem que dizer a verdade sobre o documento.
+  const tipo = tipoDocumento(pedido.liberado_em)
+  if (tipo !== rota) redirect(hrefDocumento({ id, liberado_em: pedido.liberado_em, numero: pedido.numero }))
+
+  // Nome de quem liberou. Query SEPARADA de propósito: `liberado_por` NÃO tem
+  // foreign key para toledo_profiles (só vendedor_id tem), e sem FK o embed do
+  // PostgREST não resolve — ele ERRA a query inteira e a página vira 404.
+  let liberadorNome: string | null = null
+  if (pedido.liberado_por) {
+    const { data: quem } = await db().from('toledo_profiles').select('nome').eq('user_id', pedido.liberado_por).maybeSingle()
+    liberadorNome = (quem?.nome as string | undefined) ?? null
+  }
+
+  const [{ data: itensData }, { data: opsData }, { data: pagData }] = await Promise.all([
+    db()
+      .from('toledo_itens_pedido')
+      .select(
+        `id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, observacoes,
+         preco_m2, area_m2, produto:toledo_produtos(nome),
+         medidas:toledo_medidas(quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem)`,
+      )
+      .eq('pedido_id', id),
+    db().from('toledo_ordens_producao').select('id, status').eq('pedido_id', id),
+    db().from('toledo_pedido_pagamentos').select('id, valor, tipo, data, observacoes, created_at').eq('pedido_id', id).order('created_at'),
+  ])
+  const itens = (itensData ?? []) as unknown as ItemRow[]
+  const ops = (opsData ?? []) as { id: string; status: string }[]
+  const pagamentos = (pagData ?? []) as { id: string; valor: number | string; tipo: string; data: string | null; observacoes: string | null; created_at: string }[]
+  const emProducao = ops.filter((o) => o.status !== 'CANCELADO').length > 0
+
+  const cliente = pedido.cliente as unknown as { nome: string; telefones: string[]; cpf_cnpj: string | null } | null
+  const endereco = pedido.endereco as unknown as { logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null; cep: string | null } | null
+  const vendedor = pedido.vendedor as unknown as { nome: string } | null
+
+  const totalM2 = itens.reduce((a, i) => a + Number(i.area_m2), 0)
+  const totalTelhas = itens.reduce((a, i) => a + i.medidas.reduce((s, m) => s + Number(m.quantidade), 0), 0)
+  const pag = PAGAMENTO_BADGE[pedido.status_pagamento] ?? { label: pedido.status_pagamento, v: 'cinza' as const }
+  const ori = ORIGEM_BADGE[pedido.origem] ?? { label: pedido.origem, v: 'cinza' as const }
+  const pago = pedido.status_pagamento === 'PAGO'
+  const podeAgirPagamento = perfil.papel === 'admin' || perfil.papel === 'financeiro' || perfil.papel === 'pcp'
+  const podeProduzir = perfil.papel === 'admin' || perfil.papel === 'pcp' || perfil.papel === 'financeiro'
+  // Liberação é do financeiro (e do admin — Kaique/Jefferson). PCP NÃO libera:
+  // seria o mesmo setor conferindo o próprio gate (mapa mental 1.2).
+  const podeLiberarPedido = perfil.papel === 'admin' || perfil.papel === 'financeiro'
+
+  const totalPed = Number(pedido.valor_total)
+  const totalPago = somaPagamentos(pagamentos.map((p) => ({ valor: Number(p.valor) })))
+  const pctPago = percentualPago(totalPago, totalPed)
+  const saldo = saldoAReceber(totalPago, totalPed)
+  // Status que o EXTRATO sustenta — comparado ao rótulo gravado logo abaixo.
+  const statusDoExtrato = statusPagamento(totalPago, totalPed)
+
+  const enderecoTxt = endereco
+    ? [endereco.logradouro, endereco.numero && `Nº ${endereco.numero}`, endereco.bairro && `Bairro: ${endereco.bairro}`, [endereco.cep, endereco.cidade].filter(Boolean).join(' - '), endereco.uf].filter(Boolean).join(', ')
+    : null
+
+  return (
+    <>
+      <PageHeader
+        // Antes de liberar é ORÇAMENTO; depois vira PEDIDO. Mesmo registro,
+        // mesmo número — só o nome muda, e o "Voltar" leva à aba certa.
+        titulo={rotuloDocumento(pedido)}
+        sub={cliente?.nome ?? undefined}
+        acoes={
+          <>
+            <Link href={pedido.liberado_em ? '/painel/pedidos' : '/painel/orcamentos'} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+              ← Voltar
+            </Link>
+            <Link href={`/pdf-producao/${pedido.id}`} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+              PDF de Produção
+            </Link>
+          </>
+        }
+      />
+
+      {sp.ok && <Card className="p-3 mb-4 border-green-300 bg-green-50 text-sm text-green-800">{sp.ok}</Card>}
+      {sp.erro && <Card className="p-3 mb-4 border-red-300 bg-red-50 text-sm text-red-800">{sp.erro}</Card>}
+
+      <div className="flex flex-wrap items-center gap-2 mb-5">
+        <Badge v={pag.v}>{pag.label}</Badge>
+        <Badge v={ori.v}>{ori.label}</Badge>
+        {pedido.cliente_retira && <Badge v="roxo">Cliente retira</Badge>}
+        {pedido.prioridade && <Badge v="laranja">Prioridade</Badge>}
+        {emProducao && ops.map((o) => {
+          const b = OP_BADGE[o.status] ?? { label: o.status, v: 'cinza' as const }
+          return <Badge key={o.id} v={b.v}>Produção: {b.label}</Badge>
+        })}
+      </div>
+
+      {/* RÓTULO × EXTRATO — o pedido tem DOIS jeitos de dizer "pago": o campo
+          status_pagamento (que o financeiro marca à mão) e o ledger de
+          recebimentos, que é a fonte da verdade do dinheiro. Quando os dois
+          discordam, a tela mostrava "PAGO" ao lado de um saldo cheio e cada
+          pessoa acreditava num. Achado conferindo os cálculos contra o banco:
+          4 pedidos marcados PAGO sem um centavo lançado. Denunciar é melhor
+          que escolher em silêncio qual dos dois exibir. */}
+      {statusDoExtrato !== pedido.status_pagamento && (
+        <Card className="p-3 mb-5 border-amber-300 bg-amber-50 text-sm text-amber-900">
+          ⚠️ <strong>O rótulo e o extrato discordam.</strong> O pedido está marcado como{' '}
+          <strong>{pag.label}</strong>, mas pelos recebimentos lançados ele é <strong>{statusDoExtrato}</strong>
+          {saldo > 0 ? ` — ainda faltam R$ ${fmtNum(saldo)}` : ''}. Quem manda no financeiro é o extrato; corrija o
+          rótulo ou lance o recebimento que falta.
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <Card className="p-4 lg:col-span-2">
+          <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-gray-500">Cliente / Entrega</h2>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <div><dt className="text-gray-400">Cliente</dt><dd className="font-medium">{cliente?.nome ?? '—'}</dd></div>
+            <div><dt className="text-gray-400">Telefone</dt><dd>{cliente?.telefones?.[0] ?? '—'}</dd></div>
+            <div><dt className="text-gray-400">Vendedor</dt><dd>{vendedor?.nome ?? '—'}</dd></div>
+            <div><dt className="text-gray-400">Previsão de entrega</dt><dd>{fmtDataSo(pedido.previsao_entrega)}</dd></div>
+            <div className="col-span-2"><dt className="text-gray-400">Endereço</dt><dd>{pedido.cliente_retira ? 'Cliente retira na fábrica' : enderecoTxt ?? '—'}</dd></div>
+            {pedido.observacoes && <div className="col-span-2"><dt className="text-gray-400">Observações</dt><dd>{pedido.observacoes}</dd></div>}
+          </dl>
+        </Card>
+        <Card className="p-4">
+          <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-gray-500">Valores</h2>
+          <dl className="text-sm space-y-1.5">
+            <div className="flex justify-between"><dt className="text-gray-400">Produtos</dt><dd>R$ {fmtNum(Number(pedido.valor_produtos))}</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-400">Frete</dt><dd>R$ {fmtNum(Number(pedido.valor_frete))}</dd></div>
+            <div className="flex justify-between border-t border-gray-100 pt-1.5 font-bold"><dt>Total</dt><dd>R$ {fmtNum(Number(pedido.valor_total))}</dd></div>
+            <div className="flex justify-between pt-2"><dt className="text-gray-400">Área total</dt><dd className="font-semibold">{fmtNum(totalM2)} m²</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-400">Telhas</dt><dd>{fmtNum(totalTelhas, 0)}</dd></div>
+          </dl>
+        </Card>
+      </div>
+
+      <Card className="mb-6 overflow-hidden">
+        <h2 className="font-semibold p-4 pb-0 text-sm uppercase tracking-wide text-gray-500">Itens</h2>
+        <Tabela className="border-0 rounded-none mt-2">
+          <thead>
+            <tr><Th>Produto</Th><Th>Especificação</Th><Th>Medidas</Th><Th className="text-right">m²</Th><Th className="text-right">R$/m²</Th></tr>
+          </thead>
+          <tbody>
+            {itens.map((i) => (
+              <tr key={i.id} className="align-top">
+                <Td className="font-medium">{i.produto?.nome ?? '—'}</Td>
+                <Td className="text-gray-600">{descItem(i) || '—'}</Td>
+                <Td>
+                  <ul className="space-y-0.5">
+                    {[...i.medidas].sort((a, b) => a.ordem - b.ordem).map((m, k) => (
+                      <li key={k} className={m.pingadeira ? 'text-green-700' : 'text-red-700'}>
+                        {String(m.quantidade).padStart(2, '0')} × {fmtNum(Number(m.comprimento_m))}
+                        {m.largura_especial_cm != null ? ` (de ${m.largura_especial_cm} cm)` : ''} {m.pingadeira ? 'COM' : 'SEM'} PINGADEIRA
+                      </li>
+                    ))}
+                  </ul>
+                </Td>
+                <Td className="text-right font-semibold">{fmtNum(Number(i.area_m2))}</Td>
+                {/* Preço em branco = pedido preso: com valor 0 ele nunca fica
+                    PAGO e não fecha no financeiro. Deixa completar aqui em vez
+                    de obrigar a refazer o pedido. */}
+                <Td className="text-right text-gray-500">
+                  {i.preco_m2 != null && Number(i.preco_m2) > 0 ? (
+                    fmtNum(Number(i.preco_m2))
+                  ) : podeAgirPagamento ? (
+                    <form action={definirPrecoItem} className="flex items-center justify-end gap-1">
+                      <input type="hidden" name="pedido_id" value={pedido.id} />
+                      <input type="hidden" name="item_id" value={i.id} />
+                      <input
+                        name="preco_metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        placeholder="R$/m"
+                        className="w-24 rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-right text-sm focus:border-verde focus:outline-none"
+                      />
+                      <BtnSubmit variante="primario" className="px-2 py-1 text-xs">
+                        Definir
+                      </BtnSubmit>
+                    </form>
+                  ) : (
+                    <span className="font-semibold text-amber-700">sem preço</span>
+                  )}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Tabela>
+      </Card>
+
+      {/* AÇÕES: pagamento (gate) + produção */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="p-4">
+          <h2 className="font-semibold mb-2">Pagamento</h2>
+
+          {/* Resumo: total · pago (%) · saldo a receber */}
+          <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+              <span className="text-gray-500">Total <b className="text-grafite">R$ {fmtNum(totalPed)}</b></span>
+              <span className="text-gray-500">Pago <b className="text-verde-escuro">R$ {fmtNum(totalPago)}</b> · {fmtNum(pctPago, 0)}%</span>
+              <span className="text-gray-500">Saldo <b className={saldo > 0 ? 'text-amber-700' : 'text-verde-escuro'}>R$ {fmtNum(saldo)}</b></span>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
+              <div className="h-full rounded-full bg-verde transition-all" style={{ width: `${pctPago}%` }} />
+            </div>
+          </div>
+
+          {/* Pagamentos registrados */}
+          {pagamentos.length > 0 && (
+            <ul className="mb-3 divide-y divide-gray-100 text-sm">
+              {pagamentos.map((p) => (
+                <li key={p.id} className="flex items-center justify-between py-1.5">
+                  <span className="text-gray-600">
+                    {p.tipo === 'ENTRADA' ? 'Entrada' : 'Parcela'}
+                    {p.data ? ` · ${fmtDataSo(p.data)}` : ''}
+                    {p.observacoes ? ` · ${p.observacoes}` : ''}
+                  </span>
+                  <span className="font-semibold text-gray-800">R$ {fmtNum(Number(p.valor))}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {podeAgirPagamento ? (
+            <>
+              <RegistrarPagamento pedidoId={pedido.id} saldo={saldo} action={registrarPagamento} />
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-semibold text-gray-500 hover:text-gray-700">
+                  Ajustar status manualmente
+                </summary>
+                <div className="mt-2">
+                  <PagamentoAcoes
+                    pedidoId={pedido.id}
+                    numero={pedido.numero}
+                    valorTotal={`R$ ${fmtNum(Number(pedido.valor_total))}`}
+                    opcoes={(['PENDENTE', 'PARCIAL', 'PAGO'] as const).map((s) => ({
+                      status: s,
+                      label: PAGAMENTO_BADGE[s].label,
+                      atual: pedido.status_pagamento === s,
+                    }))}
+                    action={marcarPagamento}
+                  />
+                </div>
+              </details>
+            </>
+          ) : (
+            <p className="text-sm text-gray-400">Somente financeiro/PCP registram pagamento.</p>
+          )}
+        </Card>
+
+        {/* LIBERAÇÃO FINANCEIRA (mapa mental 1.2) — passo humano entre o VENDIDO e o
+            PCP. Kaique: "às vezes o cara manda o PDF fake". */}
+        <Card className="p-4">
+          <h2 className="font-semibold mb-1">Liberação do financeiro</h2>
+          {pedido.liberado_em ? (
+            // QUEM liberou fica na tela, não só no log. Liberar é assumir que o
+            // dinheiro entrou: sem o nome, a responsabilidade some e a pergunta
+            // "quem mandou produzir isso?" vira investigação no banco.
+            <p className="text-sm font-medium text-green-700">
+              ✓ Liberado para produção
+              {liberadorNome ? ` por ${liberadorNome}` : ''} · {fmtData(pedido.liberado_em, true)}
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-sm text-amber-800">
+                ⏳ Aguardando liberação. O pedido só entra na fila do PCP depois que o financeiro
+                confirmar que o dinheiro entrou.
+              </p>
+              {podeLiberarPedido ? (
+                <form action={liberarPedido}>
+                  <input type="hidden" name="pedido_id" value={pedido.id} />
+                  <BtnSubmit variante="primario">Liberar para produção</BtnSubmit>
+                </form>
+              ) : (
+                <p className="text-sm text-gray-400">Somente o financeiro (ou um administrador) libera.</p>
+              )}
+            </>
+          )}
+        </Card>
+
+        <Card className="p-4">
+          <h2 className="font-semibold mb-1">Produção</h2>
+          {emProducao ? (
+            <div className="text-sm">
+              <p className="text-green-700 font-medium mb-2">Já enviado para produção.</p>
+              <Link href="/painel/pcp" className="text-gray-600 underline hover:text-gray-900">Ver no Kanban do PCP →</Link>
+            </div>
+          ) : !podeProduzir ? (
+            <p className="text-sm text-gray-400">Somente PCP/financeiro enviam para produção.</p>
+          ) : pago ? (
+            <form action={enviarParaProducao}>
+              <input type="hidden" name="pedido_id" value={pedido.id} />
+              <p className="text-sm text-gray-500 mb-3">Pagamento confirmado. Pronto para a fila do PCP.</p>
+              <BtnSubmit pendingText="Enviando…">Enviar para produção</BtnSubmit>
+            </form>
+          ) : (
+            <form action={enviarParaProducao}>
+              <input type="hidden" name="pedido_id" value={pedido.id} />
+              <input type="hidden" name="override" value="1" />
+              <p className="text-sm text-amber-700 mb-2">Pagamento ainda não é <b>PAGO</b>. Para liberar mesmo assim, registre o motivo:</p>
+              <Textarea name="motivo" required placeholder="Ex.: cliente pagou por PIX, comprovante conferido pelo financeiro" className="mb-3" />
+              <BtnSubmit variante="perigo" pendingText="Liberando…">Liberar para produção sem pagamento</BtnSubmit>
+            </form>
+          )}
+        </Card>
+      </div>
+
+      <p className="text-xs text-gray-400 mt-4">
+        Criado {fmtData(pedido.criado_em, true)}{pedido.vendido_em ? ` · Vendido ${fmtData(pedido.vendido_em)}` : ''}
+      </p>
+    </>
+  )
+}

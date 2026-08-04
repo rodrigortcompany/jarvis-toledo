@@ -20,6 +20,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import { rotuloDocumento } from '@/domain/numeracao'
+import { podeVerDocumento } from '@/domain/carteira'
 import { BotaoImprimirSimples } from '@/app/orcamento/[id]/botao-imprimir'
 
 const VERDE = '#23803e'
@@ -47,6 +48,7 @@ interface PedidoRow {
   previsao_entrega: string | null
   liberado_em: string | null
   criado_em: string
+  vendedor_id: string | null
   cliente: { nome: string; telefones: string[] | null; cpf_cnpj: string | null } | null
 }
 
@@ -84,12 +86,15 @@ export default async function FolhaValoresPage({ params }: { params: Promise<{ i
   const { data: pedidoData } = await db()
     .from('toledo_pedidos')
     .select(
-      'id, numero, criado_em, valor_produtos, valor_frete, valor_total, status_pagamento, cliente_retira, previsao_entrega, liberado_em, cliente:cliente_id(nome, telefones, cpf_cnpj)',
+      'id, numero, criado_em, valor_produtos, valor_frete, valor_total, status_pagamento, cliente_retira, previsao_entrega, liberado_em, vendedor_id, cliente:cliente_id(nome, telefones, cpf_cnpj)',
     )
     .eq('id', id)
     .maybeSingle()
   if (!pedidoData) notFound()
   const pedido = pedidoData as unknown as PedidoRow
+
+  // CARTEIRA: esta folha tem VALOR, desconto e saldo. A vendedora vê a dela.
+  if (!podeVerDocumento(perfil, pedido)) notFound()
 
   const [{ data: pagData }, { data: opsData }] = await Promise.all([
     db().from('toledo_pedido_pagamentos').select('valor, tipo, data, observacoes').eq('pedido_id', id).order('data'),

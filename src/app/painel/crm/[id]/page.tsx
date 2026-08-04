@@ -154,12 +154,34 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         titulo={nome}
         sub={neg.cliente ? 'Cliente da carteira' : 'Lead avulso'}
         acoes={
-          <Link
-            href="/painel/crm"
-            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            ← Voltar ao funil
-          </Link>
+          // Os dois impressos ficam à mão no topo (Rodrigo, 04/08/2026: "poderia
+          // ter um botão fácil de IMPRIMIR ORÇAMENTO / IMPRIMIR PDF PRODUÇÃO").
+          // O de produção só aparece quando existe pedido — antes disso não há o
+          // que produzir, e um botão que abre 404 é pior que botão nenhum.
+          <>
+            <Link
+              href={`/orcamento/${neg.id}`}
+              target="_blank"
+              className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              🖨 Imprimir orçamento
+            </Link>
+            {temPedido && (
+              <Link
+                href={`/pdf-producao/${neg.pedido_id}`}
+                target="_blank"
+                className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                🖨 PDF de produção
+              </Link>
+            )}
+            <Link
+              href="/painel/crm"
+              className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              ← Voltar ao funil
+            </Link>
+          </>
         }
       />
 

@@ -21,7 +21,11 @@ export function FiltroPeriodo() {
   const [ate, setAte] = useState(sp.get('ate') ?? '')
 
   function aplicar(novoTipo: string, d?: string, a?: string) {
-    const p = new URLSearchParams()
+    // Parte dos params ATUAIS: trocar o período não pode derrubar o filtro de
+    // vendedora do painel comercial (que vive no mesmo querystring).
+    const p = new URLSearchParams(sp.toString())
+    p.delete('de')
+    p.delete('ate')
     p.set('periodo', novoTipo)
     if (novoTipo === 'custom') {
       if (d) p.set('de', d)

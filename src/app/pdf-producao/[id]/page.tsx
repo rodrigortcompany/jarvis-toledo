@@ -10,6 +10,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
+import { podeVerDocumento } from '@/domain/carteira'
 import { agruparFolhasProducao, rotuloFolha } from '@/domain/folha-producao'
 import { linhasEletrostatica } from '@/domain/precificacao'
 import { rotuloDocumento, numeroComAno } from '@/domain/numeracao'
@@ -190,6 +191,11 @@ export default async function PdfProducaoPage({
     .maybeSingle()
   if (!pedidoData) notFound()
   const pedido = pedidoData as PedidoRow
+
+  // CARTEIRA: a vendedora não imprime a folha da venda da colega (Rodrigo,
+  // 04/08/2026). PCP e produção continuam vendo tudo — a folha é o trabalho
+  // deles. notFound() em vez de "sem acesso": a negação confirmaria que existe.
+  if (!podeVerDocumento(usuario.perfil, pedido)) notFound()
 
   // Voltar contextual: quem veio do PCP volta pro Kanban (não pode ver a lista de
   // Comercial, com valores). Os demais voltam para a aba onde o registro está —

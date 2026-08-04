@@ -65,3 +65,19 @@ export function numeroComAno(doc: DocumentoNumerado): string {
 export function palavraDocumento(liberadoEm: string | null | undefined): string {
   return liberadoEm ? 'Pedido' : 'Orçamento'
 }
+
+/**
+ * ONDE ESTE DOCUMENTO MORA. `/painel/orcamentos/<id>` enquanto é ORC;
+ * `/painel/pedidos/<id>` depois de liberado.
+ *
+ * ORIGEM (Rodrigo, 04/08/2026): "quando clicamos em cima do ORC, ele abre em
+ * PEDIDOS, não deveria fazer isso!"
+ *
+ * O detalhe é o mesmo componente nas duas rotas — o que estava errado era o
+ * ENDEREÇO: abrir um orçamento por /painel/pedidos/… acendia "Pedidos" no menu
+ * e o "Voltar" mandava para a aba onde aquele documento nem aparece. A rota
+ * passa a dizer a verdade sobre o que se está olhando.
+ */
+export function hrefDocumento(doc: DocumentoNumerado & { id: string }): string {
+  return `${tipoDocumento(doc.liberado_em) === 'PEDIDO' ? '/painel/pedidos' : '/painel/orcamentos'}/${doc.id}`
+}
