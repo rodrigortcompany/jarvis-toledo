@@ -6,7 +6,7 @@
 //
 // Movimento (src/domain/crm):
 //  Arraste o card pra outra coluna → moverEtapa. Soltar em VENDIDO manda pra
-//  criação do pedido (/painel/pedidos/novo?negocio=<id>) — a venda é confirmada lá
+//  criação do pedido (/painel/orcamentos/novo?negocio=<id>) — a venda é confirmada lá
 //  (duplo check) e o pedido_id é amarrado, caindo no PCP. Perder abre o mini-form.
 
 import { useState, useTransition } from 'react'
@@ -26,6 +26,7 @@ import {
   type MotivoPerda,
 } from '@/domain/crm'
 import { rotuloDocumento } from '@/domain/numeracao'
+import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { BuscaCliente } from '@/components/busca-cliente'
 import { BOARD, TEMP_ESTILO } from './estilos'
 import type { VendedoraRow } from './shared'
@@ -89,7 +90,7 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
     if (para === card.etapa) return
     // VENDIDO é confirmado na criação do pedido (duplo check), não aqui.
     if (para === 'VENDIDO') {
-      router.push(`/painel/pedidos/novo?negocio=${card.id}`)
+      router.push(`/painel/orcamentos/novo?negocio=${card.id}`)
       return
     }
     iniciar(async () => {
@@ -524,7 +525,14 @@ function ModalNovoLead({
   const [cidade, setCidade] = useState('')
   const [vendedorId, setVendedorId] = useState('')
 
-  const invalido = modo === 'contato' ? nome.trim() === '' : clienteId === ''
+  // CONTATO MÍNIMO (Rodrigo, 04/08/2026): nome, WhatsApp e cidade obrigatórios
+  // no cadastro NOVO. Cliente já na carteira passa direto — o telefone dele já
+  // está no cadastro, e re-exigir aqui só faria alguém inventar um número.
+  // O servidor revalida (domain/contato-obrigatorio): isto é só o botão.
+  const invalido =
+    modo === 'contato'
+      ? !validarContatoMinimo({ nome, telefone, cidade }).ok
+      : clienteId === '' || cidade.trim() === ''
 
   function enviar() {
     if (invalido) return
@@ -544,7 +552,10 @@ function ModalNovoLead({
   return (
     <Modal onFechar={onFechar}>
       <h3 className="text-base font-bold text-grafite">Novo lead</h3>
-      <p className="mt-1 text-sm text-gray-500">Entra na coluna Lead. Leva 10 segundos.</p>
+      <p className="mt-1 text-sm text-gray-500">
+        Entra na coluna Lead. Nome, WhatsApp e cidade são obrigatórios — sem telefone não há follow-up, sem cidade
+        não há frete.
+      </p>
 
       {/* Alterna contato avulso x cliente já cadastrado */}
       <div className="mt-4 inline-flex rounded-lg border border-gray-300 p-0.5 text-sm">
@@ -567,11 +578,11 @@ function ModalNovoLead({
       {modo === 'contato' ? (
         <div className="mt-3 space-y-3">
           <label className="block">
-            <Label>Nome do contato</Label>
+            <Label>Nome do contato *</Label>
             <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="ex.: João da Silva" autoFocus />
           </label>
           <label className="block">
-            <Label>Telefone (opcional)</Label>
+            <Label>WhatsApp *</Label>
             <Input value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(19) 9 9999-9999" inputMode="tel" />
           </label>
         </div>
@@ -596,7 +607,7 @@ function ModalNovoLead({
           </Select>
         </label>
         <label className="block">
-          <Label>Cidade (opcional)</Label>
+          <Label>Cidade *</Label>
           <Input value={cidade} onChange={(e) => setCidade(e.target.value)} placeholder="ex.: Itapira" />
         </label>
       </div>

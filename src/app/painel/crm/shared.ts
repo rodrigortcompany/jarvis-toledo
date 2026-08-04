@@ -103,6 +103,18 @@ export interface CatalogoProdutoCRM {
   precoM2: number | null
   /** Largura útil (m) — usada pra calcular o m² a partir das medidas. */
   larguraUtilM: number
+  /**
+   * Linha da matriz de preço que este produto É (migration 037).
+   *
+   * REGRA (Rodrigo, 04/08/2026): "deveria ter apenas 1 cadastro de produto,
+   * sem essa opção de Especificação e Preço — a pessoa seleciona só o PRODUTO,
+   * já com preço base, e depois escolhe o EPS, pintura, etc."
+   *
+   * `null` = produto ainda não ligado à matriz; a venda cai no modo antigo
+   * (escolher tipo e máquina à mão) em vez de ficar sem preço nenhum.
+   */
+  matrizTipo: string | null
+  matrizMaquina: string | null
 }
 
 /** Hoje no fuso da fábrica (YYYY-MM-DD) — vigência da tabela de preço. */
@@ -114,7 +126,7 @@ function diaSPcrm(): string {
 export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
   const hoje = diaSPcrm()
   const [{ data: prods }, { data: precos }] = await Promise.all([
-    db().from('toledo_produtos').select('id, nome, tipo, largura_util_m').order('nome'),
+    db().from('toledo_produtos').select('id, nome, tipo, largura_util_m, matriz_tipo, matriz_maquina').order('nome'),
     db()
       .from('toledo_tabela_preco')
       .select('produto_id, preco_m2, vigencia_inicio, vigencia_fim')
@@ -132,6 +144,10 @@ export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
     tipo: p.tipo as string,
     precoM2: precoPorProduto.get(p.id as string) ?? null,
     larguraUtilM: Number(p.largura_util_m) || 1,
+    // O produto JÁ é o modelo + perfil (migration 037). Com isto a venda para de
+    // perguntar de novo o que a escolha do produto já respondeu.
+    matrizTipo: (p.matriz_tipo as string | null) ?? null,
+    matrizMaquina: (p.matriz_maquina as string | null) ?? null,
   }))
 }
 

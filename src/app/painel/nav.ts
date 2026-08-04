@@ -66,7 +66,7 @@ export const SETORES: SetorNav[] = [
       { href: '/painel/crm', label: 'Funil de vendas', icon: IC.funil, papeis: ['vendedor', 'pcp', 'financeiro'] },
       { href: '/painel/orcamentos', label: 'Orçamentos', icon: IC.pedido, papeis: ['pcp', 'vendedor', 'financeiro'] },
       { href: '/painel/pedidos', label: 'Pedidos', icon: IC.pedido, papeis: ['pcp', 'vendedor', 'financeiro'] },
-      { href: '/painel/pedidos/importar', label: 'Importar orçamento', icon: IC.upload, papeis: ['pcp', 'financeiro'] },
+      { href: '/painel/orcamentos/importar', label: 'Importar orçamento', icon: IC.upload, papeis: ['pcp', 'financeiro'] },
       { href: '/painel/crm/produtos', label: 'Produtos', icon: IC.produto, papeis: ['vendedor', 'pcp', 'financeiro'] },
       { href: '/painel/crm/tarefas', label: 'Tarefas', icon: IC.tarefa, papeis: ['vendedor', 'pcp', 'financeiro'] },
       { href: '/painel/comercial', label: 'Cadências & Vendedoras', icon: IC.users, papeis: ['pcp'] },

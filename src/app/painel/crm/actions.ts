@@ -16,6 +16,7 @@ import {
 } from '@/domain/precificacao'
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
+import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { comprimentoTotal } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
@@ -123,9 +124,21 @@ export async function criarNegocio(payload: NovoNegocioPayload): Promise<Resulta
       if (!cli) return { ok: false, erro: 'Cliente não encontrado.' }
       insert = { ...base, cliente_id: payload.cliente.id }
     } else {
-      const nome = limpo(payload.cliente.contato.nome)
-      if (!nome) return { ok: false, erro: 'Informe o nome do contato.' }
-      insert = { ...base, contato_nome: nome, contato_telefone: limpo(payload.cliente.contato.telefone) }
+      // CONTATO MÍNIMO (Rodrigo, 04/08/2026): nome, WhatsApp e cidade passam a
+      // ser obrigatórios no cadastro NOVO. Sem telefone a cadência dispara
+      // tarefas para alguém que ninguém consegue ligar; sem cidade não se
+      // calcula frete nem se agrupa carga.
+      const v = validarContatoMinimo({
+        nome: payload.cliente.contato.nome,
+        telefone: payload.cliente.contato.telefone,
+        cidade: payload.cidade,
+      })
+      if (!v.ok) return { ok: false, erro: v.erro }
+      insert = {
+        ...base,
+        contato_nome: limpo(payload.cliente.contato.nome),
+        contato_telefone: v.telefone,
+      }
     }
 
     const { data, error } = await db().from('toledo_negocios').insert(insert).select('id').single()

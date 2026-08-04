@@ -253,7 +253,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
                 check: nada entra em produção sem passar por aqui.
               </p>
               <Link
-                href={`/painel/pedidos/novo?negocio=${neg.id}`}
+                href={`/painel/orcamentos/novo?negocio=${neg.id}`}
                 className="mt-4 inline-flex items-center gap-2 rounded-xl bg-verde px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-verde-escuro"
               >
                 Confirmar venda e gerar pedido →

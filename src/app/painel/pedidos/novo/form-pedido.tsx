@@ -11,6 +11,7 @@ import { areaItem, areaMedida, comprimentoEfetivoM, comprimentoTotal, validarCom
 import { rotuloCorSuperior, temDuasFacesDeBobina } from '@/domain/faces-produto'
 import { valorItemVenda } from '@/domain/precificacao'
 import { criarPedidoManual } from '@/app/painel/pedidos/actions'
+import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import {
   numForm,
   pesoM2Escolhido,
@@ -241,7 +242,15 @@ export function FormPedido({
   function enviar() {
     setErro(null)
     if (modoCliente === 'existente' && !clienteId) return setErro('Escolha o cliente (ou cadastre um novo).')
-    if (modoCliente === 'novo' && !clienteNome.trim()) return setErro('Informe o nome do novo cliente.')
+    // CONTATO MÍNIMO (Rodrigo, 04/08/2026): nome, WhatsApp e cidade obrigatórios
+    // no cadastro novo. O servidor revalida — isto é para a pessoa saber ANTES
+    // de preencher o orçamento inteiro.
+    if (modoCliente === 'novo') {
+      const vc = validarContatoMinimo({ nome: clienteNome, telefone: clienteTelefone, cidade: endereco.cidade })
+      if (!vc.ok) return setErro(vc.erro)
+    } else if (!endereco.cidade.trim()) {
+      return setErro('Informe a cidade — é o que define frete e agrupamento de carga.')
+    }
     if (calc.some((c) => c.errosComprimento.some(Boolean))) return setErro('Há medida com comprimento acima do máximo do produto — corrija antes de salvar.')
 
     const itensPayload: ItemPayload[] = []
@@ -293,8 +302,11 @@ export function FormPedido({
       negocio_id: negocioId ?? null,
       cliente: modoCliente === 'existente' ? { id: clienteId } : { novo: { nome: clienteNome.trim(), telefone: clienteTelefone.trim() || null } },
       cliente_retira: retira,
+      // ⚠️ Mesmo quando o cliente RETIRA, a cidade viaja: ela é dado do cliente
+      // (de onde ele é), não só endereço de entrega. O servidor continua não
+      // criando endereço de entrega quando retira — só lê a cidade.
       endereco: retira
-        ? null
+        ? { logradouro: null, numero: null, bairro: null, cidade: endereco.cidade.trim() || null, uf: null, cep: null }
         : {
             logradouro: endereco.logradouro.trim() || null,
             numero: endereco.numero.trim() || null,
@@ -357,8 +369,8 @@ export function FormPedido({
               <Input value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} placeholder="Nome do cliente" />
             </div>
             <div>
-              <Label>Telefone</Label>
-              <Input value={clienteTelefone} onChange={(e) => setClienteTelefone(e.target.value)} placeholder="(34) 99999-0000" />
+              <Label>WhatsApp *</Label>
+              <Input value={clienteTelefone} onChange={(e) => setClienteTelefone(e.target.value)} placeholder="(19) 99909-0592" />
             </div>
           </div>
         )}
@@ -388,7 +400,7 @@ export function FormPedido({
               <Input value={endereco.bairro} onChange={(e) => setEndereco({ ...endereco, bairro: e.target.value })} />
             </div>
             <div className="sm:col-span-2">
-              <Label>Cidade</Label>
+              <Label>Cidade *</Label>
               <Input value={endereco.cidade} onChange={(e) => setEndereco({ ...endereco, cidade: e.target.value })} />
             </div>
             <div>

@@ -113,6 +113,9 @@ export interface CatalogoProdutoView {
   tipo: string
   precoM2: number | null
   larguraUtilM: number
+  /** Linha da matriz de preço que este produto É — define modelo e perfil. */
+  matrizTipo: string | null
+  matrizMaquina: string | null
 }
 
 interface Props {
@@ -343,7 +346,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
             const desabilitado = pendente || atual || !regra.ok
             // VENDIDO é confirmado gerando o pedido (duplo check), não por moverEtapa.
             const onEtapa =
-              alvo === 'VENDIDO' ? () => router.push(`/painel/pedidos/novo?negocio=${negocio.id}`) : () => mover(alvo)
+              alvo === 'VENDIDO' ? () => router.push(`/painel/orcamentos/novo?negocio=${negocio.id}`) : () => mover(alvo)
             return (
               <button
                 key={alvo}
@@ -924,13 +927,42 @@ function FormProduto({
   function escolherProduto(valor: string) {
     setProdutoId(valor)
     setErroLocal(null)
+
+    // O PRODUTO JÁ É O MODELO + PERFIL (Rodrigo, 04/08/2026: "deveria ter apenas
+    // 1 cadastro de produto... a pessoa seleciona só o PRODUTO, já com preço
+    // base, e depois escolhe o EPS, pintura, etc.").
+    //
+    // Antes a vendedora escolhia o produto e o formulário perguntava DE NOVO o
+    // modelo e a máquina — dava para montar "Telha Forro TM 40/980" com máquina
+    // TM25/1020, uma telha que não existe. Agora o cadastro responde os dois, e
+    // sobra só o que de fato varia na venda: espessura e cores.
+    const item = valor && valor !== ITEM_LIVRE ? catalogo.find((c) => c.id === valor) : undefined
+    if (item?.matrizTipo && item.matrizMaquina) {
+      setTipoTelha(item.matrizTipo)
+      setMaquina(item.matrizMaquina)
+      // Espessura e cores dependem da nova linha: zera para a cascata refazer.
+      setEspessura('')
+      setCorInterna('')
+      setCorExterna('')
+    } else if (valor !== ITEM_LIVRE) {
+      // Produto ainda não ligado à matriz (ex.: Telha Semi Sanduíche, cujo nome
+      // não diz a máquina). Cai no modo antigo — escolher à mão é melhor que
+      // ficar sem preço.
+      setTipoTelha('')
+      setMaquina('')
+    }
+
     // NÃO mexe no preço: quando a cascata resolve, o valor vem da tabela. Só
     // preenche o preço legado quando não há tabela e o campo está vazio.
     if (valor && valor !== ITEM_LIVRE && !preco.trim()) {
-      const item = catalogo.find((c) => c.id === valor)
       if (item?.precoM2 != null) setPreco(String(item.precoM2))
     }
   }
+
+  /** Produto escolhido já define modelo e perfil? Então não se pergunta de novo. */
+  const produtoDefineOPerfil = Boolean(
+    produtoId && produtoId !== ITEM_LIVRE && catalogo.find((c) => c.id === produtoId)?.matrizTipo,
+  )
 
   // METRAGEM AO VIVO = Σ (quantidade × comprimento). A largura NÃO entra: a telha é
   // vendida por metro linear e a largura já está embutida no preço do modelo.
@@ -1090,28 +1122,41 @@ function FormProduto({
       {/* ── Cascata: modelo → máquina → EPS → cores (mapa mental 2.1) ──
           Cada passo só mostra o que existe na tabela de preços. */}
       <div className="mt-3 rounded-lg border border-verde/25 bg-verde/[0.03] p-3">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Especificação e preço</p>
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Acabamento e preço</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <Label>Modelo da telha</Label>
-            <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
-              <option value="">Escolha o modelo…</option>
-              {casc.tipos.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </Select>
-          </label>
+          {/* Modelo e perfil só aparecem para produto AINDA não ligado à matriz.
+              Para os demais, o cadastro já respondeu — perguntar de novo é o que
+              deixava montar telha que não existe. */}
+          {produtoDefineOPerfil ? (
+            <p className="sm:col-span-2 text-sm text-gray-600">
+              <strong className="text-verde-escuro">{tipoTelha}</strong> · perfil{' '}
+              <strong className="text-verde-escuro">{maquina}</strong>{' '}
+              <span className="text-gray-400">— definidos pelo produto</span>
+            </p>
+          ) : (
+            <>
+              <label className="block">
+                <Label>Modelo da telha</Label>
+                <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
+                  <option value="">Escolha o modelo…</option>
+                  {casc.tipos.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </Select>
+              </label>
 
-          {tipoTelha && (
-            <label className="block">
-              <Label>Máquina / perfil</Label>
-              <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
-                <option value="">Escolha…</option>
-                {casc.maquinas.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </Select>
-            </label>
+              {tipoTelha && (
+                <label className="block">
+                  <Label>Máquina / perfil</Label>
+                  <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
+                    <option value="">Escolha…</option>
+                    {casc.maquinas.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </Select>
+                </label>
+              )}
+            </>
           )}
 
           {maquina && usaEspessura && (

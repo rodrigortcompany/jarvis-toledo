@@ -19,6 +19,7 @@ import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamen
 import { rotuloDocumento } from '@/domain/numeracao'
 import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
+import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { num } from '@/app/painel/cadastros/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
 import type {
@@ -129,9 +130,17 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
       if (!data) return { ok: false, erro: 'Cliente não encontrado.' }
       cliente_id = data.id
     } else {
-      const nome = limpo(payload.cliente.novo.nome)
-      if (!nome) return { ok: false, erro: 'Informe o nome do cliente.' }
-      const telefone = limpo(payload.cliente.novo.telefone)
+      // CONTATO MÍNIMO (Rodrigo, 04/08/2026): "NOME, TELEFONE (WHATSAPP), CIDADE
+      // são obrigatórios, até mesmo para Orçamento". Vale para o cadastro NOVO;
+      // cliente já na carteira passa com o que está gravado.
+      const vc = validarContatoMinimo({
+        nome: payload.cliente.novo.nome,
+        telefone: payload.cliente.novo.telefone,
+        cidade: payload.endereco?.cidade,
+      })
+      if (!vc.ok) return { ok: false, erro: vc.erro }
+      const nome = limpo(payload.cliente.novo.nome)!
+      const telefone = vc.telefone
       const { data, error } = await db()
         .from('toledo_clientes')
         .insert({ nome, telefones: telefone ? [telefone] : [] })
@@ -210,9 +219,47 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
       })
       revalidatePath('/painel/crm')
       revalidatePath(`/painel/crm/${payload.negocio_id}`)
+    } else {
+      // ORÇAMENTO AVULSO ENTRA NO FUNIL (Rodrigo, 04/08/2026: "todo orçamento
+      // criado deve criar um LEAD novo em Funil de Vendas automático").
+      //
+      // Nasce na etapa ORCAMENTO, não em LEAD: o orçamento JÁ existe, então
+      // colocá-lo em "Novo lead" faria a vendedora refazer um caminho que já
+      // andou — e o funil mentiria sobre onde a negociação está.
+      //
+      // Best-effort: o orçamento já foi gravado. Se o funil falhar, o documento
+      // não pode ser perdido por causa disso.
+      try {
+        const { data: neg } = await db()
+          .from('toledo_negocios')
+          .insert({
+            cliente_id,
+            vendedor_id: perfil.user_id,
+            etapa: 'ORCAMENTO',
+            tipo_funil: 'NOVO',
+            origem: 'Orçamento direto',
+            cidade: limpo(payload.endereco?.cidade ?? null),
+            pedido_id: ins.id,
+            valor_estimado: prep.itens.reduce((a, i) => a + i.valor, 0),
+          })
+          .select('id')
+          .maybeSingle()
+        if (neg?.id) {
+          await db().from('toledo_atividades_crm').insert({
+            negocio_id: neg.id,
+            tipo: 'ORCAMENTO_ENVIADO',
+            texto: `Lead aberto automaticamente pelo ${rotuloDocumento({ numero: ins.numero, criado_em: new Date().toISOString(), liberado_em: null })}.`,
+            usuario_id: perfil.user_id,
+          })
+          revalidatePath('/painel/crm')
+        }
+      } catch {
+        // funil é consequência, não requisito: o orçamento está salvo.
+      }
     }
 
     revalidatePath(ROTA_LISTA)
+    revalidatePath('/painel/orcamentos')
     return { ok: true, id: ins.id }
   } catch {
     return { ok: false, erro: 'Erro inesperado ao criar o pedido. Tente novamente.' }

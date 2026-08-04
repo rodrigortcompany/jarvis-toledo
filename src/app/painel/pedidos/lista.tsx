@@ -150,12 +150,12 @@ export async function ListaPedidos({
           modo === 'ORCAMENTO' ? (
             <>
               <Link
-                href="/painel/pedidos/importar"
+                href="/painel/orcamentos/importar"
                 className={`${linkBtn} bg-white text-gray-700 border border-gray-300 hover:bg-gray-50`}
               >
                 Importar PDF do ERP
               </Link>
-              <Link href="/painel/pedidos/novo" className={`${linkBtn} bg-verde text-white hover:bg-verde-escuro`}>
+              <Link href="/painel/orcamentos/novo" className={`${linkBtn} bg-verde text-white hover:bg-verde-escuro`}>
                 + Novo orçamento
               </Link>
             </>
