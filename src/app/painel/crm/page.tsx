@@ -9,6 +9,8 @@ import Link from 'next/link'
 import { db, fmtNum } from '@/lib/data'
 import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
 import { colunasDoBoard, type EtapaConfig } from '@/domain/etapas-funil'
+import { intervaloPeriodo } from '@/domain/dashboard'
+import { FiltroPeriodoPills } from '@/components/filtro-periodo'
 import {
   agruparFunil,
   situacaoLiberacao,
@@ -78,7 +80,17 @@ function semAcento(s: string): string {
 export default async function CrmPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vendedor?: string; funil?: string; busca?: string; origem?: string; valorMin?: string; liberacao?: string }>
+  searchParams: Promise<{
+    vendedor?: string
+    funil?: string
+    busca?: string
+    origem?: string
+    valorMin?: string
+    liberacao?: string
+    periodo?: string
+    de?: string
+    ate?: string
+  }>
 }) {
   const { perfil } = await guardCRM()
   const gestao = podeGerirFunil(perfil)
@@ -114,6 +126,19 @@ export default async function CrmPage({
     .in('etapa', chavesBoard)
     .order('atualizado_em', { ascending: false })
   if (filtroVendedor) qBoard = qBoard.eq('vendedor_id', filtroVendedor)
+
+  // PERÍODO — recorta pela ENTRADA do lead (criado_em), que é o que responde
+  // "quanto entrou no mês". Recortar por atualizado_em faria um lead antigo
+  // reaparecer só porque alguém mexeu nele hoje.
+  //
+  // Padrão 'tudo': o funil é uma foto do que está ABERTO agora, e abrir a tela
+  // já filtrada em 30 dias esconderia negociação viva que começou antes.
+  const rangeCrm = intervaloPeriodo(sp.periodo ?? 'tudo', hoje, sp.de, sp.ate)
+  if (rangeCrm.tipo !== 'tudo') {
+    qBoard = qBoard
+      .gte('criado_em', `${rangeCrm.inicio}T00:00:00-03:00`)
+      .lt('criado_em', `${rangeCrm.fim}T00:00:00-03:00`)
+  }
   if (filtroFunil) qBoard = qBoard.eq('tipo_funil', filtroFunil)
 
   // ── Resultado do mês (contagens leves) ──
@@ -317,6 +342,12 @@ export default async function CrmPage({
           (escopoVendedor === null): a vendedora fica travada na própria carteira
           (anti-IDOR). Continua tudo via searchParams, filtragem no servidor. */}
       <Card className="mb-6 p-4">
+        {/* PERÍODO — fecha as quatro telas que o Rodrigo pediu (funil,
+            orçamentos, pedidos e painel). Fica acima dos outros filtros porque
+            é o recorte mais amplo: define QUAIS leads existem na tela. */}
+        <div className="mb-3 border-b border-gray-100 pb-3">
+          <FiltroPeriodoPills intervaloRotulo={rangeCrm.tipo === 'tudo' ? undefined : rangeCrm.rotulo} />
+        </div>
         <FiltrosFunil
           inicial={{
             busca: sp.busca ?? '',
