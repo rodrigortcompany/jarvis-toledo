@@ -5,6 +5,7 @@
 
 import { Input, Label, Select } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
+import { FORMAS } from '@/domain/forma-pagamento'
 
 /** Hoje no fuso da fábrica — default do campo Data (YYYY-MM-DD). */
 function hojeSPISO(): string {
@@ -15,10 +16,13 @@ export default function RegistrarPagamento({
   pedidoId,
   saldo,
   action,
+  contas,
 }: {
   pedidoId: string
   saldo: number
   action: (formData: FormData) => void | Promise<void>
+  /** Contas ativas do financeiro — o "banco" do PIX. */
+  contas: { id: string; nome: string }[]
 }) {
   return (
     <form action={action} className="rounded-lg border border-dashed border-gray-200 p-3">
@@ -45,8 +49,33 @@ export default function RegistrarPagamento({
           <Input name="data" type="date" required defaultValue={hojeSPISO()} />
         </label>
         <label className="block">
+          <Label>Forma</Label>
+          <Select name="forma" defaultValue="">
+            <option value="">Não informada</option>
+            {FORMAS.map((f) => (
+              <option key={f.valor} value={f.valor}>
+                {f.rotulo}
+              </option>
+            ))}
+          </Select>
+        </label>
+        {/* Conta sempre visível (form sem JS): a action recusa PIX sem banco, e
+            o próprio banco tem constraint. Nas outras formas ela é opcional e
+            serve para dizer em qual caixa o dinheiro entrou. */}
+        <label className="block">
+          <Label>Banco / conta {contas.length > 0 ? '(obrigatório no PIX)' : ''}</Label>
+          <Select name="conta_bancaria_id" defaultValue="" disabled={contas.length === 0}>
+            <option value="">{contas.length === 0 ? 'Nenhuma conta cadastrada' : 'Conta padrão'}</option>
+            {contas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="block col-span-2">
           <Label>Obs (opcional)</Label>
-          <Input name="observacoes" placeholder="Ex.: PIX, dinheiro, boleto" />
+          <Input name="observacoes" placeholder="Ex.: nº do comprovante, quem pagou" />
         </label>
       </div>
       <div className="mt-3 flex justify-end">

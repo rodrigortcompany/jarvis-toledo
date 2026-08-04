@@ -8,6 +8,12 @@ export interface MedidaPayload {
   pingadeira: boolean
   /** Tamanho da pingadeira em cm (só quando pingadeira = true). */
   pingadeira_tamanho_cm?: number | null
+  /** REMONTE — dobra feita pelo desenho (domain/remonte). Cascata: sim/não →
+   *  ponta → cm → pingadeira do remonte. Não entra no metro cobrado. */
+  remonte?: boolean
+  remonte_posicao?: 'SUPERIOR' | 'INFERIOR' | null
+  remonte_tamanho_cm?: number | null
+  remonte_pingadeira?: boolean
 }
 
 export interface ItemPayload {

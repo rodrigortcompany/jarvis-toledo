@@ -15,6 +15,7 @@ import { db } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import { saldoAReceber } from '@/domain/pagamento'
 import { STATUS_EM_LOGISTICA, avisoFinanceiro, avisoVendedor, type PedidoSaindo } from '@/domain/aviso-saldo'
+import { podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 import { AvisoDispensavel } from './aviso-dispensavel'
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -25,6 +26,22 @@ function ehFinanceiro(papel: string): boolean {
 }
 
 // ── Consultas ───────────────────────────────────────────────────────────────
+
+/**
+ * Orçamentos com desconto acima da alçada esperando decisão (Rodrigo, 31/07/2026:
+ * "eles precisam ser notificados"). A notificação mora aqui, na mesma pilha do
+ * canto da tela, porque é onde o Kaique já olha — e-mail que ninguém abre não
+ * destrava orçamento nenhum.
+ */
+async function descontosPendentes() {
+  const { data } = await db()
+    .from('toledo_pedidos')
+    .select('id, numero, criado_em, desconto_solicitado_pct')
+    .eq('desconto_aprovacao', 'PENDENTE')
+    .order('desconto_solicitado_em', { ascending: true })
+    .limit(20)
+  return (data ?? []) as { id: string; numero: number; criado_em: string; desconto_solicitado_pct: number | null }[]
+}
 
 /** Pedidos aguardando liberação do financeiro (mapa 1.2/1.3). */
 async function pendentesDeLiberacao() {
@@ -122,14 +139,38 @@ function Cartao({
 export default async function Avisos({ perfil }: { perfil: Perfil }) {
   const financeiro = ehFinanceiro(perfil.papel)
   const vendedor = perfil.papel === 'vendedor' || perfil.papel === 'admin'
-  if (!financeiro && !vendedor) return null
+  const aprovador = podeAprovarDesconto(perfil)
+  if (!financeiro && !vendedor && !aprovador) return null
 
-  const [liberacao, saindo] = await Promise.all([
+  const [liberacao, saindo, descontos] = await Promise.all([
     financeiro ? pendentesDeLiberacao() : Promise.resolve([]),
     financeiro || vendedor ? pedidosSaindoComSaldo() : Promise.resolve([]),
+    aprovador ? descontosPendentes() : Promise.resolve([]),
   ])
 
   const cartoes: React.ReactNode[] = []
+
+  // Desconto pendente vem PRIMEIRO na pilha: é o único aviso que trava outro
+  // passo do fluxo (a liberação recusa enquanto ele existir).
+  if (aprovador && descontos.length > 0) {
+    const d = descontos[0]
+    const resto = descontos.length - 1
+    cartoes.push(
+      <AvisoDispensavel key="desconto" id={`desconto:${descontos.length}:${d.id}`}>
+        <Cartao
+          href={`/painel/orcamentos/${d.id}`}
+          emoji="✍️"
+          tom="ambar"
+          titulo={
+            descontos.length === 1 ? 'Desconto aguardando você' : `${descontos.length} descontos aguardando você`
+          }
+          linha={`${rotuloDocumento({ numero: d.numero, criado_em: d.criado_em, liberado_em: null })}${
+            d.desconto_solicitado_pct != null ? ` · ${d.desconto_solicitado_pct}%` : ''
+          }${resto > 0 ? ` e mais ${resto}` : ''}`}
+        />
+      </AvisoDispensavel>,
+    )
+  }
 
   // 1.3 — pendente de liberação
   if (financeiro && liberacao.length > 0) {

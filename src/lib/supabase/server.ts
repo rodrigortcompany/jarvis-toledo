@@ -65,6 +65,8 @@ export interface Perfil {
   telas: string[]
   /** De onde a permissão veio — a tela de Equipe explica isso pro admin. */
   origem_permissao: OrigemPermissao
+  /** Pode aprovar desconto acima da alçada (Kaique, Jefferson). Admin sempre. */
+  aprova_desconto: boolean
 }
 
 /**
@@ -86,7 +88,7 @@ export async function usuarioAtual(): Promise<{ email: string; perfil: Perfil } 
   const svc = supabaseService()
   const { data } = await svc
     .from('toledo_profiles')
-    .select('user_id, nome, papel, ativo, telas, cargo_id, cargo:cargo_id(nome, telas, ativo)')
+    .select('user_id, nome, papel, ativo, telas, cargo_id, aprova_desconto, cargo:cargo_id(nome, telas, ativo)')
     .eq('user_id', user.id)
     .maybeSingle()
 
@@ -98,6 +100,7 @@ export async function usuarioAtual(): Promise<{ email: string; perfil: Perfil } 
     ativo: boolean
     telas: unknown
     cargo_id: string | null
+    aprova_desconto: boolean | null
     cargo: { nome: string; telas: unknown; ativo: boolean } | null
   }
 
@@ -122,6 +125,7 @@ export async function usuarioAtual(): Promise<{ email: string; perfil: Perfil } 
     cargo_nome: cargoAtivo?.nome ?? null,
     telas: telasPermitidas(fontes, TODAS_AS_TELAS),
     origem_permissao: origemDaPermissao(fontes),
+    aprova_desconto: Boolean(row.aprova_desconto),
   }
   return { email: user.email ?? '', perfil }
 }

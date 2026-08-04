@@ -17,6 +17,8 @@ import {
 } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
 import { rotuloDocumento } from '@/domain/numeracao'
+import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/domain/aprovacao-desconto'
+import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
 import { num } from '@/app/painel/cadastros/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
 import type {
@@ -153,6 +155,11 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
     const prep = await prepararItens(payload.itens, [], await contextoAlcada(perfil), pisoPorProduto)
     if (!prep.ok) return { ok: false, erro: prep.erro }
 
+    // DESCONTO ABAIXO DO MÍNIMO — não barra mais o orçamento: vira pedido de
+    // aprovação para o Kaique/Jefferson e trava a LIBERAÇÃO (o ato que manda
+    // produzir). Quem já tem alçada aprova no próprio salvamento.
+    const decisao = decidirAprovacao(prep.estouros, podeAprovarDesconto(perfil))
+
     const previsao = payload.previsao_entrega && /^\d{4}-\d{2}-\d{2}$/.test(payload.previsao_entrega) ? payload.previsao_entrega : null
 
     const ins = await inserirPedidoCompleto({
@@ -168,6 +175,7 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
         observacoes: limpo(payload.observacoes),
       },
       itens: prep.itens,
+      aprovacao: decisao,
     })
     if (!ins.ok) return ins
 
@@ -432,6 +440,10 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
   const tipo = String(formData.get('tipo') ?? 'PARCELA') === 'ENTRADA' ? 'ENTRADA' : 'PARCELA'
   const dataPg = String(formData.get('data') ?? '').trim()
   const obs = String(formData.get('observacoes') ?? '').trim()
+  // COMO o dinheiro entrou (dinheiro/pix/cartão) — eixo diferente de `tipo`,
+  // que é QUANDO (entrada × parcela). Rodrigo, 31/07/2026.
+  const forma = normalizarForma(formData.get('forma'))
+  const contaEscolhida = String(formData.get('conta_bancaria_id') ?? '').trim() || null
   if (!pedido_id) redirect(ROTA_LISTA)
 
   let perfil: Perfil
@@ -441,6 +453,8 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
     irCom(pedido_id, 'erro', 'Sem permissão: só financeiro/PCP registram pagamento.')
   }
   if (!Number.isFinite(valor) || valor <= 0) irCom(pedido_id, 'erro', 'Informe um valor de pagamento maior que zero.')
+  const vf = validarFormaEConta(forma, contaEscolhida)
+  if (!vf.ok) irCom(pedido_id, 'erro', vf.erro)
 
   const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento, valor_total').eq('id', pedido_id).maybeSingle()
   if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
@@ -467,6 +481,8 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
       tipo,
       data: /^\d{4}-\d{2}-\d{2}$/.test(dataPg) ? dataPg : null,
       observacoes: obs || null,
+      forma,
+      conta_bancaria_id: contaEscolhida,
       usuario_id: perfil.user_id,
     })
     .select('id')
@@ -475,10 +491,14 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
 
   // Tesouraria: o recebimento ENTRA no caixa (conta padrão = 1ª conta ativa). Sem
   // conta cadastrada, o valor ainda entra na projeção pelo recebível (ledger).
+  // A conta ESCOLHIDA manda sobre a padrão: se o pix caiu no Itaú, o caixa do
+  // Itaú é que tem que crescer — senão o extrato do banco nunca bate com o
+  // sistema e a conciliação vira caça ao tesouro.
   const { data: contaPadrao } = await db().from('toledo_fin_contas_bancarias').select('id').eq('ativo', true).order('created_at').limit(1).maybeSingle()
-  if (contaPadrao) {
+  const contaDoCaixa = contaEscolhida ?? (contaPadrao?.id as string | undefined) ?? null
+  if (contaDoCaixa) {
     await db().from('toledo_fin_movimentos_caixa').insert({
-      conta_bancaria_id: contaPadrao.id,
+      conta_bancaria_id: contaDoCaixa,
       tipo: 'ENTRADA',
       valor,
       data: dataCaixa,
@@ -550,11 +570,22 @@ export async function liberarPedido(formData: FormData): Promise<void> {
 
   const { data: pedido } = await db()
     .from('toledo_pedidos')
-    .select('id, numero, status_pagamento, liberado_em, valor_total')
+    .select('id, numero, status_pagamento, liberado_em, valor_total, desconto_aprovacao, desconto_solicitado_pct')
     .eq('id', pedido_id)
     .maybeSingle()
   if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
   if (pedido.liberado_em) irCom(pedido_id, 'erro', 'Pedido já estava liberado.')
+
+  // DESCONTO PENDENTE trava a liberação. É aqui que a aprovação tem dente: sem
+  // isto o pedido de aprovação seria decorativo, porque o orçamento viraria
+  // pedido e iria para a fábrica antes de alguém olhar o desconto.
+  if (bloqueiaLiberacao(pedido.desconto_aprovacao)) {
+    irCom(
+      pedido_id,
+      'erro',
+      `Este orçamento tem desconto de ${pedido.desconto_solicitado_pct ?? '—'}% aguardando aprovação. Aprove o desconto antes de liberar para produção.`,
+    )
+  }
 
   // CLAIM ATÔMICO — só quem sair de liberado_em NULL é que libera de fato. Fecha a
   // corrida de dois liberadores clicando junto (mesmo padrão de producao_gerada_em).
@@ -708,4 +739,88 @@ export async function definirPrecoItem(formData: FormData): Promise<void> {
   revalidatePath(ROTA_LISTA)
   revalidatePath('/painel/financeiro')
   irCom(pedido_id, 'ok', `Preço definido. Pedido Nº ${ped?.numero} agora vale R$ ${valorTotal.toFixed(2)} · pagamento ${novoStatus}.`)
+}
+
+// ── Aprovação de desconto (Kaique / Jefferson) ──────────────────────────────
+//
+// REGRA (Rodrigo, 31/07/2026): "quando a vendedora quiser dar desconto abaixo do
+// mínimo, tem que pedir aprovação do Kaique ou do Jefferson."
+//
+// O pedido de aprovação nasce sozinho no salvamento do orçamento (ver
+// criarPedidoManual → decidirAprovacao). Aqui é a DECISÃO.
+
+/** Aprova ou recusa o desconto pendente do orçamento. */
+export async function decidirDescontoPedido(formData: FormData): Promise<void> {
+  const pedido_id = String(formData.get('pedido_id') ?? '')
+  const decisao = String(formData.get('decisao') ?? '')
+  const obs = String(formData.get('obs') ?? '').trim()
+  if (!pedido_id) redirect(ROTA_LISTA)
+  if (decisao !== 'APROVADO' && decisao !== 'RECUSADO') irCom(pedido_id, 'erro', 'Decisão inválida.')
+
+  let perfil: Perfil
+  try {
+    // Papel amplo aqui de propósito: quem decide é `podeAprovarDesconto`, logo
+    // abaixo. O `exigirPapel` só garante que é gente de dentro; a alçada de
+    // aprovar não é papel, é a flag do perfil (o Jefferson pode não ser admin).
+    perfil = (await exigirPapel('financeiro', 'pcp', 'vendedor')).perfil
+  } catch {
+    irCom(pedido_id, 'erro', 'Sem permissão.')
+  }
+  if (!podeAprovarDesconto(perfil)) {
+    irCom(pedido_id, 'erro', 'Só o Kaique ou o Jefferson aprovam desconto acima da alçada.')
+  }
+
+  const { data: pedido } = await db()
+    .from('toledo_pedidos')
+    .select('id, numero, criado_em, liberado_em, desconto_aprovacao, desconto_solicitado_pct')
+    .eq('id', pedido_id)
+    .maybeSingle()
+  if (!pedido) irCom(pedido_id, 'erro', 'Orçamento não encontrado.')
+  if (pedido.desconto_aprovacao !== 'PENDENTE') {
+    irCom(pedido_id, 'erro', 'Este desconto já foi decidido.')
+  }
+
+  // CLAIM ATÔMICO — dois aprovadores clicando junto não geram duas decisões
+  // (mesmo padrão da liberação e do claim de produção).
+  const { data: claim } = await db()
+    .from('toledo_pedidos')
+    .update({
+      desconto_aprovacao: decisao,
+      desconto_decidido_em: new Date().toISOString(),
+      desconto_decidido_por: perfil.user_id,
+      desconto_decisao_obs: obs || null,
+    })
+    .eq('id', pedido_id)
+    .eq('desconto_aprovacao', 'PENDENTE')
+    .select('id')
+  if (!claim || claim.length === 0) irCom(pedido_id, 'erro', 'Este desconto já foi decidido.')
+
+  await registrarEventoStatus({
+    entidade: 'pedido_desconto',
+    entidade_id: pedido_id,
+    de: 'PENDENTE',
+    para: decisao,
+    usuario_id: perfil.user_id,
+  })
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: decisao === 'APROVADO' ? 'pedido.desconto_aprovar' : 'pedido.desconto_recusar',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedido_id,
+    antes: { desconto_aprovacao: 'PENDENTE' },
+    depois: { desconto_aprovacao: decisao, pct: pedido.desconto_solicitado_pct, obs: obs || null },
+  })
+
+  revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
+  revalidatePath('/painel/orcamentos')
+  revalidatePath(ROTA_LISTA)
+
+  const nome = rotuloDocumento(pedido)
+  irCom(
+    pedido_id,
+    'ok',
+    decisao === 'APROVADO'
+      ? `Desconto de ${pedido.desconto_solicitado_pct ?? '—'}% aprovado. ${nome} já pode ser liberado para produção.`
+      : `Desconto de ${pedido.desconto_solicitado_pct ?? '—'}% recusado. Ajuste o preço do ${nome} antes de liberar.`,
+  )
 }

@@ -34,7 +34,8 @@ export const AVISO_DESENHO = 'ACOMPANHAR PELO DESENHO'
 export interface Remonte {
   remonte?: boolean | null
   remonte_posicao?: PosicaoRemonte | string | null
-  remonte_tamanho_cm?: number | null
+  /** `string` porque numeric do Postgres chega como texto no PostgREST. */
+  remonte_tamanho_cm?: number | string | null
   remonte_pingadeira?: boolean | null
 }
 

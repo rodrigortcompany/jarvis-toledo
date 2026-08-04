@@ -26,6 +26,10 @@ interface MedidaForm {
   comprimento: string
   pingadeira: 'SEM' | 'COM'
   pingadeira_tamanho: string
+  /** REMONTE (cascata): ponta vazia = sem remonte. */
+  remonte_posicao: '' | 'SUPERIOR' | 'INFERIOR'
+  remonte_tamanho: string
+  remonte_pingadeira: boolean
 }
 
 interface ItemForm {
@@ -50,7 +54,25 @@ interface ItemForm {
   precoPiso?: number | null
 }
 
-const MEDIDA_VAZIA: MedidaForm = { quantidade: '', comprimento: '', pingadeira: 'SEM', pingadeira_tamanho: '' }
+const MEDIDA_VAZIA: MedidaForm = {
+  quantidade: '',
+  comprimento: '',
+  pingadeira: 'SEM',
+  pingadeira_tamanho: '',
+  remonte_posicao: '',
+  remonte_tamanho: '',
+  remonte_pingadeira: false,
+}
+
+/** Campos de remonte prontos para o payload (a ponta é o interruptor da cascata). */
+function remonteDaMedida(m: MedidaForm) {
+  return {
+    remonte: m.remonte_posicao !== '',
+    remonte_posicao: m.remonte_posicao === '' ? null : m.remonte_posicao,
+    remonte_tamanho_cm: m.remonte_posicao === '' ? null : numForm(m.remonte_tamanho),
+    remonte_pingadeira: m.remonte_posicao !== '' && m.remonte_pingadeira,
+  }
+}
 
 function itemVazio(produtoId: string): ItemForm {
   return {
@@ -240,6 +262,9 @@ export function FormPedido({
           largura_especial_cm: null,
           pingadeira: m.pingadeira === 'COM',
           pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+          // Remonte só viaja no payload: não entra em área nem em metro linear
+          // (ver domain/remonte). Quem lê é a folha do PCP.
+          ...remonteDaMedida(m),
         })
       }
       if (medidas.length === 0) return setErro(`Item ${i + 1}: adicione ao menos uma medida (quantidade × comprimento).`)
@@ -589,6 +614,50 @@ export function FormPedido({
                           >
                             ✕
                           </button>
+                        )}
+                      </div>
+                      {/* REMONTE — cascata (Rodrigo, 31/07/2026): ponta →
+                          medida em cm → tem pingadeira. Escolher a ponta é o
+                          "sim"; voltar para "Sem remonte" apaga o resto, e é
+                          por isso que os campos seguintes só existem depois. */}
+                      <div className="mt-1 flex flex-wrap items-center gap-2 pl-1">
+                        <Select
+                          className="!w-44"
+                          value={m.remonte_posicao}
+                          onChange={(e) =>
+                            mudarMedida(idx, mIdx, {
+                              remonte_posicao: e.target.value as '' | 'SUPERIOR' | 'INFERIOR',
+                              ...(e.target.value === '' ? { remonte_tamanho: '', remonte_pingadeira: false } : {}),
+                            })
+                          }
+                          title="Remonte: dobra feita pelo desenho"
+                        >
+                          <option value="">Sem remonte</option>
+                          <option value="SUPERIOR">Remonte SUPERIOR</option>
+                          <option value="INFERIOR">Remonte INFERIOR</option>
+                        </Select>
+                        {m.remonte_posicao !== '' && (
+                          <>
+                            <Input
+                              className="!w-28"
+                              value={m.remonte_tamanho}
+                              onChange={(e) => mudarMedida(idx, mIdx, { remonte_tamanho: e.target.value })}
+                              placeholder="remonte cm"
+                              inputMode="decimal"
+                              title="Tamanho do remonte em cm"
+                            />
+                            <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+                              <input
+                                type="checkbox"
+                                checked={m.remonte_pingadeira}
+                                onChange={(e) => mudarMedida(idx, mIdx, { remonte_pingadeira: e.target.checked })}
+                              />
+                              com pingadeira
+                            </label>
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">
+                              PCP: acompanhar pelo desenho
+                            </span>
+                          </>
                         )}
                       </div>
                       {erroC && <p className="text-xs text-red-700 font-semibold mt-0.5">{erroC}</p>}

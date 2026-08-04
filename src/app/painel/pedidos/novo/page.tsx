@@ -139,8 +139,23 @@ export default async function NovoPedidoPage({
               comprimento: fmtComprimento(m.comprimento_m),
               pingadeira: (m.pingadeira ? 'COM' : 'SEM') as 'SEM' | 'COM',
               pingadeira_tamanho: '',
+              // Remonte ainda não existe no produto do funil — entra aqui, no
+              // orçamento, que é onde a medida final é fechada.
+              remonte_posicao: '' as '' | 'SUPERIOR' | 'INFERIOR',
+              remonte_tamanho: '',
+              remonte_pingadeira: false,
             }))
-          : [{ quantidade: '', comprimento: '', pingadeira: 'SEM' as 'SEM' | 'COM', pingadeira_tamanho: '' }]
+          : [
+              {
+                quantidade: '',
+                comprimento: '',
+                pingadeira: 'SEM' as 'SEM' | 'COM',
+                pingadeira_tamanho: '',
+                remonte_posicao: '' as '' | 'SUPERIOR' | 'INFERIOR',
+                remonte_tamanho: '',
+                remonte_pingadeira: false,
+              },
+            ]
       return {
         produto_id: np.produto_id as string,
         cor_superior: '',

@@ -9,6 +9,8 @@ import { areaItem, comprimentoTotal, round2, validarComprimento } from '@/domain
 import { valorItemVenda, validarPrecoPraticado } from '@/domain/precificacao'
 import { podeEntrarFilaPCP } from '@/domain/status'
 import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
+import { normalizarRemonte, validarRemonte } from '@/domain/remonte'
+import type { Decisao, EstouroPreco } from '@/domain/aprovacao-desconto'
 import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
 import {
   ErroReceita,
@@ -321,10 +323,33 @@ export interface ItemPreparado {
   peso_kg: number
   valor: number
   complementos: unknown[]
-  medidas: { quantidade: number; comprimento_m: number; largura_especial_cm: number | null; pingadeira: boolean; pingadeira_tamanho_cm: number | null; ordem: number }[]
+  medidas: {
+    quantidade: number
+    comprimento_m: number
+    largura_especial_cm: number | null
+    pingadeira: boolean
+    pingadeira_tamanho_cm: number | null
+    ordem: number
+    remonte: boolean
+    remonte_posicao: 'SUPERIOR' | 'INFERIOR' | null
+    remonte_tamanho_cm: number | null
+    remonte_pingadeira: boolean
+  }[]
 }
 
-export type ResultadoPreparo = { ok: true; itens: ItemPreparado[]; avisos: string[] } | { ok: false; erro: string }
+export type ResultadoPreparo =
+  | {
+      ok: true
+      itens: ItemPreparado[]
+      avisos: string[]
+      /**
+       * Descontos que furaram alçada ou piso. NÃO impedem salvar: viram pedido
+       * de aprovação no orçamento (domain/aprovacao-desconto). Lista vazia =
+       * orçamento limpo.
+       */
+      estouros: EstouroPreco[]
+    }
+  | { ok: false; erro: string }
 
 interface ProdutoLinha {
   id: string
@@ -380,6 +405,9 @@ export async function prepararItens(
   const produtoIds = [...new Set(itensPayload.map((i) => i.produto_id).filter(Boolean))]
   if (produtoIds.length === 0) return { ok: false, erro: 'Escolha o produto de cada item.' }
 
+  /** Furos de alçada/piso deste orçamento — viram pedido de aprovação. */
+  const estouros: EstouroPreco[] = []
+
   const [{ data: produtosData }, precos, cat] = await Promise.all([
     db()
       .from('toledo_produtos')
@@ -424,6 +452,13 @@ export async function prepararItens(
       }
     }
 
+    // REMONTE: peça de desenho. Marcado sem a ponta (superior/inferior) o
+    // orçamento nem salva — o PCP receberia uma telha que ninguém sabe fazer.
+    for (let m = 0; m < item.medidas.length; m++) {
+      const vr = validarRemonte(item.medidas[m])
+      if (!vr.ok) return { ok: false, erro: `${rotulo} (${produto.nome}), medida ${m + 1}: ${vr.erro}` }
+    }
+
     // A pingadeira atravessa até a conta: é chapa a mais que sai da bobina, logo
     // metro vendido e metro consumido (domain/area.comprimentoEfetivoM).
     const medidasParaCalculo = item.medidas.map((md) => ({
@@ -464,9 +499,20 @@ export async function prepararItens(
     }
     // Alçada de desconto (domain/alcada): teto por vendedora. Antes o desconto só
     // era grampeado em 0–100 — 90% passava com alçada de 5%.
+    // Estourar a alçada NÃO barra mais o orçamento: vira pedido de aprovação
+    // (Rodrigo, 31/07/2026). O bloqueio duro empurrava a negociação pra fora do
+    // sistema — combinava-se por WhatsApp e digitava o valor "aprovado" como se
+    // fosse normal, justamente no caso em que o registro importa.
     const vd = validarDesconto(item.desconto_pct, alcada)
-    if (!vd.ok) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vd.motivo}` }
     const desconto = vd.desconto_pct
+    if (!vd.ok) {
+      estouros.push({
+        item: produto.nome,
+        tipo: 'ALCADA',
+        desconto_pct: desconto,
+        teto_pct: vd.teto_pct,
+      })
+    }
 
     // TRAVA DO MÍNIMO também aqui (Rodrigo, 31/07: "não deixar o vendedor
     // avançar abaixo do mínimo, de acordo com cada tabela de quantidade").
@@ -475,7 +521,18 @@ export async function prepararItens(
     const piso = pisoPorProduto.get(produto.id) ?? null
     const praticado = preco * (1 - desconto / 100)
     const vp = validarPrecoPraticado(praticado, piso)
-    if (!vp.ok) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vp.motivo}` }
+    if (!vp.ok) {
+      // Valor NEGATIVO/inválido continua sendo erro duro — não existe aprovar
+      // "menos que zero"; é dado quebrado, não decisão comercial.
+      if (piso == null) return { ok: false, erro: `${rotulo} (${produto.nome}): ${vp.motivo}` }
+      estouros.push({
+        item: produto.nome,
+        tipo: 'PISO',
+        desconto_pct: desconto,
+        preco_praticado: round2(praticado),
+        piso,
+      })
+    }
 
     const valor = valorItemVenda(metros, preco, desconto)
 
@@ -508,11 +565,14 @@ export async function prepararItens(
         pingadeira: md.pingadeira,
         pingadeira_tamanho_cm: md.pingadeira_tamanho_cm ?? null,
         ordem: i,
+        // Remonte NÃO entra na conta (só na folha do PCP) — por isso aparece
+        // aqui, na hora de gravar, e não em `medidasParaCalculo`.
+        ...normalizarRemonte(md),
       })),
     })
   }
 
-  return { ok: true, itens: preparados, avisos }
+  return { ok: true, itens: preparados, avisos, estouros }
 }
 
 // ── Inserção completa (pedido + itens + medidas + evento + auditoria) ───────
@@ -536,8 +596,10 @@ export async function inserirPedidoCompleto(args: {
   perfil: Perfil
   pedido: DadosPedido
   itens: ItemPreparado[]
+  /** Furos de alçada/piso → estado de aprovação do orçamento (domain). */
+  aprovacao?: Decisao
 }): Promise<{ ok: true; id: string; numero: number } | { ok: false; erro: string }> {
-  const { perfil, pedido, itens } = args
+  const { perfil, pedido, itens, aprovacao } = args
   const valor_produtos = round2(itens.reduce((a, i) => a + i.valor, 0))
   const valor_frete = round2(Math.max(pedido.valor_frete, 0))
 
@@ -555,6 +617,25 @@ export async function inserirPedidoCompleto(args: {
     vendido_em: pedido.vendido_em ?? null,
     observacoes: pedido.observacoes,
   }
+
+  // APROVAÇÃO DE DESCONTO — só grava quando houve furo. NAO_REQUER é o default
+  // da coluna, então orçamento limpo não escreve nada e continua idêntico ao
+  // que o sistema fazia antes desta feature.
+  if (aprovacao && aprovacao.estado !== 'NAO_REQUER') {
+    const agora = new Date().toISOString()
+    linhaPedido.desconto_aprovacao = aprovacao.estado
+    linhaPedido.desconto_solicitado_pct = aprovacao.desconto_pct
+    linhaPedido.desconto_teto_pct = aprovacao.teto_pct
+    linhaPedido.desconto_solicitado_em = agora
+    linhaPedido.desconto_solicitado_por = pedido.vendedor_id ?? perfil.user_id
+    linhaPedido.desconto_decisao_obs = aprovacao.motivo
+    if (aprovacao.estado === 'APROVADO') {
+      // Quem tem alçada aprova no ato — e fica registrado que foi ele.
+      linhaPedido.desconto_decidido_em = agora
+      linhaPedido.desconto_decidido_por = perfil.user_id
+    }
+  }
+
   if (pedido.numero != null) linhaPedido.numero = pedido.numero
 
   let inserted = await db().from('toledo_pedidos').insert(linhaPedido).select('id, numero').maybeSingle()
@@ -609,6 +690,10 @@ export async function inserirPedidoCompleto(args: {
       pingadeira: md.pingadeira,
       pingadeira_tamanho_cm: md.pingadeira_tamanho_cm,
       ordem: md.ordem,
+      remonte: md.remonte,
+      remonte_posicao: md.remonte_posicao,
+      remonte_tamanho_cm: md.remonte_tamanho_cm,
+      remonte_pingadeira: md.remonte_pingadeira,
     })),
   )
   if (medidas.length > 0) {

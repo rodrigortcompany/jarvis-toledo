@@ -14,6 +14,7 @@ import { podeVerDocumento } from '@/domain/carteira'
 import { agruparFolhasProducao, rotuloFolha } from '@/domain/folha-producao'
 import { linhasEletrostatica } from '@/domain/precificacao'
 import { rotuloDocumento, numeroComAno } from '@/domain/numeracao'
+import { AVISO_DESENHO, exigeDesenho, rotuloRemonte } from '@/domain/remonte'
 import { BotaoImprimir } from './botao-imprimir'
 
 // Cores do original (spec §2.3) — cada destaque existe porque a produção já errou aquilo (PLANO §0.3).
@@ -77,6 +78,10 @@ interface MedidaRow {
   pingadeira: boolean
   pingadeira_tamanho_cm: number | null
   ordem: number
+  remonte: boolean
+  remonte_posicao: 'SUPERIOR' | 'INFERIOR' | null
+  remonte_tamanho_cm: number | null
+  remonte_pingadeira: boolean
 }
 
 /**
@@ -256,7 +261,9 @@ export default async function PdfProducaoPage({
     itemIds.length
       ? db()
           .from('toledo_medidas')
-          .select('item_id, quantidade, comprimento_m, largura_especial_cm, pingadeira, pingadeira_tamanho_cm, ordem')
+          .select(
+            'item_id, quantidade, comprimento_m, largura_especial_cm, pingadeira, pingadeira_tamanho_cm, ordem, remonte, remonte_posicao, remonte_tamanho_cm, remonte_pingadeira',
+          )
           .in('item_id', itemIds)
           .order('ordem', { ascending: true })
       : Promise.resolve({ data: [] }),
@@ -274,6 +281,9 @@ export default async function PdfProducaoPage({
   for (const p of (produtosQ.data ?? []) as { id: string; nome: string }[]) {
     produtoPorId.set(p.id, p.nome)
   }
+  // Uma medida com remonte já carimba a folha inteira: o operador precisa saber
+  // que este pedido não sai só com os números ANTES de começar a cortar.
+  const pedidoComRemonte = exigeDesenho((medidasQ.data ?? []) as MedidaRow[])
 
   // ── Blocos finais ──────────────────────────────────────────────────────
   const complementos = itens
@@ -395,6 +405,28 @@ export default async function PdfProducaoPage({
             </div>
           </div>
         </header>
+
+        {/* Faixa de desenho — nasce do REMONTE (Rodrigo, 31/07/2026: "avisar o
+            PCP para ACOMPANHAR PELO DESENHO"). Fica logo abaixo do cabeçalho,
+            antes de qualquer medida, porque é a informação que muda COMO a
+            folha inteira deve ser lida. */}
+        {pedidoComRemonte && (
+          <div
+            style={{
+              marginTop: '2mm',
+              background: LARANJA,
+              color: '#fff',
+              fontWeight: 800,
+              fontSize: '14pt',
+              textAlign: 'center',
+              padding: '2mm 4mm',
+              borderRadius: '1mm',
+              letterSpacing: '0.5px',
+            }}
+          >
+            ⚠ PEÇA COM REMONTE — {AVISO_DESENHO}
+          </div>
+        )}
 
         <Linha />
 
@@ -558,6 +590,30 @@ export default async function PdfProducaoPage({
                     </span>
                   </div>
                 ))}
+                {/* REMONTE — peça de desenho. Vai em linha PRÓPRIA embaixo da
+                    medida, não colada nela: quem opera a máquina lê a medida
+                    primeiro e precisa enxergar na hora que aquela peça não sai
+                    só com o número (Rodrigo, 31/07/2026). */}
+                {medidas.map((m, i) =>
+                  rotuloRemonte(m) ? (
+                    <div
+                      key={`r${i}`}
+                      style={{
+                        color: LARANJA,
+                        fontWeight: 800,
+                        fontSize: '13.5pt',
+                        lineHeight: 1.4,
+                        padding: '1mm 3mm',
+                        marginBottom: '1.5mm',
+                        borderLeft: `3mm solid ${LARANJA}`,
+                        background: '#FFF7ED',
+                      }}
+                    >
+                      ↳ {fmtQtd2(m.quantidade)} DE {fmtNum(Number(m.comprimento_m), 2)} — {rotuloRemonte(m)} ·{' '}
+                      {AVISO_DESENHO}
+                    </div>
+                  ) : null,
+                )}
               </div>
 
               {/* Área persistida (src/domain/area.ts) — NÃO recalcular aqui (spec §4) */}

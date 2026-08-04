@@ -14,8 +14,18 @@ import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
 import { hrefDocumento, rotuloDocumento, tipoDocumento } from '@/domain/numeracao'
 import { podeVerDocumento } from '@/domain/carteira'
+import { AVISO_DESENHO, rotuloRemonte } from '@/domain/remonte'
 import { BtnSubmit } from '@/components/btn-submit'
-import { definirPrecoItem, enviarParaProducao, liberarPedido, marcarPagamento, registrarPagamento } from '@/app/painel/pedidos/actions'
+import {
+  decidirDescontoPedido,
+  definirPrecoItem,
+  enviarParaProducao,
+  liberarPedido,
+  marcarPagamento,
+  registrarPagamento,
+} from '@/app/painel/pedidos/actions'
+import { bloqueiaLiberacao, podeAprovarDesconto, rotuloAprovacao } from '@/domain/aprovacao-desconto'
+import { rotuloForma } from '@/domain/forma-pagamento'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
@@ -27,6 +37,10 @@ interface MedidaRow {
   largura_especial_cm: number | string | null
   pingadeira: boolean
   ordem: number
+  remonte: boolean
+  remonte_posicao: 'SUPERIOR' | 'INFERIOR' | null
+  remonte_tamanho_cm: number | string | null
+  remonte_pingadeira: boolean
 }
 interface ItemRow {
   id: string
@@ -79,6 +93,8 @@ export async function DetalheDocumento({
       `id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em,
        previsao_entrega, previsao_producao, data_maxima_entrega, data_prevista_pcp, liberado_em,
        valor_produtos, valor_frete, valor_total, observacoes, vendedor_id,
+       desconto_aprovacao, desconto_solicitado_pct, desconto_teto_pct, desconto_decisao_obs,
+       desconto_solicitado_em, desconto_decidido_em, desconto_decidido_por,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf, cep),
        vendedor:vendedor_id(nome),
@@ -94,8 +110,19 @@ export async function DetalheDocumento({
   if (!podeVerDocumento(perfil, pedido)) notFound()
 
   // A rota tem que dizer a verdade sobre o documento.
+  //
+  // ⚠️ O ?ok=/?erro= VIAJA JUNTO. As server actions redirecionam sempre para
+  // /painel/pedidos/<id>; se este redirect descartasse o querystring, toda ação
+  // feita num orçamento (registrar pagamento, definir preço) terminaria numa
+  // tela muda — o trabalho aconteceu e a pessoa não fica sabendo.
   const tipo = tipoDocumento(pedido.liberado_em)
-  if (tipo !== rota) redirect(hrefDocumento({ id, liberado_em: pedido.liberado_em, numero: pedido.numero }))
+  if (tipo !== rota) {
+    const q = new URLSearchParams()
+    if (sp.ok) q.set('ok', sp.ok)
+    if (sp.erro) q.set('erro', sp.erro)
+    const destino = hrefDocumento({ id, liberado_em: pedido.liberado_em, numero: pedido.numero })
+    redirect(q.size > 0 ? `${destino}?${q.toString()}` : destino)
+  }
 
   // Nome de quem liberou. Query SEPARADA de propósito: `liberado_por` NÃO tem
   // foreign key para toledo_profiles (só vendedor_id tem), e sem FK o embed do
@@ -105,22 +132,49 @@ export async function DetalheDocumento({
     const { data: quem } = await db().from('toledo_profiles').select('nome').eq('user_id', pedido.liberado_por).maybeSingle()
     liberadorNome = (quem?.nome as string | undefined) ?? null
   }
+  // Mesmo motivo do liberador: `desconto_decidido_por` também não tem FK, então
+  // o embed do PostgREST erraria a query inteira e a página viraria 404.
+  let decisorNome: string | null = null
+  if (pedido.desconto_decidido_por) {
+    const { data: quem } = await db()
+      .from('toledo_profiles')
+      .select('nome')
+      .eq('user_id', pedido.desconto_decidido_por)
+      .maybeSingle()
+    decisorNome = (quem?.nome as string | undefined) ?? null
+  }
 
-  const [{ data: itensData }, { data: opsData }, { data: pagData }] = await Promise.all([
+  const [{ data: itensData }, { data: opsData }, { data: pagData }, { data: contasData }] = await Promise.all([
     db()
       .from('toledo_itens_pedido')
       .select(
         `id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, observacoes,
          preco_m2, area_m2, produto:toledo_produtos(nome),
-         medidas:toledo_medidas(quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem)`,
+         medidas:toledo_medidas(quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem,
+                               remonte, remonte_posicao, remonte_tamanho_cm, remonte_pingadeira)`,
       )
       .eq('pedido_id', id),
     db().from('toledo_ordens_producao').select('id, status').eq('pedido_id', id),
-    db().from('toledo_pedido_pagamentos').select('id, valor, tipo, data, observacoes, created_at').eq('pedido_id', id).order('created_at'),
+    db()
+      .from('toledo_pedido_pagamentos')
+      .select('id, valor, tipo, data, observacoes, forma, created_at')
+      .eq('pedido_id', id)
+      .order('created_at'),
+    // Contas ativas do financeiro — o "banco" do PIX no form de recebimento.
+    db().from('toledo_fin_contas_bancarias').select('id, nome').eq('ativo', true).order('nome'),
   ])
   const itens = (itensData ?? []) as unknown as ItemRow[]
   const ops = (opsData ?? []) as { id: string; status: string }[]
-  const pagamentos = (pagData ?? []) as { id: string; valor: number | string; tipo: string; data: string | null; observacoes: string | null; created_at: string }[]
+  const pagamentos = (pagData ?? []) as {
+    id: string
+    valor: number | string
+    tipo: string
+    data: string | null
+    observacoes: string | null
+    forma: string | null
+    created_at: string
+  }[]
+  const contas = (contasData ?? []) as { id: string; nome: string }[]
   const emProducao = ops.filter((o) => o.status !== 'CANCELADO').length > 0
 
   const cliente = pedido.cliente as unknown as { nome: string; telefones: string[]; cpf_cnpj: string | null } | null
@@ -239,6 +293,12 @@ export async function DetalheDocumento({
                       <li key={k} className={m.pingadeira ? 'text-green-700' : 'text-red-700'}>
                         {String(m.quantidade).padStart(2, '0')} × {fmtNum(Number(m.comprimento_m))}
                         {m.largura_especial_cm != null ? ` (de ${m.largura_especial_cm} cm)` : ''} {m.pingadeira ? 'COM' : 'SEM'} PINGADEIRA
+                        {/* Remonte é peça de desenho — some da linha se não houver. */}
+                        {rotuloRemonte(m) && (
+                          <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">
+                            {rotuloRemonte(m)} · {AVISO_DESENHO}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -301,6 +361,9 @@ export async function DetalheDocumento({
                 <li key={p.id} className="flex items-center justify-between py-1.5">
                   <span className="text-gray-600">
                     {p.tipo === 'ENTRADA' ? 'Entrada' : 'Parcela'}
+                    {/* Lançamento anterior à feature não tem forma — some da
+                        linha em vez de virar "Não informada" repetido. */}
+                    {rotuloForma(p.forma) ? ` · ${rotuloForma(p.forma)}` : ''}
                     {p.data ? ` · ${fmtDataSo(p.data)}` : ''}
                     {p.observacoes ? ` · ${p.observacoes}` : ''}
                   </span>
@@ -312,7 +375,7 @@ export async function DetalheDocumento({
 
           {podeAgirPagamento ? (
             <>
-              <RegistrarPagamento pedidoId={pedido.id} saldo={saldo} action={registrarPagamento} />
+              <RegistrarPagamento pedidoId={pedido.id} saldo={saldo} action={registrarPagamento} contas={contas} />
               <details className="mt-3">
                 <summary className="cursor-pointer text-xs font-semibold text-gray-500 hover:text-gray-700">
                   Ajustar status manualmente
@@ -337,6 +400,58 @@ export async function DetalheDocumento({
           )}
         </Card>
 
+        {/* APROVAÇÃO DE DESCONTO (Rodrigo, 31/07/2026) — vem ANTES da liberação
+            na tela porque é o que a destrava: enquanto pendente, o botão de
+            liberar recusa. */}
+        {pedido.desconto_aprovacao && pedido.desconto_aprovacao !== 'NAO_REQUER' && (
+          <Card
+            className={`p-4 ${
+              pedido.desconto_aprovacao === 'PENDENTE'
+                ? 'border-amber-300 bg-amber-50/60'
+                : pedido.desconto_aprovacao === 'APROVADO'
+                  ? 'border-green-300 bg-green-50/50'
+                  : 'border-red-300 bg-red-50/50'
+            }`}
+          >
+            <h2 className="font-semibold mb-1">{rotuloAprovacao(pedido.desconto_aprovacao)}</h2>
+            <p className="text-sm text-gray-700">
+              Desconto de <strong>{fmtNum(Number(pedido.desconto_solicitado_pct ?? 0), 2)}%</strong>
+              {pedido.desconto_teto_pct != null ? ` (alçada de ${fmtNum(Number(pedido.desconto_teto_pct), 2)}%)` : ''}
+              {vendedor?.nome ? ` · pedido por ${vendedor.nome}` : ''}
+            </p>
+            {pedido.desconto_decisao_obs && (
+              <p className="mt-1 text-xs text-gray-500">{String(pedido.desconto_decisao_obs)}</p>
+            )}
+
+            {pedido.desconto_aprovacao === 'PENDENTE' ? (
+              podeAprovarDesconto(perfil) ? (
+                <form action={decidirDescontoPedido} className="mt-3 space-y-2">
+                  <input type="hidden" name="pedido_id" value={pedido.id} />
+                  <Textarea name="obs" rows={2} placeholder="Observação da decisão (opcional)" />
+                  <div className="flex flex-wrap gap-2">
+                    <BtnSubmit name="decisao" value="APROVADO" variante="primario">
+                      Aprovar desconto
+                    </BtnSubmit>
+                    <BtnSubmit name="decisao" value="RECUSADO" variante="perigo">
+                      Recusar
+                    </BtnSubmit>
+                  </div>
+                </form>
+              ) : (
+                <p className="mt-2 text-sm text-amber-800">
+                  ⏳ Aguardando o Kaique ou o Jefferson. Enquanto isso este orçamento não pode ser liberado para
+                  produção.
+                </p>
+              )
+            ) : (
+              <p className="mt-2 text-xs text-gray-500">
+                {pedido.desconto_decidido_em ? `Decidido em ${fmtData(String(pedido.desconto_decidido_em), true)}` : ''}
+                {decisorNome ? ` por ${decisorNome}` : ''}
+              </p>
+            )}
+          </Card>
+        )}
+
         {/* LIBERAÇÃO FINANCEIRA (mapa mental 1.2) — passo humano entre o VENDIDO e o
             PCP. Kaique: "às vezes o cara manda o PDF fake". */}
         <Card className="p-4">
@@ -355,7 +470,11 @@ export async function DetalheDocumento({
                 ⏳ Aguardando liberação. O pedido só entra na fila do PCP depois que o financeiro
                 confirmar que o dinheiro entrou.
               </p>
-              {podeLiberarPedido ? (
+              {bloqueiaLiberacao(pedido.desconto_aprovacao) ? (
+                <p className="text-sm font-semibold text-amber-800">
+                  🔒 Travado: o desconto acima da alçada precisa ser aprovado primeiro.
+                </p>
+              ) : podeLiberarPedido ? (
                 <form action={liberarPedido}>
                   <input type="hidden" name="pedido_id" value={pedido.id} />
                   <BtnSubmit variante="primario">Liberar para produção</BtnSubmit>
