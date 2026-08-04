@@ -10,6 +10,9 @@ const ABAS = [
   { slug: 'receitas', href: '/painel/cadastros/receitas', titulo: 'Receitas' },
   { slug: 'maquinas', href: '/painel/cadastros/maquinas', titulo: 'Máquinas' },
   { slug: 'precos', href: '/painel/cadastros/precos', titulo: 'Tabela de preços' },
+  // Pintura eletrostática tem preço PRÓPRIO, por metro e por face — não cabia
+  // na tabela de preços do produto (Rodrigo, 04/08/2026).
+  { slug: 'pinturas', href: '/painel/cadastros/pinturas', titulo: 'Pintura eletrostática' },
   { slug: 'clientes', href: '/painel/cadastros/clientes', titulo: 'Clientes' },
 ] as const
 
