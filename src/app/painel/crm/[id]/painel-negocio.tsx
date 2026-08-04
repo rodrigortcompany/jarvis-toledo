@@ -1012,6 +1012,21 @@ function FormProduto({
   }
   const casc = opcoesCascata(matriz, selecao)
   const usaEspessura = exigeEspessura(matriz, tipoTelha || null)
+
+  // CHAPA ÚNICA — telha SIMPLES é uma chapa só: pinta um lado OU o outro, nunca
+  // os dois (Rodrigo, 04/08/2026: "quando telha SIMPLES só pode ter pintura
+  // INTERNA ou EXTERNA... se selecionado apenas 1, o outro lado não pode ser
+  // pintado").
+  //
+  // Detectado da MATRIZ, não de uma lista de tipos no código: nenhuma linha de
+  // telha simples traz cor interna e externa ao mesmo tempo. Assim, se o Kaique
+  // cadastrar um tipo novo com a mesma característica, a trava já vale.
+  const linhasDoTipo = matriz.filter(
+    (l) => (!tipoTelha || l.tipo === tipoTelha) && (!maquina || l.maquina === maquina),
+  )
+  const chapaUnica = linhasDoTipo.length > 0 && !linhasDoTipo.some((l) => l.cor_interna && l.cor_externa)
+  const pintouInterna = chapaUnica && corInterna !== ''
+  const pintouExterna = chapaUnica && corExterna !== ''
   // Eletrostática só em chapa NUA: bobina pré-pintada já vem com tinta curada em
   // forno, e pintar por cima é venda que a fábrica não entrega (domain/eletrostatica).
   const pintavel = facesPintaveis(selecao, coresBobina)
@@ -1229,27 +1244,42 @@ function FormProduto({
               pintura)"). Antes a externa só surgia depois de escolher a interna,
               e telha pintada só por fora — que é a mais vendida — obrigava a
               mexer num campo que não era para mexer. */}
-          {maquina && (!usaEspessura || espessura) && casc.coresInternas.length > 0 && (
+          {maquina && (!usaEspessura || espessura) && casc0.coresInternas.length > 0 && (
             <label className="block">
               <Label>Cor interna</Label>
               {/* PADRÃO NATURAL (Rodrigo, 04/08/2026: "vir por padrão sempre
                   escrito Pintura: Natural (sem pintura)"). A opção vazia dizia
                   "Escolha…", o que faz a telha sem pintura parecer pendência. */}
-              <Select value={corInterna} onChange={(e) => escolherCascata('interna', e.target.value)}>
+              <Select
+                value={corInterna}
+                onChange={(e) => escolherCascata('interna', e.target.value)}
+                disabled={pintouExterna}
+              >
                 <option value="">Natural (sem pintura)</option>
-                {casc.coresInternas.map((c) => (
+                {casc0.coresInternas.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </Select>
+              {pintouExterna && (
+                <span className="mt-0.5 block text-[11px] text-gray-400">
+                  chapa única: já pintada por fora
+                </span>
+              )}
             </label>
           )}
 
-          {maquina && (!usaEspessura || espessura) && casc.coresExternas.length > 0 && (
+          {/* ⚠️ AS OPÇÕES DE CADA FACE VÊM DE `casc0` (cascata SEM cor), não de
+              `casc`. Ao resolver o vazio para "Natural", a seleção passou a
+              filtrar as linhas — e a cor EXTERNA sumia da tela, porque as
+              linhas de Natural interna não têm externa. Semi termo, que é só a
+              telha de cima, ficava sem como pintar por fora.
+              A seleção completa continua valendo para resolver o PREÇO. */}
+          {maquina && (!usaEspessura || espessura) && casc0.coresExternas.length > 0 && (
             <label className="block">
               <Label>Cor externa</Label>
               <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>
                 <option value="">Natural (sem pintura)</option>
-                {casc.coresExternas.map((c) => (
+                {casc0.coresExternas.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </Select>
@@ -1267,7 +1297,7 @@ function FormProduto({
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-xs text-gray-500">Face superior</span>
+                <span className="mb-1 block text-xs text-gray-500">{chapaUnica ? 'Pintura da chapa' : 'Face superior'}</span>
                 <Select value={eletroSup} onChange={(e) => setEletroSup(e.target.value)} disabled={!pintavel.superior}>
                   <option value="">— sem pintura —</option>
                   {pintavel.superior &&
@@ -1279,19 +1309,26 @@ function FormProduto({
                   <span className="mt-1 block text-[11px] text-amber-700">{motivoBloqueio(corExterna || corInterna)}</span>
                 )}
               </label>
-              <label className="block">
-                <span className="mb-1 block text-xs text-gray-500">Face inferior</span>
-                <Select value={eletroInf} onChange={(e) => setEletroInf(e.target.value)} disabled={!pintavel.inferior}>
-                  <option value="">— sem pintura —</option>
-                  {pintavel.inferior &&
-                    eletrostaticas.map((c) => (
-                      <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
-                    ))}
-                </Select>
-                {!pintavel.inferior && (
-                  <span className="mt-1 block text-[11px] text-amber-700">{motivoBloqueio(corInterna || corExterna)}</span>
-                )}
-              </label>
+              {/* CHAPA ÚNICA NÃO TEM FACE INFERIOR (Rodrigo, 04/08/2026: "não
+                  deveria vir a opção face INFERIOR na SEMI TERMO, porque semi
+                  termo é somente a telha de cima").
+                  Vale igual para a telha simples: é uma chapa só, e oferecer
+                  duas faces é vender pintura numa superfície que não existe. */}
+              {!chapaUnica && (
+                <label className="block">
+                  <span className="mb-1 block text-xs text-gray-500">Face inferior</span>
+                  <Select value={eletroInf} onChange={(e) => setEletroInf(e.target.value)} disabled={!pintavel.inferior}>
+                    <option value="">— sem pintura —</option>
+                    {pintavel.inferior &&
+                      eletrostaticas.map((c) => (
+                        <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
+                      ))}
+                  </Select>
+                  {!pintavel.inferior && (
+                    <span className="mt-1 block text-[11px] text-amber-700">{motivoBloqueio(corInterna || corExterna)}</span>
+                  )}
+                </label>
+              )}
             </div>
             {adicionalEletro > 0 && (
               <div className="mt-2 space-y-0.5 text-xs font-semibold text-verde-escuro">
