@@ -537,7 +537,13 @@ function ModalNovoLead({
   const [nome, setNome] = useState('')
   const [telefone, setTelefone] = useState('')
   const [clienteId, setClienteId] = useState('')
-  const [tipoFunil, setTipoFunil] = useState<(typeof TIPOS_FUNIL)[number]['valor']>('NOVO')
+  // FUNIL É CONSEQUÊNCIA, NÃO ESCOLHA (Rodrigo, 04/08/2026: "se já é cadastrado
+  // então = Cliente Recorrente; se for lead novo = então lead novo").
+  //
+  // Era um select à parte, e nada impedia marcar "recorrente" num contato novo —
+  // ou o contrário. Quem já está na carteira É recorrente por definição; o que
+  // define é de onde o lead veio, não uma segunda opinião de quem digita.
+  const tipoFunil: (typeof TIPOS_FUNIL)[number]['valor'] = modo === 'cliente' ? 'RECORRENCIA' : 'NOVO'
   const [origem, setOrigem] = useState('')
   const [cidade, setCidade] = useState('')
   const [vendedorId, setVendedorId] = useState('')
@@ -619,16 +625,15 @@ function ModalNovoLead({
       )}
 
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <label className="block">
+        <div className="block">
           <Label>Funil</Label>
-          <Select value={tipoFunil} onChange={(e) => setTipoFunil(e.target.value as typeof tipoFunil)}>
-            {TIPOS_FUNIL.map((t) => (
-              <option key={t.valor} value={t.valor}>
-                {t.rotulo}
-              </option>
-            ))}
-          </Select>
-        </label>
+          <p className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-700">
+            {TIPOS_FUNIL.find((t) => t.valor === tipoFunil)?.rotulo ?? tipoFunil}
+          </p>
+          <span className="mt-0.5 block text-[11px] text-gray-400">
+            {modo === 'cliente' ? 'cliente já na carteira' : 'contato novo'}
+          </span>
+        </div>
         {modo === 'contato' ? (
           <label className="block">
             <Label>Cidade *</Label>
