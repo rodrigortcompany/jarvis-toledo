@@ -1147,21 +1147,19 @@ function FormProduto({
                 </Select>
               </label>
 
-              {/* PERFIL — só quando o tipo tem mais de um. Conferido na matriz:
-                  em 88 de 89 combinações o perfil NÃO muda o preço, então ele
-                  não é decisão comercial; só precisa existir porque a produção
-                  escolhe a perfiladeira por ele. Tipo com um perfil só (TERMOPIR
-                  → TM40/1100) nem pergunta. */}
-              {tipoTelha && casc.maquinas.length > 1 && (
+              {/* PASSO 2 — MODELO / MÁQUINA. Ordem definida pelo Rodrigo
+                  (04/08/2026). O perfil quase nunca muda o preço (conferido: 88
+                  de 89 combinações da matriz), mas é ele que define a
+                  perfiladeira — e é assim que a vendedora fala com o cliente. */}
+              {tipoTelha && (
                 <label className="block">
-                  <Label>Perfil</Label>
+                  <Label>2 · Modelo / máquina</Label>
                   <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
                     <option value="">Escolha…</option>
                     {casc.maquinas.map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
                   </Select>
-                  <span className="mt-0.5 block text-[11px] text-gray-400">não altera o preço</span>
                 </label>
               )}
             </>
@@ -1169,7 +1167,7 @@ function FormProduto({
 
           {maquina && usaEspessura && (
             <label className="block">
-              <Label>2 · Recheio (EPS)</Label>
+              <Label>3 · Espessura do EPS</Label>
               <Select value={espessura} onChange={(e) => escolherCascata('espessura', e.target.value)}>
                 <option value="">Escolha…</option>
                 {casc.espessuras.map((e2) => (
@@ -1181,7 +1179,7 @@ function FormProduto({
 
           {maquina && (!usaEspessura || espessura) && casc.coresInternas.length > 0 && (
             <label className="block">
-              <Label>3 · Pintura — face interna</Label>
+              <Label>4 · Cor interna</Label>
               {/* PADRÃO NATURAL (Rodrigo, 04/08/2026: "vir por padrão sempre
                   escrito Pintura: Natural (sem pintura)"). A opção vazia dizia
                   "Escolha…", o que faz a telha sem pintura parecer pendência. */}
@@ -1196,7 +1194,7 @@ function FormProduto({
 
           {corInterna && casc.coresExternas.length > 0 && (
             <label className="block">
-              <Label>3 · Pintura — face externa</Label>
+              <Label>5 · Cor externa</Label>
               <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>
                 <option value="">Natural (sem pintura)</option>
                 {casc.coresExternas.map((c) => (
