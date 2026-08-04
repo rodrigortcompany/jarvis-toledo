@@ -4,7 +4,7 @@
 // (mover etapa, registrar atividade, alternar tarefa) vivem no painel client.
 
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader } from '@/components/ui'
 import {
@@ -101,6 +101,14 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
   // Escopo: vendedora só abre a própria carteira (gestão vê tudo).
   const escopo = escopoVendedor(perfil)
   if (escopo && neg.vendedor_id !== escopo) notFound()
+
+  // ⚠️ UMA TELA SÓ (Rodrigo, 04/08/2026: "deve ser a MESMA TELA!").
+  //
+  // Negócio COM documento abre no documento, que agora traz o painel do funil
+  // inteiro — etapas, produtos, histórico e tarefas — além de itens, valores,
+  // pagamento e liberação. Lead ainda SEM orçamento continua aqui: é onde o
+  // primeiro é montado, e mandar para um documento inexistente daria 404.
+  if (neg.pedido_id) redirect(`/painel/orcamentos/${neg.pedido_id}`)
 
   // Produtos anexados + catálogo (com preço vigente) alimentam o Card de produtos
   // do painel client, que compõe o valor estimado do negócio.

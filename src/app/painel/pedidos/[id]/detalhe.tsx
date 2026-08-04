@@ -27,6 +27,15 @@ import {
 import { bloqueiaLiberacao, podeAprovarDesconto, rotuloAprovacao } from '@/domain/aprovacao-desconto'
 import { rotuloForma } from '@/domain/forma-pagamento'
 import { corEtapa, rotuloEtapa } from '@/domain/crm'
+import {
+  catalogoProdutosCRM,
+  coresBobinaCRM,
+  coresEletrostaticasCRM,
+  matrizPrecoCRM,
+  produtosDoNegocio,
+} from '@/app/painel/crm/shared'
+import { PainelNegocio, type AtividadeView } from '@/app/painel/crm/[id]/painel-negocio'
+import { hojeSP } from '@/domain/kanban'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
@@ -154,7 +163,69 @@ export async function DetalheDocumento({
   // clique (Rodrigo, 04/08/2026: "eram pra ser a MESMA tela"). Query separada
   // porque `toledo_negocios.pedido_id` não tem FK — o embed do PostgREST
   // erraria a query inteira e a página viraria 404.
-  const { data: negocioLigado } = await db().from('toledo_negocios').select('id, etapa').eq('pedido_id', id).maybeSingle()
+  const { data: negocioLigado } = await db()
+    .from('toledo_negocios')
+    .select(
+      `id, etapa, origem, cidade, contato_nome, contato_telefone, valor_estimado, previsao_fechamento,
+       cliente:cliente_id(nome, telefones)`,
+    )
+    .eq('pedido_id', id)
+    .maybeSingle()
+  const neg = negocioLigado as unknown as {
+    id: string
+    etapa: string
+    origem: string | null
+    cidade: string | null
+    contato_nome: string | null
+    contato_telefone: string | null
+    valor_estimado: number | string | null
+    previsao_fechamento: string | null
+    cliente: { nome: string | null; telefones: string[] | null } | null
+  } | null
+
+  // ── O CRM INTEIRO, AQUI DENTRO ────────────────────────────────────────────
+  // "Na tela do LEAD deve ser idêntica à tela do Orçamento, porém com histórico
+  // de tarefas. Mas deve ser a MESMA TELA!" (Rodrigo, 04/08/2026).
+  //
+  // Em vez de recriar etapas/produtos/timeline aqui, reusa o MESMO componente
+  // client que o funil usa (PainelNegocio). Duas cópias da mesma tela divergem
+  // no primeiro ajuste que alguém fizer só de um lado.
+  const [ativCrm, produtosCrm, catalogoCrm, matrizCrm, eletroCrm, coresCrm] = neg
+    ? await Promise.all([
+        db()
+          .from('toledo_atividades_crm')
+          .select('id, tipo, texto, data_tarefa, concluida, concluida_em, usuario_id, ts, autor:usuario_id(nome)')
+          .eq('negocio_id', neg.id)
+          .order('ts', { ascending: false }),
+        produtosDoNegocio(neg.id),
+        catalogoProdutosCRM(),
+        matrizPrecoCRM(),
+        coresEletrostaticasCRM(),
+        coresBobinaCRM(),
+      ])
+    : [null, [], [], [], [], []]
+
+  const atividadesCrm: AtividadeView[] = (
+    (ativCrm?.data ?? []) as unknown as {
+      id: string
+      tipo: string
+      texto: string | null
+      data_tarefa: string | null
+      concluida: boolean
+      concluida_em: string | null
+      ts: string
+      autor: { nome: string | null } | null
+    }[]
+  ).map((a) => ({
+    id: a.id,
+    tipo: a.tipo,
+    texto: a.texto,
+    dataTarefa: a.data_tarefa,
+    concluida: a.concluida,
+    concluidaEm: a.concluida_em,
+    autor: a.autor?.nome ?? null,
+    ts: a.ts,
+  }))
 
   const [{ data: itensData }, { data: opsData }, { data: pagData }, { data: contasData }] = await Promise.all([
     db()
@@ -231,9 +302,9 @@ export async function DetalheDocumento({
                 desenho do perfil). Só existia na tela do funil; quem abre o
                 documento também precisa dele. Depende do negócio ligado porque
                 o impresso é montado a partir dele. */}
-            {negocioLigado && (
+            {neg && (
               <Link
-                href={`/orcamento/${negocioLigado.id}`}
+                href={`/orcamento/${neg.id}`}
                 target="_blank"
                 className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
               >
@@ -262,16 +333,14 @@ export async function DetalheDocumento({
       </div>
 
       {/* RÉGUA DO FUNIL — a mesma informação do card, dentro do documento. */}
-      {negocioLigado && (
+      {neg && (
         <Card className="mb-5 flex flex-wrap items-center justify-between gap-3 p-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wide text-gray-400">Etapa do funil</span>
-            <Badge v={corEtapa(String(negocioLigado.etapa)) as 'verde'}>
-              {rotuloEtapa(String(negocioLigado.etapa))}
-            </Badge>
+            <Badge v={corEtapa(String(neg.etapa)) as 'verde'}>{rotuloEtapa(String(neg.etapa))}</Badge>
           </div>
           <Link
-            href={`/painel/crm/${negocioLigado.id}`}
+            href={`/painel/crm/${neg.id}`}
             className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
           >
             Abrir no funil →
@@ -559,6 +628,40 @@ export async function DetalheDocumento({
       <p className="text-xs text-gray-400 mt-4">
         Criado {fmtData(pedido.criado_em, true)}{pedido.vendido_em ? ` · Vendido ${fmtData(pedido.vendido_em)}` : ''}
       </p>
+
+      {/* ── FUNIL, PRODUTOS E HISTÓRICO — o MESMO painel do card do CRM ──────
+          "Na tela do LEAD deve ser idêntica à tela do Orçamento, porém com
+          histórico de tarefas. Mas deve ser a MESMA TELA!" (Rodrigo,
+          04/08/2026).
+
+          Componente REUSADO, não recriado: duas cópias da mesma tela divergem
+          no primeiro ajuste que alguém fizer só de um lado. */}
+      {neg && (
+        <div className="mt-8 border-t border-gray-200 pt-6">
+          <PainelNegocio
+            negocio={{
+              id: neg.id,
+              etapa: neg.etapa as Parameters<typeof PainelNegocio>[0]['negocio']['etapa'],
+              temPedido: true,
+              origem: neg.origem,
+              cidade: neg.cidade,
+              contatoNome: neg.contato_nome,
+              contatoTelefone: neg.contato_telefone,
+              clienteNome: neg.cliente?.nome ?? null,
+              clienteTelefone: neg.cliente?.telefones?.[0] ?? null,
+              valorEstimado: neg.valor_estimado != null ? Number(neg.valor_estimado) : null,
+              previsaoFechamento: neg.previsao_fechamento,
+            }}
+            produtos={produtosCrm}
+            catalogo={catalogoCrm}
+            matriz={matrizCrm}
+            eletrostaticas={eletroCrm}
+            coresBobina={coresCrm}
+            atividades={atividadesCrm}
+            hoje={hojeSP()}
+          />
+        </div>
+      )}
     </>
   )
 }

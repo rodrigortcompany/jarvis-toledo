@@ -671,9 +671,17 @@ function ModalPerda({
   onFechar: () => void
   onConfirmar: (motivo: MotivoPerda, obs: string) => void
 }) {
-  const [motivo, setMotivo] = useState<MotivoPerda>(MOTIVOS_PERDA[0].valor)
+  // ⚠️ COMEÇA VAZIO (Rodrigo, 04/08/2026: "não pode vir um motivo PADRÃO aqui,
+  // precisa esperar a vendedora selecionar").
+  //
+  // Vinha "Preço" pré-selecionado: bastava confirmar sem ler, e o relatório de
+  // perdas passava a dizer que quase tudo se perde por preço — quando na
+  // verdade ninguém escolheu. Motivo com padrão não é dado, é ruído com cara
+  // de estatística.
+  const [motivo, setMotivo] = useState<MotivoPerda | ''>('')
   const [obs, setObs] = useState('')
   const faltaObs = motivo === 'OUTRO' && obs.trim() === ''
+  const semMotivo = motivo === ''
 
   return (
     <Modal onFechar={onFechar}>
@@ -683,7 +691,8 @@ function ModalPerda({
       </p>
       <label className="mt-4 block">
         <Label>Motivo da perda</Label>
-        <Select value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoPerda)}>
+        <Select value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoPerda | '')}>
+          <option value="">Escolha o motivo…</option>
           {MOTIVOS_PERDA.map((m) => (
             <option key={m.valor} value={m.valor}>
               {m.rotulo}
@@ -699,7 +708,12 @@ function ModalPerda({
         <Btn type="button" variante="fantasma" onClick={onFechar}>
           Voltar
         </Btn>
-        <Btn type="button" variante="perigo" disabled={pendente || faltaObs} onClick={() => onConfirmar(motivo, obs)}>
+        <Btn
+          type="button"
+          variante="perigo"
+          disabled={pendente || semMotivo || faltaObs}
+          onClick={() => motivo !== '' && onConfirmar(motivo, obs)}
+        >
           Confirmar perda
         </Btn>
       </div>
