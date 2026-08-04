@@ -10,6 +10,7 @@ import { db, fmtNum } from '@/lib/data'
 import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
 import { colunasDoBoard, type EtapaConfig } from '@/domain/etapas-funil'
 import { intervaloPeriodo } from '@/domain/dashboard'
+import { fracaoDoMes, fraseTime, fraseVendedora, progressoMeta } from '@/domain/meta'
 import { FiltroPeriodoPills } from '@/components/filtro-periodo'
 import {
   agruparFunil,
@@ -181,13 +182,27 @@ export default async function CrmPage({
   let qClientes = db().from('toledo_clientes').select('id, nome, telefones').order('nome')
   if (!gestao) qClientes = qClientes.eq('vendedor_dono_id', perfil.user_id)
 
-  const [rBoard, rVendidos, rPerdidos, rTarefas, rVendedoras, rClientes] = await Promise.all([
+  // ── META DO MÊS (Rodrigo, 04/08/2026: "a meta de cada vendedora deve ficar
+  //    em FUNIL DE VENDAS, superior — meta com barra de progresso + frase") ──
+  //
+  // REALIZADO = negócios GANHOS no mês. É o número que a vendedora reconhece
+  // como "o que eu vendi"; usar pedido liberado mediria o financeiro, não ela.
+  let qGanhos = db()
+    .from('toledo_negocios')
+    .select('vendedor_id, valor_estimado')
+    .eq('etapa', 'VENDIDO')
+    .gte('ganho_em', mesInicioISO)
+  if (filtroVendedor) qGanhos = qGanhos.eq('vendedor_id', filtroVendedor)
+
+  const [rBoard, rVendidos, rPerdidos, rTarefas, rVendedoras, rClientes, rMetas, rGanhos] = await Promise.all([
     qBoard,
     qVendidos,
     qPerdidos,
     qTarefas,
     qVendedoras,
     qClientes,
+    db().from('toledo_vendedores').select('user_id, meta_mensal_valor').eq('ativo', true),
+    qGanhos,
   ])
   if (rBoard.error) throw new Error(`Erro ao carregar o funil: ${rBoard.error.message}`)
 
@@ -292,11 +307,89 @@ export default async function CrmPage({
   const vendidosMes = rVendidos.count ?? 0
   const perdidosMes = rPerdidos.count ?? 0
 
+  // ── Progresso da meta ────────────────────────────────────────────────────
+  const metaPorVendedora = new Map<string, number>()
+  for (const m of (rMetas.data ?? []) as { user_id: string; meta_mensal_valor: number | string | null }[]) {
+    const v = Number(m.meta_mensal_valor)
+    if (Number.isFinite(v) && v > 0) metaPorVendedora.set(m.user_id, v)
+  }
+  const ganhoPorVendedora = new Map<string, number>()
+  for (const g of (rGanhos.data ?? []) as { vendedor_id: string | null; valor_estimado: number | string | null }[]) {
+    if (!g.vendedor_id) continue
+    ganhoPorVendedora.set(g.vendedor_id, (ganhoPorVendedora.get(g.vendedor_id) ?? 0) + Number(g.valor_estimado ?? 0))
+  }
+
+  // A vendedora vê A DELA; quem olha o time vê o time somado. São perguntas
+  // diferentes e por isso a frase também é outra (domain/meta).
+  const meuId = escopoFixo ?? perfil.user_id
+  const progressoPessoal = progressoMeta(metaPorVendedora.get(meuId) ?? null, ganhoPorVendedora.get(meuId) ?? 0, hoje)
+  const progressosTime = [...metaPorVendedora.keys()].map((uid) =>
+    progressoMeta(metaPorVendedora.get(uid) ?? null, ganhoPorVendedora.get(uid) ?? 0, hoje),
+  )
+  const primeiroNome = (perfil.nome ?? '').trim().split(/\s+/)[0] ?? ''
+  const cartaoMeta = gestao
+    ? { ...fraseTime(progressosTime, hoje), progresso: null as ReturnType<typeof progressoMeta> | null }
+    : { ...fraseVendedora(progressoPessoal, primeiroNome), progresso: progressoPessoal }
+  // Barra do time = soma das metas configuradas.
+  const metaTime = progressosTime.reduce((a, p) => a + (p.meta ?? 0), 0)
+  const feitoTime = progressosTime.reduce((a, p) => a + p.realizado, 0)
+  const pctBarra = gestao
+    ? metaTime > 0
+      ? Math.min(100, Math.round((feitoTime / metaTime) * 1000) / 10)
+      : 0
+    : Math.min(100, progressoPessoal.percentual)
+  const temBarra = gestao ? metaTime > 0 : progressoPessoal.meta != null
+
+  const fracaoDoMesPct = (gestao ? progressosTime[0]?.ritmoEsperado ?? fracaoDoMes(hoje) : progressoPessoal.ritmoEsperado) * 100
+
   const fila = contarTarefasAbertas((rTarefas.data ?? []) as unknown as TarefaRow[], hoje)
   const totalTarefas = fila.hoje + fila.atrasadas
 
   return (
     <div>
+      {/* ── META DO MÊS, NO TOPO ─────────────────────────────────────────
+          "A meta de cada vendedora deve ficar em FUNIL DE VENDAS, superior
+          (meta com barra de progresso + frase motivacional) pra cima!"
+          (Rodrigo, 04/08/2026).
+
+          A vendedora vê A DELA, com o nome dela. Kaique e Jefferson veem o TIME
+          somado — e a frase do time nunca aponta quem está atrás pelo nome:
+          painel que expõe vira constrangimento, não gestão. */}
+      <div className="mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-verde-escuro to-grafite p-5 text-white shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-lg font-extrabold leading-tight">{cartaoMeta.titulo}</p>
+            <p className="mt-1 text-sm text-white/80">{cartaoMeta.sub}</p>
+          </div>
+          {temBarra && (
+            <div className="text-right">
+              <p className="text-3xl font-extrabold leading-none tnum">{fmtNum(pctBarra, 1)}%</p>
+              <p className="mt-1 text-xs text-white/70">
+                {gestao
+                  ? `R$ ${fmtNum(feitoTime, 0)} de R$ ${fmtNum(metaTime, 0)}`
+                  : `R$ ${fmtNum(progressoPessoal.realizado, 0)} de R$ ${fmtNum(progressoPessoal.meta ?? 0, 0)}`}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {temBarra && (
+          <div className="mt-4">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/20">
+              <div
+                className={pctBarra >= 100 ? 'h-full bg-amber-300' : 'h-full bg-white'}
+                style={{ width: `${Math.min(100, Math.max(0, pctBarra))}%` }}
+              />
+            </div>
+            {/* Marca de ritmo: onde a barra DEVERIA estar hoje. Sem ela, 40% no
+                dia 5 e 40% no dia 25 parecem a mesma coisa. */}
+            <p className="mt-1.5 text-[11px] text-white/60">
+              {fmtNum(fracaoDoMesPct, 0)}% do mês corrido — a barra deveria estar por aí.
+            </p>
+          </div>
+        )}
+      </div>
+
       <PageHeader
         titulo="Funil de Vendas"
         sub={gestao ? 'CRM comercial — todas as vendedoras' : 'CRM comercial — minha carteira'}
