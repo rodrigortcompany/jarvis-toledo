@@ -1127,6 +1127,8 @@ function FormProduto({
           {/* Modelo e perfil só aparecem para produto AINDA não ligado à matriz.
               Para os demais, o cadastro já respondeu — perguntar de novo é o que
               deixava montar telha que não existe. */}
+          {/* PASSO 1 — o tipo da telha. É o que a vendedora pensa primeiro
+              ("é termoacústica ou galvalume?"), e é o que abre o resto. */}
           {produtoDefineOPerfil ? (
             <p className="sm:col-span-2 text-sm text-gray-600">
               <strong className="text-verde-escuro">{tipoTelha}</strong> · perfil{' '}
@@ -1136,24 +1138,30 @@ function FormProduto({
           ) : (
             <>
               <label className="block">
-                <Label>Modelo da telha</Label>
+                <Label>1 · Tipo da telha</Label>
                 <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
-                  <option value="">Escolha o modelo…</option>
+                  <option value="">Escolha o tipo…</option>
                   {casc.tipos.map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </Select>
               </label>
 
-              {tipoTelha && (
+              {/* PERFIL — só quando o tipo tem mais de um. Conferido na matriz:
+                  em 88 de 89 combinações o perfil NÃO muda o preço, então ele
+                  não é decisão comercial; só precisa existir porque a produção
+                  escolhe a perfiladeira por ele. Tipo com um perfil só (TERMOPIR
+                  → TM40/1100) nem pergunta. */}
+              {tipoTelha && casc.maquinas.length > 1 && (
                 <label className="block">
-                  <Label>Máquina / perfil</Label>
+                  <Label>Perfil</Label>
                   <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
                     <option value="">Escolha…</option>
                     {casc.maquinas.map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
                   </Select>
+                  <span className="mt-0.5 block text-[11px] text-gray-400">não altera o preço</span>
                 </label>
               )}
             </>
@@ -1161,7 +1169,7 @@ function FormProduto({
 
           {maquina && usaEspessura && (
             <label className="block">
-              <Label>EPS</Label>
+              <Label>2 · Recheio (EPS)</Label>
               <Select value={espessura} onChange={(e) => escolherCascata('espessura', e.target.value)}>
                 <option value="">Escolha…</option>
                 {casc.espessuras.map((e2) => (
@@ -1173,9 +1181,12 @@ function FormProduto({
 
           {maquina && (!usaEspessura || espessura) && casc.coresInternas.length > 0 && (
             <label className="block">
-              <Label>Cor interna</Label>
+              <Label>3 · Pintura — face interna</Label>
+              {/* PADRÃO NATURAL (Rodrigo, 04/08/2026: "vir por padrão sempre
+                  escrito Pintura: Natural (sem pintura)"). A opção vazia dizia
+                  "Escolha…", o que faz a telha sem pintura parecer pendência. */}
               <Select value={corInterna} onChange={(e) => escolherCascata('interna', e.target.value)}>
-                <option value="">Escolha…</option>
+                <option value="">Natural (sem pintura)</option>
                 {casc.coresInternas.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -1185,9 +1196,9 @@ function FormProduto({
 
           {corInterna && casc.coresExternas.length > 0 && (
             <label className="block">
-              <Label>Cor externa</Label>
+              <Label>3 · Pintura — face externa</Label>
               <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>
-                <option value="">Escolha…</option>
+                <option value="">Natural (sem pintura)</option>
                 {casc.coresExternas.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
