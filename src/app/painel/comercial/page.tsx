@@ -26,6 +26,11 @@ export default async function ComercialPage() {
       sub: 'Sequências de tarefas que disparam automaticamente na entrada de um lead',
     },
     {
+      href: '/painel/comercial/metas',
+      titulo: 'Metas',
+      sub: 'Meta geral da empresa e meta mensal de cada vendedora, com o realizado do mês',
+    },
+    {
       href: '/painel/comercial/etapas',
       titulo: 'Etapas do funil',
       sub: 'Ordem das colunas, nome de cada etapa e desativação com destino dos leads',

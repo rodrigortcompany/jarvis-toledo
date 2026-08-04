@@ -195,7 +195,7 @@ export default async function CrmPage({
     .gte('ganho_em', mesInicioISO)
   if (filtroVendedor) qGanhos = qGanhos.eq('vendedor_id', filtroVendedor)
 
-  const [rBoard, rVendidos, rPerdidos, rTarefas, rVendedoras, rClientes, rMetas, rGanhos] = await Promise.all([
+  const [rBoard, rVendidos, rPerdidos, rTarefas, rVendedoras, rClientes, rMetas, rGanhos, rMetaEmpresa] = await Promise.all([
     qBoard,
     qVendidos,
     qPerdidos,
@@ -204,6 +204,8 @@ export default async function CrmPage({
     qClientes,
     db().from('toledo_vendedores').select('user_id, meta_mensal_valor').eq('ativo', true),
     qGanhos,
+    // Meta da EMPRESA do mês: é ela que manda na barra do time quando existe.
+    db().from('toledo_metas_empresa').select('valor').eq('mes', hoje.slice(0, 7)).maybeSingle(),
   ])
   if (rBoard.error) throw new Error(`Erro ao carregar o funil: ${rBoard.error.message}`)
 
@@ -332,7 +334,11 @@ export default async function CrmPage({
     ? { ...fraseTime(progressosTime, hoje), progresso: null as ReturnType<typeof progressoMeta> | null }
     : { ...fraseVendedora(progressoPessoal, primeiroNome), progresso: progressoPessoal }
   // Barra do time = soma das metas configuradas.
-  const metaTime = progressosTime.reduce((a, p) => a + (p.meta ?? 0), 0)
+  // A META DA EMPRESA MANDA quando cadastrada (Rodrigo, 04/08/2026). A soma das
+  // individuais é o fallback — assim o painel do time nunca fica sem barra só
+  // porque ninguém definiu a meta geral ainda.
+  const metaEmpresaMes = Number((rMetaEmpresa.data as { valor: number | string } | null)?.valor ?? 0)
+  const metaTime = metaEmpresaMes > 0 ? metaEmpresaMes : progressosTime.reduce((a, p) => a + (p.meta ?? 0), 0)
   const feitoTime = progressosTime.reduce((a, p) => a + p.realizado, 0)
   const pctBarra = gestao
     ? metaTime > 0
