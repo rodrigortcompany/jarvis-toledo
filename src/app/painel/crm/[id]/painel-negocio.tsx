@@ -30,6 +30,7 @@ import {
   opcoesCascata,
   adicionalEletrostaticoPorMetro,
   precoComPintura,
+  precoNaFaixa,
   linhasEletrostatica,
   precoDoItem,
   validarPrecoPraticado,
@@ -984,12 +985,30 @@ function FormProduto({
   const descNum = desconto.trim() ? Number(desconto.replace(',', '.')) : 0
   const subtotalVivo = 0 // recalculado abaixo, após resolver a tabela
 
+  // ⚠️ "Natural (sem pintura)" É UMA COR DA MATRIZ, não ausência de cor.
+  //
+  // Ao trocar a opção vazia do select para "Natural (sem pintura)" (pedido do
+  // Rodrigo), o vazio deixou de casar com qualquer linha — e o preço vinha
+  // R$ 0,00. A matriz tem "Natural 0,40" / "Natural 0,50" com preço próprio.
+  // Aqui o vazio é RESOLVIDO para a cor natural disponível, que é o que o
+  // rótulo promete.
+  const casc0 = opcoesCascata(matriz, {
+    tipo: tipoTelha || null,
+    maquina: maquina || null,
+    espessura_mm: espessura ? Number(espessura) : null,
+    cor_interna: null,
+    cor_externa: null,
+  })
+  const naturalDe = (cores: string[]): string | null => cores.find((c) => /natural/i.test(c)) ?? null
+  const corInternaEfetiva = corInterna || naturalDe(casc0.coresInternas)
+  const corExternaEfetiva = corExterna || naturalDe(casc0.coresExternas)
+
   const selecao = {
     tipo: tipoTelha || null,
     maquina: maquina || null,
     espessura_mm: espessura ? Number(espessura) : null,
-    cor_interna: corInterna || null,
-    cor_externa: corExterna || null,
+    cor_interna: corInternaEfetiva,
+    cor_externa: corExternaEfetiva,
   }
   const casc = opcoesCascata(matriz, selecao)
   const usaEspessura = exigeEspessura(matriz, tipoTelha || null)
@@ -1341,7 +1360,24 @@ function FormProduto({
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="block">
           <Label>Preço R$/m (metro linear)</Label>
-          <Input type="number" inputMode="decimal" min="0" step="0.01" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="0,00" />
+          {/* PREÇO JÁ VEM PREENCHIDO (Rodrigo, 04/08/2026: "era pra puxar o
+              preço ali embaixo, já puxar o maior valor como padrão"). Mostra o
+              CHEIO da faixa como valor corrente enquanto ninguém digitou —
+              negociar é baixar a partir do cheio, nunca subir a partir do piso. */}
+          <Input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            value={preco !== '' ? preco : precoTabelaComTinta ? String(precoTabelaComTinta.cheio) : ''}
+            onChange={(e) => setPreco(e.target.value)}
+            placeholder="0,00"
+          />
+          {precoTabelaComTinta && (
+            <span className="mt-0.5 block text-[11px] text-gray-400">
+              mínimo {precoTabelaComTinta.piso != null ? reais(precoTabelaComTinta.piso) : '—'}/m
+            </span>
+          )}
         </label>
         <label className="block">
           <Label>Desconto (%)</Label>
@@ -1353,6 +1389,51 @@ function FormProduto({
             {reais(subtotal)}
           </div>
         </div>
+      </div>
+
+      {/* ── AS TRÊS FAIXAS DE METRAGEM ──────────────────────────────────────
+          "Deixar abaixo do preço a tabela de preço (relativa às 3 tabelas que
+          temos): 0-50, 50-100, 100+" (Rodrigo, 04/08/2026).
+
+          A faixa em uso é destacada. Serve para a vendedora ver, na hora, que
+          faltam poucos metros para o cliente cair na faixa melhor — é
+          argumento de venda que só existe se estiver na tela. */}
+      {casc.linha && (
+        <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">
+            Tabela de preço por metragem · você está em {NUM_BR.format(m2)} m
+          </p>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {(['ABAIXO_50', 'ACIMA_50', 'ACIMA_100'] as const).map((f) => {
+              const rotulo = f === 'ABAIXO_50' ? 'até 50 m' : f === 'ACIMA_50' ? '50 a 100 m' : 'acima de 100 m'
+              const cheioF = precoComPintura(
+                { faixa: f, cheio: precoNaFaixa(casc.linha!.preco_cheio_base, f), piso: casc.linha!.preco_piso_base != null ? precoNaFaixa(casc.linha!.preco_piso_base, f) : null, descontoMaximoPct: null },
+                adicionalEletro,
+              )
+              const atual = precoTabela?.faixa === f
+              return (
+                <div
+                  key={f}
+                  className={cls(
+                    'rounded-lg border px-2 py-1.5',
+                    atual ? 'border-verde bg-verde-claro/50' : 'border-gray-200 bg-gray-50',
+                  )}
+                >
+                  <p className={cls('text-[10px] font-bold uppercase', atual ? 'text-verde-escuro' : 'text-gray-400')}>
+                    {rotulo}
+                  </p>
+                  <p className={cls('text-sm font-extrabold', atual ? 'text-verde-escuro' : 'text-gray-600')}>
+                    {reais(cheioF.cheio)}
+                  </p>
+                  <p className="text-[10px] text-gray-400">mín {cheioF.piso != null ? reais(cheioF.piso) : '—'}</p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="hidden">
       </div>
 
       {abaixoDoMinimo && precoTabela?.piso != null && (
