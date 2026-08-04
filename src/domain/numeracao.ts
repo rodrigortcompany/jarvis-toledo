@@ -22,14 +22,23 @@ export function tipoDocumento(liberadoEm: string | null | undefined): TipoDocume
   return liberadoEm ? 'PEDIDO' : 'ORC'
 }
 
-/** Ano de um ISO/`YYYY-MM-DD`, no fuso da fábrica. Sem data, cai no ano corrente. */
+/**
+ * Ano de um ISO/`YYYY-MM-DD`, no fuso da fábrica, com DOIS DÍGITOS.
+ *
+ * REGRA (Rodrigo, 04/08/2026): "pode ser xxxxx/26 e não 2026 (pra orçamento e
+ * pedido)". É como a fábrica escreve no papel — e encurta a coluna, que com
+ * 2 mil orçamentos por mês passa a ser lida de relance.
+ *
+ * Sem data, cai no ano corrente.
+ */
 function anoDe(dataISO: string | null | undefined): string {
   const bruto = String(dataISO ?? '').trim()
   const m = bruto.match(/^(\d{4})-\d{2}-\d{2}/)
-  if (m) return m[1]
+  if (m) return m[1].slice(-2)
   const d = bruto ? new Date(bruto) : new Date()
-  if (Number.isNaN(d.getTime())) return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(new Date())
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(d)
+  const fmt = (x: Date) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(x).slice(-2)
+  return Number.isNaN(d.getTime()) ? fmt(new Date()) : fmt(d)
 }
 
 export interface DocumentoNumerado {
