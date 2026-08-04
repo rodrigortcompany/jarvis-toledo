@@ -141,6 +141,13 @@ export interface ProdutoRow {
   peso_extra_fixo_kg_m2: number | null
   atributos: AtributosProduto
   ativo: boolean
+  /**
+   * Tipo na matriz de preço do Kaique (TELHA SIMPLES | TELHA TERMO | …).
+   * É o TIPO de verdade da telha; `tipo` acima guarda só o perfil interno que
+   * máquinas e receitas indexam.
+   */
+  matriz_tipo: string | null
+  matriz_maquina: string | null
 }
 
 export interface MaterialRow {

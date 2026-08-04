@@ -55,7 +55,15 @@ export default async function ProdutosPage({
                   </Link>
                 </Td>
                 <Td>
-                  <Badge v="azul">{rotuloTipoProduto(p.tipo)}</Badge>
+                  {/* O TIPO É O DA MATRIZ DE PREÇO (Rodrigo, 04/08/2026: "o TIPO
+                      é o PRODUTO. Tipo da telha = PRODUTO").
+                      `p.tipo` guarda o perfil interno (TRAPEZIO_25, SANDUICHE…),
+                      que ficou obsoleto quando os produtos viraram genéricos:
+                      "Telha Galvalume" aparecia como "TRAPÉZIO 25", e Galvalume
+                      não é perfil — pode ser qualquer um. O campo continua no
+                      banco porque máquinas e receitas indexam por ele; só deixou
+                      de ser o que se mostra. */}
+                  <Badge v="azul">{p.matriz_tipo ?? rotuloTipoProduto(p.tipo)}</Badge>
                 </Td>
                 <Td className="text-right">{fmtNum(Number(p.largura_util_m))}</Td>
                 <Td className="text-right">{fmtNum(Number(p.comprimento_max_m))}</Td>
