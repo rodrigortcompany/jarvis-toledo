@@ -251,6 +251,7 @@ export async function ListaPedidos({
               <Th>Cliente</Th>
               <Th>Produto(s)</Th>
               <Th className="text-right">Metros</Th>
+              <Th className="text-right">Valor</Th>
               <Th className="text-right">Telhas</Th>
               <Th>Pagamento</Th>
               <Th>Origem</Th>
@@ -291,6 +292,13 @@ export async function ListaPedidos({
                     <span className="line-clamp-2">{agg?.produtos.join(' · ') || '—'}</span>
                   </Td>
                   <Td className="text-right font-semibold whitespace-nowrap">{fmtNum(agg?.metros ?? 0)}</Td>
+                  {/* VALOR (Rodrigo, 04/08/2026: "preciso de um campo de valor
+                      aqui"). É o valor_total gravado — o mesmo que o financeiro
+                      cobra —, não um recálculo da tela: dois números para a
+                      mesma venda foi o bug mais caro deste sistema. */}
+                  <Td className="text-right font-bold whitespace-nowrap text-verde-escuro">
+                    R$ {fmtNum(Number(p.valor_total ?? 0))}
+                  </Td>
                   <Td className="text-right whitespace-nowrap">{fmtNum(agg?.telhas ?? 0, 0)}</Td>
                   <Td>
                     <Badge v={pag.v}>{pag.label}</Badge>
@@ -316,7 +324,11 @@ export async function ListaPedidos({
       <p className="text-xs text-gray-400 mt-3">
         {pedidos.length} {copy.termo}
         {pedidos.length === 200 ? ' — mostrando os 200 mais recentes; refine a busca' : ''} ·{' '}
-        {fmtNum([...porPedido.values()].reduce((a, x) => a + x.metros, 0))} metros somados
+        {fmtNum([...porPedido.values()].reduce((a, x) => a + x.metros, 0))} metros ·{' '}
+        <strong className="text-verde-escuro">
+          R$ {fmtNum(pedidos.reduce((a, p) => a + Number(p.valor_total ?? 0), 0))}
+        </strong>{' '}
+        somados
       </p>
     </>
   )
