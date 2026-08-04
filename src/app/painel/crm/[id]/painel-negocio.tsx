@@ -1036,6 +1036,22 @@ function FormProduto({
   const chapaUnica = linhasDoTipo.length > 0 && !linhasDoTipo.some((l) => l.cor_interna && l.cor_externa)
   const pintouInterna = chapaUnica && corInterna !== ''
   const pintouExterna = chapaUnica && corExterna !== ''
+
+  // ⚠️ CHAPA ÚNICA NÃO É UMA COISA SÓ — a diferença é FÍSICA (Rodrigo,
+  // 04/08/2026):
+  //
+  //   TELHA SIMPLES  — chapa nua, os DOIS lados ficam expostos. Bobina
+  //     pré-pintada só de um lado (interna OU externa), mas eletrostática nas
+  //     DUAS faces (superior e inferior).
+  //
+  //   SEMI TERMO     — chapa + EPS colado por baixo. O lado de dentro encosta
+  //     no isolante: só existe pintura EXTERNA, em bobina e em eletrostática.
+  //
+  // O que separa os dois é o EPS, e isso já está na matriz (`usaEspessura`) —
+  // não precisa de lista de tipos no código.
+  const chapaComIsolante = chapaUnica && usaEspessura
+  const temFaceInferior = !chapaComIsolante
+  const soCorExterna = chapaComIsolante
   // Eletrostática só em chapa NUA: bobina pré-pintada já vem com tinta curada em
   // forno, e pintar por cima é venda que a fábrica não entrega (domain/eletrostatica).
   const pintavel = facesPintaveis(selecao, coresBobina)
@@ -1050,7 +1066,13 @@ function FormProduto({
   // esquema do metro da telha)". Some ao cheio E ao piso: tinta não é margem
   // de negociação, então não pode virar brecha pra furar o mínimo.
   const precoEletroSup = eletrostaticas.find((c) => c.nome === eletroSup)?.preco_m2 ?? null
-  const precoEletroInf = eletrostaticas.find((c) => c.nome === eletroInf)?.preco_m2 ?? null
+  // ⚠️ CHAPA ÚNICA NÃO TEM FACE INFERIOR — e o que não aparece não pode cobrar.
+  // Ao esconder o campo, o valor escolhido antes ficava no state e seguia
+  // somando R$ 12/m em silêncio: a tela mostrava "+R$ 24,00/m" com uma face só
+  // à vista. Zerar aqui garante que preço, resumo e payload contem a mesma
+  // história.
+  const eletroInfEfetivo = temFaceInferior ? eletroInf : ''
+  const precoEletroInf = eletrostaticas.find((c) => c.nome === eletroInfEfetivo)?.preco_m2 ?? null
   const adicionalEletro = adicionalEletrostaticoPorMetro(precoEletroSup, precoEletroInf)
   const precoTabelaComTinta = precoTabela ? precoComPintura(precoTabela, adicionalEletro) : null
 
@@ -1132,7 +1154,7 @@ function FormProduto({
         cor_interna: corInternaEfetiva,
         cor_externa: corExternaEfetiva,
         eletrostatica_superior: eletroSup || null,
-        eletrostatica_inferior: eletroInf || null,
+        eletrostatica_inferior: eletroInfEfetivo || null,
       },
       limpar,
     )
@@ -1267,7 +1289,12 @@ function FormProduto({
               pintura)"). Antes a externa só surgia depois de escolher a interna,
               e telha pintada só por fora — que é a mais vendida — obrigava a
               mexer num campo que não era para mexer. */}
-          {maquina && (!usaEspessura || espessura) && casc0.coresInternas.length > 0 && (
+          {/* CHAPA ÚNICA PINTA POR FORA (Rodrigo, 04/08/2026: "na SEMI TERMO é
+              somente cor EXTERNA, tanto pré-pintada quanto eletrostática — não
+              era pra ter a opção cor INTERNA"). É a telha de cima: o lado de
+              dentro encosta no EPS. Vale igual para a telha simples, onde a
+              única face pintável já era tratada como externa. */}
+          {maquina && (!usaEspessura || espessura) && !soCorExterna && casc0.coresInternas.length > 0 && (
             <label className="block">
               <Label>Cor interna</Label>
               {/* PADRÃO NATURAL (Rodrigo, 04/08/2026: "vir por padrão sempre
@@ -1320,7 +1347,7 @@ function FormProduto({
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-xs text-gray-500">{chapaUnica ? 'Pintura da chapa' : 'Face superior'}</span>
+                <span className="mb-1 block text-xs text-gray-500">{temFaceInferior ? 'Face superior' : 'Pintura da chapa'}</span>
                 <Select value={eletroSup} onChange={(e) => setEletroSup(e.target.value)} disabled={!pintavel.superior}>
                   <option value="">— sem pintura —</option>
                   {pintavel.superior &&
@@ -1337,7 +1364,7 @@ function FormProduto({
                   termo é somente a telha de cima").
                   Vale igual para a telha simples: é uma chapa só, e oferecer
                   duas faces é vender pintura numa superfície que não existe. */}
-              {!chapaUnica && (
+              {temFaceInferior && (
                 <label className="block">
                   <span className="mb-1 block text-xs text-gray-500">Face inferior</span>
                   <Select value={eletroInf} onChange={(e) => setEletroInf(e.target.value)} disabled={!pintavel.inferior}>
@@ -1356,7 +1383,7 @@ function FormProduto({
             {adicionalEletro > 0 && (
               <div className="mt-2 space-y-0.5 text-xs font-semibold text-verde-escuro">
                 <p>+ {reais(adicionalEletro)}/m de pintura</p>
-                {linhasEletrostatica(eletroSup || null, eletroInf || null).map((l) => (
+                {linhasEletrostatica(eletroSup || null, eletroInfEfetivo || null).map((l) => (
                   <p key={l}>{l}</p>
                 ))}
               </div>
