@@ -549,7 +549,11 @@ function ModalNovoLead({
   const invalido =
     modo === 'contato'
       ? !validarContatoMinimo({ nome, telefone, cidade }).ok
-      : clienteId === '' || cidade.trim() === ''
+      : // CLIENTE JÁ CADASTRADO NÃO REPETE DADO (Rodrigo, 04/08/2026: "quando já
+        // é cliente cadastrado, não deveria pedir cidade, nome, nada... já tem
+        // cadastro"). Nome, telefone e endereço estão na ficha dele; pedir de
+        // novo é digitação dupla e abre espaço para as duas versões divergirem.
+        clienteId === ''
 
   function enviar() {
     if (invalido) return
@@ -570,8 +574,10 @@ function ModalNovoLead({
     <Modal onFechar={onFechar}>
       <h3 className="text-base font-bold text-grafite">Novo lead</h3>
       <p className="mt-1 text-sm text-gray-500">
-        Entra na coluna Lead. Nome, WhatsApp e cidade são obrigatórios — sem telefone não há follow-up, sem cidade
-        não há frete.
+        Entra na coluna Lead.{' '}
+        {modo === 'contato'
+          ? 'Nome, WhatsApp e cidade são obrigatórios — sem telefone não há follow-up, sem cidade não há frete.'
+          : 'Os dados vêm do cadastro do cliente.'}
       </p>
 
       {/* Alterna contato avulso x cliente já cadastrado */}
@@ -623,10 +629,14 @@ function ModalNovoLead({
             ))}
           </Select>
         </label>
-        <label className="block">
-          <Label>Cidade *</Label>
-          <Input value={cidade} onChange={(e) => setCidade(e.target.value)} placeholder="ex.: Itapira" />
-        </label>
+        {modo === 'contato' ? (
+          <label className="block">
+            <Label>Cidade *</Label>
+            <Input value={cidade} onChange={(e) => setCidade(e.target.value)} placeholder="ex.: Itapira" />
+          </label>
+        ) : (
+          <p className="self-end pb-2 text-xs text-gray-400">Cidade e telefone vêm do cadastro do cliente.</p>
+        )}
       </div>
 
       <label className="mt-3 block">

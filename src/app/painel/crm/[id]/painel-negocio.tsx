@@ -1116,10 +1116,14 @@ function FormProduto({
           </label>
         )}
 
-        <label className="block">
-          <Label>Acabamento</Label>
-          <Input value={acabamento} onChange={(e) => setAcabamento(e.target.value)} placeholder="Ex.: Galvalume · pintura branca · EPS 30mm" />
-        </label>
+        {/* CAMPO ACABAMENTO REMOVIDO (Rodrigo, 04/08/2026: "tira esse acabamento,
+            é inútil"). Era texto livre para descrever o que a cascata logo
+            abaixo já define com precisão — EPS, cor interna, cor externa e
+            pintura. Dois lugares dizendo o acabamento é como eles se
+            contradizem no orçamento do cliente.
+
+            O `acabamento` continua sendo ENVIADO (vazio) e lido dos registros
+            antigos, que ainda o exibem: apagar o histórico não era o pedido. */}
       </div>
 
       {/* ── Cascata: modelo → máquina → EPS → cores (mapa mental 2.1) ──
