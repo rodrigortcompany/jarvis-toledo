@@ -2,7 +2,13 @@
 
 import type { EtapaFunil, TipoFunil, MotivoPerda } from '@/domain/crm'
 
-export type ResultadoCRM = { ok: true; id: string } | { ok: false; erro: string }
+/**
+ * `aviso` é para o caso que deu certo MAS o usuário precisa saber de algo — hoje
+ * usado na troca com papel ↔ sem papel, que reprecifica o que consegue e precisa
+ * dizer o que ficou de fora. Sem esse canal, a alternativa era transformar um
+ * sucesso parcial em erro (mentira) ou engolir a informação (pior).
+ */
+export type ResultadoCRM = { ok: true; id: string; aviso?: string } | { ok: false; erro: string }
 export type RespostaCRM = { ok: boolean; msg: string }
 
 export interface NovoNegocioPayload {

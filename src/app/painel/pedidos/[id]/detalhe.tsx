@@ -166,7 +166,7 @@ export async function DetalheDocumento({
   const { data: negocioLigado } = await db()
     .from('toledo_negocios')
     .select(
-      `id, etapa, origem, cidade, contato_nome, contato_telefone, valor_estimado, previsao_fechamento,
+      `id, etapa, origem, cidade, contato_nome, contato_telefone, valor_estimado, previsao_fechamento, com_nf,
        cliente:cliente_id(nome, telefones)`,
     )
     .eq('pedido_id', id)
@@ -180,6 +180,7 @@ export async function DetalheDocumento({
     contato_telefone: string | null
     valor_estimado: number | string | null
     previsao_fechamento: string | null
+    com_nf: boolean | null
     cliente: { nome: string | null; telefones: string[] | null } | null
   } | null
 
@@ -651,6 +652,7 @@ export async function DetalheDocumento({
               clienteTelefone: neg.cliente?.telefones?.[0] ?? null,
               valorEstimado: neg.valor_estimado != null ? Number(neg.valor_estimado) : null,
               previsaoFechamento: neg.previsao_fechamento,
+              comNf: neg.com_nf !== false,
             }}
             produtos={produtosCrm}
             catalogo={catalogoCrm}

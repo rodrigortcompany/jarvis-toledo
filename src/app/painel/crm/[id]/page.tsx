@@ -50,6 +50,8 @@ interface NegocioDetalhe {
   cidade: string | null
   valor_estimado: number | string | null
   previsao_fechamento: string | null
+  /** COM PAPEL (true) × SEM PAPEL (false) — qual tabela da planilha precifica. */
+  com_nf: boolean | null
   motivo_perda: string | null
   motivo_perda_obs: string | null
   pedido_id: string | null
@@ -88,7 +90,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
   const { data: negRaw } = await db()
     .from('toledo_negocios')
     .select(
-      `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade,
+      `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade, com_nf,
        valor_estimado, previsao_fechamento, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
@@ -374,6 +376,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           clienteTelefone: neg.cliente?.telefones?.[0] ?? null,
           valorEstimado: neg.valor_estimado != null ? Number(neg.valor_estimado) : null,
           previsaoFechamento: neg.previsao_fechamento,
+          comNf: neg.com_nf !== false,
         }}
         produtos={produtos}
         catalogo={catalogo}

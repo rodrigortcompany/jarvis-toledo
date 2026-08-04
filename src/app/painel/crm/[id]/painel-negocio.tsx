@@ -46,8 +46,17 @@ import {
   adicionarProdutoNegocio,
   editarProdutoNegocio,
   removerProdutoNegocio,
+  definirTabelaPrecoNegocio,
   editarNegocio,
 } from '@/app/painel/crm/actions'
+import {
+  EXPLICACAO_TABELA,
+  ROTULO_TABELA,
+  avisoSemPreco,
+  baseNaTabela,
+  tabelaDe,
+  type TabelaPreco,
+} from '@/domain/tabela-preco'
 import type { NovaAtividadePayload, MedidaNegocio } from '@/app/painel/crm/tipos'
 
 // Formatação de R$ no client (helper local — sem importar server-only utils).
@@ -92,6 +101,8 @@ interface NegocioResumo {
   clienteTelefone: string | null
   valorEstimado: number | null
   previsaoFechamento: string | null
+  /** COM PAPEL (true) × SEM PAPEL (false) — qual tabela da planilha precifica. */
+  comNf: boolean
 }
 
 /** Produto anexado ao negócio (view client — espelha ProdutoNegocioRow do shared). */
@@ -189,6 +200,8 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
 
   const temProdutos = produtos.length > 0
   const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
+  // Tabela de preço deste orçamento (planilha do Kaique tem as duas colunas).
+  const tabela = tabelaDe(negocio.comNf)
 
   function aplicar(fn: () => Promise<{ ok: boolean; texto: string }>) {
     iniciar(async () => {
@@ -261,6 +274,21 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
     aplicar(async () => {
       const r = await removerProdutoNegocio(negocio.id, produtoNegocioId)
       return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  /**
+   * COM PAPEL ↔ SEM PAPEL. A action reprecifica os produtos já anexados e conta
+   * o que não deu — o texto vem pronto de lá, porque só o servidor sabe quantos
+   * itens existiam e quais tinham preço na tabela nova.
+   */
+  function trocarTabela(nova: TabelaPreco) {
+    if (nova === tabela) return
+    aplicar(async () => {
+      const r = await definirTabelaPrecoNegocio(negocio.id, nova !== 'SEM_NF')
+      return r.ok
+        ? { ok: true, texto: r.aviso ?? `Tabela: ${ROTULO_TABELA[nova]}.` }
+        : { ok: false, texto: r.erro }
     })
   }
 
@@ -406,6 +434,43 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
           </div>
         </div>
 
+        {/* COM PAPEL × SEM PAPEL — antes do produto, como o Rodrigo pediu
+            (04/08/2026). É o primeiro passo porque MUDA O PREÇO de tudo que vem
+            depois: são duas colunas diferentes da planilha, não um desconto.
+            Fica no negócio inteiro, não por item, porque nota fiscal é do
+            documento — meio pedido com nota é coisa que não se emite. */}
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Tabela de preço</span>
+          <div className="flex overflow-hidden rounded-lg border border-gray-300 bg-white">
+            {(['COM_NF', 'SEM_NF'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                disabled={pendente}
+                onClick={() => trocarTabela(t)}
+                aria-pressed={tabela === t}
+                title={EXPLICACAO_TABELA[t]}
+                className={cls(
+                  'px-3.5 py-1.5 text-xs font-bold transition disabled:opacity-50',
+                  tabela === t
+                    ? t === 'COM_NF'
+                      ? 'bg-verde text-white'
+                      : 'bg-amber-500 text-white'
+                    : 'text-gray-500 hover:bg-gray-50',
+                )}
+              >
+                {ROTULO_TABELA[t]}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-gray-500">{EXPLICACAO_TABELA[tabela]}</span>
+          {temProdutos && (
+            <span className="text-[11px] text-gray-400">
+              trocar aqui reprecifica os {produtos.length} produto(s) abaixo
+            </span>
+          )}
+        </div>
+
         {produtos.length === 0 ? (
           <Vazio msg="Nenhum produto anexado. Adicione abaixo para compor o valor do negócio." />
         ) : (
@@ -451,7 +516,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
           </ul>
         )}
 
-        <FormProduto catalogo={catalogo} matriz={matriz} eletrostaticas={eletrostaticas} coresBobina={coresBobina} pendente={pendente} onAdicionar={adicionarProduto} />
+        <FormProduto catalogo={catalogo} matriz={matriz} eletrostaticas={eletrostaticas} coresBobina={coresBobina} pendente={pendente} tabela={tabela} onAdicionar={adicionarProduto} />
       </Card>
 
       {/* Registrar atividade */}
@@ -527,6 +592,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
               eletrostaticas={eletrostaticas}
               coresBobina={coresBobina}
               pendente={pendente}
+              tabela={tabela}
               inicial={produtoParaInicial(editandoProduto)}
               rotuloBotao="Salvar produto"
               onAdicionar={(entrada, aoSucesso) => salvarEdicaoProduto(editandoProduto.id, entrada, aoSucesso)}
@@ -872,6 +938,7 @@ function FormProduto({
   eletrostaticas,
   coresBobina,
   pendente,
+  tabela,
   onAdicionar,
   inicial = null,
   rotuloBotao = 'Adicionar produto',
@@ -881,6 +948,8 @@ function FormProduto({
   eletrostaticas: { nome: string; preco_m2: number }[]
   coresBobina: CorBobina[]
   pendente: boolean
+  /** COM PAPEL × SEM PAPEL — decide de qual coluna da planilha sai o preço. */
+  tabela: TabelaPreco
   inicial?: InicialProduto | null
   rotuloBotao?: string
   onAdicionar: (
@@ -1055,8 +1124,15 @@ function FormProduto({
   // Eletrostática só em chapa NUA: bobina pré-pintada já vem com tinta curada em
   // forno, e pintar por cima é venda que a fábrica não entrega (domain/eletrostatica).
   const pintavel = facesPintaveis(selecao, coresBobina)
+  // COM PAPEL × SEM PAPEL: a linha da matriz carrega as DUAS colunas da planilha
+  // (`preco_cheio_base` = com nota, `preco_piso_base` = sem nota). Quem traduz
+  // isso em "preço" e "mínimo" é o domínio — aqui só se escolhe a coluna.
+  const baseDaTabela = casc.linha ? baseNaTabela(casc.linha, tabela) : null
+  // Produto que não existe na tabela escolhida (TERMOPIR só tem com nota): não
+  // inventa preço, avisa. Silenciar aqui produziria orçamento com valor errado.
+  const semPrecoNaTabela = casc.linha != null && baseDaTabela == null
   // Preço da faixa: quem leva mais metro paga menos por metro.
-  const precoTabela = casc.linha ? precoDoItem(casc.linha, m2) : null
+  const precoTabela = baseDaTabela ? precoDoItem(baseDaTabela, m2) : null
   // Com a tabela resolvida, o preço por metro NÃO é estado editável: é derivado.
   // Sincronizar um input com a tabela dava bug silencioso (escolher o produto do
   // catálogo depois da cascata zerava o preço). A negociação acontece pelo
@@ -1112,6 +1188,13 @@ function FormProduto({
     }
     if (ehLivre && !descricao.trim()) {
       setErroLocal('Descreva o item livre.')
+      return
+    }
+    // A combinação existe na matriz mas não na TABELA escolhida. Deixar salvar
+    // gravaria o preço da outra tabela com o rótulo desta — o erro mais caro
+    // possível aqui, porque some da tela e só aparece na fatura.
+    if (semPrecoNaTabela) {
+      setErroLocal(avisoSemPreco(tabela))
       return
     }
     // Trava do mínimo (decisão do Rodrigo): a venda não fecha abaixo do valor
@@ -1485,16 +1568,16 @@ function FormProduto({
           A faixa em uso é destacada. Serve para a vendedora ver, na hora, que
           faltam poucos metros para o cliente cair na faixa melhor — é
           argumento de venda que só existe se estiver na tela. */}
-      {casc.linha && (
+      {baseDaTabela && (
         <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">
-            Tabela de preço por metragem · você está em {NUM_BR.format(m2)} m
+            Tabela de preço por metragem · {ROTULO_TABELA[tabela]} · você está em {NUM_BR.format(m2)} m
           </p>
           <div className="grid grid-cols-3 gap-2 text-center">
             {(['ABAIXO_50', 'ACIMA_50', 'ACIMA_100'] as const).map((f) => {
               const rotulo = f === 'ABAIXO_50' ? 'até 50 m' : f === 'ACIMA_50' ? '50 a 100 m' : 'acima de 100 m'
               const cheioF = precoComPintura(
-                { faixa: f, cheio: precoNaFaixa(casc.linha!.preco_cheio_base, f), piso: casc.linha!.preco_piso_base != null ? precoNaFaixa(casc.linha!.preco_piso_base, f) : null, descontoMaximoPct: null },
+                { faixa: f, cheio: precoNaFaixa(baseDaTabela.preco_cheio_base, f), piso: baseDaTabela.preco_piso_base != null ? precoNaFaixa(baseDaTabela.preco_piso_base, f) : null, descontoMaximoPct: null },
                 adicionalEletro,
               )
               const atual = precoTabela?.faixa === f
@@ -1520,8 +1603,13 @@ function FormProduto({
         </div>
       )}
 
-      <div className="hidden">
-      </div>
+      {/* Produto que só existe na OUTRA tabela. Diz o que fazer, não só o que
+          faltou — a saída é trocar o check lá em cima, não trocar de produto. */}
+      {semPrecoNaTabela && (
+        <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+          {avisoSemPreco(tabela)}
+        </p>
+      )}
 
       {abaixoDoMinimo && precoTabela?.piso != null && (
         <p className="mt-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">

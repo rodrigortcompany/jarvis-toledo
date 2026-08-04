@@ -14,6 +14,7 @@ import {
   precoDoItem,
   validarPrecoPraticado,
 } from '@/domain/precificacao'
+import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from '@/domain/tabela-preco'
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
@@ -378,9 +379,11 @@ async function recomputarValorEstimado(negocioId: string): Promise<void> {
 export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): Promise<ResultadoCRM> {
   try {
     const perfil = await guard()
-    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', payload.negocio_id).maybeSingle()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf').eq('id', payload.negocio_id).maybeSingle()
     if (!neg) return { ok: false, erro: 'Negócio não encontrado.' }
     if (!ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+    // COM PAPEL × SEM PAPEL: a tabela é do NEGÓCIO, não do que o form mandou.
+    const tabela = tabelaDe(neg.com_nf as boolean | null)
 
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
@@ -425,7 +428,7 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
     const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
 
-    const tabSemTinta = await precoDaMatriz(payload, qtdM)
+    const tabSemTinta = await precoDaMatriz(payload, qtdM, tabela)
     const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
     if (tab) {
       const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
@@ -461,6 +464,9 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
         cor_externa: limpo(payload.cor_externa),
         preco_cheio: tab?.cheio ?? null,
         preco_piso: tab?.piso ?? null,
+        // Em qual tabela ESTE preço foi puxado. Cópia histórica: virar o check do
+        // negócio depois não pode deixar o item com preço de uma e rótulo de outra.
+        com_nf: comNfDe(tabela),
         // Pintura por face + SNAPSHOT do R$/m² de cada uma: mudar a tabela de
         // cores depois não pode reescrever proposta já enviada ao cliente.
         eletrostatica_superior: limpo(payload.eletrostatica_superior),
@@ -490,8 +496,10 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     const perfil = await guard()
     const { data: pn } = await db().from('toledo_negocio_produtos').select('negocio_id').eq('id', produtoNegocioId).maybeSingle()
     if (!pn) return { ok: false, erro: 'Produto não encontrado.' }
-    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', pn.negocio_id).maybeSingle()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf').eq('id', pn.negocio_id).maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+    // COM PAPEL × SEM PAPEL: a tabela é do NEGÓCIO, não do que o form mandou.
+    const tabela = tabelaDe(neg.com_nf as boolean | null)
 
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
@@ -534,7 +542,7 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
     const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
 
-    const tabSemTinta = await precoDaMatriz(payload, qtdM)
+    const tabSemTinta = await precoDaMatriz(payload, qtdM, tabela)
     const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
     if (tab) {
       const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
@@ -567,6 +575,9 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
         cor_externa: limpo(payload.cor_externa),
         preco_cheio: tab?.cheio ?? null,
         preco_piso: tab?.piso ?? null,
+        // Em qual tabela ESTE preço foi puxado. Cópia histórica: virar o check do
+        // negócio depois não pode deixar o item com preço de uma e rótulo de outra.
+        com_nf: comNfDe(tabela),
         // Pintura por face + SNAPSHOT do R$/m² de cada uma: mudar a tabela de
         // cores depois não pode reescrever proposta já enviada ao cliente.
         eletrostatica_superior: limpo(payload.eletrostatica_superior),
@@ -714,9 +725,149 @@ async function precosEletrostatica(
   }
 }
 
+/**
+ * TROCA A TABELA DO NEGÓCIO — com papel ↔ sem papel — e REPRECIFICA o que já
+ * está anexado.
+ *
+ * PEDIDO (Rodrigo, 04/08/2026): "um CHECKzinho… se SEM NF → VALOR menor da
+ * planilha. COM NF → Valor maior."
+ *
+ * ⚠️ Trocar sem repreçar seria pior que não ter o check: o orçamento ficaria
+ * marcado "sem papel" com os preços de com nota, e ninguém veria a diferença até
+ * o cliente receber o PDF. Aqui a troca arrasta os itens junto.
+ *
+ * O DESCONTO de cada item é PRESERVADO. Ele é negociação da vendedora com o
+ * cliente, não consequência da tabela — zerar na troca apagaria decisão humana.
+ *
+ * O que NÃO dá para repreçar fica intacto e é CONTADO na resposta:
+ *   · item livre (sem linha na matriz) — nunca teve preço de tabela
+ *   · produto sem preço na tabela nova — TERMOPIR TM40/1100 só existe com nota
+ * Silenciar isso deixaria um orçamento misto passando por homogêneo.
+ */
+export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolean): Promise<ResultadoCRM> {
+  try {
+    const perfil = await guard()
+    const { data: neg } = await db()
+      .from('toledo_negocios')
+      .select('vendedor_id, com_nf')
+      .eq('id', negocioId)
+      .maybeSingle()
+    if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+
+    const tabela = tabelaDe(comNf)
+    const anterior = tabelaDe(neg.com_nf as boolean | null)
+
+    const { error: errNeg } = await db()
+      .from('toledo_negocios')
+      .update({ com_nf: comNfDe(tabela), atualizado_em: new Date().toISOString() })
+      .eq('id', negocioId)
+    if (errNeg) return { ok: false, erro: `Erro ao trocar a tabela: ${errNeg.message}` }
+
+    const { data: itens } = await db()
+      .from('toledo_negocio_produtos')
+      .select(
+        'id, quantidade_m, desconto_pct, tipo_telha, maquina, espessura_mm, cor_interna, cor_externa, eletrostatica_preco_sup_m2, eletrostatica_preco_inf_m2',
+      )
+      .eq('negocio_id', negocioId)
+
+    let reprecados = 0
+    let semPrecoNaTabela = 0
+    let livres = 0
+
+    for (const it of (itens ?? []) as Record<string, unknown>[]) {
+      const qtdM = Number(it.quantidade_m)
+      if (!Number.isFinite(qtdM) || qtdM <= 0) continue
+      if (!it.tipo_telha || !it.maquina) {
+        livres++
+        continue
+      }
+      const base = await precoDaMatriz(
+        {
+          negocio_id: negocioId,
+          produto_id: null,
+          descricao: null,
+          acabamento: null,
+          medidas: [],
+          preco_metro: null,
+          desconto_pct: 0,
+          tipo_telha: String(it.tipo_telha),
+          maquina: String(it.maquina),
+          espessura_mm: it.espessura_mm != null ? Number(it.espessura_mm) : null,
+          cor_interna: (it.cor_interna as string | null) ?? null,
+          cor_externa: (it.cor_externa as string | null) ?? null,
+        },
+        qtdM,
+        tabela,
+      )
+      if (!base) {
+        semPrecoNaTabela++
+        continue
+      }
+      // A pintura usa o SNAPSHOT gravado no item, não a tabela de cores de hoje:
+      // trocar com papel por sem papel não é motivo para reajustar a tinta.
+      const adicional = adicionalEletrostaticoPorMetro(
+        it.eletrostatica_preco_sup_m2 != null ? Number(it.eletrostatica_preco_sup_m2) : null,
+        it.eletrostatica_preco_inf_m2 != null ? Number(it.eletrostatica_preco_inf_m2) : null,
+      )
+      const comTinta = precoComPintura(
+        { faixa: 'ACIMA_100', cheio: base.cheio, piso: base.piso, descontoMaximoPct: null },
+        adicional,
+      )
+      const desconto = Number(it.desconto_pct) || 0
+      const { error } = await db()
+        .from('toledo_negocio_produtos')
+        .update({
+          preco_metro: comTinta.cheio,
+          preco_cheio: comTinta.cheio,
+          preco_piso: comTinta.piso,
+          com_nf: comNfDe(tabela),
+          subtotal: subtotalProdutoCRM(qtdM, comTinta.cheio, desconto),
+        })
+        .eq('id', String(it.id))
+      if (!error) reprecados++
+    }
+
+    await recomputarValorEstimado(negocioId)
+    await sincronizarOrcamentoDoNegocio(negocioId, perfil)
+
+    await auditar({
+      usuario_id: perfil.user_id,
+      acao: 'crm.tabela_preco_definir',
+      entidade: 'toledo_negocios',
+      entidade_id: negocioId,
+      antes: { tabela: anterior },
+      depois: { tabela, itens_reprecados: reprecados, sem_preco: semPrecoNaTabela, livres },
+    })
+    revalidatePath(`${ROTA}/${negocioId}`)
+    revalidatePath(ROTA)
+
+    const partes = [`Tabela: ${ROTULO_TABELA[tabela]}.`]
+    if (reprecados > 0) partes.push(`${reprecados} produto(s) repreçado(s).`)
+    if (semPrecoNaTabela > 0)
+      partes.push(`${semPrecoNaTabela} sem preço nessa tabela — ficaram com o valor anterior, confira antes de enviar.`)
+    if (livres > 0) partes.push(`${livres} item(ns) livre(s) mantido(s).`)
+    return { ok: true, id: negocioId, aviso: partes.join(' ') }
+  } catch (e) {
+    if (e instanceof AcessoNegado) return { ok: false, erro: 'Sem permissão.' }
+    return { ok: false, erro: `Erro ao trocar a tabela: ${e instanceof Error ? e.message : 'desconhecido'}` }
+  }
+}
+
+/**
+ * Preço do item na TABELA ESCOLHIDA (com papel / sem papel).
+ *
+ * ⚠️ A tabela vem do NEGÓCIO lido no servidor, nunca do payload. O formulário é
+ * sugestão: aceitar a tabela pelo corpo da requisição deixaria qualquer um puxar
+ * o preço sem nota num negócio marcado como com nota.
+ *
+ * `null` também quando o produto não existe naquela tabela (TERMOPIR TM40/1100
+ * só tem preço com nota) — quem chama transforma isso em recusa, não em preço
+ * inventado.
+ */
 async function precoDaMatriz(
   p: ProdutoNegocioPayload,
   metros: number,
+  tabela: TabelaPreco,
 ): Promise<{ cheio: number; piso: number | null } | null> {
   if (!p.tipo_telha || !p.maquina) return null
   let q = db()
@@ -730,12 +881,14 @@ async function precoDaMatriz(
   q = p.cor_externa ? q.eq('cor_externa', p.cor_externa) : q.is('cor_externa', null)
   const { data } = await q.maybeSingle()
   if (!data) return null
-  const r = precoDoItem(
+  const base = baseNaTabela(
     {
       preco_cheio_base: Number(data.preco_cheio_base),
       preco_piso_base: data.preco_piso_base != null ? Number(data.preco_piso_base) : null,
     },
-    metros,
+    tabela,
   )
+  if (!base) return null
+  const r = precoDoItem(base, metros)
   return { cheio: r.cheio, piso: r.piso }
 }
