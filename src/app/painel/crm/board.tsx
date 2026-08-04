@@ -249,6 +249,9 @@ function ColunaFunilBoard({
       onDragOver={(e) => {
         if (podeSoltar) {
           e.preventDefault()
+          // Sem dropEffect o cursor mostra "proibido" mesmo onde pode soltar,
+          // e a pessoa solta o card achando que não vai funcionar.
+          e.dataTransfer.dropEffect = 'move'
           if (sobre !== coluna.etapa) onSobre(coluna.etapa)
         }
       }}
@@ -337,7 +340,15 @@ function CardFunil({
   return (
     <div
       draggable={!pendente && !aguardando}
-      onDragStart={() => onArrastarInicio(card)}
+      onDragStart={(e) => {
+        // ⚠️ setData É OBRIGATÓRIO. Sem ele o navegador não inicia o arrasto —
+        // o card tinha draggable e onDragStart desde o começo, mas nada se
+        // movia porque o HTML5 drag-and-drop só "pega" quando há dado no
+        // dataTransfer. Era por isso que arrastar não funcionava.
+        e.dataTransfer.setData('text/plain', card.id)
+        e.dataTransfer.effectAllowed = 'move'
+        onArrastarInicio(card)
+      }}
       onDragEnd={onArrastarFim}
       onClick={() => onAbrir(card)}
       role="button"

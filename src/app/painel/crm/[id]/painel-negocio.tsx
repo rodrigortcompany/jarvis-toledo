@@ -959,10 +959,13 @@ function FormProduto({
     }
   }
 
-  /** Produto escolhido já define modelo e perfil? Então não se pergunta de novo. */
-  const produtoDefineOPerfil = Boolean(
-    produtoId && produtoId !== ITEM_LIVRE && catalogo.find((c) => c.id === produtoId)?.matrizTipo,
-  )
+  // O PRODUTO É O PASSO 1 (Rodrigo, 04/08/2026: "PRODUTO é o 1. E depois entra
+  // no acabamento, SEM PERGUNTAR DO PRODUTO DE NOVO"). Escolher "Telha
+  // Galvalume" já respondeu "tipo da telha" — repetir a pergunta é redundância
+  // e deixa montar combinação que não existe.
+  const itemEscolhido = produtoId && produtoId !== ITEM_LIVRE ? catalogo.find((c) => c.id === produtoId) : undefined
+  const produtoDefineOTipo = Boolean(itemEscolhido?.matrizTipo)
+  const produtoDefineOPerfil = Boolean(itemEscolhido?.matrizTipo && itemEscolhido?.matrizMaquina)
 
   // METRAGEM AO VIVO = Σ (quantidade × comprimento). A largura NÃO entra: a telha é
   // vendida por metro linear e a largura já está embutida no preço do modelo.
@@ -1135,10 +1138,28 @@ function FormProduto({
               <strong className="text-verde-escuro">{maquina}</strong>{' '}
               <span className="text-gray-400">— definidos pelo produto</span>
             </p>
+          ) : produtoDefineOTipo ? (
+            // Caso normal do catálogo novo: o produto diz o TIPO, e só o
+            // modelo/máquina continua sendo escolha da venda.
+            <>
+              <p className="sm:col-span-2 text-sm text-gray-600">
+                <strong className="text-verde-escuro">{tipoTelha}</strong>{' '}
+                <span className="text-gray-400">— definido pelo produto</span>
+              </p>
+              <label className="block">
+                <Label>Modelo / máquina</Label>
+                <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
+                  <option value="">Escolha…</option>
+                  {casc.maquinas.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </Select>
+              </label>
+            </>
           ) : (
             <>
               <label className="block">
-                <Label>1 · Tipo da telha</Label>
+                <Label>Tipo da telha</Label>
                 <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
                   <option value="">Escolha o tipo…</option>
                   {casc.tipos.map((t) => (
@@ -1153,7 +1174,7 @@ function FormProduto({
                   perfiladeira — e é assim que a vendedora fala com o cliente. */}
               {tipoTelha && (
                 <label className="block">
-                  <Label>2 · Modelo / máquina</Label>
+                  <Label>Modelo / máquina</Label>
                   <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
                     <option value="">Escolha…</option>
                     {casc.maquinas.map((m) => (
@@ -1167,7 +1188,7 @@ function FormProduto({
 
           {maquina && usaEspessura && (
             <label className="block">
-              <Label>3 · Espessura do EPS</Label>
+              <Label>Espessura do EPS</Label>
               <Select value={espessura} onChange={(e) => escolherCascata('espessura', e.target.value)}>
                 <option value="">Escolha…</option>
                 {casc.espessuras.map((e2) => (
@@ -1179,7 +1200,7 @@ function FormProduto({
 
           {maquina && (!usaEspessura || espessura) && casc.coresInternas.length > 0 && (
             <label className="block">
-              <Label>4 · Cor interna</Label>
+              <Label>Cor interna</Label>
               {/* PADRÃO NATURAL (Rodrigo, 04/08/2026: "vir por padrão sempre
                   escrito Pintura: Natural (sem pintura)"). A opção vazia dizia
                   "Escolha…", o que faz a telha sem pintura parecer pendência. */}
@@ -1194,7 +1215,7 @@ function FormProduto({
 
           {corInterna && casc.coresExternas.length > 0 && (
             <label className="block">
-              <Label>5 · Cor externa</Label>
+              <Label>Cor externa</Label>
               <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>
                 <option value="">Natural (sem pintura)</option>
                 {casc.coresExternas.map((c) => (

@@ -115,7 +115,11 @@ export async function DetalheDocumento({
   // /painel/pedidos/<id>; se este redirect descartasse o querystring, toda ação
   // feita num orçamento (registrar pagamento, definir preço) terminaria numa
   // tela muda — o trabalho aconteceu e a pessoa não fica sabendo.
-  const tipo = tipoDocumento(pedido.liberado_em)
+  // ⚠️ tipoDocumento devolve 'ORC' | 'PEDIDO'; a rota é 'ORCAMENTO' | 'PEDIDO'.
+  // Comparar os dois direto fazia 'ORC' !== 'ORCAMENTO' dar SEMPRE verdadeiro:
+  // a página se redirecionava para si mesma em loop e o navegador entregava
+  // tela branca. Normaliza antes de comparar.
+  const tipo = tipoDocumento(pedido.liberado_em) === 'PEDIDO' ? 'PEDIDO' : 'ORCAMENTO'
   if (tipo !== rota) {
     const q = new URLSearchParams()
     if (sp.ok) q.set('ok', sp.ok)
