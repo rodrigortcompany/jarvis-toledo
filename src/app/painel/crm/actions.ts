@@ -17,6 +17,7 @@ import {
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
+import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
 import { comprimentoTotal } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
@@ -474,6 +475,8 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     if (error || !data) return { ok: false, erro: `Erro ao adicionar produto: ${error?.message ?? 'sem retorno'}` }
 
     await recomputarValorEstimado(payload.negocio_id)
+    // FUNIL E ORÇAMENTO SÃO A MESMA VENDA: mexeu no produto, o orçamento reflete.
+    await sincronizarOrcamentoDoNegocio(payload.negocio_id, perfil)
     await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_add', entidade: 'negocio', entidade_id: payload.negocio_id, depois: { produto_id: payload.produto_id, metros: qtdM, subtotal } })
     revalidatePath(`${ROTA}/${payload.negocio_id}`)
     return { ok: true, id: data.id }
@@ -577,6 +580,7 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     if (error) return { ok: false, erro: `Erro ao salvar: ${error.message}` }
 
     await recomputarValorEstimado(pn.negocio_id)
+    await sincronizarOrcamentoDoNegocio(pn.negocio_id, perfil)
     await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_editar', entidade: 'negocio', entidade_id: pn.negocio_id, depois: { produto_negocio_id: produtoNegocioId, metros: qtdM, subtotal } })
     revalidatePath(`${ROTA}/${pn.negocio_id}`)
     return { ok: true, id: produtoNegocioId }
@@ -595,6 +599,7 @@ export async function removerProdutoNegocio(negocioId: string, produtoNegocioId:
     if (error) return { ok: false, msg: `Erro ao remover: ${error.message}` }
 
     await recomputarValorEstimado(negocioId)
+    await sincronizarOrcamentoDoNegocio(negocioId, perfil)
     await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_remover', entidade: 'negocio', entidade_id: negocioId, depois: { item: produtoNegocioId } })
     revalidatePath(`${ROTA}/${negocioId}`)
     return { ok: true, msg: 'Produto removido.' }
