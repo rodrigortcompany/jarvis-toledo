@@ -15,6 +15,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { escopoVendedor, produtosDoNegocio } from '@/app/painel/crm/shared'
 import { perfilDaMaquina } from '@/domain/perfil-telha'
+import { rotuloDocumento } from '@/domain/numeracao'
 import { BlocoPerfil } from '@/components/desenho-perfil'
 import { fmtComprimento } from '@/domain/area'
 import { linhasEletrostatica } from '@/domain/precificacao'
@@ -64,14 +65,30 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const { data } = await db()
     .from('toledo_negocios')
     .select(
-      `id, contato_nome, contato_telefone, cidade, criado_em, vendedor_id,
+      `id, contato_nome, contato_telefone, cidade, criado_em, vendedor_id, pedido_id,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
     .eq('id', id)
     .maybeSingle()
-  const negocio = data as unknown as NegocioRow | null
+  const negocio = data as unknown as (NegocioRow & { pedido_id: string | null }) | null
   if (!negocio) notFound()
+
+  // NÚMERO DO DOCUMENTO no cabeçalho da proposta (Rodrigo, 04/08/2026: "abaixo
+  // de PROPOSTA COMERCIAL preciso do número do orçamento ou pedido — PEDIDO
+  // somente se já virou pedido mesmo").
+  //
+  // O prefixo sai de `liberado_em` (domain/numeracao): enquanto não foi
+  // liberado é ORC, mesmo já tendo virado documento. Chamar de PEDIDO uma
+  // proposta que o financeiro ainda não aprovou é prometer o que não foi aceito.
+  const { data: docRow } = negocio.pedido_id
+    ? await db()
+        .from('toledo_pedidos')
+        .select('numero, criado_em, liberado_em')
+        .eq('id', negocio.pedido_id)
+        .maybeSingle()
+    : { data: null }
+  const numeroDoc = docRow ? rotuloDocumento(docRow) : null
 
   // ESCOPO POR DONO — a vendedora só imprime o orçamento da PRÓPRIA carteira.
   // Sem isto, quem tem o uuid de um negócio alheio lê a proposta inteira da
@@ -150,6 +167,11 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
           <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '16mm', width: 'auto', display: 'block' }} />
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '20pt', fontWeight: 800, color: VERDE, lineHeight: 1.1 }}>PROPOSTA COMERCIAL</div>
+            {numeroDoc && (
+              <div style={{ fontSize: '13pt', fontWeight: 800, color: '#111', marginTop: '1mm', letterSpacing: '0.3px' }}>
+                {numeroDoc}
+              </div>
+            )}
             <div style={{ fontSize: '10pt', color: CINZA, marginTop: '1mm' }}>
               Emitida em {fmtData(new Date().toISOString())}
             </div>
