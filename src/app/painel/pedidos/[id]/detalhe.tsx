@@ -26,6 +26,7 @@ import {
 } from '@/app/painel/pedidos/actions'
 import { bloqueiaLiberacao, podeAprovarDesconto, rotuloAprovacao } from '@/domain/aprovacao-desconto'
 import { rotuloForma } from '@/domain/forma-pagamento'
+import { corEtapa, rotuloEtapa } from '@/domain/crm'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
@@ -148,6 +149,13 @@ export async function DetalheDocumento({
     decisorNome = (quem?.nome as string | undefined) ?? null
   }
 
+  // O FUNIL, AQUI DENTRO. Espelho do que a tela do negócio faz com o orçamento:
+  // quem abre o documento vê em que etapa a venda está e volta ao card num
+  // clique (Rodrigo, 04/08/2026: "eram pra ser a MESMA tela"). Query separada
+  // porque `toledo_negocios.pedido_id` não tem FK — o embed do PostgREST
+  // erraria a query inteira e a página viraria 404.
+  const { data: negocioLigado } = await db().from('toledo_negocios').select('id, etapa').eq('pedido_id', id).maybeSingle()
+
   const [{ data: itensData }, { data: opsData }, { data: pagData }, { data: contasData }] = await Promise.all([
     db()
       .from('toledo_itens_pedido')
@@ -239,6 +247,24 @@ export async function DetalheDocumento({
           return <Badge key={o.id} v={b.v}>Produção: {b.label}</Badge>
         })}
       </div>
+
+      {/* RÉGUA DO FUNIL — a mesma informação do card, dentro do documento. */}
+      {negocioLigado && (
+        <Card className="mb-5 flex flex-wrap items-center justify-between gap-3 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-gray-400">Etapa do funil</span>
+            <Badge v={corEtapa(String(negocioLigado.etapa)) as 'verde'}>
+              {rotuloEtapa(String(negocioLigado.etapa))}
+            </Badge>
+          </div>
+          <Link
+            href={`/painel/crm/${negocioLigado.id}`}
+            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Abrir no funil →
+          </Link>
+        </Card>
+      )}
 
       {/* RÓTULO × EXTRATO — o pedido tem DOIS jeitos de dizer "pago": o campo
           status_pagamento (que o financeiro marca à mão) e o ledger de

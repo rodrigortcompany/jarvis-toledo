@@ -30,6 +30,7 @@ import {
 } from '@/domain/crm'
 import { hojeSP } from '@/domain/kanban'
 import { rotuloDocumento } from '@/domain/numeracao'
+import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagamento'
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
 
 interface ClienteEmbed {
@@ -110,7 +111,13 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
       .eq('negocio_id', id)
       .order('ts', { ascending: false }),
     neg.pedido_id
-      ? db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', neg.pedido_id).maybeSingle()
+      ? db()
+          .from('toledo_pedidos')
+          .select(
+            'id, numero, criado_em, liberado_em, valor_produtos, valor_frete, valor_total, status_pagamento, desconto_aprovacao',
+          )
+          .eq('id', neg.pedido_id)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
     produtosDoNegocio(id),
     catalogoProdutosCRM(),
@@ -129,7 +136,29 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
     autor: a.autor?.nome ?? null,
     ts: a.ts,
   }))
-  const pedidoRow = pedido.data as { numero: number; criado_em: string; liberado_em: string | null } | null
+  const pedidoRow = pedido.data as {
+    id: string
+    numero: number
+    criado_em: string
+    liberado_em: string | null
+    valor_produtos: number | string | null
+    valor_frete: number | string | null
+    valor_total: number | string | null
+    status_pagamento: string
+    desconto_aprovacao: string | null
+  } | null
+
+  // ORÇAMENTO NA MESMA TELA (Rodrigo, 04/08/2026: "as telas ORÇAMENTOS e do
+  // FUNIL CRM eram pra ser a MESMA tela"). O card abaixo traz para cá o que só
+  // existia em /painel/orcamentos/<id>: número do documento, valores e situação
+  // do dinheiro. Assim quem abre o lead vê a venda inteira sem trocar de tela.
+  const { data: pagsDoc } = pedidoRow
+    ? await db().from('toledo_pedido_pagamentos').select('valor').eq('pedido_id', pedidoRow.id)
+    : { data: null }
+  const totalDoc = Number(pedidoRow?.valor_total ?? 0)
+  const pagoDoc = somaPagamentos((pagsDoc ?? []).map((x) => ({ valor: Number(x.valor) })))
+  const saldoDoc = saldoAReceber(pagoDoc, totalDoc)
+  const pctDoc = percentualPago(pagoDoc, totalDoc)
   const pedidoNumero = pedidoRow?.numero ?? null
   // Ganhar no funil gera um ORÇAMENTO; ele só vira pedido na liberação. O card
   // dizia "virou pedido" e o botão "Ver Pedido", mas o destino abria "Orçamento
@@ -260,6 +289,66 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
               </Link>
             </div>
           )}
+        </Card>
+      )}
+
+      {/* ── O ORÇAMENTO, AQUI DENTRO ──────────────────────────────────────
+          "As telas ORÇAMENTOS e do FUNIL CRM eram pra ser a MESMA tela"
+          (Rodrigo, 04/08/2026). Em vez de mandar a pessoa para outra rota, o
+          documento aparece no lead: número, valores e situação do dinheiro. */}
+      {pedidoRow && (
+        <Card className="mb-6 p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+                {pedidoRow.liberado_em ? 'Pedido' : 'Orçamento'}
+              </h2>
+              <p className="text-lg font-bold text-grafite">{rotuloDocumento(pedidoRow)}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {pedidoRow.desconto_aprovacao === 'PENDENTE' && (
+                <Badge v="amarelo">Desconto aguardando aprovação</Badge>
+              )}
+              <Badge v={pedidoRow.liberado_em ? 'verde' : 'amarelo'}>
+                {pedidoRow.liberado_em ? 'Liberado para produção' : 'Aguardando liberação'}
+              </Badge>
+              <Link
+                href={`/painel/orcamentos/${pedidoRow.id}`}
+                className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                Abrir documento →
+              </Link>
+            </div>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm md:grid-cols-4">
+            <Dado rotulo="Produtos">R$ {fmtNum(Number(pedidoRow.valor_produtos ?? 0))}</Dado>
+            <Dado rotulo="Frete">R$ {fmtNum(Number(pedidoRow.valor_frete ?? 0))}</Dado>
+            <Dado rotulo="Total">
+              <strong className="text-verde-escuro">R$ {fmtNum(totalDoc)}</strong>
+            </Dado>
+            <Dado rotulo="Saldo a receber">
+              <strong className={saldoDoc > 0 ? 'text-red-700' : 'text-verde-escuro'}>R$ {fmtNum(saldoDoc)}</strong>
+            </Dado>
+          </dl>
+
+          {/* Barra de pagamento — o mesmo número que o financeiro vê, na tela
+              de quem vendeu. Antes, para saber se o cliente pagou, a vendedora
+              tinha que sair do funil. */}
+          <div className="mt-4">
+            <div className="mb-1 flex items-baseline justify-between text-xs text-gray-500">
+              <span>
+                Pago R$ {fmtNum(pagoDoc)} · {fmtNum(pctDoc, 1)}%
+              </span>
+              <span>{pedidoRow.status_pagamento}</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
+              <div
+                className={saldoDoc > 0 ? 'h-full bg-amber-400' : 'h-full bg-verde'}
+                style={{ width: `${Math.min(100, Math.max(0, pctDoc))}%` }}
+              />
+            </div>
+          </div>
         </Card>
       )}
 
