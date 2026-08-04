@@ -43,6 +43,8 @@ interface PedidoLinha {
   liberado_em: string | null
   previsao_entrega: string | null
   valor_total: number
+  nf_numero: string | null
+  nf_status: string
 }
 
 interface ItemLinha {
@@ -103,7 +105,7 @@ export async function ListaPedidos({
   let query = db()
     .from('toledo_pedidos')
     .select(
-      'id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em, liberado_em, previsao_entrega, valor_total, cliente:toledo_clientes(nome)',
+      'id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em, liberado_em, previsao_entrega, valor_total, nf_numero, nf_status, cliente:toledo_clientes(nome)',
     )
     .order('criado_em', { ascending: false })
     .limit(200)
@@ -143,10 +145,13 @@ export async function ListaPedidos({
     const ids = filtrarClientes(clientesData ?? [], q).map((c) => c.id)
     const ehNumero = /^\d+$/.test(q)
 
+    // A busca aceita o número do DOCUMENTO ou o da NOTA FISCAL — é assim que o
+    // financeiro acha o pedido quando o cliente liga citando a nota (Rodrigo,
+    // 04/08/2026). Com 2 mil orçamentos/mês, achar pelo número é o caminho.
     if (ehNumero && ids.length > 0) {
-      query = query.or(`numero.eq.${Number(q)},cliente_id.in.(${ids.join(',')})`)
+      query = query.or(`numero.eq.${Number(q)},nf_numero.eq.${q},cliente_id.in.(${ids.join(',')})`)
     } else if (ehNumero) {
-      query = query.eq('numero', Number(q))
+      query = query.or(`numero.eq.${Number(q)},nf_numero.eq.${q}`)
     } else if (ids.length > 0) {
       query = query.in('cliente_id', ids)
     } else {
@@ -254,6 +259,7 @@ export async function ListaPedidos({
               <Th className="text-right">Valor</Th>
               <Th className="text-right">Telhas</Th>
               <Th>Pagamento</Th>
+              <Th>NF</Th>
               <Th>Origem</Th>
               <Th>{modo === 'PEDIDO' ? 'Liberado' : 'Criado'}</Th>
               <Th>Previsão</Th>
@@ -302,6 +308,13 @@ export async function ListaPedidos({
                   <Td className="text-right whitespace-nowrap">{fmtNum(agg?.telhas ?? 0, 0)}</Td>
                   <Td>
                     <Badge v={pag.v}>{pag.label}</Badge>
+                  </Td>
+                  <Td className="whitespace-nowrap">
+                    {p.nf_numero ? (
+                      <span className="font-semibold text-gray-700">{p.nf_numero}</span>
+                    ) : (
+                      <span className="text-gray-300">—</span>
+                    )}
                   </Td>
                   <Td>
                     <Badge v={ori.v}>{ori.label}</Badge>

@@ -1125,8 +1125,12 @@ function FormProduto({
         tipo_telha: tipoTelha || null,
         maquina: maquina || null,
         espessura_mm: espessura ? Number(espessura) : null,
-        cor_interna: corInterna || null,
-        cor_externa: corExterna || null,
+        // ⚠️ Manda as cores EFETIVAS, não o state cru. "Natural (sem pintura)"
+        // é a cor natural da matriz; enviar vazio fazia o servidor entender
+        // "sem cor definida" e recusar a pintura eletrostática com "escolha a
+        // cor da bobina primeiro" — mesmo com tudo preenchido na tela.
+        cor_interna: corInternaEfetiva,
+        cor_externa: corExternaEfetiva,
         eletrostatica_superior: eletroSup || null,
         eletrostatica_inferior: eletroInf || null,
       },

@@ -50,11 +50,11 @@ export function FiltrosLista({ base, inicial }: { base: string; inicial: EstadoF
   return (
     <div className="flex flex-wrap items-end gap-3 mb-4">
       <label className="block">
-        <span className="block text-xs font-semibold text-gray-500 mb-1">Busca (nº, cliente ou telefone)</span>
+        <span className="block text-xs font-semibold text-gray-500 mb-1">Busca (nº do orçamento, NF, cliente ou telefone)</span>
         <Input
           value={f.q}
           onChange={(e) => set('q')(e.target.value)}
-          placeholder="10007, nome do cliente ou 19 99909-0592"
+          placeholder="Nº do orçamento, nº da NF, cliente ou telefone"
           className="w-72"
           autoComplete="off"
         />

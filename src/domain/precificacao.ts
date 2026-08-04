@@ -381,26 +381,17 @@ export function valorItemVenda(
 }
 
 /**
- * NOME COMERCIAL DO TIPO DE TELHA.
+ * NOME DO TIPO DE TELHA — o MESMO DA PLANILHA.
  *
- * REGRA (Rodrigo, 04/08/2026):
- *   TELHA TERMO       → Telha Termoacústica
- *   TELHA SEMI TERMO  → Telha Semi-Termoacústica
- *   TELHA SIMPLES     → Telha Galvalume
- *   TELHA TERMOFORRO  → Telha Termoacústica Forro
+ * Em 04/08/2026 chegamos a traduzir para nome comercial (TELHA SIMPLES → Telha
+ * Galvalume, TELHA TERMO → Telha Termoacústica…). O KAIQUE PEDIU PARA VOLTAR:
+ * o pessoal da fábrica conhece os nomes da planilha, e ver um nome na planilha
+ * e outro na tela é o tipo de diferença que faz alguém orçar a telha errada.
  *
- * ⚠️ É um MAPA DE EXIBIÇÃO, não um rename na matriz. A chave `tipo` está em 437
- * linhas de preço e no vínculo de cada produto (`matriz_tipo`) — renomear ali
- * arrisca o preço inteiro por uma questão de nome. Aqui só muda o que a pessoa
- * lê; se um tipo novo aparecer sem entrada no mapa, ele aparece como está.
+ * O mapa fica vazio de propósito, em vez de a função ser apagada: se um dia a
+ * tradução voltar, é preencher aqui — sem caçar as chamadas espalhadas.
  */
-const NOME_COMERCIAL: Record<string, string> = {
-  'TELHA TERMO': 'Telha Termoacústica',
-  'TELHA SEMI TERMO': 'Telha Semi-Termoacústica',
-  'TELHA SIMPLES': 'Telha Galvalume',
-  'TELHA TERMOFORRO': 'Telha Termoacústica Forro',
-  'TELHA TERMOPIR': 'Telha Termoacústica PIR',
-}
+const NOME_COMERCIAL: Record<string, string> = {}
 
 export function rotuloTipoTelha(tipo: string | null | undefined): string {
   const t = String(tipo ?? '').trim()
