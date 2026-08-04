@@ -1143,7 +1143,10 @@ function FormProduto({
             // modelo/máquina continua sendo escolha da venda.
             <>
               <p className="sm:col-span-2 text-sm text-gray-600">
-                <strong className="text-verde-escuro">{tipoTelha}</strong>{' '}
+                {/* Lê do PRODUTO, não do state: o state só é preenchido no
+                    onChange, então ao reabrir o form o texto saía sozinho,
+                    como um travessão órfão. */}
+                <strong className="text-verde-escuro">{itemEscolhido?.matrizTipo ?? tipoTelha}</strong>{' '}
                 <span className="text-gray-400">— definido pelo produto</span>
               </p>
               <label className="block">
@@ -1198,6 +1201,11 @@ function FormProduto({
             </label>
           )}
 
+          {/* PINTURA — as duas faces aparecem JUNTAS (Rodrigo, 04/08/2026:
+              "precisa já mostrar Pintura Interna e Externa, padrão Natural (sem
+              pintura)"). Antes a externa só surgia depois de escolher a interna,
+              e telha pintada só por fora — que é a mais vendida — obrigava a
+              mexer num campo que não era para mexer. */}
           {maquina && (!usaEspessura || espessura) && casc.coresInternas.length > 0 && (
             <label className="block">
               <Label>Cor interna</Label>
@@ -1213,7 +1221,7 @@ function FormProduto({
             </label>
           )}
 
-          {corInterna && casc.coresExternas.length > 0 && (
+          {maquina && (!usaEspessura || espessura) && casc.coresExternas.length > 0 && (
             <label className="block">
               <Label>Cor externa</Label>
               <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>

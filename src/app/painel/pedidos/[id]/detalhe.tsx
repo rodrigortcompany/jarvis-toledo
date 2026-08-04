@@ -227,6 +227,19 @@ export async function DetalheDocumento({
             <Link href={pedido.liberado_em ? '/painel/pedidos' : '/painel/orcamentos'} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
               ← Voltar
             </Link>
+            {/* IMPRIMIR ORÇAMENTO — o documento do CLIENTE (com preço e o
+                desenho do perfil). Só existia na tela do funil; quem abre o
+                documento também precisa dele. Depende do negócio ligado porque
+                o impresso é montado a partir dele. */}
+            {negocioLigado && (
+              <Link
+                href={`/orcamento/${negocioLigado.id}`}
+                target="_blank"
+                className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+              >
+                🖨 Imprimir orçamento
+              </Link>
+            )}
             <Link href={`/pdf-producao/${pedido.id}`} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
               PDF de Produção
             </Link>

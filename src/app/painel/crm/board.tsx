@@ -82,7 +82,13 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
   }
 
   function abrir(card: CardNegocio) {
-    router.push(`/painel/crm/${card.id}`)
+    // CARD ABRE O ORÇAMENTO (Rodrigo, 04/08/2026: "a tela do CARD do CRM, quando
+    // clica pra abrir, deveria ser a mesma tela do Orçamento").
+    //
+    // Onde tem documento, o documento É a tela da venda: traz itens, valores,
+    // pagamento, liberação e a régua do funil com volta para o card. Lead ainda
+    // sem orçamento continua abrindo o negócio — é lá que se monta o primeiro.
+    router.push(card.pedidoId ? `/painel/orcamentos/${card.pedidoId}` : `/painel/crm/${card.id}`)
   }
 
   /** Mover para uma etapa (por drag-and-drop OU pelo botão Avançar). */
@@ -165,7 +171,7 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
           + Novo lead
         </Btn>
         <span className="hidden text-xs text-gray-400 sm:inline">
-          Arraste o card entre as colunas · clique nele pra abrir · ao ganhar, gere o pedido.
+          Arraste o card entre as colunas · clique nele pra abrir o orçamento · ao ganhar, gere o pedido.
         </span>
       </div>
 

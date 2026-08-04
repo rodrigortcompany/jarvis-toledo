@@ -177,6 +177,8 @@ export interface CardNegocio {
   produtoResumo?: string | null
   atualizadoISO: string
   temPedido: boolean
+  /** id do documento (orçamento/pedido), quando já existe. */
+  pedidoId?: string | null
   /** Liberação financeira do pedido vinculado (mapa mental 1.2). */
   liberacao?: SituacaoLiberacao
   /** Nº do pedido vinculado — usado no aviso "PEDIDO XXXX PENDENTE DE LIBERAÇÃO". */

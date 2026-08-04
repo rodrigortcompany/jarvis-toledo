@@ -63,6 +63,7 @@ function paraCard(r: NegocioBoardRow): CardNegocio {
     valorEstimado: r.valor_estimado != null ? Number(r.valor_estimado) : null,
     atualizadoISO: r.atualizado_em,
     temPedido: Boolean(r.pedido_id),
+    pedidoId: r.pedido_id,
     liberacao: 'N_A', // preenchido depois, com a liberação do pedido vinculado
   }
 }
