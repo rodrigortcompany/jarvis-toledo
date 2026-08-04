@@ -10,13 +10,16 @@
 // e o histórico não se parte em duas vidas.
 //
 // Leitura: pcp, vendedor, financeiro (CONVENTIONS #1; admin sempre passa).
-// m² é a moeda universal: a lista mostra m² e telhas (PLANO 0.3).
+// UNIDADE: METRO LINEAR. "Não precisa ter área de largura, apenas comprimento —
+// todas são metro linear" (Rodrigo, 04/08/2026). A largura é a mesma matéria
+// prima em qualquer telha, então m² só confundia quem lê o orçamento.
 
 import Link from 'next/link'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, Tabela, Td, Th, Vazio, PageHeader } from '@/components/ui'
 import { fmtDataSo, guardLeituraPedidos, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
 import { FiltrosLista } from '@/app/painel/pedidos/filtros-lista'
+import { comprimentoTotal } from '@/domain/area'
 import { filtrarClientes } from '@/domain/busca-cliente'
 import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { escopoCarteira } from '@/domain/carteira'
@@ -42,7 +45,15 @@ interface ItemLinha {
   pedido_id: string
   area_m2: number
   produto: { nome: string } | null
-  medidas: { quantidade: number }[]
+  medidas: {
+    quantidade: number
+    comprimento_m: number | string
+    pingadeira: boolean
+    pingadeira_tamanho_cm: number | string | null
+    remonte: boolean
+    remonte_posicao: string | null
+    remonte_tamanho_cm: number | string | null
+  }[]
 }
 
 const COPY: Record<ModoLista, { titulo: string; sub: string; vazio: string; base: string; termo: string }> = {
@@ -119,20 +130,37 @@ export async function ListaPedidos({
   const pedidos = (pedidosData ?? []) as unknown as PedidoLinha[]
 
   // Itens (produtos, m², telhas) por registro
-  const porPedido = new Map<string, { produtos: string[]; area: number; telhas: number }>()
+  const porPedido = new Map<string, { produtos: string[]; metros: number; telhas: number }>()
   if (pedidos.length > 0) {
     const { data: itensData } = await db()
       .from('toledo_itens_pedido')
-      .select('pedido_id, area_m2, produto:toledo_produtos(nome), medidas:toledo_medidas(quantidade)')
+      .select(
+        `pedido_id, area_m2, produto:toledo_produtos(nome),
+         medidas:toledo_medidas(quantidade, comprimento_m, pingadeira, pingadeira_tamanho_cm,
+                                remonte, remonte_posicao, remonte_tamanho_cm)`,
+      )
       .in(
         'pedido_id',
         pedidos.map((p) => p.id),
       )
     for (const item of (itensData ?? []) as unknown as ItemLinha[]) {
-      const acc = porPedido.get(item.pedido_id) ?? { produtos: [], area: 0, telhas: 0 }
+      const acc = porPedido.get(item.pedido_id) ?? { produtos: [], metros: 0, telhas: 0 }
       const nome = item.produto?.nome
       if (nome && !acc.produtos.includes(nome)) acc.produtos.push(nome)
-      acc.area += Number(item.area_m2)
+      // METRO LINEAR é a unidade de venda (Rodrigo: "não precisa ter área de
+      // largura, apenas comprimento — todas são metro linear"). Usa a MESMA
+      // função do preço, então pingadeira e remonte entram aqui também.
+      acc.metros += comprimentoTotal(
+        (item.medidas ?? []).map((m) => ({
+          quantidade: Number(m.quantidade),
+          comprimento_m: Number(m.comprimento_m),
+          pingadeira: m.pingadeira,
+          pingadeira_tamanho_cm: m.pingadeira_tamanho_cm != null ? Number(m.pingadeira_tamanho_cm) : null,
+          remonte: m.remonte,
+          remonte_posicao: m.remonte_posicao,
+          remonte_tamanho_cm: m.remonte_tamanho_cm,
+        })),
+      )
       acc.telhas += (item.medidas ?? []).reduce((a, m) => a + Number(m.quantidade), 0)
       porPedido.set(item.pedido_id, acc)
     }
@@ -179,7 +207,7 @@ export async function ListaPedidos({
               <Th>Nº</Th>
               <Th>Cliente</Th>
               <Th>Produto(s)</Th>
-              <Th className="text-right">m²</Th>
+              <Th className="text-right">Metros</Th>
               <Th className="text-right">Telhas</Th>
               <Th>Pagamento</Th>
               <Th>Origem</Th>
@@ -219,7 +247,7 @@ export async function ListaPedidos({
                   <Td className="max-w-64">
                     <span className="line-clamp-2">{agg?.produtos.join(' · ') || '—'}</span>
                   </Td>
-                  <Td className="text-right font-semibold whitespace-nowrap">{fmtNum(agg?.area ?? 0)}</Td>
+                  <Td className="text-right font-semibold whitespace-nowrap">{fmtNum(agg?.metros ?? 0)}</Td>
                   <Td className="text-right whitespace-nowrap">{fmtNum(agg?.telhas ?? 0, 0)}</Td>
                   <Td>
                     <Badge v={pag.v}>{pag.label}</Badge>
@@ -245,7 +273,7 @@ export async function ListaPedidos({
       <p className="text-xs text-gray-400 mt-3">
         {pedidos.length} {copy.termo}
         {pedidos.length === 200 ? ' — mostrando os 200 mais recentes; refine a busca' : ''} ·{' '}
-        {fmtNum([...porPedido.values()].reduce((a, x) => a + x.area, 0))} m² somados
+        {fmtNum([...porPedido.values()].reduce((a, x) => a + x.metros, 0))} metros somados
       </p>
     </>
   )
