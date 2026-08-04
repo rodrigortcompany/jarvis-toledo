@@ -14,6 +14,8 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { escopoVendedor, produtosDoNegocio } from '@/app/painel/crm/shared'
+import { perfilDaMaquina } from '@/domain/perfil-telha'
+import { BlocoPerfil } from '@/components/desenho-perfil'
 import { fmtComprimento } from '@/domain/area'
 import { linhasEletrostatica } from '@/domain/precificacao'
 import { BotaoImprimirSimples } from './botao-imprimir'
@@ -80,6 +82,12 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   if (escopo && negocio.vendedor_id !== escopo) notFound()
 
   const produtos = await produtosDoNegocio(negocio.id)
+
+  // Perfis distintos do orçamento, na ordem em que aparecem nos itens. Um
+  // desenho por modelo, sem repetir.
+  const perfisDoOrcamento = [...new Set(produtos.map((p) => p.maquina).filter(Boolean))]
+    .map((m) => perfilDaMaquina(m))
+    .filter((p): p is NonNullable<typeof p> => p != null)
   const total = Math.round(produtos.reduce((a, p) => a + p.subtotal, 0) * 100) / 100
   const metrosTotal = Math.round(produtos.reduce((a, p) => a + p.quantidade_m, 0) * 100) / 100
 
@@ -225,6 +233,29 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
             </table>
           )}
         </section>
+
+        {/* ── DESENHO TÉCNICO POR MODELO ────────────────────────────────
+            "Tem como adicionar o desenho do formato da telha e especificações
+            no orçamento? (separando por MODELO) todas as telhas do mesmo modelo
+            e um desenho técnico mostrando qual é." (Rodrigo, 04/08/2026)
+
+            Um desenho por PERFIL, não por linha: três itens do mesmo TM 25/1020
+            repetiriam o mesmo desenho três vezes e empurrariam o preço para a
+            página seguinte. Modelo sem desenho oficial não aparece — telha é
+            peça de encaixe, e desenho "mais ou menos" vira obra que não fecha. */}
+        {perfisDoOrcamento.length > 0 && (
+          <section style={{ marginTop: '7mm' }}>
+            <h2 style={{ fontSize: '10pt', fontWeight: 800, letterSpacing: '0.4px', color: CINZA, margin: '0 0 3mm' }}>
+              ESPECIFICAÇÃO DO PERFIL
+            </h2>
+            {perfisDoOrcamento.map((perfil) => (
+              <BlocoPerfil key={perfil.maquina} perfil={perfil} />
+            ))}
+            <p style={{ fontSize: '8pt', color: CINZA, margin: '2mm 0 0' }}>
+              Medidas em milímetros. Desenho ilustrativo do perfil — as cotas são as da norma.
+            </p>
+          </section>
+        )}
 
         {/* Total */}
         <section style={{ marginTop: '6mm', display: 'flex', justifyContent: 'flex-end' }}>

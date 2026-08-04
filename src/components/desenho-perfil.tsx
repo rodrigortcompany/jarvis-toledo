@@ -1,0 +1,103 @@
+// DESENHO TÉCNICO DO PERFIL — SVG inline, sem biblioteca.
+//
+// Aparece no ORÇAMENTO do cliente, um por MODELO (Rodrigo, 04/08/2026: "todas
+// as telhas do mesmo modelo e um desenho técnico mostrando qual é").
+//
+// Inline e sem dependência porque o orçamento é impresso: imagem externa não
+// entra no PDF de quem imprime offline, e o sistema inteiro tem 6 dependências
+// de produção — não vale uma sétima por um desenho.
+
+import { ondaPath, ondasDoPerfil, type PerfilTelha } from '@/domain/perfil-telha'
+
+const CINZA = '#9AA0A6'
+const TRACO = '#111'
+
+export function DesenhoPerfil({ perfil }: { perfil: PerfilTelha }) {
+  const n = ondasDoPerfil(perfil)
+  // Escala escolhida para o desenho caber na largura de um A4 impresso.
+  const escala = 0.42
+  const alturaOnda = perfil.alturaCotadaMm * escala
+  const larguraDesenho = perfil.passoMm * escala * n
+  const padTopo = 38
+  const padLado = 26
+  const alturaDesenho = alturaOnda + 16
+  const w = larguraDesenho + padLado * 2
+  const h = alturaDesenho + padTopo + 30
+
+  const yBase = padTopo + alturaDesenho
+  const inicio = `M ${padLado} ${yBase}`
+  const onda = ondaPath(perfil, escala, alturaDesenho)
+  const path = `${inicio} ${Array.from({ length: n }, () => onda).join(' ')}`
+
+  return (
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      style={{ width: '100%', maxWidth: `${w}px`, height: 'auto' }}
+      role="img"
+      aria-label={`Perfil ${perfil.nome}`}
+    >
+      {/* Cota da largura TOTAL (a chapa aberta) */}
+      <line x1={padLado} y1={12} x2={padLado + larguraDesenho} y2={12} stroke={CINZA} strokeWidth={1} />
+      <text x={padLado + larguraDesenho / 2} y={9} textAnchor="middle" fontSize={13} fill={CINZA}>
+        {perfil.larguraTotalMm}
+      </text>
+
+      {/* Cota da largura ÚTIL — a que o cliente usa para calcular quantas peças */}
+      <line x1={padLado + 10} y1={26} x2={padLado + larguraDesenho - 10} y2={26} stroke={CINZA} strokeWidth={1} />
+      <text x={padLado + larguraDesenho / 2} y={23} textAnchor="middle" fontSize={13} fill={CINZA}>
+        {perfil.larguraUtilMm}
+      </text>
+
+      {/* Cota da ALTURA da onda */}
+      <line x1={14} y1={padTopo} x2={14} y2={yBase} stroke={CINZA} strokeWidth={1} />
+      <text
+        x={11}
+        y={padTopo + alturaDesenho / 2}
+        textAnchor="middle"
+        fontSize={13}
+        fill={CINZA}
+        transform={`rotate(-90 11 ${padTopo + alturaDesenho / 2})`}
+      >
+        {perfil.alturaCotadaMm}
+      </text>
+
+      {/* O perfil */}
+      <path d={path} fill="none" stroke={TRACO} strokeWidth={2} strokeLinejoin="miter" />
+
+      {/* Cota do PASSO (distância entre ondas) */}
+      <line
+        x1={padLado}
+        y1={h - 12}
+        x2={padLado + perfil.passoMm * escala}
+        y2={h - 12}
+        stroke={CINZA}
+        strokeWidth={1}
+      />
+      <text x={padLado + (perfil.passoMm * escala) / 2} y={h - 16} textAnchor="middle" fontSize={13} fill={CINZA}>
+        {perfil.passoMm}
+      </text>
+    </svg>
+  )
+}
+
+/** Bloco completo: nome, norma e desenho. */
+export function BlocoPerfil({ perfil }: { perfil: PerfilTelha }) {
+  return (
+    <div style={{ breakInside: 'avoid', marginBottom: '6mm' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4mm' }}>
+        <div style={{ minWidth: '52mm' }}>
+          <p style={{ fontWeight: 800, fontSize: '11pt', margin: 0 }}>{perfil.nome}</p>
+          <p style={{ fontSize: '8.5pt', color: '#6b7280', margin: '1mm 0 0' }}>
+            Norma regulamentadora: {perfil.norma}
+          </p>
+          <p style={{ fontSize: '8.5pt', color: '#6b7280', margin: '1mm 0 0' }}>
+            Largura útil {perfil.larguraUtilMm} mm · altura {perfil.alturaCotadaMm} mm
+          </p>
+        </div>
+        <div style={{ flex: 1, minWidth: '80mm' }}>
+          <DesenhoPerfil perfil={perfil} />
+        </div>
+      </div>
+    </div>
+  )
+}

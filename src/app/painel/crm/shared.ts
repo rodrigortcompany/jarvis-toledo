@@ -172,13 +172,15 @@ export interface ProdutoNegocioRow {
   /** Pintura eletrostática por face — descrita no orçamento do cliente. */
   eletrostatica_superior: string | null
   eletrostatica_inferior: string | null
+  /** Perfil escolhido — é o que seleciona o DESENHO TÉCNICO no orçamento. */
+  maquina: string | null
 }
 
 /** Produtos anexados a um negócio (com o nome do produto do catálogo). */
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, subtotal, eletrostatica_superior, eletrostatica_inferior, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -196,6 +198,7 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     subtotal: Number(r.subtotal),
     eletrostatica_superior: r.eletrostatica_superior ?? null,
     eletrostatica_inferior: r.eletrostatica_inferior ?? null,
+    maquina: r.maquina ?? null,
   }))
 }
 
