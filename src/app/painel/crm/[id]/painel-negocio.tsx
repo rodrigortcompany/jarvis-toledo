@@ -1210,15 +1210,23 @@ function FormProduto({
             </>
           ) : (
             <>
-              <label className="block">
-                <Label>Tipo da telha</Label>
-                <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
-                  <option value="">Escolha o tipo…</option>
-                  {casc.tipos.map((t) => (
-                    <option key={t} value={t}>{rotuloTipoTelha(t)}</option>
-                  ))}
-                </Select>
-              </label>
+              {/* SEM SEGUNDO SELETOR DE PRODUTO (Rodrigo, 04/08/2026: "não tem
+                  necessidade de ter 2 campos pra escolher produto, mantenha
+                  apenas o primeiro de cima").
+                  O "Tipo da telha" só aparece para ITEM LIVRE, que não vem do
+                  catálogo e por isso precisa dizer de que telha se trata. Para
+                  produto do catálogo o tipo já veio dele. */}
+              {ehLivre && (
+                <label className="block">
+                  <Label>Tipo da telha</Label>
+                  <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
+                    <option value="">Escolha o tipo…</option>
+                    {casc.tipos.map((t) => (
+                      <option key={t} value={t}>{rotuloTipoTelha(t)}</option>
+                    ))}
+                  </Select>
+                </label>
+              )}
 
               {/* PASSO 2 — MODELO / MÁQUINA. Ordem definida pelo Rodrigo
                   (04/08/2026). O perfil quase nunca muda o preço (conferido: 88
