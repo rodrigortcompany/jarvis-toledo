@@ -126,7 +126,14 @@ function diaSPcrm(): string {
 export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
   const hoje = diaSPcrm()
   const [{ data: prods }, { data: precos }] = await Promise.all([
-    db().from('toledo_produtos').select('id, nome, tipo, largura_util_m, matriz_tipo, matriz_maquina').order('nome'),
+    db()
+      .from('toledo_produtos')
+      .select('id, nome, tipo, largura_util_m, matriz_tipo, matriz_maquina')
+      // ⚠️ SÓ OS ATIVOS. Sem este filtro os produtos aposentados (os antigos
+      // com máquina no nome) continuavam no seletor da venda, competindo com os
+      // novos e deixando montar orçamento com item que a fábrica não usa mais.
+      .eq('ativo', true)
+      .order('nome'),
     db()
       .from('toledo_tabela_preco')
       .select('produto_id, preco_m2, vigencia_inicio, vigencia_fim')
