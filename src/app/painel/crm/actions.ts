@@ -357,6 +357,15 @@ export async function alternarTarefa(atividadeId: string): Promise<RespostaCRM> 
       .update({ concluida: nova, concluida_em: nova ? new Date().toISOString() : null })
       .eq('id', atividadeId)
     if (error) return { ok: false, msg: `Erro ao atualizar: ${error.message}` }
+    // 🔴 CONCLUIR TAREFA É MEXER NO LEAD (Rodrigo, 05/08/2026: "data da última
+    // atualização do lead, seja mexido em tarefa, ou mexido de etapa").
+    //
+    // Esta era a ÚNICA ação do CRM que não tocava `atualizado_em`. O efeito:
+    // a vendedora ligava para o cliente, marcava a tarefa como feita, e o card
+    // continuava esfriando como se ninguém tivesse encostado nele — a
+    // temperatura acusava abandono de um lead que estava sendo trabalhado.
+    // Agora que a DATA aparece no card, o furo viraria mentira à vista.
+    await tocar(t.negocio_id as string)
     await auditar({ usuario_id: perfil.user_id, acao: 'crm.tarefa_toggle', entidade: 'atividade', entidade_id: atividadeId, depois: { concluida: nova } })
     revalidatePath(`${ROTA}/${t.negocio_id}`)
     revalidatePath('/painel/crm/tarefas')

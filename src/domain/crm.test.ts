@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { podeMoverEtapa, temperatura, diasParado, normalizarTelefone, statusTarefa, contarTarefasAbertas, agruparFunil, rotuloEtapa, rotuloMotivo, COLUNAS_FUNIL, situacaoLiberacao, estiloLiberacao, filtrarPorLiberacao, type CardNegocio, seloDocumento, estiloSelo } from './crm'
+import { podeMoverEtapa, temperatura, diasParado, normalizarTelefone, statusTarefa, contarTarefasAbertas, agruparFunil, rotuloEtapa, rotuloMotivo, COLUNAS_FUNIL, situacaoLiberacao, estiloLiberacao, filtrarPorLiberacao, type CardNegocio, seloDocumento, estiloSelo, dataUltimaAtualizacao, textoDiasParado } from './crm'
+
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** Lê um arquivo do app a partir de src/ — para travar regras que vivem fora do domínio. */
+function readFileSyncCrm(rel: string): string {
+  return readFileSync(join(__dirname, '..', rel), 'utf8')
+}
 
 describe('funil — transições', () => {
   it('ir para VENDIDO exige confirmação (duplo check)', () => {
@@ -205,5 +213,50 @@ describe('selo do documento no card do funil', () => {
       .map((etapa) => estiloSelo(seloDocumento({ etapa, numero: 1, liberadoEm: null }))?.pulsa)
       .filter(Boolean)
     expect(pulsantes).toHaveLength(1)
+  })
+})
+
+describe('data da última atualização no card', () => {
+  // PEDIDO (Rodrigo, 05/08/2026): "data da última atualização do lead, seja
+  // mexido em tarefa, ou mexido de etapa".
+  it('formata curto, com ano de 2 dígitos', () => {
+    expect(dataUltimaAtualizacao('2026-08-05T14:00:00-03:00')).toBe('05/08/26')
+  })
+
+  it('usa o fuso da fábrica — 22h em SP não vira o dia seguinte', () => {
+    // Em UTC isso já é 06/08; no horário de São Paulo ainda é dia 5.
+    expect(dataUltimaAtualizacao('2026-08-06T01:30:00Z')).toBe('05/08/26')
+  })
+
+  it('sem data não inventa nada', () => {
+    expect(dataUltimaAtualizacao(null)).toBeNull()
+    expect(dataUltimaAtualizacao('')).toBeNull()
+    expect(dataUltimaAtualizacao('  ')).toBeNull()
+  })
+
+  it('data inválida não quebra o card', () => {
+    expect(dataUltimaAtualizacao('banana')).toBeNull()
+  })
+
+  it('responde outra pergunta que o "há N dias" — os dois convivem', () => {
+    // O relativo diz se está esquecido; a data diz QUANDO foi.
+    expect(textoDiasParado(3)).toBe('há 3 dias')
+    expect(dataUltimaAtualizacao('2026-08-02T10:00:00-03:00')).toBe('02/08/26')
+  })
+})
+
+describe('toda ação do CRM toca a data — senão o card mente', () => {
+  it('concluir tarefa toca o negócio', () => {
+    // Era a ÚNICA ação que não tocava: a vendedora ligava, marcava a tarefa
+    // como feita, e o card seguia esfriando como se ninguém tivesse encostado.
+    const src = readFileSyncCrm('app/painel/crm/actions.ts')
+    const bloco = src.slice(src.indexOf('export async function alternarTarefa'), src.indexOf('export async function adicionarProdutoNegocio'))
+    expect(bloco).toContain('await tocar(')
+  })
+
+  it('mover etapa grava atualizado_em', () => {
+    const src = readFileSyncCrm('app/painel/crm/actions.ts')
+    const bloco = src.slice(src.indexOf('export async function moverEtapa'), src.indexOf('export async function adicionarAtividade'))
+    expect(bloco).toContain('atualizado_em')
   })
 })

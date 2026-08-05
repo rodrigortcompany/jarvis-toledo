@@ -20,6 +20,7 @@ import {
   estiloLiberacao,
   estiloSelo,
   seloDocumento,
+  dataUltimaAtualizacao,
   temperatura,
   textoDiasParado,
   type CardNegocio,
@@ -329,6 +330,7 @@ function CardFunil({
   onArrastarFim: () => void
 }) {
   const temp = temperatura(card.atualizadoISO, hoje, card.etapa)
+  const dataAtualizacao = dataUltimaAtualizacao(card.atualizadoISO)
   const estilo = temp ? TEMP_ESTILO[temp] : null
   const prox = proximaEtapa(card.etapa)
   const frio = temp === 'FRIO'
@@ -432,13 +434,24 @@ function CardFunil({
         </div>
       )}
 
-      {/* Temperatura (esfriamento) + origem */}
-      {(estilo || card.origem) && (
+      {/* Temperatura (esfriamento) + data da última mexida + origem */}
+      {/* ⚠️ `dataAtualizacao` entra na condição: card GANHO/PERDIDO não tem
+          temperatura (o esfriamento não se aplica a venda fechada), e sem isto
+          a data sumiria justamente das colunas do fim do funil. */}
+      {(estilo || dataAtualizacao || card.origem) && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {estilo && (
             <span className={cls('inline-flex items-center gap-1 text-[11px] font-bold', estilo.classe)}>
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" />
               {estilo.rotulo} · {textoDiasParado(diasParado(card.atualizadoISO, hoje))}
+            </span>
+          )}
+          {/* A DATA, além do "há N dias". São perguntas diferentes: o relativo
+              diz se está esquecido, a data diz QUANDO foi — que é o que se
+              confere com a agenda e o WhatsApp (Rodrigo, 05/08/2026). */}
+          {dataAtualizacao && (
+            <span className="text-[10px] text-gray-400" title="Última atualização do lead">
+              atualizado {dataAtualizacao}
             </span>
           )}
           {card.origem && (

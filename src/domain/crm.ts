@@ -356,3 +356,36 @@ export function estiloSelo(s: SeloDocumento): { tag: string; v: VarianteCor; pul
       return null
   }
 }
+
+/**
+ * DATA DA ÚLTIMA MEXIDA NO LEAD, curta: `05/08/26`.
+ *
+ * PEDIDO (Rodrigo, 05/08/2026): "dentro do card, seria legal uma (última
+ * atualização: xx/mm/aa), data da última atualização do lead — seja mexido em
+ * tarefa, ou mexido de etapa."
+ *
+ * ⚠️ O card já mostrava "há 3 dias" (o esfriamento), e isso responde OUTRA
+ * pergunta: "está esquecido?". A data responde "quando foi?", que é o que se
+ * precisa para conferir com a agenda, com o WhatsApp e com a memória de quem
+ * atendeu. "Há 3 dias" obriga a pessoa a fazer a conta.
+ *
+ * Ano com 2 dígitos, como no número do documento (ORC 10002/26) — a fábrica
+ * escreve assim, e no card cada caractere disputa espaço.
+ *
+ * ⚠️ Só é confiável porque TODA ação do CRM toca `atualizado_em`. Concluir
+ * tarefa era a única que não tocava, o que fazia o card esfriar enquanto a
+ * vendedora trabalhava o lead — corrigido em 05/08/2026 junto com esta função.
+ */
+export function dataUltimaAtualizacao(atualizadoISO: string | null | undefined): string | null {
+  const bruto = String(atualizadoISO ?? '').trim()
+  if (!bruto) return null
+  const d = new Date(bruto)
+  if (Number.isNaN(d.getTime())) return null
+  // Fuso da fábrica: sem isso um toque às 22h em SP vira o dia seguinte no card.
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  }).format(d)
+}
