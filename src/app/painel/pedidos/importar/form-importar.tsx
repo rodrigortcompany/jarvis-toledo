@@ -6,6 +6,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
+import { Aviso } from '@/components/aviso'
 import { parsearPedidoVenda, type ImportacaoExtraida, type ItemExtraido } from '@/domain/importador'
 import { areaItem } from '@/domain/area'
 import { extrairTextoPdf, importarPedido } from '@/app/painel/pedidos/actions'
@@ -138,7 +139,7 @@ export function FormImportar({ produtos }: { produtos: ProdutoOpcao[] }) {
   if (!dados) {
     return (
       <div className="max-w-2xl">
-        {erro && <Card className="p-3 mb-4 border-red-300 bg-red-50 text-sm text-red-800">{erro}</Card>}
+        <Aviso msg={erro ? { ok: false, texto: erro } : null} aoFechar={() => setErro(null)} />
         <Card className="p-5">
           <form action={lerArquivo} className="space-y-4">
             <div>
@@ -157,7 +158,7 @@ export function FormImportar({ produtos }: { produtos: ProdutoOpcao[] }) {
   // ── Preview editável ──
   return (
     <div className="space-y-5">
-      {erro && <Card className="p-3 border-red-300 bg-red-50 text-sm text-red-800">{erro}</Card>}
+      <Aviso msg={erro ? { ok: false, texto: erro } : null} aoFechar={() => setErro(null)} />
       {dados.avisos.length > 0 && (
         <Card className="p-3 border-amber-300 bg-amber-50 text-sm text-amber-800">
           <b>Confira:</b>

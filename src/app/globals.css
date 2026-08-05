@@ -136,6 +136,27 @@ table,
   }
 }
 
+/* ── Pop-up de aviso (components/aviso.tsx) ─────────────────────────────────
+   Rodrigo (04/08/2026): "esses erros tem que vir em pop-up leve."
+   Entrada curta e discreta: o aviso precisa ser NOTADO chegando, não encenar.
+   Longo demais atrasa a leitura de quem já está esperando a resposta. */
+@keyframes toledo-aviso {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[toledo-aviso_\.18s_ease-out\] {
+    animation: none;
+  }
+}
+
 /* ── Documentação (.md renderizado) ─────────────────────────────────────────
    Tipografia de leitura longa. Sem plugin de typography: o projeto não usa
    nenhum, e são poucas regras. */

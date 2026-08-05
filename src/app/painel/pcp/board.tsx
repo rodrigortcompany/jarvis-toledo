@@ -32,6 +32,7 @@ import {
 } from '@/domain/kanban'
 import type { StatusOP } from '@/domain/status'
 import { avaliarPrazo, dataPorExtenso } from '@/domain/entrega'
+import { Aviso } from '@/components/aviso'
 import {
   alternarPrioridade,
   atribuirMaquina,
@@ -189,19 +190,8 @@ export function BoardKanban({ colunas, maquinas, veiculos, podeGerenciar }: Prop
 
   return (
     <div>
-      {msg && (
-        <div
-          className={cls(
-            'mb-4 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
-            msg.ok ? 'border-green-300 bg-green-50 text-green-800' : 'border-red-300 bg-red-50 text-red-800',
-          )}
-        >
-          <span>{msg.msg}</span>
-          <button type="button" onClick={() => setMsg(null)} className="font-bold opacity-60 hover:opacity-100" aria-label="Fechar mensagem">
-            <Icone d={ICONE.fechar} />
-          </button>
-        </div>
-      )}
+      {/* Pop-up flutuante: a faixa empurrava as colunas do board pra baixo. */}
+      <Aviso msg={msg ? { ok: msg.ok, texto: msg.msg } : null} aoFechar={() => setMsg(null)} />
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         {colunas.map((col) => (

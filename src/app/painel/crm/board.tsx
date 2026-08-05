@@ -28,6 +28,8 @@ import {
 import { rotuloDocumento } from '@/domain/numeracao'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { BuscaCliente } from '@/components/busca-cliente'
+// Apelido: este arquivo já tem um `type Aviso` local (a mensagem em si).
+import { Aviso as PopupAviso } from '@/components/aviso'
 import { BOARD, TEMP_ESTILO } from './estilos'
 import type { VendedoraRow } from './shared'
 import { criarNegocio, moverEtapa } from './actions'
@@ -146,24 +148,8 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
 
   return (
     <div>
-      {aviso && (
-        <div
-          className={cls(
-            'mb-4 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
-            aviso.ok ? 'border-verde/40 bg-verde-claro text-verde-escuro' : 'border-red-300 bg-red-50 text-red-800',
-          )}
-        >
-          <span>{aviso.texto}</span>
-          <button
-            type="button"
-            onClick={() => setAviso(null)}
-            className="font-bold opacity-60 hover:opacity-100"
-            aria-label="Fechar mensagem"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+      {/* Pop-up flutuante: a faixa empurrava o board pra baixo a cada ação. */}
+      <PopupAviso msg={aviso} aoFechar={() => setAviso(null)} />
 
       {/* Toolbar */}
       <div className="mb-4 flex items-center justify-between gap-3">

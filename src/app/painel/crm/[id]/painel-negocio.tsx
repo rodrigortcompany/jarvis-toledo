@@ -9,6 +9,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Btn, Card, Input, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
+import { Aviso } from '@/components/aviso'
 import {
   COLUNAS_FUNIL,
   MOTIVOS_PERDA,
@@ -339,19 +340,9 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
 
   return (
     <div className="space-y-6">
-      {msg && (
-        <div
-          className={cls(
-            'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
-            msg.ok ? 'border-green-300 bg-green-50 text-green-800' : 'border-red-300 bg-red-50 text-red-800',
-          )}
-        >
-          <span>{msg.texto}</span>
-          <button type="button" onClick={() => setMsg(null)} className="opacity-60 hover:opacity-100" aria-label="Fechar aviso">
-            <Icone d={ICONE.fechar} className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+      {/* Pop-up flutuante, não faixa: a faixa empurrava o formulário para baixo
+          e o botão recém-clicado saía do lugar (Rodrigo, 04/08). */}
+      <Aviso msg={msg} aoFechar={() => setMsg(null)} />
 
       {/* Editar os dados comerciais do negócio (abre o Modal local) */}
       <div className="flex justify-end">
@@ -773,7 +764,7 @@ function FormAtividade({
             placeholder={ehTarefa ? 'Ex.: ligar para fechar o orçamento' : 'Escreva o que aconteceu com o cliente…'}
           />
         </label>
-        {erroLocal && <p className="text-sm text-red-700">{erroLocal}</p>}
+        <Aviso msg={erroLocal ? { ok: false, texto: erroLocal } : null} aoFechar={() => setErroLocal(null)} />
         <div className="flex justify-end">
           <Btn type="submit" disabled={pendente}>
             {ehTarefa ? 'Agendar tarefa' : 'Registrar'}
@@ -879,7 +870,7 @@ function ModalEditarTarefa({
         <Label>Data</Label>
         <Input type="date" value={data} onChange={(e) => setData(e.target.value)} />
       </label>
-      {erroLocal && <p className="mt-2 text-sm text-red-700">{erroLocal}</p>}
+      <Aviso msg={erroLocal ? { ok: false, texto: erroLocal } : null} aoFechar={() => setErroLocal(null)} />
       <div className="mt-4 flex justify-end gap-2">
         <Btn type="button" variante="fantasma" onClick={onFechar}>
           Cancelar
@@ -1617,7 +1608,7 @@ function FormProduto({
           {precoTabela.descontoMaximoPct != null && ` — no máximo ${NUM_BR.format(precoTabela.descontoMaximoPct)}% de desconto`}.
         </p>
       )}
-      {erroLocal && <p className="mt-2 text-sm text-red-700">{erroLocal}</p>}
+      <Aviso msg={erroLocal ? { ok: false, texto: erroLocal } : null} aoFechar={() => setErroLocal(null)} />
       <div className="mt-3 flex justify-end">
         <Btn type="submit" disabled={pendente}>
           {rotuloBotao}

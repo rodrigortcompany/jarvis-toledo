@@ -7,6 +7,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
+import { Aviso } from '@/components/aviso'
 import { areaItem, areaMedida, comprimentoEfetivoM, comprimentoTotal, validarComprimento, round2, type Medida } from '@/domain/area'
 import { rotuloCorSuperior, temDuasFacesDeBobina } from '@/domain/faces-produto'
 import { valorItemVenda } from '@/domain/precificacao'
@@ -337,7 +338,7 @@ export function FormPedido({
 
   return (
     <div className="space-y-4 max-w-5xl">
-      {erro && <Card className="p-3 border-red-300 bg-red-50 text-sm text-red-800">{erro}</Card>}
+      <Aviso msg={erro ? { ok: false, texto: erro } : null} aoFechar={() => setErro(null)} />
 
       {/* ── Cliente ── */}
       <Card className="p-4">

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { cls } from '@/components/ui'
+import { AvisoDeRota } from '@/components/aviso'
 
 const ABAS = [
   { slug: 'produtos', href: '/painel/cadastros/produtos', titulo: 'Produtos' },
@@ -37,15 +38,15 @@ export function CadastrosTabs({ ativa }: { ativa: AbaCadastros }) {
   )
 }
 
-/** Mensagens de erro/sucesso vindas por query string (?erro= / ?ok=). */
+/**
+ * Mensagens de erro/sucesso vindas por query string (?erro= / ?ok=).
+ *
+ * Pop-up flutuante (Rodrigo, 04/08: "esses erros tem que vir em pop-up leve").
+ * O componente interno é client, mas a assinatura não mudou — as ~15 páginas de
+ * cadastro que chamam `<Banner>` continuam sendo Server Components.
+ */
 export function Banner({ erro, ok }: { erro?: string; ok?: string }) {
-  if (erro) {
-    return <div className="mb-4 rounded-lg border border-red-300 bg-red-50 text-red-800 text-sm px-4 py-3">{erro}</div>
-  }
-  if (ok) {
-    return <div className="mb-4 rounded-lg border border-green-300 bg-green-50 text-green-800 text-sm px-4 py-3">{ok}</div>
-  }
-  return null
+  return <AvisoDeRota erro={erro} ok={ok} />
 }
 
 /** Alerta amarelo (validação não bloqueante). */
