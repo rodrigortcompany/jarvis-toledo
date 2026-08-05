@@ -15,7 +15,7 @@ export default async function OrcamentoDetalhePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ ok?: string; erro?: string }>
+  searchParams: Promise<{ ok?: string; erro?: string; de?: string }>
 }) {
   return <DetalheDocumento id={(await params).id} sp={await searchParams} rota="ORCAMENTO" />
 }

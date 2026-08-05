@@ -87,6 +87,31 @@ export function palavraDocumento(liberadoEm: string | null | undefined): string 
  * e o "Voltar" mandava para a aba onde aquele documento nem aparece. A rota
  * passa a dizer a verdade sobre o que se está olhando.
  */
-export function hrefDocumento(doc: DocumentoNumerado & { id: string }): string {
-  return `${tipoDocumento(doc.liberado_em) === 'PEDIDO' ? '/painel/pedidos' : '/painel/orcamentos'}/${doc.id}`
+export function hrefDocumento(doc: DocumentoNumerado & { id: string }, origem?: OrigemNavegacao): string {
+  const base = `${tipoDocumento(doc.liberado_em) === 'PEDIDO' ? '/painel/pedidos' : '/painel/orcamentos'}/${doc.id}`
+  return origem ? `${base}?de=${origem}` : base
+}
+
+/**
+ * DE ONDE A PESSOA VEIO — para o "Voltar" devolver ao lugar certo.
+ *
+ * REGRA (Rodrigo, 05/08/2026): "quando clico num Lead GANHO no CRM ele abre a
+ * tela, e quando clico em VOLTAR deveria voltar de onde VEIO, no caso a tela do
+ * CRM. E ele vai para pedidos."
+ *
+ * ⚠️ O documento é servido em duas rotas e alcançado de três lugares (funil,
+ * lista de orçamentos, lista de pedidos). Sem carregar a origem, o "Voltar" só
+ * podia chutar pela rota — e chutava sempre a lista, jogando fora o filtro, o
+ * período e a rolagem que a pessoa tinha no board.
+ *
+ * Por querystring e não por `Referer`: o header some em navegação client-side
+ * do Next e não sobrevive a um F5. O `?de=` fica no endereço, então funciona
+ * até em link colado no WhatsApp.
+ */
+export type OrigemNavegacao = 'funil'
+
+/** Para onde o "Voltar" leva. Sem origem conhecida, cai na lista do tipo. */
+export function hrefVoltar(liberadoEm: string | null | undefined, origem?: string | null): string {
+  if (origem === 'funil') return '/painel/crm'
+  return tipoDocumento(liberadoEm) === 'PEDIDO' ? '/painel/pedidos' : '/painel/orcamentos'
 }

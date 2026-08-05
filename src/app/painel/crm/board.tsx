@@ -28,7 +28,7 @@ import {
   type EtapaFunil,
   type MotivoPerda,
 } from '@/domain/crm'
-import { rotuloDocumento } from '@/domain/numeracao'
+import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { BuscaCliente } from '@/components/busca-cliente'
 // Apelido: este arquivo já tem um `type Aviso` local (a mensagem em si).
@@ -98,7 +98,15 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
     // Onde tem documento, o documento É a tela da venda: traz itens, valores,
     // pagamento, liberação e a régua do funil com volta para o card. Lead ainda
     // sem orçamento continua abrindo o negócio — é lá que se monta o primeiro.
-    router.push(card.pedidoId ? `/painel/orcamentos/${card.pedidoId}` : `/painel/crm/${card.id}`)
+    // ⚠️ ROTA CERTA DE PRIMEIRA + de onde veio. Abrir sempre em /orcamentos/
+    // fazia o documento já liberado bater no redirect que corrige a rota — uma
+    // ida e volta à toa. E o `?de=funil` é o que faz o "Voltar" devolver ao
+    // board em vez de despejar na lista (Rodrigo, 05/08/2026).
+    router.push(
+      card.pedidoId
+        ? hrefDocumento({ id: card.pedidoId, numero: card.pedidoNumero, liberado_em: card.pedidoLiberadoEm }, 'funil')
+        : `/painel/crm/${card.id}`,
+    )
   }
 
   /** Mover para uma etapa (por drag-and-drop OU pelo botão Avançar). */

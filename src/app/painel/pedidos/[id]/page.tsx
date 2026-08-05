@@ -12,7 +12,7 @@ export default async function PedidoDetalhePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ ok?: string; erro?: string }>
+  searchParams: Promise<{ ok?: string; erro?: string; de?: string }>
 }) {
   return <DetalheDocumento id={(await params).id} sp={await searchParams} rota="PEDIDO" />
 }

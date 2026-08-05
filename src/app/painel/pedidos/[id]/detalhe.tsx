@@ -12,7 +12,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
-import { hrefDocumento, palavraDocumento, rotuloDocumento, tipoDocumento } from '@/domain/numeracao'
+import { hrefDocumento, hrefVoltar, palavraDocumento, rotuloDocumento, tipoDocumento } from '@/domain/numeracao'
 import { podeVerDocumento } from '@/domain/carteira'
 import { AVISO_DESENHO, rotuloRemonte } from '@/domain/remonte'
 import { BtnSubmit } from '@/components/btn-submit'
@@ -95,7 +95,7 @@ export async function DetalheDocumento({
   rota,
 }: {
   id: string
-  sp: { ok?: string; erro?: string }
+  sp: { ok?: string; erro?: string; de?: string }
   rota: 'PEDIDO' | 'ORCAMENTO'
 }) {
   const { perfil } = await guardLeituraPedidos()
@@ -138,6 +138,10 @@ export async function DetalheDocumento({
     const q = new URLSearchParams()
     if (sp.ok) q.set('ok', sp.ok)
     if (sp.erro) q.set('erro', sp.erro)
+    // ⚠️ A ORIGEM VIAJA JUNTO. Sem isto, abrir pelo funil um documento cuja
+    // rota precisa ser corrigida perderia o `de=funil` no caminho — e o
+    // "Voltar" cairia na lista de novo, que é exatamente o bug relatado.
+    if (sp.de) q.set('de', sp.de)
     const destino = hrefDocumento({ id, liberado_em: pedido.liberado_em, numero: pedido.numero })
     redirect(q.size > 0 ? `${destino}?${q.toString()}` : destino)
   }
@@ -300,8 +304,12 @@ export async function DetalheDocumento({
         sub={cliente?.nome ?? undefined}
         acoes={
           <>
-            <Link href={pedido.liberado_em ? '/painel/pedidos' : '/painel/orcamentos'} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
-              ← Voltar
+            {/* VOLTA PARA ONDE VEIO (Rodrigo, 05/08/2026). Quem abriu um card
+                do funil espera cair no board de novo — com o filtro, o período
+                e a rolagem que tinha. Sem o `?de=`, o botão só sabia chutar
+                pela rota e despejava na lista. */}
+            <Link href={hrefVoltar(pedido.liberado_em, sp.de)} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+              ← Voltar {sp.de === 'funil' ? 'ao funil' : ''}
             </Link>
             {/* IMPRIMIR ORÇAMENTO — o documento do CLIENTE (com preço e o
                 desenho do perfil). Só existia na tela do funil; quem abre o

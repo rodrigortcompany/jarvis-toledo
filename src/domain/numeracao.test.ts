@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rotuloDocumento, numeroComAno, tipoDocumento, palavraDocumento, hrefDocumento } from './numeracao'
+import { rotuloDocumento, numeroComAno, tipoDocumento, palavraDocumento, hrefDocumento, hrefVoltar } from './numeracao'
 
 describe('hrefDocumento — a rota diz o que o documento é', () => {
   it('orçamento abre em /painel/orcamentos', () => {
@@ -66,5 +66,39 @@ describe('tipoDocumento e palavraDocumento', () => {
   it('palavra por extenso, para frase', () => {
     expect(palavraDocumento(null)).toBe('Orçamento')
     expect(palavraDocumento('2026-07-31T09:00:00Z')).toBe('Pedido')
+  })
+})
+
+describe('Voltar devolve para onde a pessoa veio', () => {
+  // 🔴 Rodrigo (05/08/2026): "quando clico num Lead GANHO no CRM ele abre a
+  // tela, e quando clico em VOLTAR deveria voltar de onde VEIO, no caso a tela
+  // do CRM. E ele vai para pedidos."
+  it('veio do funil, volta pro funil — mesmo sendo pedido', () => {
+    expect(hrefVoltar('2026-08-04T10:00:00Z', 'funil')).toBe('/painel/crm')
+    expect(hrefVoltar(null, 'funil')).toBe('/painel/crm')
+  })
+
+  it('sem origem, cai na lista do tipo do documento', () => {
+    expect(hrefVoltar('2026-08-04T10:00:00Z')).toBe('/painel/pedidos')
+    expect(hrefVoltar(null)).toBe('/painel/orcamentos')
+  })
+
+  it('origem desconhecida não vira link quebrado', () => {
+    expect(hrefVoltar(null, 'banana')).toBe('/painel/orcamentos')
+    expect(hrefVoltar(null, '')).toBe('/painel/orcamentos')
+  })
+
+  it('o href do documento carrega a origem', () => {
+    expect(hrefDocumento({ id: 'abc', numero: 10001, liberado_em: null }, 'funil')).toBe(
+      '/painel/orcamentos/abc?de=funil',
+    )
+    // Liberado abre direto em /pedidos — sem passar pelo redirect de correção.
+    expect(hrefDocumento({ id: 'abc', numero: 10001, liberado_em: '2026-08-04T10:00:00Z' }, 'funil')).toBe(
+      '/painel/pedidos/abc?de=funil',
+    )
+  })
+
+  it('sem origem o href continua limpo, como antes', () => {
+    expect(hrefDocumento({ id: 'abc', numero: 1, liberado_em: null })).toBe('/painel/orcamentos/abc')
   })
 })
