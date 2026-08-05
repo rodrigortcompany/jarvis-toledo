@@ -1,0 +1,15 @@
+# O QUE NÃO SOBE NO DEPLOY.
+#
+# O Vercel BUILDA NO SERVIDOR — mandar o build local junto é upload puro, sem
+# uso nenhum do outro lado. Em 04/08/2026 o `.next` local estava com 526 MB e
+# travou o deploy por 45 min em UNKNOWN, com a CLI sem imprimir uma linha.
+#
+# ⚠️ O sintoma engana: parece rede ruim (e a rede piora), mas o que se vê é um
+# upload que não termina. Antes de culpar o WiFi, olhar `du -sh .next`.
+
+.next
+node_modules
+.git
+coverage
+*.log
+.env*.local
