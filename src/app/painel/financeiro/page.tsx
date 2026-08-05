@@ -15,6 +15,7 @@ import { resumoMensal, queimaMedia, runwayMeses, mesesSequencia, shiftMes, type 
 import { cmvTotal, type LinhaConsumo } from '@/domain/cmv'
 import { montarDRE } from '@/domain/dre'
 import { rotuloDocumento } from '@/domain/numeracao'
+import { noPeriodo } from '@/domain/competencia'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
 const MES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
@@ -41,7 +42,7 @@ export default async function CockpitFinanceiro() {
     // Só PEDIDO (liberado) entra em carteira, receita e a receber. Orçamento
     // nasce PENDENTE com saldo integral: sem este corte, o Jefferson cobrava
     // cliente que nunca fechou e o mês fechava com receita que não existe.
-    db().from('toledo_pedidos').select('id, valor_total, valor_produtos, valor_frete, status_pagamento, previsao_entrega, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
+    db().from('toledo_pedidos').select('id, valor_total, valor_produtos, valor_frete, status_pagamento, previsao_entrega, vendido_em, liberado_em, criado_em').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
     db().from('toledo_fin_recebiveis').select('pedido_id, vencimento_previsto, status').limit(20000),
     db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
@@ -84,7 +85,7 @@ export default async function CockpitFinanceiro() {
     const a = vencPedido.get(r.pedido_id)
     if (!a || r.vencimento_previsto < a) vencPedido.set(r.pedido_id, r.vencimento_previsto)
   }
-  const pedidos = (pedRes.data ?? []) as unknown as { id: string; valor_total: number | string; valor_produtos: number | string | null; status_pagamento: string; previsao_entrega: string | null; vendido_em: string | null; criado_em: string | null }[]
+  const pedidos = (pedRes.data ?? []) as unknown as { id: string; valor_total: number | string; valor_produtos: number | string | null; status_pagamento: string; previsao_entrega: string | null; vendido_em: string | null; liberado_em: string | null; criado_em: string | null }[]
   const carteira = pedidos
     .filter((p) => p.status_pagamento !== 'PAGO')
     .map((p) => {
@@ -112,12 +113,12 @@ export default async function CockpitFinanceiro() {
   const recebidoMes = Math.round(pagamentos.filter((p) => p.data && p.data >= inicioD && p.data < proximoD).reduce((a, p) => a + Number(p.valor), 0) * 100) / 100
   // Receita em DUAS linhas: telha e frete (Rodrigo, 31/07 — "pode entrar na
   // receita, porém não como TELHA, mas como FRETE"). Antes o frete ficava fora.
-  const pedidosDoMes = pedidos.filter((p) => {
-    const d = p.vendido_em ?? p.criado_em
-    if (!d) return false
-    const t = new Date(d).getTime()
-    return t >= ini && t < fim
-  })
+  // 🔴 COMPETÊNCIA (auditoria 05/08/2026): era `vendido_em ?? criado_em`, e
+  // `vendido_em` só é gravado pelo importador do ERP — no fluxo normal fica
+  // NULO. A receita caía sempre na data do ORÇAMENTO: um orçamento de 28/jul
+  // vendido em 3/ago entrava em JULHO. `liberado_em` (a venda confirmada) entra
+  // no meio da escada. Ver domain/competencia.
+  const pedidosDoMes = pedidos.filter((p) => noPeriodo(p, ini, fim))
   const cent2 = (n: number) => Math.round(n * 100) / 100
   const receitaProdutosMes = cent2(pedidosDoMes.reduce((a, p) => a + Number(p.valor_produtos ?? 0), 0))
   const receitaFreteMes = cent2(pedidosDoMes.reduce((a, p) => a + Number((p as { valor_frete?: number | string | null }).valor_frete ?? 0), 0))

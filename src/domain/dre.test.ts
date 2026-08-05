@@ -9,7 +9,13 @@ describe('dre', () => {
     expect(dre.margemBrutaPct).toBe(50) // sobre receita líquida
     expect(dre.despTotal).toBe(22000)
     expect(dre.resultado).toBe(23000) // 45k - 22k
-    expect(dre.margemLiquidaPct).toBe(23) // sobre receita bruta
+    // ⚠️ Este número MUDOU de 23 para 25,6 na auditoria de 05/08/2026, e a
+    // mudança É a correção — não uma quebra. A margem líquida dividia pela
+    // receita BRUTA (100k) enquanto a bruta dividia pela LÍQUIDA (90k): duas
+    // bases na mesma tela. Imposto sobre venda não é receita da empresa, é
+    // dinheiro de passagem; medir margem contra ele infla o denominador e
+    // esconde a margem real.
+    expect(dre.margemLiquidaPct).toBe(25.6) // 23.000 / 90.000, sobre receita LÍQUIDA
   })
   it('sem receita → percentuais 0 (sem divisão por zero)', () => {
     const dre = montarDRE({ receitaProdutos: 0, receitaFrete: 0, deducoes: 0, cmv: 0, despOperacional: 500, despFinanceira: 0 })
@@ -42,5 +48,47 @@ describe('frete entra na receita, mas em linha própria (Rodrigo, 31/07)', () =>
     const dre = montarDRE({ receitaProdutos: 10000, receitaFrete: 5000, deducoes: 0, cmv: 5000, despOperacional: 0, despFinanceira: 0 })
     expect(dre.receitaBruta).toBe(15000)
     expect(dre.margemBruta).toBe(10000)
+  })
+})
+
+describe('as duas margens usam a MESMA base', () => {
+  // 🔴 Auditoria de 05/08/2026: a bruta dividia pela receita líquida e a líquida
+  // pela bruta. Com dedução zero o número sai igual — o erro só apareceria
+  // quando o fiscal saísse do rascunho, e aí em cima de dinheiro de verdade.
+  it('com dedução, a margem líquida é sobre a receita LÍQUIDA', () => {
+    const d = montarDRE({
+      receitaProdutos: 100_000,
+      receitaFrete: 0,
+      deducoes: 20_000, // 20% de imposto
+      cmv: 50_000,
+      despOperacional: 10_000,
+      despFinanceira: 0,
+    })
+    expect(d.receitaLiquida).toBe(80_000)
+    expect(d.margemBruta).toBe(30_000)
+    expect(d.margemBrutaPct).toBe(37.5) // 30.000 / 80.000
+    expect(d.resultado).toBe(20_000)
+    // 20.000 / 80.000 = 25%. Sobre a bruta daria 20% — 5 pontos a menos.
+    expect(d.margemLiquidaPct).toBe(25)
+  })
+
+  it('sem dedução as duas bases coincidem — por isso o erro ficou escondido', () => {
+    const d = montarDRE({
+      receitaProdutos: 100_000,
+      receitaFrete: 0,
+      deducoes: 0,
+      cmv: 50_000,
+      despOperacional: 10_000,
+      despFinanceira: 0,
+    })
+    expect(d.receitaBruta).toBe(d.receitaLiquida)
+    expect(d.margemLiquidaPct).toBe(40)
+  })
+
+  it('receita zero não vira divisão por zero', () => {
+    const d = montarDRE({ receitaProdutos: 0, receitaFrete: 0, deducoes: 0, cmv: 0, despOperacional: 500, despFinanceira: 0 })
+    expect(d.margemBrutaPct).toBe(0)
+    expect(d.margemLiquidaPct).toBe(0)
+    expect(d.resultado).toBe(-500)
   })
 })

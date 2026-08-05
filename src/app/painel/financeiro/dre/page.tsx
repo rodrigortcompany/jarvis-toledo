@@ -9,6 +9,7 @@ import { diaSP, custoEfetivo } from '@/app/painel/estoque/apoio'
 import { shiftMes } from '@/domain/fluxo-caixa'
 import { cmvTotal, linhasSemCusto, custoPorM2, type LinhaConsumo } from '@/domain/cmv'
 import { montarDRE } from '@/domain/dre'
+import { noPeriodo } from '@/domain/competencia'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 2)}`
 const MES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
@@ -33,7 +34,7 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
     // Só PEDIDO é receita. Orçamento não aprovado (liberado_em null) entrava na
     // Receita Bruta pela data de criação — 3 orçamentos montados e não fechados
     // viravam faturamento do mês e inflavam o resultado.
-    db().from('toledo_pedidos').select('valor_produtos, valor_frete, vendido_em, criado_em').not('liberado_em', 'is', null).limit(5000),
+    db().from('toledo_pedidos').select('valor_produtos, valor_frete, vendido_em, liberado_em, criado_em').not('liberado_em', 'is', null).limit(5000),
     db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
     db().from('toledo_materiais').select('id, custo_medio, custo_referencia'),
     db().from('toledo_fin_titulos_pagar').select('valor, competencia, vencimento, conta_id, status').neq('status', 'CANCELADO').limit(20000),
@@ -48,14 +49,15 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
     valor_produtos: number | string | null
     valor_frete: number | string | null
     vendido_em: string | null
+    liberado_em: string | null
     criado_em: string | null
   }[]
-  const doMes = pedidos.filter((p) => {
-    const d = p.vendido_em ?? p.criado_em
-    if (!d) return false
-    const t = new Date(d).getTime()
-    return t >= ini && t < fim
-  })
+  // 🔴 COMPETÊNCIA (auditoria 05/08/2026): era `vendido_em ?? criado_em`, e
+  // `vendido_em` só é gravado pelo importador do ERP — no fluxo normal fica
+  // NULO. A receita caía sempre na data do ORÇAMENTO: um orçamento de 28/jul
+  // vendido em 3/ago entrava em JULHO. `liberado_em` (a venda confirmada) entra
+  // no meio da escada. Ver domain/competencia.
+  const doMes = pedidos.filter((p) => noPeriodo(p, ini, fim))
   const cent = (n: number) => Math.round(n * 100) / 100
   const receitaProdutos = cent(doMes.reduce((a, p) => a + Number(p.valor_produtos ?? 0), 0))
   const receitaFrete = cent(doMes.reduce((a, p) => a + Number(p.valor_frete ?? 0), 0))

@@ -59,11 +59,23 @@ export function montarDRE(e: EntradaDRE): DRE {
     receitaLiquida,
     cmv,
     margemBruta,
+    // ⚠️ AS DUAS MARGENS SOBRE A MESMA BASE: RECEITA LÍQUIDA.
+    //
+    // 🔴 Auditoria de 05/08/2026: a margem líquida dividia pela receita BRUTA e
+    // a bruta pela LÍQUIDA. Hoje o número sai igual porque `deducoes` é 0 (o
+    // fiscal ainda é rascunho) — no dia em que o imposto entrar, a margem
+    // líquida apareceria MENOR do que é, e as duas linhas da mesma tela
+    // estariam em bases diferentes sem nada avisar.
+    //
+    // Base = receita LÍQUIDA porque imposto sobre venda não é receita da
+    // empresa: é dinheiro que passa pela conta a caminho do governo. Medir
+    // margem contra ele infla o denominador e esconde a margem real. É também
+    // o que o contador espera ler.
     margemBrutaPct: pct(margemBruta, receitaLiquida),
     despOperacional,
     despFinanceira,
     despTotal,
     resultado,
-    margemLiquidaPct: pct(resultado, receitaBruta),
+    margemLiquidaPct: pct(resultado, receitaLiquida),
   }
 }
