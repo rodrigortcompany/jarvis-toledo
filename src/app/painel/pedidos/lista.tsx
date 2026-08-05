@@ -23,6 +23,9 @@ import { comprimentoTotal } from '@/domain/area'
 import { filtrarClientes } from '@/domain/busca-cliente'
 import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { escopoCarteira } from '@/domain/carteira'
+import { paginar } from '@/domain/paginacao'
+import { BarraPaginacao } from '@/components/paginacao'
+import { AvisoDeRota } from '@/components/aviso'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
 import { FiltroPeriodoPills } from '@/components/filtro-periodo'
@@ -94,6 +97,7 @@ export async function ListaPedidos({
     de?: string
     ate?: string
     vendedora?: string
+    pagina?: string
   }
 }) {
   const { perfil } = await guardLeituraPedidos()
@@ -106,9 +110,12 @@ export async function ListaPedidos({
     .from('toledo_pedidos')
     .select(
       'id, numero, origem, status_pagamento, cliente_retira, prioridade, criado_em, vendido_em, liberado_em, previsao_entrega, valor_total, nf_numero, nf_status, cliente:toledo_clientes(nome)',
+      // `count: exact` traz o TOTAL que casa com o filtro, não o tamanho da
+      // página. É o que faz o rodapé dizer a verdade — antes ele mostrava
+      // "200 orçamentos" e aquilo parecia o mês inteiro (Rodrigo: são 2 mil/mês).
+      { count: 'exact' },
     )
     .order('criado_em', { ascending: false })
-    .limit(200)
 
   // O corte que separa as duas abas.
   query = modo === 'PEDIDO' ? query.not('liberado_em', 'is', null) : query.is('liberado_em', null)
@@ -167,7 +174,13 @@ export async function ListaPedidos({
         nome: string
       }[])
 
-  const { data: pedidosData } = await query
+  // DUAS PASSADAS de propósito: a primeira só conta (range vazio, payload
+  // mínimo) para descobrir em quantas páginas o filtro cabe; a segunda busca a
+  // página certa. Sem contar antes, `?pagina=99` num filtro de 3 resultados
+  // devolveria tela vazia — que se lê como "não achou nada".
+  const { count: totalFiltrado } = await query.range(0, 0)
+  const pag = paginar(sp.pagina, totalFiltrado ?? 0)
+  const { data: pedidosData } = await query.range(pag.de, pag.ate)
   const pedidos = (pedidosData ?? []) as unknown as PedidoLinha[]
 
   // Itens (produtos, m², telhas) por registro
@@ -232,8 +245,7 @@ export async function ListaPedidos({
         }
       />
 
-      {sp.ok && <Card className="p-3 mb-4 border-green-300 bg-green-50 text-sm text-green-800">{sp.ok}</Card>}
-      {sp.erro && <Card className="p-3 mb-4 border-red-300 bg-red-50 text-sm text-red-800">{sp.erro}</Card>}
+      <AvisoDeRota ok={sp.ok} erro={sp.erro} />
 
       <Card className="mb-4 p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -334,15 +346,18 @@ export async function ListaPedidos({
           </tbody>
         </Tabela>
       )}
+      {/* ⚠️ Metros e R$ são DESTA PÁGINA, e o texto diz isso. Antes o rodapé
+          somava as 200 linhas carregadas e parecia o total do filtro — número
+          que ninguém conferia e que estava errado por um fator de dez. */}
       <p className="text-xs text-gray-400 mt-3">
-        {pedidos.length} {copy.termo}
-        {pedidos.length === 200 ? ' — mostrando os 200 mais recentes; refine a busca' : ''} ·{' '}
-        {fmtNum([...porPedido.values()].reduce((a, x) => a + x.metros, 0))} metros ·{' '}
+        Nesta página: {fmtNum([...porPedido.values()].reduce((a, x) => a + x.metros, 0))} metros ·{' '}
         <strong className="text-verde-escuro">
           R$ {fmtNum(pedidos.reduce((a, p) => a + Number(p.valor_total ?? 0), 0))}
         </strong>{' '}
         somados
       </p>
+
+      <BarraPaginacao p={pag} base={copy.base} filtros={sp} termo={copy.termo} />
     </>
   )
 }
