@@ -46,6 +46,8 @@ interface Props {
   vendedoras: VendedoraRow[]
   clientes: ClienteOpcao[]
   podeGerir: boolean
+  /** `?novo=1` na URL — é por onde "+ Novo orçamento" entra no funil. */
+  abrirNovo?: boolean
 }
 
 type Aviso = { ok: boolean; texto: string }
@@ -69,11 +71,14 @@ function proximaEtapa(etapa: EtapaFunil): EtapaFunil | null {
 
 // ── Board ───────────────────────────────────────────────────────────────────
 
-export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) {
+export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo = false }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [aviso, setAviso] = useState<Aviso | null>(null)
-  const [novo, setNovo] = useState(false)
+  // `?novo=1` abre o cadastro já aberto. É como "+ Novo orçamento" chega aqui:
+  // criar orçamento é criar o lead, e a tela do lead é onde a cascata mora
+  // (Rodrigo, 05/08/2026: "falei 10x pra ser iguais").
+  const [novo, setNovo] = useState(abrirNovo)
   const [perdendo, setPerdendo] = useState<CardNegocio | null>(null)
   const [arrastando, setArrastando] = useState<CardNegocio | null>(null)
   const [sobre, setSobre] = useState<EtapaFunil | null>(null)
@@ -139,7 +144,10 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir }: Props) 
       const r = await criarNegocio(payload)
       if (r.ok) {
         setNovo(false)
-        avisar(true, 'Lead criado no funil.')
+        // ABRE A TELA DO NEGÓCIO — que É a tela do orçamento. Quem acabou de
+        // cadastrar o lead vai anexar produto agora; largar a pessoa no board
+        // obrigava a caçar o card que ela mesma acabou de criar.
+        router.push(`/painel/crm/${r.id}`)
       } else {
         avisar(false, r.erro)
       }

@@ -111,3 +111,44 @@ describe('frase do time (Kaique e Jefferson)', () => {
     expect(f.sub).not.toContain('99')
   })
 })
+
+describe('a frase do time usa a MESMA meta da barra', () => {
+  // 🔴 CASO REAL (Rodrigo, 05/08/2026, print do funil):
+  //    meta da empresa .... R$ 2.000.000  → barra e número grande
+  //    soma individuais ... R$   750.000  → o que a frase usava
+  //    realizado .......... R$    24.649
+  // Resultado na tela: "3,3% da meta" no texto, "1,2%" no número, e
+  // "faltam R$ 725.351" contra uma meta que a tela nem mostrava.
+  const progressos = [
+    progressoMeta(250_000, 24_648.7, '2026-08-05'),
+    progressoMeta(250_000, 0, '2026-08-05'),
+    progressoMeta(250_000, 0, '2026-08-05'),
+  ]
+
+  it('com a meta da empresa informada, a frase fala DELA', () => {
+    const f = fraseTime(progressos, '2026-08-05', 2_000_000)
+    expect(f.sub).toContain('1,2%')
+    expect(f.sub).not.toContain('3,3%')
+    // 2.000.000 − 24.649 = 1.975.351 (e não 725.351)
+    expect(f.sub).toMatch(/1\.975\.351|1\.975\.352/)
+    expect(f.sub).not.toContain('725.351')
+  })
+
+  it('sem meta da empresa, continua somando as individuais', () => {
+    const f = fraseTime(progressos, '2026-08-05')
+    expect(f.sub).toContain('3,3%')
+    expect(f.sub).toContain('725.351')
+  })
+
+  it('meta da empresa sozinha, sem meta individual, ainda gera frase', () => {
+    // Antes isso caía em "Time sem meta definida" mesmo com a meta da empresa
+    // cadastrada — barra cheia embaixo de um texto dizendo que não havia meta.
+    const f = fraseTime([], '2026-08-05', 2_000_000)
+    expect(f.titulo).not.toContain('sem meta definida')
+  })
+
+  it('meta zero ou negativa não vira divisão maluca', () => {
+    expect(() => fraseTime(progressos, '2026-08-05', 0)).not.toThrow()
+    expect(fraseTime(progressos, '2026-08-05', 0).sub).toContain('3,3%') // cai no fallback
+  })
+})

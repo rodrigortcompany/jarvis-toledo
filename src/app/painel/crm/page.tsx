@@ -92,6 +92,8 @@ export default async function CrmPage({
     periodo?: string
     de?: string
     ate?: string
+    /** `?novo=1` — chega de "+ Novo orçamento", que agora entra pelo funil. */
+    novo?: string
   }>
 }) {
   const { perfil } = await guardCRM()
@@ -330,16 +332,22 @@ export default async function CrmPage({
     progressoMeta(metaPorVendedora.get(uid) ?? null, ganhoPorVendedora.get(uid) ?? 0, hoje),
   )
   const primeiroNome = (perfil.nome ?? '').trim().split(/\s+/)[0] ?? ''
-  const cartaoMeta = gestao
-    ? { ...fraseTime(progressosTime, hoje), progresso: null as ReturnType<typeof progressoMeta> | null }
-    : { ...fraseVendedora(progressoPessoal, primeiroNome), progresso: progressoPessoal }
-  // Barra do time = soma das metas configuradas.
+  // ⚠️ A META SAI DAQUI ANTES DA FRASE — e a frase recebe ELA.
   // A META DA EMPRESA MANDA quando cadastrada (Rodrigo, 04/08/2026). A soma das
   // individuais é o fallback — assim o painel do time nunca fica sem barra só
   // porque ninguém definiu a meta geral ainda.
+  //
+  // 🔴 BUG QUE ISSO CORRIGE (Rodrigo, 05/08/2026): a frase calculava a própria
+  // meta somando as individuais (R$ 750 mil) enquanto a barra usava a da
+  // empresa (R$ 2 mi). O cartão dizia "3,3% da meta" no texto e "1,2%" no
+  // número grande, e "faltam R$ 725.351" era contra uma meta que a tela nem
+  // mostrava. Uma barra, uma meta.
   const metaEmpresaMes = Number((rMetaEmpresa.data as { valor: number | string } | null)?.valor ?? 0)
   const metaTime = metaEmpresaMes > 0 ? metaEmpresaMes : progressosTime.reduce((a, p) => a + (p.meta ?? 0), 0)
   const feitoTime = progressosTime.reduce((a, p) => a + p.realizado, 0)
+  const cartaoMeta = gestao
+    ? { ...fraseTime(progressosTime, hoje, metaTime), progresso: null as ReturnType<typeof progressoMeta> | null }
+    : { ...fraseVendedora(progressoPessoal, primeiroNome), progresso: progressoPessoal }
   const pctBarra = gestao
     ? metaTime > 0
       ? Math.min(100, Math.round((feitoTime / metaTime) * 1000) / 10)
@@ -464,7 +472,7 @@ export default async function CrmPage({
         />
       </Card>
 
-      <FunilBoard colunas={colunas} vendedoras={vendedoras} clientes={clientes} podeGerir={gestao} />
+      <FunilBoard colunas={colunas} vendedoras={vendedoras} clientes={clientes} podeGerir={gestao} abrirNovo={sp.novo === '1'} />
     </div>
   )
 }

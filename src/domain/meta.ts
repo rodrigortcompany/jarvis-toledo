@@ -117,16 +117,33 @@ export function fraseVendedora(p: ProgressoMeta, primeiroNome: string): { titulo
 export function fraseTime(
   progressos: ProgressoMeta[],
   hojeISO: string,
+  /**
+   * Meta do time em R$ — a MESMA que a barra na tela está mostrando.
+   *
+   * 🔴 EXISTE POR CAUSA DE UM BUG REAL (Rodrigo, 05/08/2026, olhando o print):
+   * a frase somava as metas individuais (R$ 750 mil) enquanto a barra usava a
+   * meta da empresa (R$ 2 milhões). O mesmo cartão dizia "3,3% da meta" no
+   * texto e "1,2%" no número grande, e o "faltam R$ 725.351" era contra uma
+   * meta que a tela nem estava exibindo.
+   *
+   * ⚠️ Quem desenha a barra decide qual meta vale — e passa ela AQUI. Deixar
+   * esta função escolher sozinha é o que criou duas verdades.
+   *
+   * `null`/omitido = soma das individuais (comportamento antigo, para quem
+   * ainda não definiu meta da empresa).
+   */
+  metaTotalDaBarra?: number | null,
 ): { titulo: string; sub: string } {
   const comMeta = progressos.filter((p) => p.meta != null)
-  if (comMeta.length === 0) {
+  const metaInformada = Number.isFinite(Number(metaTotalDaBarra)) && Number(metaTotalDaBarra) > 0
+  if (comMeta.length === 0 && !metaInformada) {
     return {
       titulo: 'Time sem meta definida',
       sub: 'Configure a meta de cada vendedora em Cadências & Vendedoras — sem meta não há barra, nem placar.',
     }
   }
 
-  const metaTotal = comMeta.reduce((a, p) => a + (p.meta ?? 0), 0)
+  const metaTotal = metaInformada ? Number(metaTotalDaBarra) : comMeta.reduce((a, p) => a + (p.meta ?? 0), 0)
   const feitoTotal = comMeta.reduce((a, p) => a + p.realizado, 0)
   const pct = metaTotal > 0 ? Math.round((feitoTotal / metaTotal) * 1000) / 10 : 0
   const bateram = comMeta.filter((p) => p.percentual >= 100).length
