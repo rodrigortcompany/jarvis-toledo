@@ -89,3 +89,48 @@ describe('conversão com o banco e com o formulário', () => {
     expect(tabelaDoFormulario('banana')).toBe('COM_NF')
   })
 })
+
+describe('trocar a tabela reprecifica o que JÁ ESTÁ salvo', () => {
+  /**
+   * PEDIDO (Rodrigo, 05/08/2026): "quero que mude o valor mesmo se já tiver
+   * itens salvos lá, pra agilizar a vida da vendedora."
+   *
+   * Cenário real do orçamento ORC 10002/26 — Telha Semi Termo 30 mm,
+   * Natural 0,40, TM25/1020, 50 m (faixa 50–100, fator 1,15):
+   *   planilha "Com NF" ... 68,56  →  78,84/m  →  R$ 3.942,00
+   *   planilha "sem NF" ... 60,15  →  69,17/m  →  R$ 3.458,50
+   *
+   * A vendedora não refaz nada: troca o check e o valor desce.
+   */
+  const LINHA = { preco_cheio_base: 68.56, preco_piso_base: 60.15 }
+  const METROS = 50
+
+  function precoDoMetro(tabela: 'COM_NF' | 'SEM_NF'): number {
+    const base = baseNaTabela(LINHA, tabela)!
+    return precoDoItem(base, METROS).cheio
+  }
+
+  it('C/ Papel usa a coluna com NF', () => {
+    expect(precoDoMetro('COM_NF')).toBe(78.84)
+    expect(Math.round(METROS * precoDoMetro('COM_NF') * 100) / 100).toBe(3942)
+  })
+
+  it('S/ Papel usa a coluna sem NF — mesmo item, mesmo metro', () => {
+    expect(precoDoMetro('SEM_NF')).toBe(69.17)
+    expect(Math.round(METROS * precoDoMetro('SEM_NF') * 100) / 100).toBe(3458.5)
+  })
+
+  it('a diferença é real e vem da planilha, não de um desconto inventado', () => {
+    const dif = Math.round((METROS * precoDoMetro('COM_NF') - METROS * precoDoMetro('SEM_NF')) * 100) / 100
+    expect(dif).toBe(483.5)
+  })
+
+  it('a faixa de metragem continua valendo dentro de cada tabela', () => {
+    // 30 m cai na faixa de menor volume (fator 1,3) nas DUAS tabelas.
+    const c = precoDoItem(baseNaTabela(LINHA, 'COM_NF')!, 30)
+    const s = precoDoItem(baseNaTabela(LINHA, 'SEM_NF')!, 30)
+    expect(c.faixa).toBe('ABAIXO_50')
+    expect(s.faixa).toBe('ABAIXO_50')
+    expect(s.cheio).toBeLessThan(c.cheio)
+  })
+})

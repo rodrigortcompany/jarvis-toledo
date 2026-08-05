@@ -104,3 +104,30 @@ export function ondaPath(p: PerfilTelha, escala: number, alturaDesenho: number):
 export function ondasDoPerfil(p: PerfilTelha): number {
   return Math.max(2, Math.round(p.larguraUtilMm / p.passoMm))
 }
+
+/**
+ * CAMINHO DA IMAGEM DO PERFIL — o desenho técnico real, com cotas e norma.
+ *
+ * ORIGEM (Rodrigo, 05/08/2026): "sobre a foto de cada modelo no
+ * orçamento/pedido, segue exatamente como deve ficar. Não quero que crie outro,
+ * use exatamente como estou mandando."
+ *
+ * ⚠️ O SVG que eu desenhei é aproximação: mostra o formato da onda, mas não tem
+ * as cotas (1120, 980, 76…) nem a norma NBR. Num orçamento que vai para uma
+ * obra, é a COTA que responde a dúvida do cliente — o desenho bonito sem número
+ * não serve para conferir nada.
+ *
+ * O nome sai da máquina: `TM25/1020` → `/perfis/tm25-1020.png`. Sem tabela
+ * de-para: cadastrar uma máquina nova e soltar o arquivo com o nome certo já
+ * liga a imagem.
+ */
+export function imagemDoPerfil(maquina: string | null | undefined): string | null {
+  const m = String(maquina ?? '').trim()
+  if (!m) return null
+  const slug = m
+    .toLowerCase()
+    .replace(/\//g, '-')
+    .replace(/\s+/g, '')
+    .replace(/[^a-z0-9-]/g, '')
+  return slug ? `/perfis/${slug}.png` : null
+}

@@ -80,8 +80,26 @@ export function DesenhoPerfil({ perfil }: { perfil: PerfilTelha }) {
   )
 }
 
-/** Bloco completo: nome, norma e desenho. */
-export function BlocoPerfil({ perfil }: { perfil: PerfilTelha }) {
+/**
+ * Bloco do perfil no orçamento: identificação + desenho.
+ *
+ * ⚠️ A IMAGEM REAL MANDA. Rodrigo (05/08/2026) enviou os desenhos técnicos
+ * oficiais — com as cotas (1120, 980, 76…) e a norma — e foi explícito: "use
+ * exatamente como estou mandando, não quero que crie outro".
+ *
+ * O SVG daqui é aproximação: acerta o formato da onda e nada mais. Num
+ * orçamento que vai para a obra, é a COTA que responde a dúvida do cliente —
+ * desenho sem número não serve para conferir.
+ *
+ * ⚠️ QUEM DECIDE É O SERVIDOR. `imagemSrc` só chega preenchido quando o arquivo
+ * EXISTE em `public/perfis/` (a página confere com `fs`). Nada de `onError` no
+ * cliente: esta página é IMPRESSA, e um fallback que depende de JavaScript
+ * deixaria um quadrado vazio no papel de quem imprime antes do script rodar.
+ *
+ * ⚠️ `<img>` cru, não `next/image`: o next/image serve por uma rota de
+ * otimização que pode não ter respondido na hora do print.
+ */
+export function BlocoPerfil({ perfil, imagemSrc }: { perfil: PerfilTelha; imagemSrc?: string | null }) {
   return (
     <div style={{ breakInside: 'avoid', marginBottom: '6mm' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4mm' }}>
@@ -95,7 +113,16 @@ export function BlocoPerfil({ perfil }: { perfil: PerfilTelha }) {
           </p>
         </div>
         <div style={{ flex: 1, minWidth: '80mm' }}>
-          <DesenhoPerfil perfil={perfil} />
+          {imagemSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imagemSrc}
+              alt={`Desenho técnico ${perfil.nome}`}
+              style={{ width: '100%', maxWidth: '110mm', height: 'auto', display: 'block' }}
+            />
+          ) : (
+            <DesenhoPerfil perfil={perfil} />
+          )}
         </div>
       </div>
     </div>

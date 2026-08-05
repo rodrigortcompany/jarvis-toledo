@@ -13,6 +13,8 @@ import { Badge, Card, Input, PageHeader, Select, Tabela, Td, Th, Vazio } from '@
 import { guardCadastros } from '@/app/painel/cadastros/shared'
 import { Banner, CadastrosTabs } from '@/app/painel/cadastros/partes'
 import { FATOR_FAIXA, ROTULO_FAIXA, precoNaFaixa } from '@/domain/precificacao'
+import Link from 'next/link'
+import { ROTULO_CURTO_TABELA, baseNaTabela, type TabelaPreco } from '@/domain/tabela-preco'
 
 interface LinhaPreco {
   id: string
@@ -36,7 +38,7 @@ function reais(n: number): string {
 export default async function PrecosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tipo?: string; cor?: string; busca?: string; erro?: string; ok?: string }>
+  searchParams: Promise<{ tipo?: string; cor?: string; busca?: string; tabela?: string; erro?: string; ok?: string }>
 }) {
   await guardCadastros()
   const sp = await searchParams
@@ -87,7 +89,31 @@ export default async function PrecosPage({
     return true
   })
 
-  const semPiso = todas.filter((l) => l.preco_piso_base == null)
+  // QUAL TABELA ESTA TELA ESTÁ MOSTRANDO (Rodrigo, 05/08/2026: "quero seletor
+  // aqui também").
+  //
+  // 🔴 A COLUNA "MÍNIMO" ERA A TABELA SEM PAPEL COM OUTRO NOME. Esta tela
+  // mostrava as três faixas da planilha "Com NF" e, ao lado, o valor da planilha
+  // "sem NF" rotulado como mínimo — duas tabelas na mesma linha, uma delas
+  // disfarçada. Quem conferia preço aqui não tinha como saber que o "mínimo"
+  // era o preço de outra venda.
+  //
+  // Agora a tela mostra UMA tabela por vez, e as três faixas são calculadas
+  // sobre a base daquela tabela.
+  const tabela: TabelaPreco = sp.tabela === 'SEM_NF' ? 'SEM_NF' : 'COM_NF'
+  // `numeric` do Postgres chega como STRING pelo PostgREST — normaliza antes de
+  // entregar ao domínio, que trabalha só com número.
+  const baseDaLinha = (l: LinhaPreco) =>
+    baseNaTabela(
+      {
+        preco_cheio_base: Number(l.preco_cheio_base),
+        preco_piso_base: l.preco_piso_base == null ? null : Number(l.preco_piso_base),
+      },
+      tabela,
+    )
+  // Sem preço NAQUELA tabela: em C/ Papel isso não acontece (toda linha tem);
+  // em S/ Papel são as 84 do TERMOPIR, que a planilha não traz.
+  const semPiso = todas.filter((l) => baseDaLinha(l) == null)
   const visiveis = filtradas.slice(0, LIMITE)
 
   return (
@@ -98,6 +124,34 @@ export default async function PrecosPage({
       />
       <CadastrosTabs ativa="precos" />
       <Banner erro={sp.erro} ok={sp.ok} />
+
+      {/* SELETOR DA TABELA — mesmo controle do orçamento, mesma linguagem.
+          A planilha do Kaique tem duas abas ("PRECIFICACAO_METRO Com NF" e
+          "sem NF") e esta tela mostra UMA por vez. Antes as duas apareciam
+          juntas, com a segunda disfarçada de coluna "Mínimo". */}
+      <div className="mb-4 flex items-center gap-2.5">
+        <span className="text-[11px] font-semibold text-gray-400">Selecione a Tabela</span>
+        <div className="inline-flex overflow-hidden rounded-lg border border-gray-200">
+          {(['COM_NF', 'SEM_NF'] as const).map((t) => {
+            const q = new URLSearchParams()
+            if (sp.tipo) q.set('tipo', sp.tipo)
+            if (sp.cor) q.set('cor', sp.cor)
+            if (sp.busca) q.set('busca', sp.busca)
+            if (t === 'SEM_NF') q.set('tabela', 'SEM_NF')
+            return (
+              <Link
+                key={t}
+                href={q.toString() ? `?${q.toString()}` : '?'}
+                className={`px-3 py-1 text-[11px] font-semibold transition ${
+                  tabela === t ? 'bg-gray-700 text-white' : 'bg-white text-gray-400 hover:text-gray-600'
+                }`}
+              >
+                {ROTULO_CURTO_TABELA[t]}
+              </Link>
+            )
+          })}
+        </div>
+      </div>
 
       {/* Como o preço funciona — o Kaique precisa reconhecer a regra dele aqui */}
       <Card className="mb-6 p-4">
@@ -184,9 +238,14 @@ export default async function PrecosPage({
       {semPiso.length > 0 && (
         <Card className="mb-6 border-amber-300 bg-amber-50 p-4">
           <p className="text-sm text-amber-900">
-            ⚠️ <strong>{semPiso.length} combinações sem valor mínimo definido</strong> ({semPiso[0].tipo}{' '}
-            {semPiso[0].maquina}). A planilha não trouxe o mínimo desses produtos — o sistema não inventa um. Nesses
-            casos vale apenas a alçada de desconto da vendedora.
+            ⚠️{' '}
+            <strong>
+              {semPiso.length} combinações sem preço {tabela === 'SEM_NF' ? 'S/ Papel' : 'mínimo'}
+            </strong>{' '}
+            ({semPiso[0].tipo} {semPiso[0].maquina}).{' '}
+            {tabela === 'SEM_NF'
+              ? 'A aba "sem NF" da planilha não traz esses produtos, então eles só podem ser vendidos C/ Papel — o sistema recusa em vez de inventar um valor.'
+              : 'A planilha não trouxe o mínimo desses produtos — o sistema não inventa um. Nesses casos vale apenas a alçada de desconto da vendedora.'}
           </p>
         </Card>
       )}
@@ -250,12 +309,17 @@ export default async function PrecosPage({
                 <Th className="text-right">+100 m</Th>
                 <Th className="text-right">50–100 m</Th>
                 <Th className="text-right">&lt; 50 m</Th>
-                <Th className="text-right">Mínimo</Th>
+                {/* O "mínimo" de C/ Papel É o preço S/ Papel — por isso a coluna
+                    some quando já se está olhando a tabela sem papel: ali não há
+                    degrau abaixo, qualquer desconto vai para aprovação. */}
+                {tabela === 'COM_NF' && <Th className="text-right">Mínimo</Th>}
               </tr>
             </thead>
             <tbody>
               {visiveis.map((l) => {
-                const base = Number(l.preco_cheio_base)
+                // A base sai da TABELA ESCOLHIDA, e as três faixas junto.
+                const daTabela = baseDaLinha(l)
+                const base = daTabela == null ? null : daTabela.preco_cheio_base
                 const piso = l.preco_piso_base == null ? null : Number(l.preco_piso_base)
                 return (
                   <tr key={l.id}>
@@ -268,12 +332,24 @@ export default async function PrecosPage({
                     <Td className="tnum text-right text-gray-600">{l.espessura_mm != null ? `${l.espessura_mm} mm` : '—'}</Td>
                     <Td className="text-gray-600">{l.cor_interna ?? '—'}</Td>
                     <Td className="text-gray-600">{l.cor_externa ?? '—'}</Td>
-                    <Td className="tnum whitespace-nowrap text-right font-semibold text-grafite">{reais(base)}</Td>
-                    <Td className="tnum whitespace-nowrap text-right text-gray-600">{reais(precoNaFaixa(base, 'ACIMA_50'))}</Td>
-                    <Td className="tnum whitespace-nowrap text-right text-gray-600">{reais(precoNaFaixa(base, 'ABAIXO_50'))}</Td>
-                    <Td className="tnum whitespace-nowrap text-right font-semibold text-verde-escuro">
-                      {piso == null ? <span className="text-amber-600">sem mínimo</span> : reais(piso)}
-                    </Td>
+                    {base == null ? (
+                      <>
+                        <Td className="whitespace-nowrap text-right text-amber-600">sem preço</Td>
+                        <Td className="text-right text-gray-300">—</Td>
+                        <Td className="text-right text-gray-300">—</Td>
+                      </>
+                    ) : (
+                      <>
+                        <Td className="tnum whitespace-nowrap text-right font-semibold text-grafite">{reais(base)}</Td>
+                        <Td className="tnum whitespace-nowrap text-right text-gray-600">{reais(precoNaFaixa(base, 'ACIMA_50'))}</Td>
+                        <Td className="tnum whitespace-nowrap text-right text-gray-600">{reais(precoNaFaixa(base, 'ABAIXO_50'))}</Td>
+                      </>
+                    )}
+                    {tabela === 'COM_NF' && (
+                      <Td className="tnum whitespace-nowrap text-right font-semibold text-verde-escuro">
+                        {piso == null ? <span className="text-amber-600">sem mínimo</span> : reais(piso)}
+                      </Td>
+                    )}
                   </tr>
                 )
               })}

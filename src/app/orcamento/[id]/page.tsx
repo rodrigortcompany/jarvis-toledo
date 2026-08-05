@@ -14,12 +14,14 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { escopoVendedor, produtosDoNegocio } from '@/app/painel/crm/shared'
-import { perfilDaMaquina } from '@/domain/perfil-telha'
+import { imagemDoPerfil, perfilDaMaquina } from '@/domain/perfil-telha'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { BlocoPerfil } from '@/components/desenho-perfil'
 import { fmtComprimento } from '@/domain/area'
 import { linhasEletrostatica } from '@/domain/precificacao'
 import { BotaoImprimirSimples } from './botao-imprimir'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 
 const VERDE = '#23803e'
 const CINZA = '#5b6166'
@@ -46,6 +48,28 @@ function somarDiasISO(iso: string, dias: number): string {
   const d = new Date(iso)
   d.setUTCDate(d.getUTCDate() + dias)
   return d.toISOString()
+}
+
+/**
+ * Caminho da imagem do perfil — SÓ se o arquivo existir de verdade.
+ *
+ * Rodrigo (05/08/2026) mandou os desenhos técnicos oficiais para entrarem no
+ * lugar do SVG aproximado. Enquanto um arquivo não estiver em
+ * `public/perfis/`, esta função devolve `null` e o orçamento sai com o desenho
+ * antigo — nunca com um espaço vazio.
+ *
+ * ⚠️ A checagem é no SERVIDOR porque esta página é IMPRESSA: um fallback por
+ * `onError` no navegador só corrigiria depois que o JavaScript rodasse, e quem
+ * mandasse imprimir antes disso levaria o buraco para o papel.
+ */
+function imagemExistente(maquina: string | null | undefined): string | null {
+  const src = imagemDoPerfil(maquina)
+  if (!src) return null
+  try {
+    return existsSync(join(process.cwd(), 'public', src.replace(/^\//, ''))) ? src : null
+  } catch {
+    return null
+  }
 }
 
 export default async function OrcamentoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -271,7 +295,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
               ESPECIFICAÇÃO DO PERFIL
             </h2>
             {perfisDoOrcamento.map((perfil) => (
-              <BlocoPerfil key={perfil.maquina} perfil={perfil} />
+              <BlocoPerfil key={perfil.maquina} perfil={perfil} imagemSrc={imagemExistente(perfil.maquina)} />
             ))}
             <p style={{ fontSize: '8pt', color: CINZA, margin: '2mm 0 0' }}>
               Medidas em milímetros. Desenho ilustrativo do perfil — as cotas são as da norma.
