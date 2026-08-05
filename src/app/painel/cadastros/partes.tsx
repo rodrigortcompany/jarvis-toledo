@@ -15,6 +15,9 @@ const ABAS = [
   // na tabela de preços do produto (Rodrigo, 04/08/2026).
   { slug: 'pinturas', href: '/painel/cadastros/pinturas', titulo: 'Pintura eletrostática' },
   { slug: 'clientes', href: '/painel/cadastros/clientes', titulo: 'Clientes' },
+  // O texto de forma de pagamento, prazo e frete que sai em TODA proposta.
+  // Era literal no código do impresso — mudar exigia deploy (Rodrigo, 05/08/2026).
+  { slug: 'condicoes', href: '/painel/cadastros/condicoes', titulo: 'Condições do orçamento' },
 ] as const
 
 export type AbaCadastros = (typeof ABAS)[number]['slug']

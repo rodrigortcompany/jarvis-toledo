@@ -6,6 +6,7 @@
 // CONVENTIONS #1/#2: exigirPapel no topo, auditar() em mutação, evento em transição.
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { validarDesconto } from '@/domain/alcada'
 import {
@@ -994,4 +995,55 @@ async function precoDaMatriz(
   if (!base) return null
   const r = precoDoItem(base, metros)
   return { cheio: r.cheio, piso: r.piso }
+}
+
+/**
+ * CONDIÇÕES E OBSERVAÇÕES DESTE ORÇAMENTO.
+ *
+ * Rodrigo (05/08/2026): "precisava de um campo OBS pra vendedora adicionar
+ * informações. E essas condições podem ficar padrão pra todas, porém com
+ * possibilidade de alteração pela vendedora."
+ *
+ * ⚠️ Campo VAZIO grava NULL, não string vazia. `null` significa "usa o padrão
+ * da empresa" — string vazia significaria "esta venda não tem prazo de
+ * entrega", e o impresso sairia sem a linha. A vendedora que apaga o texto está
+ * voltando ao padrão, não removendo a condição.
+ */
+export async function salvarCondicoesOrcamento(formData: FormData): Promise<void> {
+  const negocioId = String(formData.get('negocio_id') ?? '')
+  if (!negocioId) redirect(ROTA)
+
+  let perfil: Perfil
+  try {
+    perfil = await guard()
+  } catch {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('Sem permissão.')}`)
+  }
+
+  const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', negocioId).maybeSingle()
+  if (!neg || !ehDono(perfil, neg.vendedor_id)) {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('Negócio não encontrado.')}`)
+  }
+
+  const campo = (n: string) => limpo(String(formData.get(n) ?? ''))
+  const patch = {
+    orc_obs: campo('orc_obs'),
+    orc_forma_pagamento: campo('orc_forma_pagamento'),
+    orc_prazo_entrega: campo('orc_prazo_entrega'),
+    orc_frete: campo('orc_frete'),
+    atualizado_em: new Date().toISOString(),
+  }
+
+  const { error } = await db().from('toledo_negocios').update(patch).eq('id', negocioId)
+  if (error) redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent(`Erro ao salvar: ${error.message}`)}`)
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'negocio.condicoes_orcamento',
+    entidade: 'toledo_negocios',
+    entidade_id: negocioId,
+    depois: patch,
+  })
+  revalidatePath(`${ROTA}/${negocioId}`)
+  redirect(`${ROTA}/${negocioId}?ok=${encodeURIComponent('Condições e observações salvas.')}`)
 }

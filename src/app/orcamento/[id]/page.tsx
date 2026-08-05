@@ -22,12 +22,18 @@ import { linhasEletrostatica } from '@/domain/precificacao'
 import { BotaoImprimirSimples } from './botao-imprimir'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import {
+  CONDICOES_FALLBACK,
+  condicoesDoOrcamento,
+  diasValidade,
+  observacoesDoOrcamento,
+  type CondicoesDaVenda,
+  type CondicoesPadrao,
+} from '@/domain/condicoes-orcamento'
 
 const VERDE = '#23803e'
 const CINZA = '#5b6166'
 
-/** Validade padrão da proposta. */
-const DIAS_VALIDADE = 15
 
 interface NegocioRow {
   id: string
@@ -90,6 +96,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
     .from('toledo_negocios')
     .select(
       `id, contato_nome, contato_telefone, cidade, criado_em, vendedor_id, pedido_id,
+       orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
@@ -115,6 +122,21 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const numeroDoc = docRow ? rotuloDocumento(docRow) : null
   // Liberado pelo financeiro = virou PEDIDO. Mesmo sinal do resto do sistema.
   const ehPedido = Boolean(docRow?.liberado_em)
+
+  // CONDIÇÕES: padrão da empresa (cadastro) + o que a vendedora ajustou aqui.
+  // Rodrigo (05/08/2026): "essas condições podem ficar padrão pra todas, porém
+  // com possibilidade de alteração pela vendedora."
+  const { data: cfg } = await db()
+    .from('toledo_config_orcamento')
+    .select('forma_pagamento, prazo_entrega, frete, dias_validade, observacao_padrao')
+    .eq('id', 1)
+    .maybeSingle()
+  // Config ausente não deixa o orçamento sem condições: cai no padrão de fábrica.
+  const padrao = (cfg as CondicoesPadrao | null) ?? CONDICOES_FALLBACK
+  const daVenda = negocio as unknown as CondicoesDaVenda
+  const condicoes = condicoesDoOrcamento(padrao, daVenda)
+  const observacoes = observacoesDoOrcamento(padrao, daVenda)
+  const validade = diasValidade(padrao)
 
   // ESCOPO POR DONO — a vendedora só imprime o orçamento da PRÓPRIA carteira.
   // Sem isto, quem tem o uuid de um negócio alheio lê a proposta inteira da
@@ -212,7 +234,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                 e a fábrica já está produzindo. */}
             {!ehPedido && (
               <div style={{ fontSize: '10pt', color: CINZA }}>
-                Válida até {fmtData(somarDiasISO(new Date().toISOString(), DIAS_VALIDADE))}
+                Válida até {fmtData(somarDiasISO(new Date().toISOString(), validade))}
               </div>
             )}
           </div>
@@ -353,23 +375,38 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
           <div style={{ fontSize: '9.5pt', textTransform: 'uppercase', letterSpacing: '.04em', color: CINZA }}>
             Condições
           </div>
+          {/* As condições vêm do CADASTRO (padrão da empresa), com o que a
+              vendedora tiver ajustado neste orçamento por cima — domain/
+              condicoes-orcamento. Antes eram texto fixo no código, então
+              mudar "prazo de entrega" exigia deploy. */}
           <div style={{ fontSize: '11pt', lineHeight: 1.7, marginTop: '1.5mm' }}>
-            <div>
-              <strong>Forma de pagamento:</strong> a combinar com o vendedor (à vista, entrada + saldo, ou parcelado).
-            </div>
-            <div>
-              <strong>Prazo de entrega:</strong> confirmado na aprovação do pedido, conforme a programação da produção.
-            </div>
+            {condicoes.map((c) => (
+              <div key={c.rotulo}>
+                <strong>{c.rotulo}:</strong> {c.texto}
+              </div>
+            ))}
             {!ehPedido && (
               <div>
-                <strong>Validade desta proposta:</strong> {DIAS_VALIDADE} dias.
+                <strong>Validade desta proposta:</strong> {validade} dias.
               </div>
             )}
-            <div>
-              <strong>Frete:</strong> a combinar conforme o local de entrega.
-            </div>
           </div>
         </section>
+
+        {/* OBSERVAÇÕES — o recado da vendedora para ESTE cliente (Rodrigo,
+            05/08/2026). Bloco próprio, depois das condições: acrescenta, não
+            substitui. `white-space: pre-line` preserva a quebra de linha que
+            ela digitou — texto de obra vem em lista, não em parágrafo. */}
+        {observacoes.length > 0 && (
+          <section style={{ marginTop: '6mm' }}>
+            <div style={{ fontSize: '9.5pt', textTransform: 'uppercase', letterSpacing: '.04em', color: CINZA }}>
+              Observações
+            </div>
+            <div style={{ fontSize: '11pt', lineHeight: 1.6, marginTop: '1.5mm', whiteSpace: 'pre-line' }}>
+              {observacoes.join('\n')}
+            </div>
+          </section>
+        )}
 
         <div style={{ borderTop: '1px solid #e6e9eb', margin: '9mm 0 4mm' }} />
         <p style={{ fontSize: '9.5pt', color: CINZA, lineHeight: 1.5 }}>

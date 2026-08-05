@@ -32,6 +32,8 @@ import { hojeSP } from '@/domain/kanban'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagamento'
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
+import { CondicoesOrcamento } from './condicoes-orcamento'
+import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
 interface ClienteEmbed {
   nome: string | null
@@ -87,10 +89,18 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
   const { perfil } = await guardCRM()
   const { id } = await params
 
+  // Condições padrão da empresa — a vendedora ajusta por venda (05/08/2026).
+  const { data: cfgOrc } = await db()
+    .from('toledo_config_orcamento')
+    .select('forma_pagamento, prazo_entrega, frete, dias_validade, observacao_padrao')
+    .eq('id', 1)
+    .maybeSingle()
+
   const { data: negRaw } = await db()
     .from('toledo_negocios')
     .select(
       `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade, com_nf,
+       orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
        valor_estimado, previsao_fechamento, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
@@ -363,6 +373,16 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
       )}
 
       {/* Ações interativas: mover etapa, produtos, editar dados, atividade, timeline */}
+      {/* Condições e observações DESTE orçamento — fica antes do painel porque
+          é parte do documento, não do histórico de atividades. */}
+      <div className="mb-6">
+        <CondicoesOrcamento
+          negocioId={neg.id}
+          padrao={(cfgOrc as CondicoesPadrao | null) ?? CONDICOES_FALLBACK}
+          venda={neg as unknown as CondicoesDaVenda}
+        />
+      </div>
+
       <PainelNegocio
         negocio={{
           id: neg.id,

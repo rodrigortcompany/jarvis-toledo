@@ -43,6 +43,8 @@ import RegistrarPagamento from '@/app/painel/pedidos/[id]/registrar-pagamento'
 import NotaFiscal from '@/app/painel/pedidos/[id]/nota-fiscal'
 import type { StatusNF } from '@/domain/nota-fiscal'
 import { AvisoDeRota } from '@/components/aviso'
+import { CondicoesOrcamento } from '@/app/painel/crm/[id]/condicoes-orcamento'
+import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
 interface MedidaRow {
   quantidade: number
@@ -171,10 +173,18 @@ export async function DetalheDocumento({
   // clique (Rodrigo, 04/08/2026: "eram pra ser a MESMA tela"). Query separada
   // porque `toledo_negocios.pedido_id` não tem FK — o embed do PostgREST
   // erraria a query inteira e a página viraria 404.
+  // Condições padrão da empresa — a vendedora ajusta por venda (05/08/2026).
+  const { data: cfgOrc } = await db()
+    .from('toledo_config_orcamento')
+    .select('forma_pagamento, prazo_entrega, frete, dias_validade, observacao_padrao')
+    .eq('id', 1)
+    .maybeSingle()
+
   const { data: negocioLigado } = await db()
     .from('toledo_negocios')
     .select(
       `id, etapa, origem, cidade, contato_nome, contato_telefone, valor_estimado, previsao_fechamento, com_nf,
+       orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
        cliente:cliente_id(nome, telefones)`,
     )
     .eq('pedido_id', id)
@@ -669,6 +679,19 @@ export async function DetalheDocumento({
 
           Componente REUSADO, não recriado: duas cópias da mesma tela divergem
           no primeiro ajuste que alguém fizer só de um lado. */}
+      {/* CONDIÇÕES E OBSERVAÇÕES deste orçamento. Aqui, e não só na tela do
+          negócio: quem tem documento é redirecionado para cá, então é ESTA a
+          tela onde a vendedora trabalha o orçamento. */}
+      {neg && (
+        <div className="mt-6">
+          <CondicoesOrcamento
+            negocioId={neg.id}
+            padrao={(cfgOrc as CondicoesPadrao | null) ?? CONDICOES_FALLBACK}
+            venda={neg as unknown as CondicoesDaVenda}
+          />
+        </div>
+      )}
+
       {neg && (
         <div className="mt-8 border-t border-gray-200 pt-6">
           <PainelNegocio
