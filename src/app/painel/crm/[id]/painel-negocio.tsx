@@ -416,7 +416,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
                 rel="noopener noreferrer"
                 className="rounded-lg border border-verde/40 bg-verde/10 px-3 py-1.5 text-xs font-bold text-verde-escuro transition hover:bg-verde/20"
               >
-                Gerar orçamento (PDF)
+                Gerar {negocio.temPedido ? 'pedido' : 'orçamento'} (PDF)
               </a>
             )}
             <span className="text-sm font-bold text-grafite">

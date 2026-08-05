@@ -12,7 +12,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
-import { hrefDocumento, rotuloDocumento, tipoDocumento } from '@/domain/numeracao'
+import { hrefDocumento, palavraDocumento, rotuloDocumento, tipoDocumento } from '@/domain/numeracao'
 import { podeVerDocumento } from '@/domain/carteira'
 import { AVISO_DESENHO, rotuloRemonte } from '@/domain/remonte'
 import { BtnSubmit } from '@/components/btn-submit'
@@ -313,7 +313,11 @@ export async function DetalheDocumento({
                 target="_blank"
                 className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
               >
-                🖨 Imprimir orçamento
+                {/* A palavra segue o DOCUMENTO, não a rota (Rodrigo,
+                    05/08/2026: "depois que virou PEDIDO, o botão deve mudar
+                    para imprimir Pedido"). Chamar de orçamento o que a fábrica
+                    já vai produzir confunde quem imprime e quem recebe. */}
+                🖨 Imprimir {palavraDocumento(pedido.liberado_em).toLowerCase()}
               </Link>
             )}
             <Link href={`/pdf-producao/${pedido.id}`} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">

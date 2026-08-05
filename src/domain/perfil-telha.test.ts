@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { imagemDoPerfil } from './perfil-telha'
+import { imagemDoPerfil, nomeComModelo, modeloPorExtenso } from './perfil-telha'
 
 describe('imagem do perfil vem da máquina', () => {
   // Rodrigo (05/08/2026) mandou os desenhos com cotas e norma NBR: "use
@@ -29,5 +29,36 @@ describe('imagem do perfil vem da máquina', () => {
     expect(r.startsWith('/perfis/')).toBe(true)
     expect(r).not.toContain('..')
     expect(r.slice('/perfis/'.length)).toMatch(/^[a-z0-9-]+\.png$/)
+  })
+})
+
+describe('modelo na frente do tipo do produto', () => {
+  // PEDIDO (Rodrigo, 05/08/2026): "precisa ficar o MODELO da telha, na frente
+  // do tipo do produto."
+  it('junta nome e modelo como no material oficial', () => {
+    expect(nomeComModelo('Telha Semi Termo', 'TM25/1020')).toBe('Telha Semi Termo — TM 25/1020')
+    expect(nomeComModelo('Telha Termo', 'TM40/980')).toBe('Telha Termo — TM 40/980')
+  })
+
+  it('o modelo sai com espaço, como no desenho e no catálogo', () => {
+    // No banco é chave de junção (sem espaço); no papel é o que o cliente lê.
+    expect(modeloPorExtenso('TM100/952')).toBe('TM 100/952')
+    expect(modeloPorExtenso('tm17/980')).toBe('TM 17/980')
+  })
+
+  it('não repete o modelo quando o cadastro antigo já o traz no nome', () => {
+    expect(nomeComModelo('Telha Trapézio Galvalume - TM 25/1020', 'TM25/1020')).toBe(
+      'Telha Trapézio Galvalume - TM 25/1020',
+    )
+  })
+
+  it('sem máquina devolve só o nome — nada de travessão solto no papel', () => {
+    expect(nomeComModelo('Item avulso', null)).toBe('Item avulso')
+    expect(nomeComModelo('Item avulso', '  ')).toBe('Item avulso')
+  })
+
+  it('sem nome não deixa a linha vazia', () => {
+    expect(nomeComModelo(null, 'TM25/1020')).toBe('TM 25/1020')
+    expect(nomeComModelo(null, null)).toBe('Produto')
   })
 })

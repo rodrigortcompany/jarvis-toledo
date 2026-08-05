@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { escopoVendedor, produtosDoNegocio } from '@/app/painel/crm/shared'
-import { imagemDoPerfil, perfilDaMaquina } from '@/domain/perfil-telha'
+import { imagemDoPerfil, nomeComModelo, perfilDaMaquina } from '@/domain/perfil-telha'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { BlocoPerfil } from '@/components/desenho-perfil'
 import { fmtComprimento } from '@/domain/area'
@@ -113,6 +113,8 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
         .maybeSingle()
     : { data: null }
   const numeroDoc = docRow ? rotuloDocumento(docRow) : null
+  // Liberado pelo financeiro = virou PEDIDO. Mesmo sinal do resto do sistema.
+  const ehPedido = Boolean(docRow?.liberado_em)
 
   // ESCOPO POR DONO — a vendedora só imprime o orçamento da PRÓPRIA carteira.
   // Sem isto, quem tem o uuid de um negócio alheio lê a proposta inteira da
@@ -190,7 +192,13 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/toledo-logo.png" alt="Toledo Metais" style={{ height: '16mm', width: 'auto', display: 'block' }} />
           <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '20pt', fontWeight: 800, color: VERDE, lineHeight: 1.1 }}>PROPOSTA COMERCIAL</div>
+            {/* ⚠️ PEDIDO NÃO É PROPOSTA. Proposta é oferta — o cliente ainda
+                pode recusar. Depois de liberado a fábrica já está produzindo, e
+                mandar um papel escrito "proposta" reabre uma negociação que já
+                fechou (Rodrigo, 05/08/2026). */}
+            <div style={{ fontSize: '20pt', fontWeight: 800, color: VERDE, lineHeight: 1.1 }}>
+              {ehPedido ? 'PEDIDO' : 'PROPOSTA COMERCIAL'}
+            </div>
             {numeroDoc && (
               <div style={{ fontSize: '13pt', fontWeight: 800, color: '#111', marginTop: '1mm', letterSpacing: '0.3px' }}>
                 {numeroDoc}
@@ -199,9 +207,14 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
             <div style={{ fontSize: '10pt', color: CINZA, marginTop: '1mm' }}>
               Emitida em {fmtData(new Date().toISOString())}
             </div>
-            <div style={{ fontSize: '10pt', color: CINZA }}>
-              Válida até {fmtData(somarDiasISO(new Date().toISOString(), DIAS_VALIDADE))}
-            </div>
+            {/* Validade é coisa de PROPOSTA. Num pedido já fechado, uma data
+                de expiração na cara do cliente sugere que a venda pode cair —
+                e a fábrica já está produzindo. */}
+            {!ehPedido && (
+              <div style={{ fontSize: '10pt', color: CINZA }}>
+                Válida até {fmtData(somarDiasISO(new Date().toISOString(), DIAS_VALIDADE))}
+              </div>
+            )}
           </div>
         </header>
 
@@ -239,7 +252,16 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                 {produtos.map((p) => (
                   <tr key={p.id}>
                     <td>
-                      <div style={{ fontWeight: 700 }}>{p.produtoNome ?? p.descricao ?? 'Produto'}</div>
+                      <div style={{ fontWeight: 700 }}>
+                        {/* MODELO junto do tipo (Rodrigo, 05/08/2026). "Telha
+                            Semi Termo" sozinho não fecha pedido: a mesma telha
+                            existe em TM 25/1020, TM 40/980 e TM 40/1020, com
+                            perfis e preços diferentes. O cliente leva este papel
+                            pra obra e compara com o concorrente. */}
+                        {p.produtoNome
+                          ? nomeComModelo(p.produtoNome, p.maquina)
+                          : (p.descricao ?? 'Produto')}
+                      </div>
                       {p.acabamento && (
                         <div style={{ fontSize: '10pt', color: CINZA, marginTop: '0.5mm' }}>{p.acabamento}</div>
                       )}
@@ -338,9 +360,11 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
             <div>
               <strong>Prazo de entrega:</strong> confirmado na aprovação do pedido, conforme a programação da produção.
             </div>
-            <div>
-              <strong>Validade desta proposta:</strong> {DIAS_VALIDADE} dias.
-            </div>
+            {!ehPedido && (
+              <div>
+                <strong>Validade desta proposta:</strong> {DIAS_VALIDADE} dias.
+              </div>
+            )}
             <div>
               <strong>Frete:</strong> a combinar conforme o local de entrega.
             </div>

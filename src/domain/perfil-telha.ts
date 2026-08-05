@@ -131,3 +131,42 @@ export function imagemDoPerfil(maquina: string | null | undefined): string | nul
     .replace(/[^a-z0-9-]/g, '')
   return slug ? `/perfis/${slug}.png` : null
 }
+
+/**
+ * Modelo como a Toledo escreve no material oficial: `TM25/1020` → `TM 25/1020`.
+ *
+ * No banco a máquina não tem espaço (é chave de junção com a matriz de preço);
+ * nos desenhos técnicos e no catálogo dela tem. Quem lê o orçamento reconhece a
+ * segunda forma — é a que está no site e no PDF que o cliente já recebeu.
+ */
+export function modeloPorExtenso(maquina: string | null | undefined): string | null {
+  const m = String(maquina ?? '').trim().toUpperCase().replace(/\s+/g, '')
+  if (!m) return null
+  return m.replace(/^TM/, 'TM ')
+}
+
+/**
+ * Nome do produto COM O MODELO na frente do tipo.
+ *
+ * PEDIDO (Rodrigo, 05/08/2026): "nessa parte, precisa ficar o MODELO da telha,
+ * na frente do tipo do produto."
+ *
+ * ⚠️ "Telha Semi Termo" sozinho não fecha um pedido: a mesma telha existe em
+ * TM 25/1020, TM 40/980 e TM 40/1020, com perfis, larguras e preços diferentes.
+ * O orçamento é o documento que o cliente leva para a obra e usa para comparar
+ * com o concorrente — sem o modelo, ele compara duas coisas que não são a mesma.
+ *
+ * Sem máquina (item livre, produto legado) devolve só o nome: melhor um nome
+ * incompleto que um travessão solto no papel.
+ */
+export function nomeComModelo(nome: string | null | undefined, maquina: string | null | undefined): string {
+  const n = String(nome ?? '').trim()
+  const m = modeloPorExtenso(maquina)
+  if (!n) return m ?? 'Produto'
+  if (!m) return n
+  // Não repete quando o cadastro antigo já traz a máquina no nome
+  // ("Telha Trapézio Galvalume - TM 25/1020").
+  const normalizado = n.toUpperCase().replace(/\s+/g, '')
+  if (normalizado.includes(m.replace(/\s+/g, ''))) return n
+  return `${n} — ${m}`
+}

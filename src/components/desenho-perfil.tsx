@@ -101,24 +101,28 @@ export function DesenhoPerfil({ perfil }: { perfil: PerfilTelha }) {
  */
 export function BlocoPerfil({ perfil, imagemSrc }: { perfil: PerfilTelha; imagemSrc?: string | null }) {
   return (
-    <div style={{ breakInside: 'avoid', marginBottom: '6mm' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4mm' }}>
-        <div style={{ minWidth: '52mm' }}>
-          <p style={{ fontWeight: 800, fontSize: '11pt', margin: 0 }}>{perfil.nome}</p>
-          <p style={{ fontSize: '8.5pt', color: '#6b7280', margin: '1mm 0 0' }}>
-            Norma regulamentadora: {perfil.norma}
-          </p>
-          <p style={{ fontSize: '8.5pt', color: '#6b7280', margin: '1mm 0 0' }}>
-            Largura útil {perfil.larguraUtilMm} mm · altura {perfil.alturaCotadaMm} mm
+    <div
+      style={{
+        breakInside: 'avoid',
+        marginBottom: '3mm',
+        paddingBottom: '2.5mm',
+        borderBottom: '0.2mm solid #e5e7eb',
+      }}
+    >
+      <div style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '5mm' }}>
+        <div style={{ flex: '0 0 62mm' }}>
+          <p style={{ fontWeight: 800, fontSize: '9.5pt', margin: 0, lineHeight: 1.25 }}>{perfil.nome}</p>
+          <p style={{ fontSize: '7.5pt', color: '#6b7280', margin: '0.6mm 0 0', lineHeight: 1.3 }}>
+            {perfil.norma} · largura útil {perfil.larguraUtilMm} mm · altura {perfil.alturaCotadaMm} mm
           </p>
         </div>
-        <div style={{ flex: 1, minWidth: '80mm' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           {imagemSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={imagemSrc}
               alt={`Desenho técnico ${perfil.nome}`}
-              style={{ width: '100%', maxWidth: '110mm', height: 'auto', display: 'block' }}
+              style={{ width: '100%', maxWidth: '68mm', height: 'auto', display: 'block', marginLeft: 'auto' }}
             />
           ) : (
             <DesenhoPerfil perfil={perfil} />
