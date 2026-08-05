@@ -1,0 +1,50 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { situacaoLiberacao, estiloSelo, seloDocumento } from './crm'
+
+/**
+ * "PENDENTE DE LIBERAÇÃO" SÓ VALE PARA VENDA FECHADA.
+ *
+ * 🔴 REGRA (Rodrigo, 05/08/2026): "por que tá pendente de liberação? Sendo que
+ * a liberação só deve ocorrer quando tiver na etapa GANHO."
+ *
+ * A consulta do aviso era `.is('liberado_em', null)` — e orçamento, por
+ * definição, tem `liberado_em` nulo. Todo orçamento do funil virava um aviso de
+ * pendência, inclusive o recém-criado.
+ *
+ * ⚠️ O dano não é cosmético: com 2 mil orçamentos por mês seriam 2 mil avisos.
+ * Quem olha a pilha para de olhar, e a venda que está DE FATO travada no
+ * financeiro some no meio. Aviso que grita sempre não avisa nada.
+ */
+
+describe('pendência de liberação exige etapa GANHO', () => {
+  it('orçamento em negociação NÃO está pendente de liberação', () => {
+    for (const etapa of ['LEAD', 'PROSPECTANDO', 'ORCAMENTO', 'NEGOCIACAO'] as const) {
+      expect(situacaoLiberacao({ etapa, temPedido: true, liberadoEm: null })).toBe('N_A')
+    }
+  })
+
+  it('só VENDIDO sem liberação é AGUARDANDO', () => {
+    expect(situacaoLiberacao({ etapa: 'VENDIDO', temPedido: true, liberadoEm: null })).toBe('AGUARDANDO')
+  })
+
+  it('VENDIDO já liberado virou pedido, não pendência', () => {
+    expect(situacaoLiberacao({ etapa: 'VENDIDO', temPedido: true, liberadoEm: '2026-08-04T10:00:00Z' })).toBe('LIBERADO')
+  })
+
+  it('o SELO do card conta a mesma história do aviso', () => {
+    // As duas telas não podem discordar: o card diz "Orçamento" e o canto da
+    // tela dizia "pendente de liberação" para o MESMO documento.
+    expect(estiloSelo(seloDocumento({ etapa: 'ORCAMENTO', numero: 10002, liberadoEm: null }))?.pulsa).toBe(false)
+    expect(estiloSelo(seloDocumento({ etapa: 'VENDIDO', numero: 10001, liberadoEm: null }))?.pulsa).toBe(true)
+  })
+
+  it('a CONSULTA do aviso filtra por etapa VENDIDO, não só por liberado_em', () => {
+    const src = readFileSync(join(__dirname, '..', 'app/painel/avisos.tsx'), 'utf8')
+    const bloco = src.slice(src.indexOf('async function pendentesDeLiberacao'), src.indexOf('async function pedidosSaindoComSaldo'))
+    expect(bloco).toContain("eq('etapa', 'VENDIDO')")
+    // E continua exigindo que ainda não tenha sido liberado.
+    expect(bloco).toContain("is('liberado_em', null)")
+  })
+})

@@ -43,12 +43,46 @@ async function descontosPendentes() {
   return (data ?? []) as { id: string; numero: number; criado_em: string; desconto_solicitado_pct: number | null }[]
 }
 
-/** Pedidos aguardando liberação do financeiro (mapa 1.2/1.3). */
+/**
+ * Documentos aguardando liberação do financeiro (mapa 1.2/1.3).
+ *
+ * 🔴 REGRA (Rodrigo, 05/08/2026): "por que tá pendente de liberação? Sendo que
+ * a liberação só deve ocorrer quando tiver na etapa GANHO."
+ *
+ * ⚠️ A consulta era só `.is('liberado_em', null)` — e ORÇAMENTO, POR DEFINIÇÃO,
+ * tem `liberado_em` nulo. Ou seja: TODO orçamento do funil aparecia como
+ * "pendente de liberação", inclusive o que a vendedora acabou de montar e ainda
+ * nem mandou pro cliente.
+ *
+ * Não era só impreciso: com 2 mil orçamentos por mês, o aviso viraria 2 mil
+ * avisos. O Kaique pararia de olhar a pilha, e o que está DE FATO travado —
+ * a venda fechada esperando o financeiro — se perderia no meio do ruído. Aviso
+ * que grita sempre não avisa nada.
+ *
+ * A regra certa já existia no sistema, em `situacaoLiberacao` (domain/crm):
+ * só é AGUARDANDO quando a etapa é VENDIDO e ainda não houve liberação. Aqui
+ * ela passa a valer também para o aviso.
+ *
+ * ⚠️ Documento SEM negócio ligado (importado do ERP antigo) fica de fora de
+ * propósito: sem etapa, não há como saber se a venda foi fechada — e incluir
+ * "por via das dúvidas" traria de volta exatamente o ruído que se está cortando.
+ */
 async function pendentesDeLiberacao() {
+  // Negócios já GANHOS (VENDIDO) que têm documento amarrado.
+  const { data: ganhos } = await db()
+    .from('toledo_negocios')
+    .select('pedido_id')
+    .eq('etapa', 'VENDIDO')
+    .not('pedido_id', 'is', null)
+    .limit(200)
+  const ids = (ganhos ?? []).map((n) => n.pedido_id as string).filter(Boolean)
+  if (ids.length === 0) return []
+
   const { data } = await db()
     .from('toledo_pedidos')
     .select('id, numero, criado_em')
     .is('liberado_em', null)
+    .in('id', ids)
     .order('criado_em', { ascending: true })
     .limit(20)
   return (data ?? []) as { id: string; numero: number; criado_em: string }[]
