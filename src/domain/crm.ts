@@ -308,3 +308,51 @@ export function somaSubtotais(subtotais: number[]): number {
 }
 
 export { dataCurta }
+
+/**
+ * SELO DO DOCUMENTO NO CARD — o número aparece assim que o documento existe.
+ *
+ * PEDIDO (Rodrigo, 05/08/2026): "quando for feito orçamento quero o número do
+ * orçamento, igual tá o pedido (no card do lead)."
+ *
+ * ⚠️ ANTES O SELO SÓ EXISTIA NA ETAPA VENDIDO (era `situacaoLiberacao`, que
+ * responde outra pergunta: "o financeiro já liberou?"). Um card em EM ORÇAMENTO
+ * já tem documento e número gerados — a vendedora estava com o ORC na mão, o
+ * cliente cobrando por ele no telefone, e o card não mostrava. Para achar o
+ * número era preciso abrir o negócio.
+ *
+ * Três estados, e a cor diz o que é:
+ *   sem documento     → nada (lead que ainda não virou orçamento)
+ *   orçamento         → azul, discreto: existe, mas não é compromisso de produção
+ *   VENDIDO sem liberar → amarelo pulsante, o card travado no financeiro
+ *   liberado          → verde: virou pedido, a fábrica pode produzir
+ */
+export type SeloDocumento = 'NENHUM' | 'ORCAMENTO' | 'AGUARDANDO_LIBERACAO' | 'PEDIDO'
+
+export function seloDocumento(args: {
+  etapa: EtapaFunil
+  numero: number | string | null | undefined
+  liberadoEm: string | null | undefined
+}): SeloDocumento {
+  // Sem número não há documento — e sem documento não há selo para mostrar.
+  if (args.numero == null || String(args.numero).trim() === '') return 'NENHUM'
+  if (args.liberadoEm) return 'PEDIDO'
+  // Só o card já movido para VENDIDO está de fato parado esperando o financeiro.
+  // Nos demais, o orçamento é o estado normal, não uma pendência — pintar de
+  // amarelo pulsante o funil inteiro tiraria o sentido do alerta.
+  return args.etapa === 'VENDIDO' ? 'AGUARDANDO_LIBERACAO' : 'ORCAMENTO'
+}
+
+/** Aparência do selo. `null` quando não há documento. */
+export function estiloSelo(s: SeloDocumento): { tag: string; v: VarianteCor; pulsa: boolean } | null {
+  switch (s) {
+    case 'ORCAMENTO':
+      return { tag: 'Orçamento', v: 'azul', pulsa: false }
+    case 'AGUARDANDO_LIBERACAO':
+      return { tag: 'Orçamento · aguardando liberação', v: 'amarelo', pulsa: true }
+    case 'PEDIDO':
+      return { tag: 'Pedido', v: 'verde', pulsa: false }
+    default:
+      return null
+  }
+}

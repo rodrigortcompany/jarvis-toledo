@@ -428,7 +428,32 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
     const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
 
+    // 🔴 SEM MATRIZ NÃO ENTRA — a trava do mínimo depende disto.
+    //
+    // Auditoria de 05/08/2026: os 4 itens do banco estavam com `tipo_telha`
+    // NULL, então nunca casavam com a matriz e gravavam `preco_piso = null`.
+    // O efeito era mudo e caro: `validarPrecoPraticado(x, null)` SEMPRE passa,
+    // e `pisosDoOrcamento` (que alimenta o pedido) devolvia mapa vazio. Ou
+    // seja, dava para vender abaixo do mínimo sem nada acusar, nas duas telas.
+    //
+    // A tela agora manda os valores efetivos, mas o formulário é sugestão: se
+    // o produto do catálogo está ligado à matriz e o payload chega sem o par
+    // tipo+máquina, isso é DADO QUEBRADO, não uma venda "livre". Recusar aqui
+    // é a diferença entre um erro visível e um preço errado silencioso.
+    const exigeMatriz = await produtoUsaMatriz(payload.produto_id)
+    if (exigeMatriz && (!payload.tipo_telha || !payload.maquina)) {
+      return {
+        ok: false,
+        erro: 'Não consegui identificar o modelo deste produto para buscar o preço de tabela. Escolha o produto de novo e confira a cascata antes de salvar.',
+      }
+    }
     const tabSemTinta = await precoDaMatriz(payload, qtdM, tabela)
+    if (exigeMatriz && !tabSemTinta) {
+      return {
+        ok: false,
+        erro: `Esta combinação não existe na tabela de preço (${[payload.tipo_telha, payload.maquina, payload.espessura_mm ? `${payload.espessura_mm}mm` : null, payload.cor_interna, payload.cor_externa].filter(Boolean).join(' · ')}). Confira as opções ou fale com o Kaique.`,
+      }
+    }
     const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
     if (tab) {
       const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
@@ -542,7 +567,32 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     const eletro = await precosEletrostatica(payload.eletrostatica_superior, payload.eletrostatica_inferior)
     const adicionalEletro = adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior)
 
+    // 🔴 SEM MATRIZ NÃO ENTRA — a trava do mínimo depende disto.
+    //
+    // Auditoria de 05/08/2026: os 4 itens do banco estavam com `tipo_telha`
+    // NULL, então nunca casavam com a matriz e gravavam `preco_piso = null`.
+    // O efeito era mudo e caro: `validarPrecoPraticado(x, null)` SEMPRE passa,
+    // e `pisosDoOrcamento` (que alimenta o pedido) devolvia mapa vazio. Ou
+    // seja, dava para vender abaixo do mínimo sem nada acusar, nas duas telas.
+    //
+    // A tela agora manda os valores efetivos, mas o formulário é sugestão: se
+    // o produto do catálogo está ligado à matriz e o payload chega sem o par
+    // tipo+máquina, isso é DADO QUEBRADO, não uma venda "livre". Recusar aqui
+    // é a diferença entre um erro visível e um preço errado silencioso.
+    const exigeMatriz = await produtoUsaMatriz(payload.produto_id)
+    if (exigeMatriz && (!payload.tipo_telha || !payload.maquina)) {
+      return {
+        ok: false,
+        erro: 'Não consegui identificar o modelo deste produto para buscar o preço de tabela. Escolha o produto de novo e confira a cascata antes de salvar.',
+      }
+    }
     const tabSemTinta = await precoDaMatriz(payload, qtdM, tabela)
+    if (exigeMatriz && !tabSemTinta) {
+      return {
+        ok: false,
+        erro: `Esta combinação não existe na tabela de preço (${[payload.tipo_telha, payload.maquina, payload.espessura_mm ? `${payload.espessura_mm}mm` : null, payload.cor_interna, payload.cor_externa].filter(Boolean).join(' · ')}). Confira as opções ou fale com o Kaique.`,
+      }
+    }
     const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
     if (tab) {
       const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
@@ -851,6 +901,28 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
     if (e instanceof AcessoNegado) return { ok: false, erro: 'Sem permissão.' }
     return { ok: false, erro: `Erro ao trocar a tabela: ${e instanceof Error ? e.message : 'desconhecido'}` }
   }
+}
+
+/**
+ * Este produto é precificado pela MATRIZ?
+ *
+ * ⚠️ BASTA `matriz_tipo`. Desde "apenas 1 cadastro de produto" (Rodrigo,
+ * 04/08/2026) os produtos ativos têm `matriz_maquina` NULO de propósito — a
+ * máquina virou passo 2 da cascata, escolhido na venda. Exigir as duas colunas
+ * aqui faria esta guarda achar que NENHUM produto usa matriz, e ela passaria
+ * batido justamente nos itens que precisa proteger.
+ *
+ * Item livre e produto legado sem `matriz_tipo` não têm tabela — para esses a
+ * ausência de piso é esperada, não um furo.
+ */
+async function produtoUsaMatriz(produtoId: string | null | undefined): Promise<boolean> {
+  if (!produtoId) return false
+  const { data } = await db()
+    .from('toledo_produtos')
+    .select('matriz_tipo')
+    .eq('id', produtoId)
+    .maybeSingle()
+  return Boolean(data?.matriz_tipo)
 }
 
 /**

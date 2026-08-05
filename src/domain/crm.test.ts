@@ -1,20 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  podeMoverEtapa,
-  temperatura,
-  diasParado,
-  normalizarTelefone,
-  statusTarefa,
-  contarTarefasAbertas,
-  agruparFunil,
-  rotuloEtapa,
-  rotuloMotivo,
-  COLUNAS_FUNIL,
-  situacaoLiberacao,
-  estiloLiberacao,
-  filtrarPorLiberacao,
-  type CardNegocio,
-} from './crm'
+import { podeMoverEtapa, temperatura, diasParado, normalizarTelefone, statusTarefa, contarTarefasAbertas, agruparFunil, rotuloEtapa, rotuloMotivo, COLUNAS_FUNIL, situacaoLiberacao, estiloLiberacao, filtrarPorLiberacao, type CardNegocio, seloDocumento, estiloSelo } from './crm'
 
 describe('funil — transições', () => {
   it('ir para VENDIDO exige confirmação (duplo check)', () => {
@@ -180,5 +165,45 @@ describe('filtrarPorLiberacao', () => {
   it('card sem campo conta como N_A e some nos dois filtros', () => {
     expect(filtrarPorLiberacao(cards, 'AGUARDANDO').some((c) => c.id === 'd')).toBe(false)
     expect(filtrarPorLiberacao(cards, 'LIBERADO').some((c) => c.id === 'd')).toBe(false)
+  })
+})
+
+describe('selo do documento no card do funil', () => {
+  // PEDIDO (Rodrigo, 05/08/2026): "quando for feito orçamento quero o número do
+  // orçamento, igual tá o pedido (no card do lead)."
+  it('lead sem documento não mostra selo', () => {
+    expect(seloDocumento({ etapa: 'LEAD', numero: null, liberadoEm: null })).toBe('NENHUM')
+    expect(seloDocumento({ etapa: 'ORCAMENTO', numero: '', liberadoEm: null })).toBe('NENHUM')
+    expect(estiloSelo('NENHUM')).toBeNull()
+  })
+
+  it('EM ORÇAMENTO com documento mostra ORÇAMENTO — o caso do print', () => {
+    // Antes isso caía em 'N_A' porque a regra só olhava a etapa VENDIDO: o card
+    // tinha número e não mostrava nada.
+    expect(seloDocumento({ etapa: 'ORCAMENTO', numero: 10002, liberadoEm: null })).toBe('ORCAMENTO')
+    expect(estiloSelo('ORCAMENTO')).toMatchObject({ v: 'azul', pulsa: false })
+  })
+
+  it('o selo vale em QUALQUER etapa, não só nas do fim', () => {
+    for (const etapa of ['LEAD', 'PROSPECTANDO', 'ORCAMENTO', 'NEGOCIACAO'] as const) {
+      expect(seloDocumento({ etapa, numero: 10002, liberadoEm: null })).toBe('ORCAMENTO')
+    }
+  })
+
+  it('VENDIDO sem liberar continua sendo o alerta amarelo pulsante', () => {
+    expect(seloDocumento({ etapa: 'VENDIDO', numero: 10001, liberadoEm: null })).toBe('AGUARDANDO_LIBERACAO')
+    expect(estiloSelo('AGUARDANDO_LIBERACAO')).toMatchObject({ pulsa: true })
+  })
+
+  it('liberado é PEDIDO em qualquer etapa', () => {
+    expect(seloDocumento({ etapa: 'VENDIDO', numero: 10001, liberadoEm: '2026-08-04T10:00:00Z' })).toBe('PEDIDO')
+    expect(estiloSelo('PEDIDO')).toMatchObject({ v: 'verde', pulsa: false })
+  })
+
+  it('só o card parado no financeiro pulsa — o funil inteiro amarelo mataria o alerta', () => {
+    const pulsantes = (['LEAD', 'PROSPECTANDO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO'] as const)
+      .map((etapa) => estiloSelo(seloDocumento({ etapa, numero: 1, liberadoEm: null }))?.pulsa)
+      .filter(Boolean)
+    expect(pulsantes).toHaveLength(1)
   })
 })

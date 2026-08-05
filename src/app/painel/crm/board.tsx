@@ -18,6 +18,8 @@ import {
   TIPOS_FUNIL,
   diasParado,
   estiloLiberacao,
+  estiloSelo,
+  seloDocumento,
   temperatura,
   textoDiasParado,
   type CardNegocio,
@@ -334,7 +336,17 @@ function CardFunil({
   // Liberação financeira (mapa mental 1.2): amarelo aguardando, verde liberado.
   const liberacao = card.liberacao ?? 'N_A'
   const aguardando = liberacao === 'AGUARDANDO'
-  const estiloLib = estiloLiberacao(liberacao)
+  // SELO DO DOCUMENTO: mostra ORC/PEDIDO + número assim que o documento existe,
+  // em QUALQUER etapa (Rodrigo, 05/08/2026). Antes só aparecia em VENDIDO, e a
+  // vendedora com o ORC na mão não achava o número sem abrir o negócio.
+  const selo = estiloSelo(
+    seloDocumento({ etapa: card.etapa, numero: card.pedidoNumero, liberadoEm: card.pedidoLiberadoEm }),
+  )
+  const numeroDoc = rotuloDocumento({
+    numero: card.pedidoNumero,
+    criado_em: card.pedidoCriadoEm,
+    liberado_em: card.pedidoLiberadoEm,
+  })
   const temValor = card.valorEstimado != null && card.valorEstimado > 0
 
   return (
@@ -374,21 +386,21 @@ function CardFunil({
       {/* Cliente */}
       <div className="truncate text-sm font-bold text-grafite group-hover:text-verde-escuro">{card.cliente}</div>
 
-      {/* Tag de liberação — o financeiro precisa confirmar o recebimento antes
-          de o pedido entrar no PCP (mapa mental 1.2). */}
-      {estiloLib && (
+      {/* SELO DO DOCUMENTO — o número aparece assim que o documento existe, não
+          só quando vira pedido (Rodrigo, 05/08/2026: "quando for feito orçamento
+          quero o número do orçamento, igual tá o pedido"). */}
+      {selo && (
         <div className="mt-1.5">
-          {aguardando ? (
+          {selo.pulsa ? (
             /* Amarelo neon pulsando (pedido do Rodrigo): no meio de um board cheio,
                o card travado no financeiro tem que dar na vista de longe. */
             <span className="tag-aguardando-liberacao inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] uppercase">
-              ⏳ {estiloLib.tag}
-              {card.pedidoNumero != null && ` · ${rotuloDocumento({ numero: card.pedidoNumero, criado_em: card.pedidoCriadoEm, liberado_em: null })}`}
+              ⏳ {selo.tag} · {numeroDoc}
             </span>
           ) : (
-            <Badge v={estiloLib.v}>
-              ✓ {estiloLib.tag}
-              {card.pedidoNumero != null && ` · ${rotuloDocumento({ numero: card.pedidoNumero, criado_em: card.pedidoCriadoEm, liberado_em: card.pedidoLiberadoEm })}`}
+            <Badge v={selo.v}>
+              {selo.v === 'verde' ? '✓ ' : ''}
+              {selo.tag} · {numeroDoc}
             </Badge>
           )}
         </div>

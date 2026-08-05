@@ -999,9 +999,18 @@ function FormProduto({
     // TM25/1020, uma telha que não existe. Agora o cadastro responde os dois, e
     // sobra só o que de fato varia na venda: espessura e cores.
     const item = valor && valor !== ITEM_LIVRE ? catalogo.find((c) => c.id === valor) : undefined
-    if (item?.matrizTipo && item.matrizMaquina) {
+    // 🔴 O PRODUTO PODE DEFINIR SÓ O TIPO — e é o caso de TODOS os ativos hoje.
+    //
+    // Quando o Rodrigo pediu "apenas 1 cadastro de produto" (04/08), os produtos
+    // novos passaram a ter `matriz_tipo` e `matriz_maquina` NULO: a máquina virou
+    // passo 2 da cascata. Esta condição continuou exigindo os DOIS, então nunca
+    // entrava — e `setTipoTelha` nunca rodava. O tipo ficava vazio no state e o
+    // item era gravado com `tipo_telha` NULL, o que derrubava a busca na matriz
+    // e, com ela, a trava do preço mínimo (auditoria de 05/08).
+    if (item?.matrizTipo) {
       setTipoTelha(item.matrizTipo)
-      setMaquina(item.matrizMaquina)
+      // Máquina só é fixada quando o cadastro a define; senão a pessoa escolhe.
+      setMaquina(item.matrizMaquina ?? '')
       // Espessura e cores dependem da nova linha: zera para a cascata refazer.
       setEspessura('')
       setCorInterna('')
@@ -1060,10 +1069,13 @@ function FormProduto({
   // cascata perde o filtro — foi assim que a Telha Termoacústica Forro, que só
   // existe em TM40/980, oferecia as SEIS máquinas (Rodrigo, 04/08/2026).
   const tipoEfetivo = itemEscolhido?.matrizTipo ?? tipoTelha ?? ''
+  // Mesma história da máquina: o produto responde os dois, e o state pode estar
+  // vazio num remount.
+  const maquinaEfetiva = itemEscolhido?.matrizMaquina ?? maquina ?? ''
 
   const casc0 = opcoesCascata(matriz, {
     tipo: tipoEfetivo || null,
-    maquina: maquina || null,
+    maquina: maquinaEfetiva || null,
     espessura_mm: espessura ? Number(espessura) : null,
     cor_interna: null,
     cor_externa: null,
@@ -1074,7 +1086,7 @@ function FormProduto({
 
   const selecao = {
     tipo: tipoEfetivo || null,
-    maquina: maquina || null,
+    maquina: maquinaEfetiva || null,
     espessura_mm: espessura ? Number(espessura) : null,
     cor_interna: corInternaEfetiva,
     cor_externa: corExternaEfetiva,
@@ -1218,8 +1230,24 @@ function FormProduto({
         medidas,
         preco_metro: precoBase,
         desconto_pct: Number.isFinite(descNum) ? descNum : 0,
-        tipo_telha: tipoTelha || null,
-        maquina: maquina || null,
+        // 🔴 EFETIVOS, NUNCA O STATE CRU (auditoria de 05/08/2026).
+        //
+        // `tipoTelha`/`maquina` só são preenchidos no onChange de escolher o
+        // produto; num remount (ou com produto pré-selecionado) ficam VAZIOS e
+        // o item era gravado com tipo_telha = null. Conferido no banco: os 4
+        // itens existentes estavam assim.
+        //
+        // ⚠️ A CONSEQUÊNCIA NÃO ERA COSMÉTICA. `precoDaMatriz` começa com
+        // `if (!p.tipo_telha || !p.maquina) return null` — sem tipo, o item
+        // nunca casava com a matriz, `preco_piso` gravava null, e a TRAVA DO
+        // PREÇO MÍNIMO nunca disparava: nem no orçamento, nem na conversão em
+        // pedido (que lê esse mesmo `preco_piso`). Dava para vender abaixo do
+        // mínimo sem nada acusar.
+        //
+        // O mesmo bug foi corrigido nas CORES em 04/08 — e o tipo ficou para
+        // trás, na linha de cima.
+        tipo_telha: tipoEfetivo || null,
+        maquina: maquinaEfetiva || null,
         espessura_mm: espessura ? Number(espessura) : null,
         // ⚠️ Manda as cores EFETIVAS, não o state cru. "Natural (sem pintura)"
         // é a cor natural da matriz; enviar vazio fazia o servidor entender
