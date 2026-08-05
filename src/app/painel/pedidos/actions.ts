@@ -20,6 +20,7 @@ import { rotuloDocumento } from '@/domain/numeracao'
 import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
+import { podeLancarNota, validarNotaFiscal, STATUS_DIGITACAO_MANUAL } from '@/domain/nota-fiscal'
 import { num } from '@/app/painel/cadastros/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
 import type {
@@ -870,4 +871,146 @@ export async function decidirDescontoPedido(formData: FormData): Promise<void> {
       ? `Desconto de ${pedido.desconto_solicitado_pct ?? '—'}% aprovado. ${nome} já pode ser liberado para produção.`
       : `Desconto de ${pedido.desconto_solicitado_pct ?? '—'}% recusado. Ajuste o preço do ${nome} antes de liberar.`,
   )
+}
+
+// ── Nota fiscal lançada à mão (domain/nota-fiscal) ──────────────────────────
+
+/**
+ * REGISTRA o número de uma NF emitida FORA do sistema.
+ *
+ * Rodrigo (04/08/2026): "em breve vai tirar NF pelo sistema (pode ir deixando
+ * pronto tbm), com chave api e tudo certinho." Enquanto isso a nota sai no
+ * emissor da contabilidade e o número volta para cá na mão — é o que faz o
+ * pedido ser achável pela NF e mostra o que ainda não foi faturado.
+ *
+ * ⚠️ NÃO EMITE NADA. Grava `nf_status = 'MANUAL'`, nunca `AUTORIZADA`: essa
+ * fica para quando o próprio sistema emitir e a SEFAZ devolver protocolo.
+ * Igualar os dois apagaria a diferença no dia em que ela passar a importar.
+ */
+export async function registrarNotaFiscal(formData: FormData): Promise<void> {
+  const pedido_id = String(formData.get('pedido_id') ?? '')
+  if (!pedido_id) redirect(ROTA_LISTA)
+
+  let perfil: Perfil
+  try {
+    perfil = (await exigirPapel('financeiro')).perfil
+  } catch {
+    irCom(pedido_id, 'erro', 'Sem permissão: só o financeiro (ou um administrador) lança nota.')
+  }
+
+  const { data: pedido } = await db()
+    .from('toledo_pedidos')
+    .select('id, numero, criado_em, liberado_em, nf_numero, nf_status')
+    .eq('id', pedido_id)
+    .maybeSingle()
+  if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
+
+  // COM PAPEL × SEM PAPEL vive no NEGÓCIO (domain/tabela-preco). Um pedido
+  // vendido sem nota não pode receber número de nota: seriam dois campos
+  // contando histórias diferentes sobre a mesma venda.
+  const { data: neg } = await db().from('toledo_negocios').select('com_nf').eq('pedido_id', pedido_id).maybeSingle()
+  if (!podeLancarNota({ liberadoEm: pedido.liberado_em, comNf: neg?.com_nf as boolean | null })) {
+    irCom(
+      pedido_id,
+      'erro',
+      pedido.liberado_em
+        ? 'Esta venda foi fechada SEM PAPEL — não tem nota para lançar. Se saiu nota, corrija a tabela no orçamento antes.'
+        : 'Ainda é orçamento. Libere o pedido antes de lançar a nota.',
+    )
+  }
+
+  const v = validarNotaFiscal({
+    numero: String(formData.get('numero') ?? ''),
+    serie: String(formData.get('serie') ?? ''),
+    chave: String(formData.get('chave') ?? ''),
+    emitida_em: String(formData.get('emitida_em') ?? ''),
+  })
+  if (!v.ok) irCom(pedido_id, 'erro', v.motivo)
+
+  // Mesma nota em dois pedidos é erro de digitação — e some no relatório do
+  // contador, onde os dois aparecem faturados. Barrar aqui é barato.
+  if (v.numero) {
+    const { data: jaUsada } = await db()
+      .from('toledo_pedidos')
+      .select('id, numero')
+      .eq('nf_numero', v.numero)
+      .neq('id', pedido_id)
+      .maybeSingle()
+    if (jaUsada) {
+      irCom(pedido_id, 'erro', `A nota ${v.numero} já está lançada no pedido ${jaUsada.numero}. Confira o número.`)
+    }
+  }
+
+  const antes = { nf_numero: pedido.nf_numero, nf_status: pedido.nf_status }
+  const { error } = await db()
+    .from('toledo_pedidos')
+    .update({
+      nf_numero: v.numero,
+      nf_serie: v.serie,
+      nf_chave: v.chave,
+      nf_emitida_em: v.emitida_em ? `${v.emitida_em}T12:00:00-03:00` : new Date().toISOString(),
+      nf_status: STATUS_DIGITACAO_MANUAL,
+      nf_origem: 'MANUAL',
+    })
+    .eq('id', pedido_id)
+  if (error) irCom(pedido_id, 'erro', `Erro ao gravar a nota: ${error.message}`)
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.nf_lancar',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedido_id,
+    antes,
+    depois: { nf_numero: v.numero, nf_serie: v.serie, nf_chave: v.chave, nf_status: STATUS_DIGITACAO_MANUAL },
+  })
+
+  revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
+  revalidatePath(ROTA_LISTA)
+  irCom(pedido_id, 'ok', `Nota ${v.numero}${v.serie ? `/${v.serie}` : ''} lançada no ${rotuloDocumento(pedido)}.`)
+}
+
+/** Remove a nota lançada — digitou no pedido errado, cancelou no emissor. */
+export async function removerNotaFiscal(formData: FormData): Promise<void> {
+  const pedido_id = String(formData.get('pedido_id') ?? '')
+  if (!pedido_id) redirect(ROTA_LISTA)
+
+  let perfil: Perfil
+  try {
+    perfil = (await exigirPapel('financeiro')).perfil
+  } catch {
+    irCom(pedido_id, 'erro', 'Sem permissão: só o financeiro (ou um administrador) mexe na nota.')
+  }
+
+  const { data: pedido } = await db()
+    .from('toledo_pedidos')
+    .select('id, nf_numero, nf_serie, nf_chave, nf_status')
+    .eq('id', pedido_id)
+    .maybeSingle()
+  if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')
+  if (!pedido.nf_numero) irCom(pedido_id, 'erro', 'Este pedido não tem nota lançada.')
+
+  // ⚠️ Só desfaz o que foi digitado À MÃO. Nota AUTORIZADA pela SEFAZ não se
+  // apaga por aqui — ela se CANCELA, com protocolo, e isso é o módulo fiscal.
+  if (pedido.nf_status !== 'MANUAL') {
+    irCom(pedido_id, 'erro', 'Esta nota não foi lançada à mão — não dá para removê-la por aqui.')
+  }
+
+  const { error } = await db()
+    .from('toledo_pedidos')
+    .update({ nf_numero: null, nf_serie: null, nf_chave: null, nf_emitida_em: null, nf_status: 'SEM_NF', nf_origem: null })
+    .eq('id', pedido_id)
+  if (error) irCom(pedido_id, 'erro', `Erro ao remover a nota: ${error.message}`)
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.nf_remover',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedido_id,
+    antes: { nf_numero: pedido.nf_numero, nf_serie: pedido.nf_serie, nf_chave: pedido.nf_chave },
+    depois: { nf_numero: null, nf_status: 'SEM_NF' },
+  })
+
+  revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
+  revalidatePath(ROTA_LISTA)
+  irCom(pedido_id, 'ok', `Nota ${pedido.nf_numero} removida do pedido.`)
 }

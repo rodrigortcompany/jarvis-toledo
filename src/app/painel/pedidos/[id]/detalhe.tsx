@@ -40,6 +40,9 @@ import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE
 import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
 import RegistrarPagamento from '@/app/painel/pedidos/[id]/registrar-pagamento'
+import NotaFiscal from '@/app/painel/pedidos/[id]/nota-fiscal'
+import type { StatusNF } from '@/domain/nota-fiscal'
+import { AvisoDeRota } from '@/components/aviso'
 
 interface MedidaRow {
   quantidade: number
@@ -105,6 +108,7 @@ export async function DetalheDocumento({
        valor_produtos, valor_frete, valor_total, observacoes, vendedor_id,
        desconto_aprovacao, desconto_solicitado_pct, desconto_teto_pct, desconto_decisao_obs,
        desconto_solicitado_em, desconto_decidido_em, desconto_decidido_por,
+       nf_numero, nf_serie, nf_chave, nf_emitida_em, nf_status,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf, cep),
        vendedor:vendedor_id(nome),
@@ -319,8 +323,7 @@ export async function DetalheDocumento({
         }
       />
 
-      {sp.ok && <Card className="p-3 mb-4 border-green-300 bg-green-50 text-sm text-green-800">{sp.ok}</Card>}
-      {sp.erro && <Card className="p-3 mb-4 border-red-300 bg-red-50 text-sm text-red-800">{sp.erro}</Card>}
+      <AvisoDeRota ok={sp.ok} erro={sp.erro} />
 
       <div className="flex flex-wrap items-center gap-2 mb-5">
         <Badge v={pag.v}>{pag.label}</Badge>
@@ -512,6 +515,23 @@ export async function DetalheDocumento({
             <p className="text-sm text-gray-400">Somente financeiro/PCP registram pagamento.</p>
           )}
         </Card>
+
+        {/* NOTA FISCAL — logo abaixo do pagamento, que é onde o financeiro já
+            está quando a nota sai. Some quando a venda é SEM PAPEL. */}
+        <NotaFiscal
+          pedidoId={pedido.id}
+          nome={rotuloDocumento(pedido)}
+          nf={{
+            numero: (pedido.nf_numero as string | null) ?? null,
+            serie: (pedido.nf_serie as string | null) ?? null,
+            chave: (pedido.nf_chave as string | null) ?? null,
+            emitida_em: (pedido.nf_emitida_em as string | null) ?? null,
+            status: ((pedido.nf_status as string | null) ?? 'SEM_NF') as StatusNF,
+          }}
+          podeEditar={perfil.papel === 'admin' || perfil.papel === 'financeiro'}
+          comNf={neg?.com_nf !== false}
+          liberado={Boolean(pedido.liberado_em)}
+        />
 
         {/* APROVAÇÃO DE DESCONTO (Rodrigo, 31/07/2026) — vem ANTES da liberação
             na tela porque é o que a destrava: enquanto pendente, o botão de
