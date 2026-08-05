@@ -7,23 +7,30 @@
 #
 # ─── POR QUE ISSO EXISTE ─────────────────────────────────────────────────────
 #
-# `vercel deploy` de dentro do repo BLOQUEIA. A Vercel lê o autor do último
-# commit e exige que ele tenha conta no time:
+# O QUE ELE RESOLVE HOJE: apontar TODOS os domínios e conferir que o site
+# respondeu. `vercel deploy --prod` sozinho não faz nem um nem outro.
+#
+# ⚠️ HISTÓRICO (04–05/08/2026) — vale ler antes de "simplificar" este script:
+#
+# Por dois dias, `vercel deploy` de dentro do repo BLOQUEAVA. A Vercel lê o
+# autor do último commit e exige que ele tenha identidade na conta:
 #
 #   "blocked due to insufficient permissions. The github user Rodrigo Felipe
 #    Soares Goncalves who initiated the deployment does not have an account
 #    on Vercel."
 #
 # O git assina como rtcompanybr@gmail.com; a conta Vercel é boifelipe@hotmail.com.
-# Enquanto os dois não se encontrarem, todo deploy direto do repo trava.
+# ✅ CURADO em 05/08: rtcompanybr@gmail.com virou e-mail SECUNDÁRIO VERIFICADO da
+# mesma conta (grátis, sem seat pago) — `POST /v1/user/emails` + clicar no link
+# de confirmação. Deploy direto do repo voltou a funcionar.
 #
-# ⚠️ O SINTOMA MENTE: a CLI fica em UNKNOWN para sempre, sem erro, sem timeout.
-# Parece rede ruim, projeto corrompido, limite de plano. Em 04/08/2026 custou
-# 2 horas. O motivo só existe em UM lugar — o evento `deployment-creation-blocked`
-# da API (ver `motivo_do_bloqueio` no fim deste arquivo).
+# O SINTOMA MENTE e vai enganar de novo se voltar: a CLI fica em UNKNOWN para
+# sempre, sem erro, sem timeout. Parece rede, projeto corrompido, limite de
+# plano — custou 2 horas. O motivo real existe em UM lugar só: o evento
+# `deployment-creation-blocked` da API (ver `motivo_do_bloqueio` no fim).
 #
-# A CURA: deployar de uma cópia SEM `.git`. Sem autor para checar, sem bloqueio.
-# É o que este script faz. Ready em ~60s.
+# A cópia sem `.git` continua aqui porque é a cura universal desse bloqueio:
+# sem autor para checar, não há o que recusar. Custa ~1s e evita o retorno.
 
 set -euo pipefail
 
