@@ -40,16 +40,30 @@ export type TabelaPreco = 'COM_NF' | 'SEM_NF'
 
 export const TABELA_PADRAO: TabelaPreco = 'COM_NF'
 
-/** Como a tabela aparece na tela — a palavra é a que a fábrica usa. */
+/**
+ * Como a tabela aparece DENTRO DE UMA FRASE — mensagem de confirmação, aviso,
+ * cabeçalho da tabela de faixas. Aqui cabe a palavra inteira.
+ */
 export const ROTULO_TABELA: Record<TabelaPreco, string> = {
   COM_NF: 'Com papel',
   SEM_NF: 'Sem papel',
 }
 
-/** Frase de apoio, para o toggle não depender de quem já sabe a convenção. */
-export const EXPLICACAO_TABELA: Record<TabelaPreco, string> = {
-  COM_NF: 'Com nota fiscal — tabela de valor maior',
-  SEM_NF: 'Sem nota fiscal — tabela de valor menor',
+/**
+ * Como aparece NO SELETOR, que é um controle pequeno e repetido.
+ *
+ * REGRA (Rodrigo, 05/08/2026): "isso precisa ficar mais sutil. C/ Papel,
+ * S/ Papel. E tirar o escrito de 'nota fiscal'."
+ *
+ * ⚠️ "NOTA FISCAL" NÃO APARECE EM TELA NENHUMA de propósito. A escolha é
+ * interna — qual coluna da planilha precifica — e nomear o imposto ali dá ao
+ * controle um peso que ele não deveria ter na rotina da vendedora. A mesma
+ * razão pela qual isso não sai no PDF do cliente (ver o teste
+ * impresso-sem-papel).
+ */
+export const ROTULO_CURTO_TABELA: Record<TabelaPreco, string> = {
+  COM_NF: 'C/ Papel',
+  SEM_NF: 'S/ Papel',
 }
 
 /** `com_nf` do banco (boolean) → tabela. Nulo cai no padrão: com papel. */

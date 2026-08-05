@@ -51,7 +51,7 @@ import {
   editarNegocio,
 } from '@/app/painel/crm/actions'
 import {
-  EXPLICACAO_TABELA,
+  ROTULO_CURTO_TABELA,
   ROTULO_TABELA,
   avisoSemPreco,
   baseNaTabela,
@@ -425,14 +425,20 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
           </div>
         </div>
 
-        {/* COM PAPEL × SEM PAPEL — antes do produto, como o Rodrigo pediu
-            (04/08/2026). É o primeiro passo porque MUDA O PREÇO de tudo que vem
-            depois: são duas colunas diferentes da planilha, não um desconto.
-            Fica no negócio inteiro, não por item, porque nota fiscal é do
-            documento — meio pedido com nota é coisa que não se emite. */}
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3">
-          <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Tabela de preço</span>
-          <div className="flex overflow-hidden rounded-lg border border-gray-300 bg-white">
+        {/* SELETOR DA TABELA — antes do produto, porque MUDA O PREÇO de tudo
+            que vem depois: são duas colunas diferentes da planilha, não um
+            desconto. Fica no negócio inteiro, não por item: meio pedido com
+            papel é coisa que não existe.
+
+            ⚠️ DISCRETO DE PROPÓSITO (Rodrigo, 05/08/2026: "isso precisa ficar
+            mais sutil… e tirar o escrito de nota fiscal"). A caixa cinza, o
+            texto explicativo e o aviso de reprecificação saíram: era um bloco
+            gritando numa escolha que, na maioria dos orçamentos, nem se toca.
+            O que se perdeu em texto está no `title` — a informação continua a
+            um passar de mouse, sem ocupar a tela toda hora. */}
+        <div className="mb-4 flex items-center gap-2.5">
+          <span className="text-[11px] font-semibold text-gray-400">Selecione a Tabela</span>
+          <div className="inline-flex overflow-hidden rounded-lg border border-gray-200">
             {(['COM_NF', 'SEM_NF'] as const).map((t) => (
               <button
                 key={t}
@@ -440,26 +446,21 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
                 disabled={pendente}
                 onClick={() => trocarTabela(t)}
                 aria-pressed={tabela === t}
-                title={EXPLICACAO_TABELA[t]}
+                title={
+                  t === 'COM_NF'
+                    ? 'Tabela de valor maior'
+                    : 'Tabela de valor menor' +
+                      (temProdutos ? ` · trocar reprecifica os ${produtos.length} produto(s) abaixo` : '')
+                }
                 className={cls(
-                  'px-3.5 py-1.5 text-xs font-bold transition disabled:opacity-50',
-                  tabela === t
-                    ? t === 'COM_NF'
-                      ? 'bg-verde text-white'
-                      : 'bg-amber-500 text-white'
-                    : 'text-gray-500 hover:bg-gray-50',
+                  'px-3 py-1 text-[11px] font-semibold transition disabled:opacity-50',
+                  tabela === t ? 'bg-gray-700 text-white' : 'bg-white text-gray-400 hover:text-gray-600',
                 )}
               >
-                {ROTULO_TABELA[t]}
+                {ROTULO_CURTO_TABELA[t]}
               </button>
             ))}
           </div>
-          <span className="text-xs text-gray-500">{EXPLICACAO_TABELA[tabela]}</span>
-          {temProdutos && (
-            <span className="text-[11px] text-gray-400">
-              trocar aqui reprecifica os {produtos.length} produto(s) abaixo
-            </span>
-          )}
         </div>
 
         {produtos.length === 0 ? (

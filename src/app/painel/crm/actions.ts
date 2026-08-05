@@ -900,10 +900,32 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
     revalidatePath(`${ROTA}/${negocioId}`)
     revalidatePath(ROTA)
 
+    // ⚠️ TROCA QUE NÃO MUDA PREÇO NENHUM É UM PROBLEMA, NÃO UM SUCESSO.
+    //
+    // Rodrigo, 05/08/2026: "valor não tá mudando, com papel ou sem papel…
+    // tá errado?" — e estava: os itens tinham sido gravados sem `tipo_telha`
+    // (bug corrigido no mesmo dia), então não casavam com a matriz e eram
+    // mantidos em silêncio. A mensagem dizia "Tabela: Sem papel." e pronto,
+    // como se tudo tivesse dado certo.
+    //
+    // Agora, quando existem produtos e NENHUM foi repreçado, a resposta diz
+    // isso na cara — o vendedor precisa saber que o valor na tela NÃO é o da
+    // tabela que ele acabou de escolher.
+    const totalItens = reprecados + semPrecoNaTabela + livres
+    if (totalItens > 0 && reprecados === 0) {
+      return {
+        ok: true,
+        id: negocioId,
+        aviso:
+          `Tabela: ${ROTULO_TABELA[tabela]} — mas NENHUM produto foi repreçado. ` +
+          `Os valores na tela continuam os de antes. Edite cada produto e confira a cascata (tipo, modelo, espessura e cores).`,
+      }
+    }
+
     const partes = [`Tabela: ${ROTULO_TABELA[tabela]}.`]
     if (reprecados > 0) partes.push(`${reprecados} produto(s) repreçado(s).`)
     if (semPrecoNaTabela > 0)
-      partes.push(`${semPrecoNaTabela} sem preço nessa tabela — ficaram com o valor anterior, confira antes de enviar.`)
+      partes.push(`⚠️ ${semPrecoNaTabela} sem preço nessa tabela — ficaram com o valor ANTERIOR, confira antes de enviar.`)
     if (livres > 0) partes.push(`${livres} item(ns) livre(s) mantido(s).`)
     return { ok: true, id: negocioId, aviso: partes.join(' ') }
   } catch (e) {
