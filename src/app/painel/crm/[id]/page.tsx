@@ -33,6 +33,8 @@ import { rotuloDocumento } from '@/domain/numeracao'
 import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagamento'
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
 import { CondicoesOrcamento } from './condicoes-orcamento'
+import { BlocoLigacoes } from './bloco-ligacoes'
+import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
 interface ClienteEmbed {
@@ -184,6 +186,9 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
   // dizia "virou pedido" e o botão "Ver Pedido", mas o destino abria "Orçamento
   // Nº X" — o aviso verde contradizia o título logo abaixo dele.
   const rotuloDoc = pedidoRow?.liberado_em ? 'Pedido' : 'Orçamento'
+
+  // Ligações do lead + o ramal de quem está olhando (API4COM).
+  const [ligacoes, ramal] = await Promise.all([ligacoesDoNegocio(neg.id), ramalDoUsuario(perfil.user_id)])
 
   const hoje = hojeSP()
   const nome = nomeNegocio({ cliente: neg.cliente?.nome ?? null, contatoNome: neg.contato_nome })
@@ -373,6 +378,18 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
       )}
 
       {/* Ações interativas: mover etapa, produtos, editar dados, atividade, timeline */}
+      {/* LIGAÇÕES (API4COM) — o telefone é a ferramenta da vendedora; o bloco
+          fica junto do orçamento, não escondido numa aba. */}
+      <div className="mb-6">
+        <BlocoLigacoes
+          negocioId={neg.id}
+          clienteId={neg.cliente_id}
+          telefone={neg.cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
+          ramal={ramal}
+          ligacoes={ligacoes}
+        />
+      </div>
+
       {/* Condições e observações DESTE orçamento — fica antes do painel porque
           é parte do documento, não do histórico de atividades. */}
       <div className="mb-6">

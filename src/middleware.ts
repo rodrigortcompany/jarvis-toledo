@@ -10,7 +10,10 @@ import { createServerClient } from '@supabase/ssr'
 // login antes do handler rodar e as notificações D+7 nunca disparavam. A rota
 // se autoprotege com NOTIF_CRON_SECRET, que é o modelo certo pra chamador de
 // máquina.
-const ROTAS_PUBLICAS = ['/login', '/api/health', '/api/notif/cron']
+// ⚠️ Igualdade EXATA, nunca startsWith (auditoria v4.8). Cada uma destas se
+// autoprotege: o webhook da API4COM exige Bearer + timingSafeEqual e recusa
+// tudo quando o segredo não está configurado.
+const ROTAS_PUBLICAS = ['/login', '/api/health', '/api/notif/cron', '/api/api4com/webhook']
 
 /**
  * O layout do /painel precisa saber QUAL rota está sendo aberta pra checar a

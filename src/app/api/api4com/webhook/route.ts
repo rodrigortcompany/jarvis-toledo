@@ -1,0 +1,83 @@
+// WEBHOOK DA API4COM — a central conta o que aconteceu na ligação.
+//
+// Recebe `channel-answer` (atendeu) e `channel-hangup` (terminou), com duração,
+// motivo do fim e a URL da gravação. É o que responde "quem ligou, quem
+// atendeu, quem desligou" (Rodrigo, 05/08/2026).
+//
+// ⚠️ ROTA PÚBLICA — a central precisa alcançá-la sem login. Por isso ela se
+// autoprotege: exige `Authorization: Bearer <API4COM_WEBHOOK_SECRET>` e compara
+// em tempo constante. Sem o segredo configurado, RECUSA tudo (fail-closed) em
+// vez de aceitar qualquer POST da internet gravando ligação no CRM.
+//
+// ⚠️ IDEMPOTENTE. A operadora reenvia o webhook quando não recebe 200 — e um
+// segundo evento não pode virar uma ligação fantasma no histórico do lead. A
+// costura é o `chamada_id` (UNIQUE), que veio do POST /dialer.
+
+import { NextResponse } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
+import { db } from '@/lib/data'
+import { aplicarWebhook, type WebhookApi4com } from '@/domain/ligacao'
+
+export const dynamic = 'force-dynamic'
+
+/** Comparação sem vazar tamanho nem posição do primeiro byte diferente. */
+function segredoConfere(recebido: string, esperado: string): boolean {
+  const a = Buffer.from(recebido)
+  const b = Buffer.from(esperado)
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
+
+export async function POST(req: Request) {
+  const esperado = process.env.API4COM_WEBHOOK_SECRET
+  if (!esperado) {
+    // Fail-closed: sem segredo, ninguém grava nada.
+    return NextResponse.json({ erro: 'webhook não configurado' }, { status: 503 })
+  }
+
+  const auth = req.headers.get('authorization') ?? ''
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : auth
+  if (!token || !segredoConfere(token, esperado)) {
+    return NextResponse.json({ erro: 'não autorizado' }, { status: 401 })
+  }
+
+  let corpo: WebhookApi4com
+  try {
+    corpo = (await req.json()) as WebhookApi4com
+  } catch {
+    return NextResponse.json({ erro: 'corpo inválido' }, { status: 400 })
+  }
+
+  const patch = aplicarWebhook(corpo)
+  // Evento que não interessa (channel-start etc): 200 de propósito — devolver
+  // erro faria a central reenviar para sempre um evento que se ignora.
+  if (!patch) return NextResponse.json({ ok: true, ignorado: true })
+
+  const chamadaId = String(corpo.id ?? '').trim()
+  const ligacaoId = String(corpo.metadata?.ligacaoId ?? '').trim()
+  if (!chamadaId && !ligacaoId) {
+    return NextResponse.json({ erro: 'sem identificação da chamada' }, { status: 400 })
+  }
+
+  // Casa pelo id da central; cai no id do metadata quando o POST /dialer
+  // respondeu depois do webhook (acontece em ligação que cai na hora).
+  const q = db().from('toledo_ligacoes').update(patch)
+  const { data, error } = chamadaId
+    ? await q.eq('chamada_id', chamadaId).select('id, negocio_id')
+    : await q.eq('id', ligacaoId).select('id, negocio_id')
+
+  if (error) return NextResponse.json({ erro: 'falha ao gravar' }, { status: 500 })
+
+  // Nenhuma linha: a ligação não nasceu aqui (ligação entrante, ou de outro
+  // sistema no mesmo domínio). 200 para a central parar de reenviar.
+  if (!data || data.length === 0) return NextResponse.json({ ok: true, desconhecida: true })
+
+  // Toca o negócio: a ligação é atividade de venda, e o card não pode esfriar
+  // enquanto a vendedora está no telefone com o cliente.
+  const negocioId = (data[0] as { negocio_id: string | null }).negocio_id
+  if (negocioId) {
+    await db().from('toledo_negocios').update({ atualizado_em: new Date().toISOString() }).eq('id', negocioId)
+  }
+
+  return NextResponse.json({ ok: true })
+}

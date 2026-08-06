@@ -60,6 +60,14 @@ export function FormVendedor({
         </label>
 
         <label className="md:col-span-3 block">
+          <Label>Ramal API4COM</Label>
+          <Input name="ramal_api4com" defaultValue={val(config?.ramal_api4com)} placeholder="ex.: 1000" inputMode="numeric" />
+          <span className="mt-1 block text-[11px] text-gray-400">
+            Sem ramal ela não consegue ligar pelo sistema: a central toca no ramal dela antes de discar para o cliente.
+          </span>
+        </label>
+
+        <label className="block">
           <Label>Meta mensal (R$)</Label>
           <Input name="meta_mensal_valor" inputMode="decimal" defaultValue={val(config?.meta_mensal_valor)} placeholder="ex.: 150.000" />
           <p className="text-xs text-gray-500 mt-1">Meta de faturamento do mês — deixe em branco se ainda não definiu.</p>

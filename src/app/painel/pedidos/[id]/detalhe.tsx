@@ -44,6 +44,8 @@ import NotaFiscal from '@/app/painel/pedidos/[id]/nota-fiscal'
 import type { StatusNF } from '@/domain/nota-fiscal'
 import { AvisoDeRota } from '@/components/aviso'
 import { CondicoesOrcamento } from '@/app/painel/crm/[id]/condicoes-orcamento'
+import { BlocoLigacoes } from '@/app/painel/crm/[id]/bloco-ligacoes'
+import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
 interface MedidaRow {
@@ -201,6 +203,10 @@ export async function DetalheDocumento({
     com_nf: boolean | null
     cliente: { nome: string | null; telefones: string[] | null } | null
   } | null
+
+  // Ligações do negócio + ramal de quem está olhando (API4COM). Depois de
+  // `neg` de propósito: sem o id do negócio não há histórico a buscar.
+  const [ligacoes, ramal] = await Promise.all([ligacoesDoNegocio(neg?.id ?? null), ramalDoUsuario(perfil.user_id)])
 
   // ── O CRM INTEIRO, AQUI DENTRO ────────────────────────────────────────────
   // "Na tela do LEAD deve ser idêntica à tela do Orçamento, porém com histórico
@@ -679,6 +685,19 @@ export async function DetalheDocumento({
 
           Componente REUSADO, não recriado: duas cópias da mesma tela divergem
           no primeiro ajuste que alguém fizer só de um lado. */}
+      {/* LIGAÇÕES (API4COM) — mesma tela do funil, mesmo bloco. */}
+      {neg && (
+        <div className="mt-6">
+          <BlocoLigacoes
+            negocioId={neg.id}
+            clienteId={null}
+            telefone={cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
+            ramal={ramal}
+            ligacoes={ligacoes}
+          />
+        </div>
+      )}
+
       {/* CONDIÇÕES E OBSERVAÇÕES deste orçamento. Aqui, e não só na tela do
           negócio: quem tem documento é redirecionado para cá, então é ESTA a
           tela onde a vendedora trabalha o orçamento. */}

@@ -1,0 +1,143 @@
+'use client'
+
+// BOTÃO DE LIGAR + HISTÓRICO DAS CHAMADAS.
+//
+// Rodrigo (05/08/2026): "teria como incluir um ícone da API4COM? Precisamos
+// integrar API4COM para ligações dentro do sistema, e ainda ficar registrado."
+//
+// ⚠️ A central toca PRIMEIRO no ramal de quem clicou; só quando ela atende é
+// que disca para o cliente. Por isso o aviso fala em "atenda no seu ramal" —
+// sem isso a pessoa clica, ouve o próprio telefone tocar e desliga achando que
+// é engano, derrubando a ligação antes de existir.
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { Card } from '@/components/ui'
+import { Aviso, type MensagemAviso } from '@/components/aviso'
+import { ligarParaLead } from '@/app/painel/crm/ligacoes'
+import { duracaoPorExtenso, motivoDoFim, podeLigar, ROTULO_STATUS, type StatusLigacao } from '@/domain/ligacao'
+
+export interface LigacaoView {
+  id: string
+  telefone: string
+  status: StatusLigacao
+  iniciada_em: string
+  duracao_seg: number | null
+  hangup_causa: string | null
+  gravacao_url: string | null
+  quem: string | null
+}
+
+const COR: Record<StatusLigacao, string> = {
+  DISCANDO: 'bg-blue-50 text-blue-700',
+  ATENDIDA: 'bg-green-50 text-green-700',
+  ENCERRADA: 'bg-gray-100 text-gray-600',
+  FALHOU: 'bg-amber-50 text-amber-700',
+}
+
+function IconeFone({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.6A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.6a16 16 0 0 0 6 6l1.1-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
+    </svg>
+  )
+}
+
+export function BlocoLigacoes({
+  negocioId,
+  clienteId,
+  telefone,
+  ramal,
+  ligacoes,
+}: {
+  negocioId: string | null
+  clienteId: string | null
+  telefone: string | null
+  /** Ramal de QUEM ESTÁ OLHANDO. Sem ramal, não há como a central tocar. */
+  ramal: string | null
+  ligacoes: LigacaoView[]
+}) {
+  const router = useRouter()
+  const [pendente, iniciar] = useTransition()
+  const [msg, setMsg] = useState<MensagemAviso | null>(null)
+  const habilitado = podeLigar(telefone, ramal)
+
+  function ligar() {
+    iniciar(async () => {
+      const r = await ligarParaLead({ negocio_id: negocioId, cliente_id: clienteId, telefone: telefone ?? '' })
+      if (r.ok) {
+        setMsg({ ok: true, texto: 'Chamando… ATENDA NO SEU RAMAL: a central liga para você primeiro e depois conecta o cliente.' })
+        router.refresh()
+      } else {
+        setMsg({ ok: false, texto: r.erro })
+      }
+    })
+  }
+
+  return (
+    <Card className="p-4">
+      <Aviso msg={msg} aoFechar={() => setMsg(null)} />
+
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Ligações</h2>
+        <button
+          type="button"
+          onClick={ligar}
+          disabled={pendente || !habilitado}
+          title={
+            habilitado
+              ? 'Liga pelo seu ramal e conecta o cliente'
+              : !String(ramal ?? '').trim()
+                ? 'Seu ramal não está cadastrado — peça ao Kaique'
+                : 'Telefone do contato não serve para discagem'
+          }
+          className="inline-flex items-center gap-1.5 rounded-lg bg-verde px-3 py-1.5 text-xs font-bold text-white transition hover:bg-verde-escuro disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <IconeFone className="h-3.5 w-3.5" />
+          {pendente ? 'Chamando…' : 'Ligar'}
+        </button>
+      </div>
+
+      {!habilitado && (
+        <p className="mb-3 text-xs text-gray-400">
+          {!String(ramal ?? '').trim()
+            ? 'Para ligar daqui, seu ramal precisa estar cadastrado em Cadências & Vendedoras.'
+            : 'O telefone deste contato não tem DDD válido — corrija no cadastro para poder ligar.'}
+        </p>
+      )}
+
+      {ligacoes.length === 0 ? (
+        <p className="text-sm text-gray-400">Nenhuma ligação registrada ainda.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100 text-sm">
+          {ligacoes.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div className="min-w-0">
+                <span className={`mr-2 inline-flex rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${COR[l.status]}`}>
+                  {ROTULO_STATUS[l.status]}
+                </span>
+                <span className="text-gray-700">{l.telefone}</span>
+                {l.quem && <span className="text-gray-400"> · {l.quem}</span>}
+                <div className="mt-0.5 text-xs text-gray-500">
+                  {new Date(l.iniciada_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}
+                  {l.status !== 'DISCANDO' && ` · ${duracaoPorExtenso(l.duracao_seg)}`}
+                  {l.hangup_causa && ` · ${motivoDoFim(l.hangup_causa, l.duracao_seg)}`}
+                </div>
+              </div>
+              {l.gravacao_url && (
+                <a
+                  href={l.gravacao_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 text-xs font-semibold text-verde-escuro underline"
+                >
+                  Ouvir gravação
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}

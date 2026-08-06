@@ -59,6 +59,8 @@ export async function salvarConfigVendedor(fd: FormData): Promise<void> {
     meta_mensal_valor: num(fd.get('meta_mensal_valor')),
     meta_mensal_m2: num(fd.get('meta_mensal_m2')),
     alcada_desconto_pct: alcada(fd),
+    // Ramal da central API4COM — sem ele a vendedora não liga pelo sistema.
+    ramal_api4com: texto(fd.get('ramal_api4com')),
     cadencia_id: texto(fd.get('cadencia_id')), // "" = usar a cadência padrão global
     ativo: fd.get('ativo') === 'on',
     atualizado_em: new Date().toISOString(),

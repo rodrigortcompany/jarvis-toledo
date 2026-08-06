@@ -47,6 +47,8 @@ export interface VendedorConfigRow {
   meta_mensal_valor: number | string | null
   meta_mensal_m2: number | string | null
   alcada_desconto_pct: number | string | null
+  /** Ramal na central API4COM (click-to-call). */
+  ramal_api4com?: string | null
   cadencia_id: string | null
   ativo: boolean
 }
