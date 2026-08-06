@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { db } from '@/lib/data'
 import { aplicarWebhook, type WebhookApi4com } from '@/domain/ligacao'
+import { credenciaisApi4com } from '@/lib/integracoes'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +30,8 @@ function segredoConfere(recebido: string, esperado: string): boolean {
 }
 
 export async function POST(req: Request) {
-  const esperado = process.env.API4COM_WEBHOOK_SECRET
+  // Segredo do banco (Configurações › Integrações) com o env como fallback.
+  const esperado = (await credenciaisApi4com()).webhookSecret
   if (!esperado) {
     // Fail-closed: sem segredo, ninguém grava nada.
     return NextResponse.json({ erro: 'webhook não configurado' }, { status: 503 })

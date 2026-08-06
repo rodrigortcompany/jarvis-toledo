@@ -12,6 +12,7 @@
 import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, db, exigirPapel } from '@/lib/data'
 import { podeLigar, telefoneParaDiscagem } from '@/domain/ligacao'
+import { credenciaisApi4com } from '@/lib/integracoes'
 import type { Perfil } from '@/lib/supabase/server'
 
 const API = 'https://api.api4com.com/api/v1'
@@ -32,10 +33,18 @@ export async function ligarParaLead(payload: {
     return { ok: false, erro: e instanceof AcessoNegado ? e.message : 'Sem permissão.' }
   }
 
-  const token = process.env.API4COM_TOKEN
-  if (!token) {
-    return { ok: false, erro: 'Telefonia não configurada: falta o token da API4COM. Fale com o suporte.' }
+  // Credenciais: o que o admin salvou em Configurações › Integrações manda;
+  // a variável de ambiente é fallback (Rodrigo, 06/08/2026).
+  const cred = await credenciaisApi4com()
+  if (!cred.ativo || !cred.token) {
+    return {
+      ok: false,
+      erro: cred.token
+        ? 'Telefonia desligada em Configurações › Integrações.'
+        : 'Telefonia não configurada: falta o token da API4COM (Configurações › Integrações).',
+    }
   }
+  const token = cred.token
 
   // O RAMAL É DE QUEM LIGA, não da empresa: a central toca nele primeiro.
   const { data: vend } = await db()

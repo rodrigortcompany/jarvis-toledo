@@ -121,6 +121,10 @@ export const SETORES: SetorNav[] = [
       { href: '/painel/notificacoes', label: 'Notificações', icon: IC.sino, papeis: ['admin'] },
       { href: '/painel/equipe', label: 'Equipe & Permissões', icon: IC.users, papeis: ['admin'] },
       { href: '/painel/equipe/cargos', label: 'Cargos & Acessos', icon: IC.config, papeis: ['admin'] },
+      // Tokens de sistemas externos (telefonia hoje; fiscal depois). Só admin:
+      // token de telefonia liga pra qualquer número do mundo, e a conta é da
+      // Toledo (Rodrigo, 06/08/2026).
+      { href: '/painel/configuracoes/integracoes', label: 'Integrações', icon: IC.config, papeis: ['admin'] },
       { href: '/painel/log', label: 'Log do sistema', icon: IC.cadastro, papeis: ['admin'] },
     ],
   },
