@@ -5,24 +5,44 @@ quem atendeu, quem desligou, duração e gravação.
 
 Pedido do Rodrigo em 05/08/2026.
 
-## Falta para funcionar
+## Estado: CONFIGURADO (06/08/2026)
 
-Duas variáveis de ambiente no Vercel (projeto `toledo`) e o ramal de cada
-vendedora. Enquanto não vierem, o botão aparece **desabilitado** e explica o
-que falta — nada quebra.
+Token permanente criado, integração `toledo-os` registrada e webhook testado
+ponta a ponta. Guardados em **Configurações → Integrações** (banco), não em
+variável de ambiente — o admin troca sem deploy.
 
-| Variável | O que é | Onde pegar |
+Conta: `toledometaiscom.api4com.com` · integração **id 149360**.
+
+### Ramais da conta
+
+| Ramal | Pessoa | E-mail |
 |---|---|---|
-| `API4COM_TOKEN` | Token de acesso permanente | `POST https://api.api4com.com/api/v1/users/accessTokens` com `{"ttl": -1}` |
-| `API4COM_WEBHOOK_SECRET` | Segredo que só nós e a central sabemos | Inventar um valor longo e aleatório |
+| `1000` | Kaique | kaique@toledometais.com |
+| `1001` | Creuza dos Anjos | vendas2@toledometais.com |
+| `1002` | Heloisa Lima | vendas6@toledometais.com |
+| `1003` | Milene Nunes | vendas4@toledometais.com |
+| `1004` | Júlia Lima | vendas1@toledometais.com |
 
-E no painel: **Comercial → Cadências & Vendedoras → editar** → campo
-**Ramal API4COM** (ex.: `1000`). É por pessoa: a central toca no ramal de quem
-clicou antes de discar para o cliente.
+⚠️ Só o **Kaique** existe como usuário do Toledo OS hoje — o ramal dele já está
+cadastrado. As outras quatro precisam ser criadas em **Equipe & Permissões**;
+depois é só pôr o ramal em **Cadências & Vendedoras**. Sem ramal o botão de
+ligar fica desabilitado, porque a central toca no ramal antes de discar.
 
-## Registrar o webhook na API4COM
+### As outras integrações continuam de pé
 
-Uma vez só, depois de ter o token:
+| Gateway | Webhook | Situação |
+|---|---|---|
+| `sippulse` | não | intacta |
+| `pipedrive` | sim | **intacta** — é a que já funcionava |
+| `toledo-os` | sim | criada agora |
+
+O `webhookConstraint` faz a central devolver ao Toledo OS **só o que saiu do
+Toledo OS**: sem ele, ligação feita pelo Pipedrive cairia no nosso webhook
+também, poluindo o histórico dos leads com chamadas de outro sistema.
+
+## Como o webhook foi registrado
+
+Já feito. Fica aqui para o dia em que a URL mudar:
 
 ```bash
 curl -X PATCH https://api.api4com.com/api/v1/integrations \
@@ -40,12 +60,18 @@ curl -X PATCH https://api.api4com.com/api/v1/integrations \
   }'
 ```
 
-⚠️ A API4COM **não assina** o webhook. Como a rota precisa ser pública para a
-central alcançá-la, ela se protege exigindo
-`Authorization: Bearer <API4COM_WEBHOOK_SECRET>`. Se a central não permitir
-cabeçalho personalizado, avise — dá para trocar por um caminho secreto na URL.
-Sem o segredo configurado a rota **recusa tudo** (503), em vez de aceitar
-qualquer POST da internet gravando ligação no CRM.
+⚠️ A API4COM **não assina** o webhook, mas aceita `webhookHeaders` — é por ali
+que vai o `Authorization: Bearer <segredo>` que a rota exige. Testado em
+produção em 06/08/2026:
+
+| Requisição | Resposta |
+|---|---|
+| Com o segredo certo | `200` |
+| Com segredo errado | `401` |
+| Sem cabeçalho | `401` |
+
+Sem o segredo configurado a rota recusa tudo (`503`) em vez de aceitar qualquer
+POST da internet gravando ligação no CRM.
 
 ## Como funciona
 
