@@ -33,7 +33,7 @@ import { rotuloDocumento } from '@/domain/numeracao'
 import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagamento'
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
 import { CondicoesOrcamento } from './condicoes-orcamento'
-import { BlocoLigacoes } from './bloco-ligacoes'
+import { BlocoLigacoes, BotaoLigar } from './bloco-ligacoes'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
@@ -255,7 +255,20 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Dados</h2>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm md:grid-cols-3">
           <Dado rotulo="Contato">{neg.cliente?.nome ?? neg.contato_nome ?? '—'}</Dado>
-          <Dado rotulo="Telefone">{telefone}</Dado>
+          <Dado rotulo="Telefone">
+            {/* Botão colado no número — o histórico das chamadas fica no bloco
+                de Ligações (Rodrigo, 06/08/2026). */}
+            <span className="flex items-center">
+              {telefone}
+              <BotaoLigar
+                negocioId={neg.id}
+                clienteId={neg.cliente_id}
+                telefone={neg.cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
+                ramal={ramal}
+                compacto
+              />
+            </span>
+          </Dado>
           <Dado rotulo="CPF / CNPJ">{neg.cliente?.cpf_cnpj ?? '—'}</Dado>
           <Dado rotulo="Vendedor">{neg.vendedor?.nome ?? '—'}</Dado>
           <Dado rotulo="Origem">{neg.origem ?? '—'}</Dado>

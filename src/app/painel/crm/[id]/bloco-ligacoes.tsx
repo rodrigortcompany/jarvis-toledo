@@ -43,6 +43,73 @@ function IconeFone({ className }: { className?: string }) {
   )
 }
 
+/**
+ * BOTÃO DE LIGAR, sozinho — para ficar ONDE O TELEFONE ESTÁ.
+ *
+ * Rodrigo (06/08/2026): "cadê o botão de telefone (ícone API4COM)?" — ele
+ * estava só no bloco de histórico, lá no fim da página, depois de pagamento e
+ * nota fiscal. Ninguém rola a tela inteira para ligar: o lugar do botão é
+ * colado no número, que é onde a mão vai.
+ */
+export function BotaoLigar({
+  negocioId,
+  clienteId,
+  telefone,
+  ramal,
+  compacto = false,
+}: {
+  negocioId: string | null
+  clienteId: string | null
+  telefone: string | null
+  ramal: string | null
+  /** Só o ícone — para caber ao lado de um número numa lista de dados. */
+  compacto?: boolean
+}) {
+  const router = useRouter()
+  const [pendente, iniciar] = useTransition()
+  const [msg, setMsg] = useState<MensagemAviso | null>(null)
+  const habilitado = podeLigar(telefone, ramal)
+
+  const motivo = habilitado
+    ? 'Ligar pelo seu ramal — a central chama você primeiro'
+    : !String(ramal ?? '').trim()
+      ? 'Seu ramal não está cadastrado — peça ao Kaique'
+      : 'Telefone sem DDD válido para discagem'
+
+  function ligar() {
+    iniciar(async () => {
+      const r = await ligarParaLead({ negocio_id: negocioId, cliente_id: clienteId, telefone: telefone ?? '' })
+      if (r.ok) {
+        setMsg({ ok: true, texto: 'Chamando… ATENDA NO SEU RAMAL: a central liga para você primeiro e depois conecta o cliente.' })
+        router.refresh()
+      } else {
+        setMsg({ ok: false, texto: r.erro })
+      }
+    })
+  }
+
+  return (
+    <>
+      <Aviso msg={msg} aoFechar={() => setMsg(null)} />
+      <button
+        type="button"
+        onClick={ligar}
+        disabled={pendente || !habilitado}
+        title={motivo}
+        aria-label={habilitado ? 'Ligar para este contato' : motivo}
+        className={
+          compacto
+            ? 'ml-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-verde text-white align-middle transition hover:bg-verde-escuro disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400'
+            : 'inline-flex items-center gap-1.5 rounded-lg bg-verde px-3 py-1.5 text-xs font-bold text-white transition hover:bg-verde-escuro disabled:cursor-not-allowed disabled:opacity-40'
+        }
+      >
+        <IconeFone className={compacto ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+        {!compacto && (pendente ? 'Chamando…' : 'Ligar')}
+      </button>
+    </>
+  )
+}
+
 export function BlocoLigacoes({
   negocioId,
   clienteId,

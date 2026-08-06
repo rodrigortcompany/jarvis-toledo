@@ -44,7 +44,7 @@ import NotaFiscal from '@/app/painel/pedidos/[id]/nota-fiscal'
 import type { StatusNF } from '@/domain/nota-fiscal'
 import { AvisoDeRota } from '@/components/aviso'
 import { CondicoesOrcamento } from '@/app/painel/crm/[id]/condicoes-orcamento'
-import { BlocoLigacoes } from '@/app/painel/crm/[id]/bloco-ligacoes'
+import { BlocoLigacoes, BotaoLigar } from '@/app/painel/crm/[id]/bloco-ligacoes'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
@@ -401,7 +401,22 @@ export async function DetalheDocumento({
           <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-gray-500">Cliente / Entrega</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             <div><dt className="text-gray-400">Cliente</dt><dd className="font-medium">{cliente?.nome ?? '—'}</dd></div>
-            <div><dt className="text-gray-400">Telefone</dt><dd>{cliente?.telefones?.[0] ?? '—'}</dd></div>
+            <div>
+              <dt className="text-gray-400">Telefone</dt>
+              {/* O botão de ligar mora AQUI, colado no número — é onde a mão
+                  vai (Rodrigo, 06/08/2026). O histórico das chamadas fica no
+                  bloco lá embaixo. */}
+              <dd className="flex items-center">
+                {cliente?.telefones?.[0] ?? neg?.contato_telefone ?? '—'}
+                <BotaoLigar
+                  negocioId={neg?.id ?? null}
+                  clienteId={null}
+                  telefone={cliente?.telefones?.[0] ?? neg?.contato_telefone ?? null}
+                  ramal={ramal}
+                  compacto
+                />
+              </dd>
+            </div>
             <div><dt className="text-gray-400">Vendedor</dt><dd>{vendedor?.nome ?? '—'}</dd></div>
             <div><dt className="text-gray-400">Previsão de entrega</dt><dd>{fmtDataSo(pedido.previsao_entrega)}</dd></div>
             <div className="col-span-2"><dt className="text-gray-400">Endereço</dt><dd>{pedido.cliente_retira ? 'Cliente retira na fábrica' : enderecoTxt ?? '—'}</dd></div>
