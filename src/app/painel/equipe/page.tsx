@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { db } from '@/lib/data'
 import { Badge, Btn, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { guardEquipe } from '@/app/painel/crm/shared'
-import { alternarAtivoPessoa, mudarPapel } from '@/app/painel/equipe/actions'
+import { alternarAtivoPessoa, mudarPapel, redefinirSenha } from '@/app/painel/equipe/actions'
 import { definirCargoDaPessoa } from '@/app/painel/equipe/cargos/actions'
 import { PAPEIS, badgePapel, papelValido, rotuloPapel } from '@/app/painel/equipe/papeis'
 
@@ -156,8 +156,22 @@ export default async function EquipePage({
                     {p.ativo ? <Badge v="verde">Ativo</Badge> : <Badge v="cinza">Inativo</Badge>}
                   </Td>
 
-                  {/* Ativar / desativar */}
+                  {/* Ativar / desativar + redefinir senha */}
                   <Td className="text-right">
+                    {/* SENHA NOVA GERADA, não digitada pelo admin (Rodrigo,
+                        07/08/2026). Senha escolhida à mão vira "toledo123" em
+                        todo mundo — e a que o admin inventa é a que ele lembra,
+                        o que o deixa entrar como a vendedora depois. */}
+                    <form action={redefinirSenha} className="mr-2 inline-block">
+                      <input type="hidden" name="user_id" value={p.user_id} />
+                      <Btn
+                        variante="fantasma"
+                        className="px-3 py-1.5 text-xs"
+                        title="Gera uma senha nova e mostra uma vez, para você repassar"
+                      >
+                        Redefinir senha
+                      </Btn>
+                    </form>
                     <form action={alternarAtivoPessoa} className="inline-block">
                       <input type="hidden" name="user_id" value={p.user_id} />
                       <input type="hidden" name="ativar" value={String(!p.ativo)} />

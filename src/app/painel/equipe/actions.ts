@@ -15,6 +15,7 @@ import { AcessoNegado, auditar, db, exigirPapel } from '@/lib/data'
 import { guardEquipe } from '@/app/painel/crm/shared'
 import { papelValido } from '@/app/painel/equipe/papeis'
 import type { NovaVendedoraPayload, ResultadoCRM } from '@/app/painel/crm/tipos'
+import { randomBytes } from 'node:crypto'
 
 const ROTA = '/painel/equipe'
 
@@ -163,4 +164,64 @@ export async function mudarPapel(fd: FormData): Promise<void> {
   })
   revalidatePath(ROTA)
   redirect(`${ROTA}?ok=${encodeURIComponent(`Papel de ${alvo!.nome} atualizado.`)}`)
+}
+
+// ── Redefinir senha ──────────────────────────────────────────────────────────
+
+/**
+ * Gera uma senha nova para a pessoa e devolve UMA VEZ, para o admin repassar.
+ *
+ * PEDIDO (Rodrigo, 07/08/2026): "precisa ter como RESETAR senha, alguma coisa
+ * assim".
+ *
+ * ⚠️ GERADA, não digitada pelo admin. Senha escolhida à mão vira "toledo123"
+ * em todo mundo — e uma senha que o admin inventa é uma senha que ele lembra,
+ * o que significa que ele pode entrar como a vendedora depois. Aleatória, ele
+ * repassa e esquece.
+ *
+ * ⚠️ APARECE UMA VEZ E NÃO É GUARDADA. Vai na mensagem da tela e some no
+ * próximo carregamento; a auditoria registra QUE mudou, nunca o valor.
+ *
+ * ⚠️ NÃO deslogo a pessoa das sessões abertas de propósito: se ela estiver no
+ * meio de uma ligação ou montando um orçamento, derrubar na hora custa o
+ * trabalho. A senha nova vale do próximo login em diante.
+ */
+export async function redefinirSenha(fd: FormData): Promise<void> {
+  const { perfil } = await guardEquipe() // admin
+  const userId = String(fd.get('user_id') ?? '')
+  if (!userId) redirect(`${ROTA}?erro=${encodeURIComponent('Pessoa não informada.')}`)
+
+  const { data: alvo } = await db()
+    .from('toledo_profiles')
+    .select('user_id, nome, ativo')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (!alvo) redirect(`${ROTA}?erro=${encodeURIComponent('Pessoa não encontrada.')}`)
+
+  // Senha forte e legível de ditar por telefone: sem 0/O e 1/l, que viram erro
+  // de digitação quando alguém repassa no WhatsApp ou lê em voz alta.
+  const alfabeto = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+  const bytes = randomBytes(10)
+  const nova = `Toledo@${Array.from(bytes, (b) => alfabeto[b % alfabeto.length]).join('')}`
+
+  const { error } = await authAdmin().auth.admin.updateUserById(userId, { password: nova })
+  if (error) {
+    redirect(`${ROTA}?erro=${encodeURIComponent(`Não deu pra trocar a senha: ${error.message}`)}`)
+  }
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'equipe.redefinir_senha',
+    entidade: 'profile',
+    entidade_id: userId,
+    // Registra o ATO, nunca a senha: a trilha é lida por mais gente que esta tela.
+    depois: { alvo: alvo!.nome, senha_alterada: true },
+  })
+
+  revalidatePath(ROTA)
+  redirect(
+    `${ROTA}?ok=${encodeURIComponent(
+      `Senha de ${alvo!.nome} redefinida: ${nova} — anote agora, ela não aparece de novo. Peça para trocar no primeiro acesso.`,
+    )}`,
+  )
 }
