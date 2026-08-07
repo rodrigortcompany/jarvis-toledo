@@ -130,9 +130,9 @@ describe('erro da central traduzido para o que fazer', () => {
   // Ligação"). O 422 vinha com texto curto em inglês, e a tela mostrava só
   // "HTTP 422" — mandando procurar defeito no sistema quando bastava abrir o
   // webphone.
-  it('webphone fechado é o caso comum, e a mensagem diz o que fazer', () => {
+  it('discador desconectado é o caso comum, e a mensagem diz o que fazer', () => {
     const r = traduzirErroCentral('user not registered', 422)
-    expect(r).toMatch(/webphone/i)
+    expect(r).toMatch(/discador/i)
     expect(r).not.toMatch(/HTTP/)
   })
 

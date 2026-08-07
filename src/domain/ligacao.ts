@@ -211,7 +211,7 @@ export function traduzirErroCentral(mensagem: string | null | undefined, http?: 
   const m = String(mensagem ?? '').toLowerCase().trim()
 
   if (m.includes('not registered')) {
-    return 'Seu webphone está fechado. Abra o discador da API4COM e espere ficar "registrado" — a central liga para ele antes de chamar o cliente.'
+    return 'O discador ainda não conectou. Olhe a bolinha no canto inferior esquerdo: ela precisa estar VERDE ("Pronto para ligar"). Se estiver vermelha, recarregue a página.'
   }
   if (m.includes('extension not found')) {
     return 'Seu ramal não existe na central. Confira o número em Cadências & Vendedoras (ou peça ao Kaique para criar o ramal na API4COM).'

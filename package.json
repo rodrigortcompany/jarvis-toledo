@@ -12,6 +12,7 @@
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.52.0",
+    "jssip": "^3.13.8",
     "next": "15.5.22",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
