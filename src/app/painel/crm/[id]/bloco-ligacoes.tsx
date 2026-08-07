@@ -35,11 +35,22 @@ const COR: Record<StatusLigacao, string> = {
   FALHOU: 'bg-amber-50 text-amber-700',
 }
 
-function IconeFone({ className }: { className?: string }) {
+/**
+ * A MARCA DA API4COM, não um fone genérico (Rodrigo, 07/08/2026: "ícone precisa
+ * ter a logotipo").
+ *
+ * É o símbolo oficial recortado do logo do site deles. Diz de onde a ligação
+ * sai — quem usa reconhece o serviço que está discando, e não fica no escuro
+ * quando precisar falar com o suporte da central.
+ *
+ * ⚠️ `<img>` cru e não `next/image`: é um PNG de 13 KB já no tamanho certo em
+ * `public/`. Passar pelo otimizador custaria uma requisição a mais por botão,
+ * e há um botão por lead na tela.
+ */
+function IconeApi4com({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.6A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.6a16 16 0 0 0 6 6l1.1-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/api4com-icone.png" alt="" aria-hidden className={className} />
   )
 }
 
@@ -97,13 +108,16 @@ export function BotaoLigar({
         disabled={pendente || !habilitado}
         title={motivo}
         aria-label={habilitado ? 'Ligar para este contato' : motivo}
+        // ⚠️ Fundo BRANCO, não o verde do sistema: a marca da API4COM é azul e
+        // sumiria dentro do botão verde. Desabilitado vira cinza e sem cor —
+        // a marca some junto, que é o certo: ali não há integração para usar.
         className={
           compacto
-            ? 'ml-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-verde text-white align-middle transition hover:bg-verde-escuro disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400'
-            : 'inline-flex items-center gap-1.5 rounded-lg bg-verde px-3 py-1.5 text-xs font-bold text-white transition hover:bg-verde-escuro disabled:cursor-not-allowed disabled:opacity-40'
+            ? 'ml-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border border-gray-200 bg-white align-middle shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-50 disabled:opacity-40 disabled:grayscale'
+            : 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale'
         }
       >
-        <IconeFone className={compacto ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+        <IconeApi4com className={compacto ? 'h-4 w-4' : 'h-4 w-4'} />
         {!compacto && (pendente ? 'Chamando…' : 'Ligar')}
       </button>
     </>
@@ -158,9 +172,9 @@ export function BlocoLigacoes({
                 ? 'Seu ramal não está cadastrado — peça ao Kaique'
                 : 'Telefone do contato não serve para discagem'
           }
-          className="inline-flex items-center gap-1.5 rounded-lg bg-verde px-3 py-1.5 text-xs font-bold text-white transition hover:bg-verde-escuro disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
         >
-          <IconeFone className="h-3.5 w-3.5" />
+          <IconeApi4com className="h-4 w-4" />
           {pendente ? 'Chamando…' : 'Ligar'}
         </button>
       </div>

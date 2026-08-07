@@ -39,7 +39,10 @@ export async function salvarConfigVendedor(fd: FormData): Promise<void> {
   if (!userId) falhar(RAIZ, 'Vendedora não informada.')
   const volta = `${RAIZ}/${userId}`
 
-  // A config só existe para quem tem login de vendedora (papel='vendedor').
+  // Mesma regra da lista e da página de detalhe: papel `vendedor` OU quem já
+  // tem carteira. O Kaique é `admin` e atende cliente — barrar por papel puro
+  // fazia a tela oferecer o botão Configurar e depois recusar o salvamento
+  // (Rodrigo, 07/08/2026).
   const { data: pessoa } = await db()
     .from('toledo_profiles')
     .select('user_id, nome, papel')
@@ -47,7 +50,13 @@ export async function salvarConfigVendedor(fd: FormData): Promise<void> {
     .maybeSingle()
   if (!pessoa) falhar(RAIZ, 'Vendedora não encontrada.')
   if (pessoa.papel !== 'vendedor') {
-    falhar(RAIZ, 'Só é possível configurar quem tem papel Vendedor — ajuste o papel em Equipe primeiro.')
+    const { count } = await db()
+      .from('toledo_negocios')
+      .select('id', { count: 'exact', head: true })
+      .eq('vendedor_id', userId)
+    if (!count) {
+      falhar(RAIZ, 'Só dá para configurar quem é Vendedor ou já tem negócio na carteira — ajuste o papel em Equipe primeiro.')
+    }
   }
 
   const dados = {

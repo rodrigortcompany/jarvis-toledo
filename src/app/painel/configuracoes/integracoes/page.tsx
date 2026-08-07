@@ -45,7 +45,9 @@ export default async function IntegracoesPage({
       <Card className="max-w-3xl p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-grafite">API4COM — telefonia</h2>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/api4com-marca.png" alt="API4COM" className="mb-1.5 h-7 w-auto" />
+            <h2 className="sr-only">API4COM — telefonia</h2>
             <p className="mt-0.5 text-sm text-gray-500">
               Ligar para o lead com um clique e registrar a chamada (quem ligou, quem atendeu, duração e gravação).
             </p>

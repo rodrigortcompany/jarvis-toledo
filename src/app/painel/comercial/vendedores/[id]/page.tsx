@@ -20,13 +20,29 @@ export default async function ConfigurarVendedoraPage({
   const { id } = await params
   const sp = await searchParams
 
+  // 🔴 QUEM A LISTA MOSTRA, A LISTA ABRE (Rodrigo, 07/08/2026: "ao clicar em
+  // Configurar dentro de Cadências e Vendedoras, tá assim [404]").
+  //
+  // Esta página exigia `papel = 'vendedor'`, mas a LISTA inclui também quem tem
+  // carteira — e o Kaique é `admin` e atende cliente. Resultado: o nome dele
+  // aparecia na lista, o botão Configurar levava para cá, e aqui dava 404. Um
+  // link que a própria tela oferece nunca pode terminar em página inexistente.
+  //
+  // A regra passa a ser a MESMA da lista: papel vendedor OU tem negócio na
+  // carteira. Duplicar a condição foi o que deixou as duas divergirem.
   const { data: pessoa } = await db()
     .from('toledo_profiles')
     .select('user_id, nome, papel, ativo')
     .eq('user_id', id)
-    .eq('papel', 'vendedor')
     .maybeSingle()
   if (!pessoa) notFound()
+  if (pessoa.papel !== 'vendedor') {
+    const { count } = await db()
+      .from('toledo_negocios')
+      .select('id', { count: 'exact', head: true })
+      .eq('vendedor_id', id)
+    if (!count) notFound()
+  }
 
   const [configRes, cadenciasRes, clientesRes, abertosRes, vendidosRes] = await Promise.all([
     db().from('toledo_vendedores').select('*').eq('user_id', id).maybeSingle(),
