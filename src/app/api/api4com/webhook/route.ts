@@ -37,8 +37,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: 'webhook não configurado' }, { status: 503 })
   }
 
+  // ⚠️ O SEGREDO PODE VIR POR HEADER **OU** POR QUERY (`?k=`).
+  //
+  // 🔴 Em 07/08/2026 as ligações do Kaique aconteceram de verdade — 25s,
+  // gravadas, com o nosso `ligacaoId` no metadata — e mesmo assim ficaram
+  // eternamente "Chamando…" na tela. O webhook nunca chegou.
+  //
+  // Causa: eu tinha registrado o segredo em `webhookHeaders`, campo que NÃO
+  // está na documentação da API4COM. A central aceitou e devolveu o campo no
+  // PATCH (o que me deu falsa confiança), mas não envia o cabeçalho. Sem ele,
+  // esta rota respondia 401 e a central desistia.
+  //
+  // A query string é o que a central sabe mandar: ela chama exatamente a URL
+  // cadastrada. Menos elegante que header — o valor aparece em log de acesso —
+  // mas é um segredo de webhook, rotacionável em Configurações › Integrações,
+  // e que só permite ESCREVER status de ligação que já existe.
   const auth = req.headers.get('authorization') ?? ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : auth
+  const doHeader = auth.startsWith('Bearer ') ? auth.slice(7) : auth
+  const daUrl = new URL(req.url).searchParams.get('k') ?? ''
+  const token = doHeader || daUrl
   if (!token || !segredoConfere(token, esperado)) {
     return NextResponse.json({ erro: 'não autorizado' }, { status: 401 })
   }

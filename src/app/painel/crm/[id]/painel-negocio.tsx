@@ -204,14 +204,6 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
 
   const temProdutos = produtos.length > 0
   const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
-  // LINHA DO TEMPO ÚNICA: ligação e atividade no mesmo fio, do mais recente
-  // para o mais antigo. A data de ordenação é a do ACONTECIMENTO (quando
-  // atendeu, quando registrou), não a de criação da linha no banco.
-  const linhaDoTempo = [
-    ...atividades.map((a) => ({ tipo: 'ATIVIDADE' as const, quando: a.ts, ativ: a })),
-    ...ligacoes.map((l) => ({ tipo: 'LIGACAO' as const, quando: l.atendida_em ?? l.iniciada_em, ligacao: l })),
-  ].sort((a, b) => new Date(b.quando).getTime() - new Date(a.quando).getTime())
-
   const nomeDoContato = negocio.clienteNome ?? negocio.contatoNome ?? null
 
   // Tabela de preço deste orçamento (planilha do Kaique tem as duas colunas).
@@ -542,35 +534,42 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
         }
       />
 
-      {/* TIMELINE ÚNICA — ligações e atividades no mesmo fio do tempo.
-          Rodrigo (07/08/2026) mandou o print do Pipedrive: "precisa ficar nesse
-          estilo o histórico".
+      {/* CHAMADAS e TAREFAS em cards SEPARADOS (Rodrigo, 07/08/2026).
+          São duas leituras diferentes: "consegui falar com ele?" e "o que
+          tenho pra fazer?". Misturadas, a pergunta que se quer responder fica
+          escondida no meio da outra — e quem procura uma gravação tem que
+          passar por dez tarefas. */}
+      {ligacoes.length > 0 && (
+        <Card className="p-4">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">
+            Chamadas <span className="ml-1 font-normal normal-case text-gray-400">({ligacoes.length})</span>
+          </h2>
+          <ol className="space-y-0">
+            {ligacoes.map((l) => (
+              <ItemLigacao key={l.id} l={l} hoje={hoje} contato={nomeDoContato} />
+            ))}
+          </ol>
+        </Card>
+      )}
 
-          ⚠️ Duas listas separadas obrigavam a pessoa a montar a ordem na
-          cabeça: "liguei antes ou depois de mandar o orçamento?". Com um fio
-          só, a conversa com o cliente se lê de cima para baixo. */}
+      {/* Histórico do negócio: notas, tarefas e mudanças de etapa. */}
       <Card className="p-4">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Histórico</h2>
-        {linhaDoTempo.length === 0 ? (
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Tarefas e histórico</h2>
+        {atividades.length === 0 ? (
           <Vazio msg="Nenhuma atividade ainda." />
         ) : (
-          <ol className="space-y-0">
-            {linhaDoTempo.map((item) =>
-              item.tipo === 'LIGACAO' ? (
-                <ItemLigacao key={`lig-${item.ligacao.id}`} l={item.ligacao} hoje={hoje} contato={nomeDoContato} />
-              ) : (
-                <li key={item.ativ.id} className="pb-4">
-                  <ItemTimeline
-                    ativ={item.ativ}
-                    hoje={hoje}
-                    pendente={pendente}
-                    onAlternar={alternar}
-                    onEditar={setEditando}
-                    onExcluir={excluir}
-                  />
-                </li>
-              ),
-            )}
+          <ol className="space-y-4">
+            {atividades.map((a) => (
+              <ItemTimeline
+                key={a.id}
+                ativ={a}
+                hoje={hoje}
+                pendente={pendente}
+                onAlternar={alternar}
+                onEditar={setEditando}
+                onExcluir={excluir}
+              />
+            ))}
           </ol>
         )}
       </Card>
