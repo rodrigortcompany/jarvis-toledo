@@ -189,3 +189,46 @@ export function aplicarWebhook(w: WebhookApi4com): AtualizacaoLigacao | null {
     gravacao_url: w.recordUrl ?? null,
   }
 }
+
+// ─── Erros da central ───────────────────────────────────────────────────────
+
+/**
+ * Mensagem da API4COM traduzida para o que a vendedora precisa FAZER.
+ *
+ * 🔴 Descoberto testando a API em 07/08/2026 (Rodrigo: "deu recusa de
+ * Ligação"). A central devolve `422` com um texto curto em inglês que não
+ * chega a lugar nenhum sozinho:
+ *
+ *   "extension not found"  → o ramal não existe nessa conta
+ *   "user not registered"  → o ramal existe, mas o WEBPHONE ESTÁ FECHADO
+ *
+ * ⚠️ O SEGUNDO É O CASO COMUM E NÃO ESTÁ NA DOCUMENTAÇÃO. A central toca no
+ * ramal antes de discar para o cliente — se o softphone não estiver aberto e
+ * conectado, não existe telefone para tocar. Mostrar só "HTTP 422" mandava a
+ * pessoa procurar defeito no sistema quando bastava abrir o webphone.
+ */
+export function traduzirErroCentral(mensagem: string | null | undefined, http?: number): string {
+  const m = String(mensagem ?? '').toLowerCase().trim()
+
+  if (m.includes('not registered')) {
+    return 'Seu webphone está fechado. Abra o discador da API4COM e espere ficar "registrado" — a central liga para ele antes de chamar o cliente.'
+  }
+  if (m.includes('extension not found')) {
+    return 'Seu ramal não existe na central. Confira o número em Cadências & Vendedoras (ou peça ao Kaique para criar o ramal na API4COM).'
+  }
+  if (m.includes('balance') || m.includes('credit') || m.includes('saldo')) {
+    return 'A conta da API4COM está sem saldo para completar a ligação.'
+  }
+  if (m.includes('invalid') && m.includes('phone')) {
+    return 'A central não aceitou este número. Confira o telefone do contato.'
+  }
+  if (m.includes('blocked') || m.includes('forbidden')) {
+    return 'A central bloqueou esta ligação. Fale com o suporte da API4COM.'
+  }
+  if (http === 401 || http === 403) {
+    return 'O token da API4COM foi recusado. Um administrador precisa conferir em Configurações › Integrações.'
+  }
+  // Desconhecido: mostra o texto original em vez de engolir — é o que permite
+  // descobrir o próximo caso sem precisar de log.
+  return mensagem ? `A central recusou: ${mensagem}` : `A central recusou a ligação${http ? ` (HTTP ${http})` : ''}.`
+}

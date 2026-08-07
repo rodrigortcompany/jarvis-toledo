@@ -61,12 +61,23 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: 'sem identificação da chamada' }, { status: 400 })
   }
 
-  // Casa pelo id da central; cai no id do metadata quando o POST /dialer
-  // respondeu depois do webhook (acontece em ligação que cai na hora).
+  // 🔴 O `metadata.ligacaoId` MANDA — e não o id da central.
+  //
+  // A documentação da API4COM avisa, em uma linha fácil de perder: "este ID
+  // retornado [pelo POST /dialer] funciona apenas para cancelar a chamada —
+  // para obter o ID correto da chamada, utilize webhooks". Ou seja, o id que
+  // gravamos ao discar NÃO é o id que chega aqui.
+  //
+  // Casar por ele primeiro, como estava, faria NENHUM webhook encontrar a
+  // ligação: toda chamada ficaria eternamente "Discando" no histórico, sem
+  // duração e sem gravação — e o registro que o Rodrigo pediu não existiria.
+  //
+  // O `ligacaoId` é o NOSSO id, mandado no metadata e devolvido inteiro pela
+  // central. É a única costura confiável entre o clique e o que aconteceu.
   const q = db().from('toledo_ligacoes').update(patch)
-  const { data, error } = chamadaId
-    ? await q.eq('chamada_id', chamadaId).select('id, negocio_id')
-    : await q.eq('id', ligacaoId).select('id, negocio_id')
+  const { data, error } = ligacaoId
+    ? await q.eq('id', ligacaoId).select('id, negocio_id')
+    : await q.eq('chamada_id', chamadaId).select('id, negocio_id')
 
   if (error) return NextResponse.json({ erro: 'falha ao gravar' }, { status: 500 })
 

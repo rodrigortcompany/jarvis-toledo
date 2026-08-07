@@ -11,7 +11,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, db, exigirPapel } from '@/lib/data'
-import { podeLigar, telefoneParaDiscagem } from '@/domain/ligacao'
+import { podeLigar, telefoneParaDiscagem, traduzirErroCentral } from '@/domain/ligacao'
 import { credenciaisApi4com } from '@/lib/integracoes'
 import type { Perfil } from '@/lib/supabase/server'
 
@@ -97,11 +97,19 @@ export async function ligarParaLead(payload: {
       signal: AbortSignal.timeout(15_000),
     })
 
-    const corpo = (await r.json().catch(() => null)) as { id?: string; message?: string; error?: unknown } | null
+    const corpo = (await r.json().catch(() => null)) as
+      | { id?: string; message?: string; error?: { message?: string; statusCode?: number } }
+      | null
     if (!r.ok || !corpo?.id) {
-      const motivo = typeof corpo?.message === 'string' ? corpo.message : `HTTP ${r.status}`
-      await db().from('toledo_ligacoes').update({ status: 'FALHOU', erro: motivo }).eq('id', lig.id)
-      return { ok: false, erro: `A central recusou a ligação (${motivo}).` }
+      // ⚠️ A MENSAGEM DE VERDADE VEM EM `error.message`, não em `message`.
+      // Antes só se lia `message` e o erro virava "HTTP 422" — sem dizer que o
+      // webphone estava fechado, que é o caso comum (Rodrigo, 07/08/2026).
+      const bruto = corpo?.error?.message ?? corpo?.message ?? null
+      await db()
+        .from('toledo_ligacoes')
+        .update({ status: 'FALHOU', erro: bruto ?? `HTTP ${r.status}` })
+        .eq('id', lig.id)
+      return { ok: false, erro: traduzirErroCentral(bruto, r.status) }
     }
 
     await db().from('toledo_ligacoes').update({ chamada_id: corpo.id }).eq('id', lig.id)

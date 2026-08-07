@@ -20,6 +20,7 @@
 
 import { db } from '@/lib/data'
 import { round2, comprimentoTotal, areaItem } from '@/domain/area'
+import { normalizarTelefone } from '@/domain/crm'
 import type { Perfil } from '@/lib/supabase/server'
 
 interface MedidaJson {
@@ -94,9 +95,57 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
     const comMedida = produtos.filter((p) => medidasDoJson(p.medidas).length > 0)
     if (comMedida.length === 0) return
 
-    // Sem cliente cadastrado não dá para abrir documento — o pedido exige
-    // cliente_id. O negócio continua no funil até virar cliente.
-    if (!neg.cliente_id) return
+    // 🔴 TODO ORÇAMENTO PRECISA DE NÚMERO (Rodrigo, 07/08/2026: "não tem a porra
+    // do número do orçamento no PDF, isso causa confusão depois — quando o lead
+    // falar o número. Todo LEAD / todo ORÇAMENTO precisa ter um número
+    // associado").
+    //
+    // Antes, negócio sem `cliente_id` (contato avulso, que é como quase todo
+    // lead nasce) saía daqui SEM criar documento. Consequência: a vendedora
+    // anexava produto, mandava o PDF, e o papel ia para o cliente sem número
+    // nenhum. Quando ele ligasse citando "o orçamento", não havia o que buscar.
+    //
+    // Agora o contato VIRA CLIENTE na hora de orçar — que é exatamente o que
+    // aconteceu no mundo real: quem recebe proposta com preço deixou de ser um
+    // nome solto na agenda.
+    let clienteId = neg.cliente_id as string | null
+    if (!clienteId) {
+      const nome = String(neg.contato_nome ?? '').trim()
+      // Sem nome não dá para abrir ficha — e o contato mínimo já exige nome,
+      // telefone e cidade na criação do lead, então isto é só a rede.
+      if (!nome) return
+
+      const tel = normalizarTelefone(neg.contato_telefone)
+      // ⚠️ PROCURA ANTES DE CRIAR. O mesmo telefone vira o mesmo cliente:
+      // sem isto, três orçamentos para o mesmo comprador abririam três fichas,
+      // e a carteira, o histórico e o "cliente recorrente" se partiriam em três.
+      if (tel) {
+        const { data: achados } = await db().from('toledo_clientes').select('id, telefones').limit(2000)
+        const igual = ((achados ?? []) as { id: string; telefones: string[] | null }[]).find((c) =>
+          (c.telefones ?? []).some((t) => normalizarTelefone(t) === tel),
+        )
+        if (igual) clienteId = igual.id
+      }
+
+      if (!clienteId) {
+        const { data: novo } = await db()
+          .from('toledo_clientes')
+          .insert({
+            nome,
+            telefones: neg.contato_telefone ? [neg.contato_telefone] : [],
+            cidade: neg.cidade ?? null,
+            vendedor_dono_id: neg.vendedor_id ?? null,
+          })
+          .select('id')
+          .maybeSingle()
+        if (!novo) return
+        clienteId = novo.id as string
+      }
+
+      // Amarra o negócio ao cliente — daqui pra frente ele é "cliente da
+      // carteira", e o funil para de tratá-lo como contato solto.
+      await db().from('toledo_negocios').update({ cliente_id: clienteId }).eq('id', negocioId)
+    }
 
     const valorProdutos = round2(comMedida.reduce((a, p) => a + Number(p.subtotal ?? 0), 0))
 
@@ -112,7 +161,7 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       const { data: novo } = await db()
         .from('toledo_pedidos')
         .insert({
-          cliente_id: neg.cliente_id,
+          cliente_id: clienteId,
           vendedor_id: neg.vendedor_id ?? perfil.user_id,
           origem: 'CRM',
           valor_produtos: valorProdutos,

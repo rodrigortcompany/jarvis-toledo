@@ -6,6 +6,7 @@ import {
   motivoDoFim,
   podeLigar,
   telefoneParaDiscagem,
+  traduzirErroCentral,
 } from './ligacao'
 
 describe('telefone para discagem', () => {
@@ -121,5 +122,34 @@ describe('webhook da central', () => {
   it('evento que não interessa é ignorado', () => {
     expect(aplicarWebhook({ eventType: 'channel-start' })).toBeNull()
     expect(aplicarWebhook({})).toBeNull()
+  })
+})
+
+describe('erro da central traduzido para o que fazer', () => {
+  // 🔴 Descoberto testando a API em 07/08/2026 (Rodrigo: "deu recusa de
+  // Ligação"). O 422 vinha com texto curto em inglês, e a tela mostrava só
+  // "HTTP 422" — mandando procurar defeito no sistema quando bastava abrir o
+  // webphone.
+  it('webphone fechado é o caso comum, e a mensagem diz o que fazer', () => {
+    const r = traduzirErroCentral('user not registered', 422)
+    expect(r).toMatch(/webphone/i)
+    expect(r).not.toMatch(/HTTP/)
+  })
+
+  it('ramal inexistente aponta para o cadastro', () => {
+    expect(traduzirErroCentral('extension not found', 422)).toMatch(/ramal/i)
+  })
+
+  it('token recusado manda para Integrações', () => {
+    expect(traduzirErroCentral(null, 401)).toMatch(/token/i)
+  })
+
+  it('erro desconhecido MOSTRA o texto original em vez de engolir', () => {
+    // É o que permite descobrir o próximo caso sem precisar de log.
+    expect(traduzirErroCentral('some new failure', 422)).toContain('some new failure')
+  })
+
+  it('sem mensagem nenhuma ainda diz alguma coisa', () => {
+    expect(traduzirErroCentral(null, 500)).toMatch(/recusou/i)
   })
 })
