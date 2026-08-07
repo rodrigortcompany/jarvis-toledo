@@ -43,6 +43,14 @@ const COR: Record<Situacao, string> = {
   ERRO: 'bg-red-500',
 }
 
+/** Com quem se está falando — para a barra saber o que mostrar em qualquer tela. */
+export interface DestinoLigacao {
+  nome: string | null
+  telefone: string | null
+  /** Para o link "voltar ao lead" enquanto a conversa acontece. */
+  negocioId: string | null
+}
+
 export interface EstadoDiscador {
   situacao: Situacao
   detalhe: string | null
@@ -50,6 +58,8 @@ export interface EstadoDiscador {
   mudo: boolean
   desligar: () => void
   alternarMudo: () => void
+  /** O botão Ligar avisa quem está chamando — a barra vive fora da página. */
+  definirDestino: (d: DestinoLigacao) => void
 }
 
 const Ctx = createContext<EstadoDiscador | null>(null)
@@ -70,6 +80,9 @@ export function DiscadorProvider({ children }: { children: React.ReactNode }) {
   const [situacao, setSituacao] = useState<Situacao>('PARADO')
   const [detalhe, setDetalhe] = useState<string | null>(null)
   const [mudo, setMudo] = useState(false)
+  const [destino, setDestino] = useState<DestinoLigacao | null>(null)
+  // Segundos desde que a conversa começou. Zera ao desligar.
+  const [segundos, setSegundos] = useState(0)
   const uaRef = useRef<unknown>(null)
   const sessaoRef = useRef<unknown>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -79,6 +92,18 @@ export function DiscadorProvider({ children }: { children: React.ReactNode }) {
     try { s?.terminate?.() } catch { /* já encerrada */ }
     sessaoRef.current = null
   }, [])
+
+  // ⚠️ O cronômetro conta a partir de EM_CHAMADA, não do clique: o tempo que a
+  // central leva tocando não é conversa, e cobrar/contar aquilo como ligação
+  // faria toda chamada parecer mais longa do que foi.
+  useEffect(() => {
+    if (situacao !== 'EM_CHAMADA') {
+      setSegundos(0)
+      return
+    }
+    const t = setInterval(() => setSegundos((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [situacao])
 
   useEffect(() => {
     let vivo = true
@@ -181,12 +206,94 @@ export function DiscadorProvider({ children }: { children: React.ReactNode }) {
   const emChamada = situacao === 'EM_CHAMADA' || situacao === 'TOCANDO'
 
   return (
-    <Ctx.Provider value={{ situacao, detalhe, emChamada, mudo, desligar, alternarMudo }}>
+    <Ctx.Provider value={{ situacao, detalhe, emChamada, mudo, desligar, alternarMudo, definirDestino: setDestino }}>
       {/* O áudio remoto vive aqui, no provider: preso a um botão, sumiria da
           árvore quando a pessoa navegasse e a chamada emudeceria no meio. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={audioRef} autoPlay />
       {children}
+
+      {/* BARRA DA LIGAÇÃO EM CURSO — segue a pessoa por todas as telas.
+          Rodrigo (07/08/2026): "quando vou para outra TELA, a ligação continua
+          (deve ficar assim), mas o atendente não vê que está na ligação".
+
+          ⚠️ Só existe DURANTE a chamada. Uma barra permanente vira moldura que
+          o olho aprende a ignorar; esta aparece justamente quando há algo
+          acontecendo, e some sozinha ao desligar. */}
+      {emChamada && <BarraEmLigacao destino={destino} segundos={segundos} tocando={situacao === 'TOCANDO'} mudo={mudo} onMudo={alternarMudo} onDesligar={desligar} />}
     </Ctx.Provider>
+  )
+}
+
+/** `93` → `1:33`. Relógio curto: na barra cada caractere disputa espaço. */
+function relogio(seg: number): string {
+  const m = Math.floor(seg / 60)
+  const s = seg % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function BarraEmLigacao({
+  destino,
+  segundos,
+  tocando,
+  mudo,
+  onMudo,
+  onDesligar,
+}: {
+  destino: DestinoLigacao | null
+  segundos: number
+  tocando: boolean
+  mudo: boolean
+  onMudo: () => void
+  onDesligar: () => void
+}) {
+  return (
+    <div className="fixed inset-x-0 top-0 z-[60] flex justify-center px-3 pt-3">
+      <div className="flex w-full max-w-2xl items-center gap-3 rounded-xl border border-verde/40 bg-verde-escuro px-4 py-2.5 text-white shadow-xl">
+        <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/70" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold leading-tight">
+            {tocando ? 'Chamando' : 'Em ligação'}
+            {destino?.nome ? ` · ${destino.nome}` : ''}
+          </p>
+          <p className="truncate text-[11px] text-white/70">
+            {destino?.telefone ?? ''}
+            {!tocando && ` · ${relogio(segundos)}`}
+          </p>
+        </div>
+
+        {/* Voltar ao lead: quem atendeu e navegou precisa registrar o que
+            combinou, e caçar o card no meio da conversa custa a conversa. */}
+        {destino?.negocioId && (
+          <a
+            href={`/painel/crm/${destino.negocioId}`}
+            className="hidden shrink-0 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold transition hover:bg-white/25 sm:inline-block"
+          >
+            Abrir o lead
+          </a>
+        )}
+
+        <button
+          type="button"
+          onClick={onMudo}
+          className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+            mudo ? 'bg-amber-400 text-amber-950' : 'bg-white/15 hover:bg-white/25'
+          }`}
+        >
+          {mudo ? 'Mudo' : 'Mutar'}
+        </button>
+        <button
+          type="button"
+          onClick={onDesligar}
+          className="shrink-0 rounded-lg bg-red-600 px-3 py-1 text-[11px] font-bold transition hover:bg-red-700"
+        >
+          Desligar
+        </button>
+      </div>
+    </div>
   )
 }

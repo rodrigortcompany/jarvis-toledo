@@ -220,6 +220,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
               clienteId={neg.cliente_id}
               telefone={neg.cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
               ramal={ramal}
+                contato={nome}
               destaque
             />
             <Link
@@ -274,6 +275,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
                 clienteId={neg.cliente_id}
                 telefone={neg.cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
                 ramal={ramal}
+                contato={nome}
                 compacto
               />
             </span>

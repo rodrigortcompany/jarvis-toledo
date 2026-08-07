@@ -336,6 +336,7 @@ export async function DetalheDocumento({
                 clienteId={null}
                 telefone={cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
                 ramal={ramal}
+                contato={cliente?.nome ?? neg?.contato_nome ?? null}
                 destaque
               />
             )}
@@ -425,6 +426,7 @@ export async function DetalheDocumento({
                   clienteId={null}
                   telefone={cliente?.telefones?.[0] ?? neg?.contato_telefone ?? null}
                   ramal={ramal}
+                contato={cliente?.nome ?? neg?.contato_nome ?? null}
                   compacto
                 />
               </dd>

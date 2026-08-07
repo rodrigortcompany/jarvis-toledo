@@ -68,6 +68,7 @@ export function BotaoLigar({
   clienteId,
   telefone,
   ramal,
+  contato = null,
   compacto = false,
   destaque = false,
 }: {
@@ -75,6 +76,8 @@ export function BotaoLigar({
   clienteId: string | null
   telefone: string | null
   ramal: string | null
+  /** Nome de quem está sendo chamado — a barra da ligação mostra em toda tela. */
+  contato?: string | null
   /** Só o ícone — para caber ao lado de um número numa lista de dados. */
   compacto?: boolean
   /** Do tamanho dos outros botões do cabeçalho (Imprimir, PDF). */
@@ -105,6 +108,9 @@ export function BotaoLigar({
             : 'Telefone sem DDD válido para discagem'
 
   function ligar() {
+    // Avisa a barra ANTES de discar: ela aparece assim que a central chama, e
+    // sem isto mostraria "Em ligação" sem dizer com quem.
+    discador?.definirDestino({ nome: contato, telefone, negocioId })
     iniciar(async () => {
       const r = await ligarParaLead({ negocio_id: negocioId, cliente_id: clienteId, telefone: telefone ?? '' })
       if (r.ok) {
