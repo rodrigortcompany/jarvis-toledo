@@ -84,7 +84,10 @@ export function motivoDoFim(hangupCause: string | null | undefined, duracaoSeg: 
       return 'Recusada'
     case 'UNALLOCATED_NUMBER':
     case 'INVALID_NUMBER_FORMAT':
-      return 'Número inexistente'
+    case 'NUMBER_CHANGED':
+      // Visto em produção 07/08/2026: a operadora devolve NUMBER_CHANGED
+      // quando o número não existe mais na base dela.
+      return 'Número inexistente ou mudou'
     case 'NORMAL_TEMPORARY_FAILURE':
     case 'NETWORK_OUT_OF_ORDER':
       return 'Falha na linha'
