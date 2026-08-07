@@ -327,6 +327,18 @@ export async function DetalheDocumento({
             <Link href={hrefVoltar(pedido.liberado_em, sp.de)} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
               ← Voltar {sp.de === 'funil' ? 'ao funil' : ''}
             </Link>
+            {/* LIGAR no topo, junto de Imprimir e PDF (Rodrigo, 07/08/2026:
+                "poderia ter um botão de ligar além daí, no topo lá em cima").
+                A vendedora abre o orçamento e liga — sem rolar até o rodapé. */}
+            {neg && (
+              <BotaoLigar
+                negocioId={neg.id}
+                clienteId={null}
+                telefone={cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
+                ramal={ramal}
+                destaque
+              />
+            )}
             {/* IMPRIMIR ORÇAMENTO — o documento do CLIENTE (com preço e o
                 desenho do perfil). Só existia na tela do funil; quem abre o
                 documento também precisa dele. Depende do negócio ligado porque

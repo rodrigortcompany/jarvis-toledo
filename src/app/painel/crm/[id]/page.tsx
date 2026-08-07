@@ -213,6 +213,15 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           // O de produção só aparece quando existe pedido — antes disso não há o
           // que produzir, e um botão que abre 404 é pior que botão nenhum.
           <>
+            {/* LIGAR primeiro: no lead, telefonar é a ação mais frequente —
+                imprimir vem depois de ter o que imprimir (Rodrigo, 07/08/2026). */}
+            <BotaoLigar
+              negocioId={neg.id}
+              clienteId={neg.cliente_id}
+              telefone={neg.cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
+              ramal={ramal}
+              destaque
+            />
             <Link
               href={`/orcamento/${neg.id}`}
               target="_blank"

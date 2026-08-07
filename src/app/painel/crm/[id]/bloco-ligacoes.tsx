@@ -68,6 +68,7 @@ export function BotaoLigar({
   telefone,
   ramal,
   compacto = false,
+  destaque = false,
 }: {
   negocioId: string | null
   clienteId: string | null
@@ -75,6 +76,8 @@ export function BotaoLigar({
   ramal: string | null
   /** Só o ícone — para caber ao lado de um número numa lista de dados. */
   compacto?: boolean
+  /** Do tamanho dos outros botões do cabeçalho (Imprimir, PDF). */
+  destaque?: boolean
 }) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
@@ -113,11 +116,15 @@ export function BotaoLigar({
         // a marca some junto, que é o certo: ali não há integração para usar.
         className={
           compacto
-            ? 'ml-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border border-gray-200 bg-white align-middle shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-50 disabled:opacity-40 disabled:grayscale'
-            : 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale'
+            ? 'ml-2 inline-flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 bg-white align-middle shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-50 disabled:opacity-40 disabled:grayscale'
+            : destaque
+              ? // Mesma altura dos irmãos do cabeçalho (Imprimir, PDF), senão a
+                // linha de botões fica desalinhada.
+                'inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale'
+              : 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale'
         }
       >
-        <IconeApi4com className={compacto ? 'h-4 w-4' : 'h-4 w-4'} />
+        <IconeApi4com className={compacto ? 'h-4.5 w-4.5' : destaque ? 'h-5 w-5' : 'h-5 w-5'} />
         {!compacto && (pendente ? 'Chamando…' : 'Ligar')}
       </button>
     </>
@@ -174,7 +181,7 @@ export function BlocoLigacoes({
           }
           className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
         >
-          <IconeApi4com className="h-4 w-4" />
+          <IconeApi4com className="h-5 w-5" />
           {pendente ? 'Chamando…' : 'Ligar'}
         </button>
       </div>
