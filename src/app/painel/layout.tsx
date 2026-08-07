@@ -5,7 +5,7 @@ import LuisWidget from '@/components/luis-widget'
 import { Sidebar } from './sidebar'
 import Avisos from './avisos'
 import { SETORES, telaDaRota } from './nav'
-import { Discador } from '@/components/discador'
+import { DiscadorProvider } from '@/components/discador'
 
 // Quem enxerga o Luís (ADENDO A5): chão de fábrica + comercial + admin.
 const LUIS_PAPEIS: Papel[] = ['admin', 'pcp', 'producao', 'logistica', 'vendedor', 'financeiro']
@@ -42,16 +42,17 @@ export default async function PainelLayout({ children }: { children: React.React
   })).filter((s) => s.itens.length > 0)
 
   return (
-    <div className="flex min-h-screen bg-gray-50/60">
-      <Sidebar setores={setores} nome={perfil.nome} papel={perfil.cargo_nome ?? perfil.papel} />
-      <Avisos perfil={perfil} />
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-6 pt-16 lg:px-8 lg:pt-6">{children}</main>
-      {/* DISCADOR — no layout, não na página do lead: navegar entre telas
-          desmontaria o componente e derrubaria o registro SIP no meio da
-          conversa (Rodrigo, 07/08/2026: "quero dentro da própria tela do
-          Toledo OS"). Some sozinho para quem não tem ramal. */}
-      <Discador />
-      {LUIS_PAPEIS.includes(perfil.papel) && <LuisWidget nome={perfil.nome.split(' ')[0]} />}
-    </div>
+    // DISCADOR no topo da árvore: o registro SIP e o áudio da chamada precisam
+    // sobreviver à navegação entre telas. Preso a uma página, cairia no meio da
+    // conversa toda vez que alguém clicasse num link.
+    <DiscadorProvider>
+      <div className="flex min-h-screen bg-gray-50/60">
+        <Sidebar setores={setores} nome={perfil.nome} papel={perfil.cargo_nome ?? perfil.papel} />
+        <Avisos perfil={perfil} />
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-6 pt-16 lg:px-8 lg:pt-6">{children}</main>
+
+        {LUIS_PAPEIS.includes(perfil.papel) && <LuisWidget nome={perfil.nome.split(' ')[0]} />}
+      </div>
+    </DiscadorProvider>
   )
 }

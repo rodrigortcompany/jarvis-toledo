@@ -15,6 +15,7 @@ import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui'
 import { Aviso, type MensagemAviso } from '@/components/aviso'
 import { ligarParaLead } from '@/app/painel/crm/ligacoes'
+import { useDiscador } from '@/components/discador'
 import { duracaoPorExtenso, motivoDoFim, podeLigar, ROTULO_STATUS, type StatusLigacao } from '@/domain/ligacao'
 
 export interface LigacaoView {
@@ -82,13 +83,26 @@ export function BotaoLigar({
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<MensagemAviso | null>(null)
-  const habilitado = podeLigar(telefone, ramal)
+  // O ESTADO DO DISCADOR VIVE NO BOTÃO (Rodrigo, 07/08/2026: "precisa ficar
+  // junto com botão de cima"). Antes era uma caixinha no canto da tela, e o
+  // estado do telefone só importa no instante em que se vai telefonar.
+  const discador = useDiscador()
+  const emChamada = discador?.emChamada ?? false
+  const conectando = discador?.situacao === 'CONECTANDO'
+  const discadorPronto = discador?.situacao === 'PRONTO' || emChamada
+  const habilitado = podeLigar(telefone, ramal) && discadorPronto && !emChamada
 
-  const motivo = habilitado
-    ? 'Ligar pelo seu ramal — a central chama você primeiro'
-    : !String(ramal ?? '').trim()
-      ? 'Seu ramal não está cadastrado — peça ao Kaique'
-      : 'Telefone sem DDD válido para discagem'
+  const motivo = emChamada
+    ? 'Você está em ligação'
+    : conectando
+      ? 'Conectando o discador…'
+      : !discadorPronto
+        ? 'Discador fora do ar — recarregue a página'
+        : podeLigar(telefone, ramal)
+          ? 'Ligar pelo seu ramal — a central chama você primeiro'
+          : !String(ramal ?? '').trim()
+            ? 'Seu ramal não está cadastrado — peça ao Kaique'
+            : 'Telefone sem DDD válido para discagem'
 
   function ligar() {
     iniciar(async () => {
@@ -100,6 +114,31 @@ export function BotaoLigar({
         setMsg({ ok: false, texto: r.erro })
       }
     })
+  }
+
+  // EM LIGAÇÃO O BOTÃO VIRA DESLIGAR. É a única ação que faz sentido ali, e
+  // procurá-la em outro canto da tela com o cliente na linha é o pior momento
+  // possível para caçar botão.
+  if (emChamada) {
+    return (
+      <button
+        type="button"
+        onClick={() => discador?.desligar()}
+        title="Encerrar a ligação"
+        className={
+          compacto
+            ? 'ml-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-red-600 align-middle text-white shadow-sm transition hover:bg-red-700'
+            : destaque
+              ? 'inline-flex items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-red-700'
+              : 'inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-700'
+        }
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className={compacto ? 'h-3.5 w-3.5' : 'h-4 w-4'}>
+          <path d="M3 9a16 16 0 0 1 18 0v3.5l-4-1V9a11 11 0 0 0-10 0v2.5l-4 1z" />
+        </svg>
+        {!compacto && 'Desligar'}
+      </button>
+    )
   }
 
   return (
@@ -125,7 +164,7 @@ export function BotaoLigar({
         }
       >
         <IconeApi4com className={compacto ? 'h-4.5 w-4.5' : destaque ? 'h-5 w-5' : 'h-5 w-5'} />
-        {!compacto && (pendente ? 'Chamando…' : 'Ligar')}
+        {!compacto && (pendente ? 'Chamando…' : conectando ? 'Conectando…' : 'Ligar')}
       </button>
     </>
   )

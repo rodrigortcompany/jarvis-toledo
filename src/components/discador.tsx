@@ -18,7 +18,7 @@
 // ⚠️ Fica no layout do painel, não na página do lead: navegar entre telas
 // desmontaria o componente e derrubaria o registro no meio da conversa.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { minhasCredenciaisSip, type CredenciaisSip } from '@/app/painel/crm/credenciais-sip'
 
 type Situacao = 'PARADO' | 'CONECTANDO' | 'PRONTO' | 'TOCANDO' | 'EM_CHAMADA' | 'SEM_RAMAL' | 'ERRO'
@@ -43,7 +43,30 @@ const COR: Record<Situacao, string> = {
   ERRO: 'bg-red-500',
 }
 
-export function Discador() {
+export interface EstadoDiscador {
+  situacao: Situacao
+  detalhe: string | null
+  emChamada: boolean
+  mudo: boolean
+  desligar: () => void
+  alternarMudo: () => void
+}
+
+const Ctx = createContext<EstadoDiscador | null>(null)
+
+/**
+ * Estado do discador para quem precisar — hoje, o botão Ligar.
+ *
+ * ⚠️ CONTEXTO, e não uma caixinha própria na tela. Rodrigo (07/08/2026): "esse
+ * pronto pra ligar aqui tá zuado, precisa ficar junto com botão de cima". Dois
+ * lugares dizendo a mesma coisa é ruído: o estado do telefone só importa no
+ * instante em que se vai usar o telefone, e é ali que ele deve estar.
+ */
+export function useDiscador(): EstadoDiscador | null {
+  return useContext(Ctx)
+}
+
+export function DiscadorProvider({ children }: { children: React.ReactNode }) {
   const [situacao, setSituacao] = useState<Situacao>('PARADO')
   const [detalhe, setDetalhe] = useState<string | null>(null)
   const [mudo, setMudo] = useState(false)
@@ -155,49 +178,15 @@ export function Discador() {
     setMudo(!mudo)
   }
 
-  // Sem ramal não há discador — e o botão de ligar já explica isso na tela do
-  // lead. Ocupar espaço fixo com "você não tem telefone" seria ruído diário.
-  if (situacao === 'SEM_RAMAL') return null
-
   const emChamada = situacao === 'EM_CHAMADA' || situacao === 'TOCANDO'
 
   return (
-    <>
+    <Ctx.Provider value={{ situacao, detalhe, emChamada, mudo, desligar, alternarMudo }}>
+      {/* O áudio remoto vive aqui, no provider: preso a um botão, sumiria da
+          árvore quando a pessoa navegasse e a chamada emudeceria no meio. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={audioRef} autoPlay />
-      <div
-        className={`fixed bottom-4 left-4 z-50 flex items-center gap-2.5 rounded-xl border bg-white px-3 py-2 shadow-lg transition ${
-          emChamada ? 'border-verde' : 'border-gray-200'
-        }`}
-      >
-        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${COR[situacao]}`} aria-hidden />
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-grafite">{ROTULO[situacao]}</p>
-          {detalhe && situacao === 'ERRO' && <p className="truncate text-[10px] text-gray-400">{detalhe}</p>}
-          {situacao === 'PRONTO' && <p className="text-[10px] text-gray-400">discador no navegador</p>}
-        </div>
-
-        {emChamada && (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={alternarMudo}
-              className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                mudo ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              {mudo ? 'Mudo' : 'Mutar'}
-            </button>
-            <button
-              type="button"
-              onClick={desligar}
-              className="rounded-lg bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-red-700"
-            >
-              Desligar
-            </button>
-          </div>
-        )}
-      </div>
-    </>
+      {children}
+    </Ctx.Provider>
   )
 }
