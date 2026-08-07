@@ -149,6 +149,38 @@ describe('⚠️ o que muda ao virar a chave — os números que o Kaique precis
   })
 })
 
+describe('pintura é insumo e leva margem', () => {
+  /**
+   * DECISÃO (Rodrigo, 07/08/2026): "faz tudo com insumos + margem de cada coisa".
+   *
+   * Antes o valor da cor era colado no preço já pronto — R$ 12 de tinta viravam
+   * R$ 12 no orçamento. Agora ele entra na COMPOSIÇÃO e recebe o mesmo markup do
+   * aço, como na calculadora do Kaique.
+   *
+   * TELHA SIMPLES Natural 0,40 pintada dos dois lados (Amarelo 17 em cima,
+   * Branco 12 embaixo) + R$ 12 de limpeza: custo 22,96 + 41,00 = 63,96.
+   */
+  const SIMPLES_PINTADA: CustoComposicao = { itens: [], totalLiquido: 63.96, totalBruto: 71.53 }
+
+  it('a tinta entra no markup, não depois dele', () => {
+    expect(precosNaFaixa(SIMPLES_PINTADA, M, 'ACIMA_100').comPapel).toBe(95.94)
+  })
+
+  it('e isso é R$ 20,50/m a mais do que somar a tinta no fim', () => {
+    const soAco: CustoComposicao = { itens: [], totalLiquido: 22.96, totalBruto: 30.53 }
+    const comMargemNaTinta = precosNaFaixa(SIMPLES_PINTADA, M, 'ACIMA_100').comPapel
+    const tintaColadaNoFim = precosNaFaixa(soAco, M, 'ACIMA_100').comPapel + 41
+    expect(tintaColadaNoFim).toBe(75.44)
+    expect(comMargemNaTinta - tintaColadaNoFim).toBeCloseTo(20.5, 2)
+  })
+
+  it('o mínimo sobe junto — tinta não vira brecha para furar o piso', () => {
+    const p = precoCalculado(SIMPLES_PINTADA, M, 150, 'COM_NF')
+    const semTinta = precoCalculado({ itens: [], totalLiquido: 22.96, totalBruto: 30.53 }, M, 150, 'COM_NF')
+    expect(p.piso as number).toBeGreaterThan(semTinta.piso as number)
+  })
+})
+
 describe('a chave da origem do preço', () => {
   it('o padrão é a matriz — virar a chave é ato consciente', () => {
     expect(origemDe(null)).toBe('MATRIZ')

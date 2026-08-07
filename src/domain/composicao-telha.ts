@@ -44,13 +44,17 @@ export interface TipoTelha {
 }
 
 /**
- * ⚠️ TELHA TERMOPIR (84 linhas na matriz) NÃO está aqui de propósito.
+ * ⚠️ TELHA TERMOPIR não está aqui porque a Toledo PAROU DE FAZER.
  *
- * A calculadora do Kaique não trouxe o PIR — nem o custo, nem os impostos, nem o
- * frete. Cadastrar o tipo sem o insumo faria a tela oferecer um produto que
- * calcula preço ZERO, que é exatamente como a trava do mínimo ficou muda em
- * julho. Enquanto o insumo PIR não vier com os dados fiscais, TERMOPIR continua
- * saindo pela matriz antiga. Constitution Art. IV — não inventar dado.
+ * "eles nao fazem mais PIR por enquanto" (Rodrigo, 07/08/2026). As 84 linhas
+ * saíram da venda na migration 048 — desativadas, não apagadas, porque "por
+ * enquanto" quer dizer que volta.
+ *
+ * Quando voltar, são dois passos: cadastrar o insumo PIR com os dados fiscais
+ * (custo, ICMS, IPI, PIS/COFINS, frete) e acrescentar o tipo aqui com
+ * `isolante: 'ISOLANTE_PIR'`. Sem o insumo, o tipo calcularia preço ZERO — e
+ * zero passa em toda validação, que foi como a trava do mínimo ficou muda uma
+ * semana em julho. Constitution Art. IV: não inventar imposto para fechar conta.
  */
 export const TIPOS_TELHA: TipoTelha[] = [
   {

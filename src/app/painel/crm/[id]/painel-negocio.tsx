@@ -1272,6 +1272,14 @@ function FormProduto({
   // em vez de somar pela metade. Sem este fallback, virar a chave tiraria 84
   // produtos da venda de uma vez.
   const usaInsumos = motor.origem === 'INSUMOS'
+
+  // ⚠️ CHAPA ÚNICA NÃO TEM FACE INFERIOR — e o que não aparece não pode cobrar.
+  // Ao esconder o campo, o valor escolhido antes ficava no state e seguia
+  // somando R$ 12/m em silêncio: a tela mostrava "+R$ 24,00/m" com uma face só
+  // à vista. Resolvido AQUI, antes da composição, porque agora a pintura entra
+  // nela — e uma face fantasma viraria margem em cima de tinta que não existe.
+  const eletroInfEfetivo = temFaceInferior ? eletroInf : ''
+
   const composicao = usaInsumos
     ? composicaoDaTelha(
         {
@@ -1282,6 +1290,13 @@ function FormProduto({
           cor_unica: corInternaEfetiva ?? corExternaEfetiva,
           cor_interna: corInternaEfetiva,
           cor_externa: corExternaEfetiva,
+          // DECISÃO (Rodrigo, 07/08/2026): "faz tudo com insumos + margem de
+          // cada coisa". A pintura deixou de ser um valor colado no fim do
+          // preço e virou item da composição, como na calculadora do Kaique —
+          // logo recebe o mesmo markup do resto. O adicional de limpeza das
+          // duas faces entra junto, pela mesma regra.
+          pintura_superior: eletroSup || null,
+          pintura_inferior: eletroInfEfetivo || null,
         },
         { insumos: motor.insumos, pinturas: motor.pinturas, adicionalLimpeza: motor.margens.adicional_limpeza },
       )
@@ -1301,37 +1316,26 @@ function FormProduto({
   // esquema do metro da telha)". Some ao cheio E ao piso: tinta não é margem
   // de negociação, então não pode virar brecha pra furar o mínimo.
   const precoEletroSup = eletrostaticas.find((c) => c.nome === eletroSup)?.preco_m2 ?? null
-  // ⚠️ CHAPA ÚNICA NÃO TEM FACE INFERIOR — e o que não aparece não pode cobrar.
-  // Ao esconder o campo, o valor escolhido antes ficava no state e seguia
-  // somando R$ 12/m em silêncio: a tela mostrava "+R$ 24,00/m" com uma face só
-  // à vista. Zerar aqui garante que preço, resumo e payload contem a mesma
-  // história.
-  const eletroInfEfetivo = temFaceInferior ? eletroInf : ''
   const precoEletroInf = eletrostaticas.find((c) => c.nome === eletroInfEfetivo)?.preco_m2 ?? null
-  // ADICIONAL DE LIMPEZA — pintar os DOIS lados de uma Simples exige desengraxar
-  // e virar a chapa entre as demãos. É mão de obra, por isso valor fixo por
-  // metro e não por face. Só entra com o preço vindo dos insumos: é regra da
-  // calculadora do Kaique, e cobrá-la junto com a tabela antiga seria mudar o
-  // preço de quem já compra assim sem ninguém ter decidido isso.
-  const limpezaDuasFaces =
-    usaInsumos && tipoEfetivo === 'TELHA SIMPLES' && !!eletroSup && !!eletroInfEfetivo
-      ? motor.margens.adicional_limpeza
-      : 0
 
-  // ⚠️ A PINTURA CONTINUA SOMANDO DEPOIS DO PREÇO, SEM MARKUP.
+  // ⚠️ NÃO SOMAR A PINTURA DUAS VEZES.
   //
-  // Na calculadora do Kaique o valor da cor entra na COMPOSIÇÃO e leva markup
-  // junto (R$ 12 viram R$ 18 na faixa cheia). Aqui ele soma direto ao preço,
-  // conforme decisão do Rodrigo em 29/07/2026 ("por face, somando ao preço") —
-  // e a tabela de cores está gravada em `preco_adicional_m2`, campo de PREÇO,
-  // não de custo.
-  //
-  // As duas leituras são defensáveis e a diferença é de R$ 6 por metro por face.
-  // Mantido o comportamento que está no ar: mudar preço de pintura no mesmo
-  // deploy que muda preço de telha esconderia uma coisa dentro da outra. Ver a
-  // pendência anotada para o Kaique confirmar.
-  const adicionalEletro = adicionalEletrostaticoPorMetro(precoEletroSup, precoEletroInf) + limpezaDuasFaces
+  // Com o preço vindo dos insumos ela JÁ ESTÁ no custo que virou preço, com
+  // margem — somar de novo aqui cobraria a tinta em dobro, e o número ainda
+  // pareceria plausível na tela. Este caminho serve só a produto que caiu de
+  // volta na tabela da planilha, onde a pintura nunca entrou na composição.
+  const pinturaJaNoPreco = composicao?.ok === true
+  const adicionalEletro = pinturaJaNoPreco ? 0 : adicionalEletrostaticoPorMetro(precoEletroSup, precoEletroInf)
   const precoTabelaComTinta = precoTabela ? precoComPintura(precoTabela, adicionalEletro) : null
+
+  // Quanto de tinta está embutido no preço — só para a tela mostrar o "+R$ X/m".
+  // Sai da COMPOSIÇÃO, e não de uma segunda soma, para não haver duas contas da
+  // mesma coisa vivendo em paralelo.
+  const tintaNoResumo = pinturaJaNoPreco
+    ? composicao!.custo.itens
+        .filter((i) => i.codigo === 'PINTURA' || i.codigo === 'LIMPEZA')
+        .reduce((soma, i) => soma + i.liquido, 0)
+    : adicionalEletro
 
   const precoBase = precoTabelaComTinta ? precoTabelaComTinta.cheio : precoNum != null && Number.isFinite(precoNum) ? precoNum : null
   const descPct = Number.isFinite(descNum) ? descNum : 0
@@ -1663,9 +1667,12 @@ function FormProduto({
                 </label>
               )}
             </div>
-            {adicionalEletro > 0 && (
+            {tintaNoResumo > 0 && (
               <div className="mt-2 space-y-0.5 text-xs font-semibold text-verde-escuro">
-                <p>+ {reais(adicionalEletro)}/m de pintura</p>
+                <p>
+                  + {reais(tintaNoResumo)}/m de pintura
+                  {pinturaJaNoPreco && <span className="font-normal text-gray-400"> (já com margem, no preço)</span>}
+                </p>
                 {linhasEletrostatica(eletroSup || null, eletroInfEfetivo || null).map((l) => (
                   <p key={l}>{l}</p>
                 ))}
@@ -1768,7 +1775,7 @@ function FormProduto({
           A faixa em uso é destacada. Serve para a vendedora ver, na hora, que
           faltam poucos metros para o cliente cair na faixa melhor — é
           argumento de venda que só existe se estiver na tela. */}
-      {baseDaTabela && (
+      {(baseDaTabela || composicao?.ok === true) && (
         <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">
             Tabela de preço por metragem · {ROTULO_TABELA[tabela]} · você está em {NUM_BR.format(m2)} m
@@ -1776,10 +1783,20 @@ function FormProduto({
           <div className="grid grid-cols-3 gap-2 text-center">
             {(['ABAIXO_50', 'ACIMA_50', 'ACIMA_100'] as const).map((f) => {
               const rotulo = f === 'ABAIXO_50' ? 'até 50 m' : f === 'ACIMA_50' ? '50 a 100 m' : 'acima de 100 m'
-              const cheioF = precoComPintura(
-                { faixa: f, cheio: precoNaFaixa(baseDaTabela.preco_cheio_base, f), piso: baseDaTabela.preco_piso_base != null ? precoNaFaixa(baseDaTabela.preco_piso_base, f) : null, descontoMaximoPct: null },
-                adicionalEletro,
-              )
+              // ⚠️ AS TRÊS FAIXAS TÊM QUE SAIR DA MESMA ORIGEM DO PREÇO PRATICADO.
+              //
+              // Este bloco calculava sempre pela matriz. Com o preço vindo dos
+              // insumos, a faixa destacada mostraria um valor e o campo de preço
+              // logo acima mostraria outro — duas contas para o mesmo produto na
+              // mesma tela, que é o jeito mais rápido de a vendedora perder a
+              // confiança no número (e de negociar em cima do errado).
+              const cheioF =
+                composicao?.ok === true
+                  ? precoCalculado(composicao.custo, motor.margens, f === 'ABAIXO_50' ? 1 : f === 'ACIMA_50' ? 50 : 100, tabela)
+                  : precoComPintura(
+                      { faixa: f, cheio: precoNaFaixa(baseDaTabela!.preco_cheio_base, f), piso: baseDaTabela!.preco_piso_base != null ? precoNaFaixa(baseDaTabela!.preco_piso_base, f) : null, descontoMaximoPct: null },
+                      adicionalEletro,
+                    )
               const atual = precoTabela?.faixa === f
               return (
                 <div
