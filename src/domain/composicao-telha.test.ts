@@ -1,0 +1,306 @@
+import { describe, it, expect } from 'vitest'
+import {
+  CHAVE_EPS_TRAPEZOIDAL_TM100,
+  chaveDaEspessuraNominal,
+  chaveIsolanteEfetiva,
+  cobraAdicionalLimpeza,
+  composicaoDaTelha,
+  facesPintaveisDoTipo,
+  maquinasDoTipo,
+  nomeDoProduto,
+  rotuloFace,
+  tipoPorId,
+  TIPOS_TELHA,
+  type ContextoComposicao,
+  type InsumoCadastrado,
+} from './composicao-telha'
+
+// Insumos exatamente como na calculadora do Kaique (07/08/2026).
+const bob = (nome: string, custo_bruto: number, icms: number, frete: number, peso: number, natural: boolean): InsumoCadastrado => ({
+  grupo: 'BOBINA', nome, chave: nome, codigo: `BOB-${nome}`, natural,
+  custo_bruto, icms_pct: icms, ipi_pct: 3.25, pis_cofins_pct: 9.25,
+  frete, unidade: 'kg', peso_kg_por_metro: peso,
+})
+
+const INSUMOS: InsumoCadastrado[] = [
+  bob('Natural 0,40', 8.1, 18, 0, 3.65, true),
+  bob('Natural 0,50', 7.1, 4, 0.3, 4.5, true),
+  bob('Natural 0,65', 8.5, 4, 0, 5.2, true),
+  bob('Branco', 7.5, 4, 0.33, 3.65, false),
+  bob('Grafite', 8.52, 4, 0.33, 3.65, false),
+  {
+    grupo: 'COLA', nome: 'Cola Flexx', chave: 'flexx', codigo: 'COL-FLEXX',
+    custo_bruto: 23.3, icms_pct: 12, ipi_pct: 3.25, pis_cofins_pct: 9.25,
+    frete: 0, unidade: 'kg', peso_kg_por_metro: 0.15,
+  },
+  {
+    grupo: 'ISOLANTE', nome: '28 mm', chave: '28', codigo: 'EPS-28',
+    custo_bruto: 8.73, icms_pct: 18, ipi_pct: 3.25, pis_cofins_pct: 9.25, frete: 0, unidade: 'pc',
+  },
+  {
+    grupo: 'ISOLANTE', nome: '48 mm', chave: '48', codigo: 'EPS-48',
+    custo_bruto: 14.4, icms_pct: 18, ipi_pct: 3.25, pis_cofins_pct: 9.25, frete: 0, unidade: 'pc',
+  },
+  {
+    grupo: 'ISOLANTE', nome: '28 mm (trapezoidal TM100)', chave: '28T100', codigo: 'EPS-28-T100',
+    custo_bruto: 11.21, icms_pct: 18, ipi_pct: 3.25, pis_cofins_pct: 9.25, frete: 0, unidade: 'pc',
+  },
+  {
+    grupo: 'ISOLANTE_FORRO', nome: '28 mm', chave: '28', codigo: 'EPS-FOR-28',
+    custo_bruto: 15.9, icms_pct: 18, ipi_pct: 3.25, pis_cofins_pct: 9.25, frete: 0, unidade: 'pc',
+  },
+]
+
+const CTX: ContextoComposicao = {
+  insumos: INSUMOS,
+  pinturas: [
+    { nome: 'Amarelo', valor: 17 },
+    { nome: 'Branco', valor: 12 },
+    { nome: 'Preto', valor: 13 },
+  ],
+  adicionalLimpeza: 12,
+}
+
+const NATURAIS = new Set(['Natural 0,40', 'Natural 0,50', 'Natural 0,65'])
+const ehNatural = (c: string | null | undefined) => NATURAIS.has(String(c ?? ''))
+
+const ok = (r: ReturnType<typeof composicaoDaTelha>) => {
+  if (!r.ok) throw new Error(`composição falhou: ${r.faltando.join(', ')}`)
+  return r.custo
+}
+
+describe('o que entra em cada tipo', () => {
+  it('Simples é uma chapa só — nada de cola nem isolante', () => {
+    const c = ok(composicaoDaTelha({ tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }, CTX))
+    expect(c.itens).toHaveLength(1)
+    expect(c.totalLiquido).toBe(22.96)
+  })
+
+  it('Termoacústica é 2 faces + cola + EPS', () => {
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' },
+      CTX,
+    ))
+    expect(c.itens.map((i) => i.codigo)).toEqual(['BOB-Natural 0,50', 'BOB-Natural 0,50', 'EPS-28', 'COL-FLEXX'])
+    expect(c.totalLiquido).toBe(70.13)
+    expect(c.totalBruto).toBe(81.3)
+  })
+
+  it('Semitermo é 1 face + cola + EPS', () => {
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA SEMI TERMO', maquina: 'TM40/980', espessura: '28', cor_unica: 'Natural 0,40' },
+      CTX,
+    ))
+    expect(c.itens).toHaveLength(3)
+    expect(c.itens.map((i) => i.codigo)).toContain('EPS-28')
+  })
+
+  it('Termoforro usa o EPS Forro, não o EPS comum', () => {
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA TERMOFORRO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Branco', cor_externa: 'Natural 0,40' },
+      CTX,
+    ))
+    expect(c.itens.map((i) => i.codigo)).toContain('EPS-FOR-28')
+    expect(c.itens.map((i) => i.codigo)).not.toContain('EPS-28')
+  })
+
+  it('Termoforro só roda no TM40/980', () => {
+    const todas = ['TM17/980', 'TM25/1020', 'TM40/980', 'TM40/1020', 'TM100/952']
+    expect(maquinasDoTipo(tipoPorId('TELHA TERMOFORRO'), todas)).toEqual(['TM40/980'])
+    expect(maquinasDoTipo(tipoPorId('TELHA TERMO'), todas)).toHaveLength(5)
+  })
+
+  it('TERMOPIR não é oferecido enquanto o insumo PIR não existir', () => {
+    expect(tipoPorId('TELHA TERMOPIR')).toBeNull()
+    expect(TIPOS_TELHA.map((t) => t.id)).not.toContain('TELHA TERMOPIR')
+  })
+})
+
+describe('a troca de EPS do TM100 — o R$ 2 que sumiria calado', () => {
+  it('TM100 com 28 mm passa a usar o trapezoidal', () => {
+    expect(chaveIsolanteEfetiva('ISOLANTE', '28', 'TM100/952')).toBe(CHAVE_EPS_TRAPEZOIDAL_TM100)
+  })
+
+  it('qualquer outra máquina mantém o 28 comum', () => {
+    expect(chaveIsolanteEfetiva('ISOLANTE', '28', 'TM40/980')).toBe('28')
+  })
+
+  it('48 mm não troca, nem no TM100', () => {
+    expect(chaveIsolanteEfetiva('ISOLANTE', '48', 'TM100/952')).toBe('48')
+  })
+
+  it('EPS Forro nunca troca — não existe versão trapezoidal', () => {
+    expect(chaveIsolanteEfetiva('ISOLANTE_FORRO', '28', 'TM100/952')).toBe('28')
+  })
+
+  it('a telha do TM100 sai mais cara que a mesma telha em outra máquina', () => {
+    const base = { tipo: 'TELHA TERMO', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' }
+    const tm40 = ok(composicaoDaTelha({ ...base, maquina: 'TM40/980' }, CTX))
+    const tm100 = ok(composicaoDaTelha({ ...base, maquina: 'TM100/952' }, CTX))
+    expect(tm40.totalLiquido).toBe(70.13)
+    expect(tm100.totalLiquido).toBe(72.06)
+    expect(tm100.totalLiquido).toBeGreaterThan(tm40.totalLiquido)
+  })
+})
+
+describe('espessura nominal da planilha → chave do insumo', () => {
+  /**
+   * A tabela fala 30/50; a calculadora fala 28/48 — a medida real da mesma
+   * bandeja. Se as duas pontas (orçamento e comparação da tela de Margens) não
+   * traduzirem igual, o preço que o Kaique vê na comparação não é o que a
+   * vendedora pratica.
+   */
+  it('30 vira 28 e 50 vira 48', () => {
+    expect(chaveDaEspessuraNominal(30)).toBe('28')
+    expect(chaveDaEspessuraNominal(50)).toBe('48')
+  })
+
+  it('espessura fora do mapa passa direto — cadastro novo não precisa de código', () => {
+    expect(chaveDaEspessuraNominal(35)).toBe('35')
+  })
+
+  it('sem espessura não inventa espessura', () => {
+    expect(chaveDaEspessuraNominal(null)).toBeNull()
+    expect(chaveDaEspessuraNominal(undefined)).toBeNull()
+    expect(chaveDaEspessuraNominal(Number.NaN)).toBeNull()
+  })
+
+  it('a telha da planilha de 30 mm acha o EPS de 28 na composição', () => {
+    const c = ok(composicaoDaTelha(
+      {
+        tipo: 'TELHA TERMO',
+        maquina: 'TM40/980',
+        espessura: chaveDaEspessuraNominal(30),
+        cor_interna: 'Natural 0,50',
+        cor_externa: 'Natural 0,50',
+      },
+      CTX,
+    ))
+    expect(c.itens.map((i) => i.codigo)).toContain('EPS-28')
+  })
+})
+
+describe('quais faces aceitam pintura', () => {
+  it('Simples natural pinta dos dois lados — é a mesma chapa nua', () => {
+    const f = facesPintaveisDoTipo(tipoPorId('TELHA SIMPLES'), { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }, ehNatural)
+    expect(f).toEqual({ superior: true, inferior: true })
+  })
+
+  it('Simples pré-pintada não aceita eletrostática em lado nenhum', () => {
+    const f = facesPintaveisDoTipo(tipoPorId('TELHA SIMPLES'), { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Branco' }, ehNatural)
+    expect(f).toEqual({ superior: false, inferior: false })
+  })
+
+  it('Semitermo pinta só em cima — embaixo tem EPS colado', () => {
+    const f = facesPintaveisDoTipo(tipoPorId('TELHA SEMI TERMO'), { tipo: 'TELHA SEMI TERMO', maquina: 'TM40/980', cor_unica: 'Natural 0,40' }, ehNatural)
+    expect(f).toEqual({ superior: true, inferior: false })
+  })
+
+  it('Termoacústica decide face a face', () => {
+    const f = facesPintaveisDoTipo(
+      tipoPorId('TELHA TERMO'),
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', cor_externa: 'Natural 0,50', cor_interna: 'Branco' },
+      ehNatural,
+    )
+    expect(f).toEqual({ superior: true, inferior: false })
+  })
+
+  it('Termoforro nunca pinta a face de baixo, mesmo natural dos dois lados', () => {
+    const f = facesPintaveisDoTipo(
+      tipoPorId('TELHA TERMOFORRO'),
+      { tipo: 'TELHA TERMOFORRO', maquina: 'TM40/980', cor_externa: 'Natural 0,40', cor_interna: 'Natural 0,40' },
+      ehNatural,
+    )
+    expect(f).toEqual({ superior: true, inferior: false })
+  })
+
+  it('a fábrica chama as faces do jeito certo em cada tipo', () => {
+    expect(rotuloFace(tipoPorId('TELHA TERMO'), 'superior')).toBe('Face externa')
+    expect(rotuloFace(tipoPorId('TELHA TERMO'), 'inferior')).toBe('Face interna')
+    expect(rotuloFace(tipoPorId('TELHA SIMPLES'), 'superior')).toBe('Face superior')
+    expect(rotuloFace(tipoPorId('TELHA TERMOFORRO'), 'superior')).toBe('Face superior')
+  })
+})
+
+describe('adicional de limpeza', () => {
+  const simples = { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }
+
+  it('cobra só quando a Simples é pintada nos DOIS lados', () => {
+    expect(cobraAdicionalLimpeza(tipoPorId('TELHA SIMPLES'), { ...simples, pintura_superior: 'Amarelo' })).toBe(false)
+    expect(cobraAdicionalLimpeza(tipoPorId('TELHA SIMPLES'), { ...simples, pintura_superior: 'Amarelo', pintura_inferior: 'Branco' })).toBe(true)
+  })
+
+  it('não cobra na Termoacústica pintada dos dois lados', () => {
+    const sel = { tipo: 'TELHA TERMO', maquina: 'TM40/980', pintura_superior: 'Amarelo', pintura_inferior: 'Branco' }
+    expect(cobraAdicionalLimpeza(tipoPorId('TELHA TERMO'), sel)).toBe(false)
+  })
+
+  it('entra na composição como linha própria', () => {
+    const c = ok(composicaoDaTelha({ ...simples, pintura_superior: 'Amarelo', pintura_inferior: 'Branco' }, CTX))
+    const codigos = c.itens.map((i) => i.codigo)
+    expect(codigos).toEqual(['BOB-Natural 0,40', 'PINTURA', 'PINTURA', 'LIMPEZA'])
+    // 22,9617 + 17 + 12 + 12
+    expect(c.totalLiquido).toBe(63.96)
+  })
+})
+
+describe('composição incompleta não vira preço', () => {
+  it('sem cor não calcula — devolve o que falta', () => {
+    const r = composicaoDaTelha({ tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Natural 0,50' }, CTX)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.faltando).toContain('Cor externa')
+  })
+
+  it('sem espessura não calcula', () => {
+    const r = composicaoDaTelha({ tipo: 'TELHA TERMO', maquina: 'TM40/980', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' }, CTX)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.faltando).toContain('Espessura do isolamento')
+  })
+
+  it('sem cola cadastrada não calcula — telha termo sem cola seria 3% mais barata', () => {
+    const semCola = { ...CTX, insumos: INSUMOS.filter((i) => i.grupo !== 'COLA') }
+    const r = composicaoDaTelha(
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' },
+      semCola,
+    )
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.faltando).toContain('Cola')
+  })
+
+  it('tipo desconhecido não calcula', () => {
+    expect(composicaoDaTelha({ tipo: 'TELHA VOADORA', maquina: 'TM40/980' }, CTX).ok).toBe(false)
+  })
+})
+
+describe('nome do produto', () => {
+  it('modelo vem logo depois do tipo (pedido do Rodrigo, 05/08)', () => {
+    const n = nomeDoProduto({ tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }, CTX)
+    expect(n).toBe('TELHA SIMPLES TM25/1020 NATURAL 0,40')
+  })
+
+  it('termo mostra espessura e as duas cores', () => {
+    const n = nomeDoProduto(
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Branco', cor_externa: 'Natural 0,50' },
+      CTX,
+    )
+    expect(n).toBe('TELHA TERMOACÚSTICA TM40/980 EPS28MM INT. BRANCO EXT. NATURAL 0,50')
+  })
+
+  it('no TM100 o nome mostra 28 mm, sem explicar a bandeja trapezoidal', () => {
+    const n = nomeDoProduto(
+      { tipo: 'TELHA TERMO', maquina: 'TM100/952', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' },
+      CTX,
+    )
+    expect(n).toContain('EPS28MM')
+    expect(n).not.toContain('trapezoidal')
+  })
+
+  it('a pintura aparece por face', () => {
+    const n = nomeDoProduto(
+      { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40', pintura_superior: 'Amarelo', pintura_inferior: 'Branco' },
+      CTX,
+    )
+    expect(n).toContain('PINT.SUP. AMARELO')
+    expect(n).toContain('PINT.INF. BRANCO')
+  })
+})

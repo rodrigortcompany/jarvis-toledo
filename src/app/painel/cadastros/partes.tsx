@@ -10,6 +10,11 @@ const ABAS = [
   { slug: 'materiais', href: '/painel/cadastros/materiais', titulo: 'Materiais' },
   { slug: 'receitas', href: '/painel/cadastros/receitas', titulo: 'Receitas' },
   { slug: 'maquinas', href: '/painel/cadastros/maquinas', titulo: 'Máquinas' },
+  // O preço deixou de ser tabela e virou conta: custo do insumo × margem
+  // (Rodrigo, 07/08/2026 — "esqueça a planilha"). Estas duas abas vêm antes da
+  // tabela de preços de propósito: é aqui que se mexe agora.
+  { slug: 'insumos', href: '/painel/cadastros/insumos', titulo: 'Insumos & custos' },
+  { slug: 'margens', href: '/painel/cadastros/margens', titulo: 'Margens' },
   { slug: 'precos', href: '/painel/cadastros/precos', titulo: 'Tabela de preços' },
   // Pintura eletrostática tem preço PRÓPRIO, por metro e por face — não cabia
   // na tabela de preços do produto (Rodrigo, 04/08/2026).

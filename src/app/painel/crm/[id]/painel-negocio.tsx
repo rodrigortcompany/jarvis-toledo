@@ -27,6 +27,29 @@ import { fmtDataHoraSP } from '@/domain/kanban'
 import { comprimentoTotal } from '@/domain/area'
 import { facesPintaveis, motivoBloqueio, type CorBobina } from '@/domain/eletrostatica'
 import {
+  TIPOS_TELHA,
+  chaveDaEspessuraNominal,
+  composicaoDaTelha,
+  type CoresPintura,
+  type InsumoCadastrado,
+} from '@/domain/composicao-telha'
+import { precoCalculado, type Margens, type OrigemPreco } from '@/domain/margem'
+
+/**
+ * O MOTOR DE PREÇO POR INSUMO, do jeito que chega no client.
+ *
+ * Tudo objeto puro para atravessar a fronteira server→client. Enquanto `origem`
+ * for MATRIZ nada disto é usado para precificar — vem junto porque a chave pode
+ * virar entre um render e outro, e recarregar a página inteira só para trocar a
+ * fonte do preço seria pior.
+ */
+export interface MotorInsumos {
+  origem: OrigemPreco
+  insumos: InsumoCadastrado[]
+  pinturas: CoresPintura[]
+  margens: Margens
+}
+import {
   ROTULO_FAIXA,
   exigeEspessura,
   opcoesCascata,
@@ -138,6 +161,8 @@ interface Props {
   produtos: ProdutoNegocioView[]
   catalogo: CatalogoProdutoView[]
   matriz: LinhaMatriz[]
+  /** Insumos + margens + a chave de onde o preço vem (migration 047). */
+  motor: MotorInsumos
   eletrostaticas: { nome: string; preco_m2: number }[]
   /** Cores de bobina com o tipo — libera eletrostática só em chapa NATURAL. */
   coresBobina: CorBobina[]
@@ -193,7 +218,7 @@ const STATUS_TAREFA = {
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostaticas, coresBobina, atividades, ligacoes, hoje }: Props) {
+export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, eletrostaticas, coresBobina, atividades, ligacoes, hoje }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
@@ -513,7 +538,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
           </ul>
         )}
 
-        <FormProduto catalogo={catalogo} matriz={matriz} eletrostaticas={eletrostaticas} coresBobina={coresBobina} pendente={pendente} tabela={tabela} onAdicionar={adicionarProduto} />
+        <FormProduto catalogo={catalogo} matriz={matriz} motor={motor} eletrostaticas={eletrostaticas} coresBobina={coresBobina} pendente={pendente} tabela={tabela} onAdicionar={adicionarProduto} />
       </Card>
 
       {/* Registrar atividade */}
@@ -612,6 +637,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
             <FormProduto
               catalogo={catalogo}
               matriz={matriz}
+              motor={motor}
               eletrostaticas={eletrostaticas}
               coresBobina={coresBobina}
               pendente={pendente}
@@ -955,9 +981,77 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
   }
 }
 
+/**
+ * A composição de cada tipo em uma linha, no botão.
+ *
+ * Sai de `TIPOS_TELHA` para não virar uma segunda lista: se um tipo mudar de
+ * composição, muda no domínio e a tela acompanha. Tipo que o domínio ainda não
+ * calcula (TERMOPIR, à espera do insumo PIR) simplesmente fica sem subtítulo —
+ * continua vendável pela tabela da planilha.
+ */
+const DESCRICAO_TIPO: Record<string, string | undefined> = Object.fromEntries(
+  TIPOS_TELHA.map((t) => [t.id, t.descricao]),
+)
+
+/**
+ * ESCOLHA EM BOTÕES — no lugar do `<select>`.
+ *
+ * PEDIDO (Rodrigo, 07/08/2026): "na tela de orçamento, deixar um pouco mais
+ * intuitivo, do que listinhas, acho legal os BOTOES pra selecioanr o modelo".
+ *
+ * Não é só estética. Num `<select>` fechado a vendedora não vê quantas opções
+ * existem nem quais sumiram — e a cascata FILTRA opção o tempo todo (o
+ * termoforro só roda em TM40/980, a chapa 0,50 elimina as pré-pintadas). Com as
+ * opções à vista, o que a cascata tirou fica evidente em vez de virar "sumiu o
+ * modelo que eu sempre uso".
+ *
+ * `type="button"` é obrigatório: dentro de um <form>, botão sem type é submit —
+ * escolher a máquina mandaria o orçamento.
+ */
+function EscolhaBotoes({
+  opcoes,
+  valor,
+  onEscolher,
+  vazio,
+}: {
+  opcoes: { valor: string; rotulo: string; sub?: string }[]
+  valor: string
+  onEscolher: (v: string) => void
+  vazio?: string
+}) {
+  if (opcoes.length === 0) {
+    return <p className="text-xs italic text-gray-400">{vazio ?? 'Nenhuma opção disponível.'}</p>
+  }
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {opcoes.map((o) => {
+        const ativo = valor === o.valor
+        return (
+          <button
+            key={o.valor}
+            type="button"
+            onClick={() => onEscolher(o.valor)}
+            aria-pressed={ativo}
+            className={cls(
+              'rounded-lg border px-3 py-2 text-left text-sm font-semibold transition',
+              ativo
+                ? 'border-verde bg-verde/10 text-verde-escuro ring-1 ring-verde/30'
+                : 'border-gray-200 bg-white text-gray-600 hover:border-verde/40 hover:bg-gray-50',
+            )}
+          >
+            {o.rotulo}
+            {o.sub && <span className="mt-0.5 block text-[10px] font-normal leading-tight opacity-70">{o.sub}</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function FormProduto({
   catalogo,
   matriz,
+  motor,
   eletrostaticas,
   coresBobina,
   pendente,
@@ -968,6 +1062,7 @@ function FormProduto({
 }: {
   catalogo: CatalogoProdutoView[]
   matriz: LinhaMatriz[]
+  motor: MotorInsumos
   eletrostaticas: { nome: string; preco_m2: number }[]
   coresBobina: CorBobina[]
   pendente: boolean
@@ -1166,8 +1261,37 @@ function FormProduto({
   // Produto que não existe na tabela escolhida (TERMOPIR só tem com nota): não
   // inventa preço, avisa. Silenciar aqui produziria orçamento com valor errado.
   const semPrecoNaTabela = casc.linha != null && baseDaTabela == null
-  // Preço da faixa: quem leva mais metro paga menos por metro.
-  const precoTabela = baseDaTabela ? precoDoItem(baseDaTabela, m2) : null
+
+  // ─── DE ONDE VEM O PREÇO (migration 047) ─────────────────────────────────
+  //
+  // MATRIZ  — as 455 linhas geradas da planilha, com o fator de faixa do domínio.
+  // INSUMOS — custo do insumo × margem, já na faixa da metragem.
+  //
+  // A queda para a matriz é intencional e não é preguiça: TELHA TERMOPIR ainda
+  // não tem o insumo PIR cadastrado, e `composicaoDaTelha` devolve "faltando"
+  // em vez de somar pela metade. Sem este fallback, virar a chave tiraria 84
+  // produtos da venda de uma vez.
+  const usaInsumos = motor.origem === 'INSUMOS'
+  const composicao = usaInsumos
+    ? composicaoDaTelha(
+        {
+          tipo: tipoEfetivo,
+          maquina: maquinaEfetiva,
+          espessura: chaveDaEspessuraNominal(espessura ? Number(espessura) : null),
+          // Telha de chapa única guarda a cor ora em interna, ora em externa.
+          cor_unica: corInternaEfetiva ?? corExternaEfetiva,
+          cor_interna: corInternaEfetiva,
+          cor_externa: corExternaEfetiva,
+        },
+        { insumos: motor.insumos, pinturas: motor.pinturas, adicionalLimpeza: motor.margens.adicional_limpeza },
+      )
+    : null
+  const precoTabela =
+    composicao?.ok === true
+      ? precoCalculado(composicao.custo, motor.margens, m2, tabela)
+      : baseDaTabela
+        ? precoDoItem(baseDaTabela, m2)
+        : null
   // Com a tabela resolvida, o preço por metro NÃO é estado editável: é derivado.
   // Sincronizar um input com a tabela dava bug silencioso (escolher o produto do
   // catálogo depois da cascata zerava o preço). A negociação acontece pelo
@@ -1184,7 +1308,29 @@ function FormProduto({
   // história.
   const eletroInfEfetivo = temFaceInferior ? eletroInf : ''
   const precoEletroInf = eletrostaticas.find((c) => c.nome === eletroInfEfetivo)?.preco_m2 ?? null
-  const adicionalEletro = adicionalEletrostaticoPorMetro(precoEletroSup, precoEletroInf)
+  // ADICIONAL DE LIMPEZA — pintar os DOIS lados de uma Simples exige desengraxar
+  // e virar a chapa entre as demãos. É mão de obra, por isso valor fixo por
+  // metro e não por face. Só entra com o preço vindo dos insumos: é regra da
+  // calculadora do Kaique, e cobrá-la junto com a tabela antiga seria mudar o
+  // preço de quem já compra assim sem ninguém ter decidido isso.
+  const limpezaDuasFaces =
+    usaInsumos && tipoEfetivo === 'TELHA SIMPLES' && !!eletroSup && !!eletroInfEfetivo
+      ? motor.margens.adicional_limpeza
+      : 0
+
+  // ⚠️ A PINTURA CONTINUA SOMANDO DEPOIS DO PREÇO, SEM MARKUP.
+  //
+  // Na calculadora do Kaique o valor da cor entra na COMPOSIÇÃO e leva markup
+  // junto (R$ 12 viram R$ 18 na faixa cheia). Aqui ele soma direto ao preço,
+  // conforme decisão do Rodrigo em 29/07/2026 ("por face, somando ao preço") —
+  // e a tabela de cores está gravada em `preco_adicional_m2`, campo de PREÇO,
+  // não de custo.
+  //
+  // As duas leituras são defensáveis e a diferença é de R$ 6 por metro por face.
+  // Mantido o comportamento que está no ar: mudar preço de pintura no mesmo
+  // deploy que muda preço de telha esconderia uma coisa dentro da outra. Ver a
+  // pendência anotada para o Kaique confirmar.
+  const adicionalEletro = adicionalEletrostaticoPorMetro(precoEletroSup, precoEletroInf) + limpezaDuasFaces
   const precoTabelaComTinta = precoTabela ? precoComPintura(precoTabela, adicionalEletro) : null
 
   const precoBase = precoTabelaComTinta ? precoTabelaComTinta.cheio : precoNum != null && Number.isFinite(precoNum) ? precoNum : null
@@ -1358,15 +1504,15 @@ function FormProduto({
                 <strong className="text-verde-escuro">{rotuloTipoTelha(tipoEfetivo)}</strong>{' '}
                 <span className="text-gray-400">— definido pelo produto</span>
               </p>
-              <label className="block">
+              <div className="sm:col-span-2">
                 <Label>Modelo / máquina</Label>
-                <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
-                  <option value="">Escolha…</option>
-                  {casc.maquinas.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </Select>
-              </label>
+                <EscolhaBotoes
+                  opcoes={casc.maquinas.map((m) => ({ valor: m, rotulo: m }))}
+                  valor={maquina}
+                  onEscolher={(v) => escolherCascata('maquina', v)}
+                  vazio="Nenhum perfil disponível para este produto."
+                />
+              </div>
             </>
           ) : (
             <>
@@ -1377,15 +1523,18 @@ function FormProduto({
                   catálogo e por isso precisa dizer de que telha se trata. Para
                   produto do catálogo o tipo já veio dele. */}
               {ehLivre && (
-                <label className="block">
+                <div className="sm:col-span-2">
                   <Label>Tipo da telha</Label>
-                  <Select value={tipoTelha} onChange={(e) => escolherCascata('tipo', e.target.value)}>
-                    <option value="">Escolha o tipo…</option>
-                    {casc.tipos.map((t) => (
-                      <option key={t} value={t}>{rotuloTipoTelha(t)}</option>
-                    ))}
-                  </Select>
-                </label>
+                  <EscolhaBotoes
+                    opcoes={casc.tipos.map((t) => ({
+                      valor: t,
+                      rotulo: rotuloTipoTelha(t),
+                      sub: DESCRICAO_TIPO[t],
+                    }))}
+                    valor={tipoTelha}
+                    onEscolher={(v) => escolherCascata('tipo', v)}
+                  />
+                </div>
               )}
 
               {/* PASSO 2 — MODELO / MÁQUINA. Ordem definida pelo Rodrigo
@@ -1393,29 +1542,29 @@ function FormProduto({
                   de 89 combinações da matriz), mas é ele que define a
                   perfiladeira — e é assim que a vendedora fala com o cliente. */}
               {tipoTelha && (
-                <label className="block">
+                <div className="sm:col-span-2">
                   <Label>Modelo / máquina</Label>
-                  <Select value={maquina} onChange={(e) => escolherCascata('maquina', e.target.value)}>
-                    <option value="">Escolha…</option>
-                    {casc.maquinas.map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </Select>
-                </label>
+                  <EscolhaBotoes
+                    opcoes={casc.maquinas.map((m) => ({ valor: m, rotulo: m }))}
+                    valor={maquina}
+                    onEscolher={(v) => escolherCascata('maquina', v)}
+                    vazio="Nenhum perfil disponível para este tipo."
+                  />
+                </div>
               )}
             </>
           )}
 
           {maquina && usaEspessura && (
-            <label className="block">
+            <div className="sm:col-span-2">
               <Label>Espessura do EPS</Label>
-              <Select value={espessura} onChange={(e) => escolherCascata('espessura', e.target.value)}>
-                <option value="">Escolha…</option>
-                {casc.espessuras.map((e2) => (
-                  <option key={e2} value={String(e2)}>{e2} mm</option>
-                ))}
-              </Select>
-            </label>
+              <EscolhaBotoes
+                opcoes={casc.espessuras.map((e2) => ({ valor: String(e2), rotulo: `${e2} mm` }))}
+                valor={espessura}
+                onEscolher={(v) => escolherCascata('espessura', v)}
+                vazio="Nenhuma espessura disponível para este perfil."
+              />
+            </div>
           )}
 
           {/* PINTURA — as duas faces aparecem JUNTAS (Rodrigo, 04/08/2026:

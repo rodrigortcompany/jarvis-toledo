@@ -1,0 +1,260 @@
+// Leitura do cadastro de INSUMOS e MARGENS — a ponte entre o banco e o domínio.
+//
+// Os insumos vivem em duas tabelas por decisão da migration 047: bobina em
+// `toledo_cores` (que já tinha nome, NATURAL/PP e peso por metro) e cola/isolante
+// em `toledo_materiais` (que já servia o estoque). Criar um cadastro paralelo
+// daria duas verdades para o custo da mesma bobina.
+//
+// Este arquivo esconde essa divisão: quem chama recebe UMA lista de insumos, no
+// formato que `domain/composicao-telha` consome.
+
+import { db } from '@/lib/data'
+import {
+  chaveDaEspessuraNominal,
+  composicaoDaTelha,
+  tipoPorId,
+  type CoresPintura,
+  type InsumoCadastrado,
+} from '@/domain/composicao-telha'
+import {
+  compararComMatriz,
+  MARGENS_DA_CALCULADORA,
+  origemDe,
+  precosNaFaixa,
+  type Margens,
+  type OrigemPreco,
+} from '@/domain/margem'
+
+export interface CatalogoInsumos {
+  insumos: InsumoCadastrado[]
+  pinturas: CoresPintura[]
+  margens: Margens
+  origem: OrigemPreco
+  /** Cores de bobina com o `tipo` do cadastro — alimenta a regra da eletrostática. */
+  coresBobina: { nome: string; tipo: string }[]
+}
+
+/** `numeric` do Postgres chega como string; nunca confiar no tipo do driver. */
+function n(v: unknown): number {
+  const x = typeof v === 'number' ? v : Number(v)
+  return Number.isFinite(x) ? x : 0
+}
+
+/**
+ * Tudo que o orçamento precisa para calcular preço, numa consulta só.
+ *
+ * ⚠️ Bobina SEM custo cadastrado fica de fora da lista. Se entrasse com custo
+ * zero, a telha daquela cor sairia por ~R$ 0 e a trava do mínimo aprovaria — foi
+ * assim que a trava ficou muda em julho. Faltando o insumo, a composição devolve
+ * "faltando" e a tela explica; nunca um preço errado.
+ */
+export async function carregarCatalogo(): Promise<CatalogoInsumos> {
+  const svc = db()
+
+  const [coresRes, matsRes, cfgRes] = await Promise.all([
+    svc.from('toledo_cores').select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, preco_adicional_m2, codigo_bobina, ordem, ativo'),
+    svc.from('toledo_materiais').select('nome, unidade, custo_referencia, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, grupo_preco, chave_preco, rotulo_preco, usa_no_preco, ativo').eq('usa_no_preco', true),
+    svc.from('toledo_precificacao_config').select('*').eq('id', 1).maybeSingle(),
+  ])
+
+  type LinhaCor = {
+    nome: string; tipo: string; custo_bruto: unknown; icms_pct: unknown; ipi_pct: unknown
+    pis_cofins_pct: unknown; frete: unknown; peso_kg_por_metro: unknown; preco_adicional_m2: unknown
+    codigo_bobina: string | null; ordem: number | null; ativo: boolean | null
+  }
+  const cores = (coresRes.data ?? []) as unknown as LinhaCor[]
+
+  const bobinas = cores
+    .filter((c) => (c.tipo === 'NATURAL' || c.tipo === 'PP') && c.ativo !== false)
+    .filter((c) => n(c.custo_bruto) > 0)
+    .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+    .map<InsumoCadastrado>((c) => ({
+      grupo: 'BOBINA',
+      nome: c.nome,
+      // A cor é escolhida pelo NOME na tela — é o que já está gravado em
+      // `toledo_negocio_produtos.cor_interna/externa` e na matriz antiga.
+      chave: c.nome,
+      codigo: c.codigo_bobina ?? c.nome,
+      natural: c.tipo === 'NATURAL',
+      custo_bruto: n(c.custo_bruto),
+      icms_pct: n(c.icms_pct),
+      ipi_pct: n(c.ipi_pct),
+      pis_cofins_pct: n(c.pis_cofins_pct),
+      frete: n(c.frete),
+      unidade: 'kg',
+      peso_kg_por_metro: n(c.peso_kg_por_metro),
+    }))
+
+  type LinhaMat = {
+    nome: string; unidade: string; custo_referencia: unknown; icms_pct: unknown; ipi_pct: unknown
+    pis_cofins_pct: unknown; frete: unknown; peso_kg_por_metro: unknown
+    grupo_preco: string | null; chave_preco: string | null; rotulo_preco: string | null; ativo: boolean | null
+  }
+  const mats = ((matsRes.data ?? []) as unknown as LinhaMat[])
+    .filter((m) => m.ativo !== false && m.grupo_preco && m.chave_preco)
+    .map<InsumoCadastrado>((m) => ({
+      grupo: m.grupo_preco as InsumoCadastrado['grupo'],
+      // O estoque chama de "Trapézio de 30" o que a calculadora chama de "28 mm".
+      // A vendedora vê o rótulo; o almoxarifado continua com o nome dele.
+      nome: m.rotulo_preco ?? m.nome,
+      chave: m.chave_preco!,
+      codigo: m.nome,
+      custo_bruto: n(m.custo_referencia),
+      icms_pct: n(m.icms_pct),
+      ipi_pct: n(m.ipi_pct),
+      pis_cofins_pct: n(m.pis_cofins_pct),
+      frete: n(m.frete),
+      // `un`/`m2` do cadastro de estoque é peça para a precificação: cada peça
+      // corresponde a um metro de telha. Só `kg` usa peso.
+      unidade: m.unidade === 'kg' ? 'kg' : 'pc',
+      peso_kg_por_metro: n(m.peso_kg_por_metro),
+    }))
+
+  const pinturas = cores
+    .filter((c) => c.tipo === 'ELETROSTATICA' && c.ativo !== false && n(c.preco_adicional_m2) > 0)
+    .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+    .map<CoresPintura>((c) => ({ nome: c.nome, valor: n(c.preco_adicional_m2) }))
+
+  const cfg = cfgRes.data as Record<string, unknown> | null
+
+  return {
+    insumos: [...bobinas, ...mats],
+    pinturas,
+    margens: cfg ? margensDaLinha(cfg) : MARGENS_DA_CALCULADORA,
+    origem: origemDe(cfg?.origem_preco),
+    coresBobina: cores.filter((c) => c.tipo === 'NATURAL' || c.tipo === 'PP').map((c) => ({ nome: c.nome, tipo: c.tipo })),
+  }
+}
+
+export function margensDaLinha(cfg: Record<string, unknown>): Margens {
+  return {
+    com_papel: {
+      ACIMA_100: n(cfg.markup_com_papel_acima_100),
+      ACIMA_50: n(cfg.markup_com_papel_acima_50),
+      ABAIXO_50: n(cfg.markup_com_papel_abaixo_50),
+    },
+    sem_papel: {
+      ACIMA_100: n(cfg.markup_sem_papel_acima_100),
+      ACIMA_50: n(cfg.markup_sem_papel_acima_50),
+      ABAIXO_50: n(cfg.markup_sem_papel_abaixo_50),
+    },
+    adicional_limpeza: n(cfg.adicional_limpeza),
+  }
+}
+
+// ─── Comparação com a matriz ────────────────────────────────────────────────
+
+export interface LinhaComparacao {
+  tipo: string
+  produto: string
+  antesCheio: number
+  antesPiso: number | null
+  depoisCheio: number
+  depoisPiso: number
+  variacaoCheioPct: number
+}
+
+export interface ResumoPorTipo {
+  tipo: string
+  produtos: number
+  variacaoMediaPct: number
+  variacaoMinPct: number
+  variacaoMaxPct: number
+}
+
+export interface Comparativo {
+  linhas: LinhaComparacao[]
+  resumo: ResumoPorTipo[]
+  /** Produtos da matriz que o motor por insumo ainda não sabe calcular. */
+  naoCobertos: { tipo: string; quantos: number; motivo: string }[]
+}
+
+/**
+ * Roda as 455 linhas da matriz pelo motor novo e devolve o antes × depois.
+ *
+ * É a tela que impede a troca às cegas. Sem isto, virar a origem do preço seria
+ * um clique cujo efeito só apareceria no primeiro orçamento da semana seguinte.
+ */
+export async function compararComMatrizInteira(cat: CatalogoInsumos): Promise<Comparativo> {
+  const { data } = await db()
+    .from('toledo_precos_matriz')
+    .select('tipo, maquina, espessura_mm, cor_interna, cor_externa, produto_label, preco_cheio_base, preco_piso_base')
+    .eq('ativo', true)
+
+  type L = {
+    tipo: string; maquina: string; espessura_mm: number | null
+    cor_interna: string | null; cor_externa: string | null; produto_label: string | null
+    preco_cheio_base: unknown; preco_piso_base: unknown
+  }
+  const linhasMatriz = (data ?? []) as unknown as L[]
+
+  const linhas: LinhaComparacao[] = []
+  const foraPorTipo = new Map<string, { quantos: number; motivo: string }>()
+  const registrarFora = (tipo: string, motivo: string) => {
+    const atual = foraPorTipo.get(tipo)
+    foraPorTipo.set(tipo, { quantos: (atual?.quantos ?? 0) + 1, motivo: atual?.motivo ?? motivo })
+  }
+
+  for (const l of linhasMatriz) {
+    const tipo = tipoPorId(l.tipo)
+    if (!tipo) {
+      registrarFora(l.tipo, 'Tipo ainda não calculado por insumo — falta o insumo cadastrado.')
+      continue
+    }
+
+    const espessura = chaveDaEspessuraNominal(l.espessura_mm)
+    const sel =
+      tipo.faces === 1
+        ? { tipo: tipo.id, maquina: l.maquina, espessura, cor_unica: l.cor_interna ?? l.cor_externa }
+        : { tipo: tipo.id, maquina: l.maquina, espessura, cor_interna: l.cor_interna, cor_externa: l.cor_externa }
+
+    const r = composicaoDaTelha(sel, { insumos: cat.insumos, pinturas: cat.pinturas, adicionalLimpeza: cat.margens.adicional_limpeza })
+    if (!r.ok) {
+      registrarFora(l.tipo, `Falta cadastro: ${r.faltando.join(', ')}.`)
+      continue
+    }
+
+    // Comparação sempre na faixa cheia (acima de 100 m), que é a base da matriz.
+    const novo = precosNaFaixa(r.custo, cat.margens, 'ACIMA_100')
+    const c = compararComMatriz({ preco_cheio_base: n(l.preco_cheio_base), preco_piso_base: l.preco_piso_base == null ? null : n(l.preco_piso_base) }, novo)
+
+    linhas.push({
+      tipo: l.tipo,
+      produto: l.produto_label ?? `${l.tipo} ${l.maquina}`,
+      antesCheio: c.antesCheio,
+      antesPiso: c.antesPiso,
+      depoisCheio: c.depoisCheio,
+      depoisPiso: c.depoisPiso,
+      variacaoCheioPct: c.variacaoCheioPct,
+    })
+  }
+
+  const porTipo = new Map<string, number[]>()
+  for (const l of linhas) {
+    const arr = porTipo.get(l.tipo) ?? []
+    arr.push(l.variacaoCheioPct)
+    porTipo.set(l.tipo, arr)
+  }
+
+  const resumo: ResumoPorTipo[] = [...porTipo.entries()]
+    .map(([tipo, vs]) => ({
+      tipo,
+      produtos: vs.length,
+      variacaoMediaPct: Math.round((vs.reduce((s, v) => s + v, 0) / vs.length) * 100) / 100,
+      variacaoMinPct: Math.min(...vs),
+      variacaoMaxPct: Math.max(...vs),
+    }))
+    .sort((a, b) => a.tipo.localeCompare(b.tipo))
+
+  return {
+    linhas,
+    resumo,
+    naoCobertos: [...foraPorTipo.entries()].map(([tipo, v]) => ({ tipo, quantos: v.quantos, motivo: v.motivo })),
+  }
+}
+
+/** Máquinas ativas, na ordem em que a fábrica fala delas. */
+export async function maquinasAtivas(): Promise<string[]> {
+  const { data } = await db().from('toledo_maquinas').select('nome, ativo').eq('ativo', true).order('nome')
+  return ((data ?? []) as { nome: string }[]).map((m) => m.nome)
+}

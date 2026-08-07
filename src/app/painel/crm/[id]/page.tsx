@@ -32,6 +32,7 @@ import { hojeSP } from '@/domain/kanban'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagamento'
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
+import { carregarCatalogo } from '@/lib/precificacao-insumos'
 import { CondicoesOrcamento } from './condicoes-orcamento'
 import { BlocoLigacoes, BotaoLigar } from './bloco-ligacoes'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
@@ -126,7 +127,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
 
   // Produtos anexados + catálogo (com preço vigente) alimentam o Card de produtos
   // do painel client, que compõe o valor estimado do negócio.
-  const [{ data: ativData }, pedido, produtos, catalogo, matriz, eletrostaticas, coresBobina] = await Promise.all([
+  const [{ data: ativData }, pedido, produtos, catalogo, matriz, eletrostaticas, coresBobina, catalogoInsumos] = await Promise.all([
     db()
       .from('toledo_atividades_crm')
       .select('id, tipo, texto, data_tarefa, concluida, concluida_em, usuario_id, ts, autor:usuario_id(nome)')
@@ -146,6 +147,8 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
     matrizPrecoCRM(),
     coresEletrostaticasCRM(),
     coresBobinaCRM(),
+    // Insumos + margens: com a chave em INSUMOS o preço passa a nascer daqui.
+    carregarCatalogo(),
   ])
 
   const atividades: AtividadeView[] = ((ativData ?? []) as unknown as AtividadeRaw[]).map((a) => ({
@@ -440,6 +443,12 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         }}
         produtos={produtos}
         catalogo={catalogo}
+        motor={{
+          origem: catalogoInsumos.origem,
+          insumos: catalogoInsumos.insumos,
+          pinturas: catalogoInsumos.pinturas,
+          margens: catalogoInsumos.margens,
+        }}
         matriz={matriz}
         eletrostaticas={eletrostaticas}
         coresBobina={coresBobina}

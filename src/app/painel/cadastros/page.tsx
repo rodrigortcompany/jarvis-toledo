@@ -10,15 +10,33 @@ export default async function CadastrosPage() {
   await guardCadastros()
   const svc = db()
 
-  const [produtos, materiais, receitas, maquinas, clientes] = await Promise.all([
+  const [produtos, materiais, receitas, maquinas, clientes, insumosMat, bobinas] = await Promise.all([
     svc.from('toledo_produtos').select('id', { count: 'exact', head: true }),
     svc.from('toledo_materiais').select('id', { count: 'exact', head: true }),
     svc.from('toledo_receitas').select('id', { count: 'exact', head: true }),
     svc.from('toledo_maquinas').select('id', { count: 'exact', head: true }),
     svc.from('toledo_clientes').select('id', { count: 'exact', head: true }),
+    // A tela de Insumos junta duas tabelas: cola e isolantes vêm de materiais,
+    // as bobinas de cores. O card conta as duas — senão o número da tela e o do
+    // card divergiriam, e o card é o que dá a impressão de que algo sumiu.
+    svc.from('toledo_materiais').select('id', { count: 'exact', head: true }).eq('usa_no_preco', true),
+    svc.from('toledo_cores').select('id', { count: 'exact', head: true }).in('tipo', ['NATURAL', 'PP']),
   ])
 
   const secoes = [
+    // Primeiro card de propósito: desde 07/08/2026 é daqui que o preço nasce.
+    {
+      href: '/painel/cadastros/insumos',
+      titulo: 'Insumos & custos',
+      desc: 'Preço de compra, impostos, frete e peso de cada insumo — mexeu aqui, o catálogo inteiro se reprecifica',
+      total: (insumosMat.count ?? 0) + (bobinas.count ?? 0),
+    },
+    {
+      href: '/painel/cadastros/margens',
+      titulo: 'Margens & preço',
+      desc: 'O markup por faixa de metragem e de onde o orçamento tira o preço',
+      total: 6,
+    },
     {
       href: '/painel/cadastros/produtos',
       titulo: 'Produtos',
