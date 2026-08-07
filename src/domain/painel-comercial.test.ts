@@ -1,0 +1,193 @@
+import { describe, it, expect } from 'vitest'
+import {
+  atividadesDoPeriodo,
+  cicloDeVenda,
+  desempenhoPorVendedora,
+  faturamentoDoPeriodo,
+  negociosQueAvancaram,
+  perdasPorMotivo,
+  progressaoDeNegocios,
+  saudeDoFunil,
+  taxaConversao,
+  type NegocioBI,
+  type PedidoBI,
+} from './painel-comercial'
+
+const INI = new Date('2026-07-01T00:00:00-03:00').getTime()
+const FIM = new Date('2026-08-01T00:00:00-03:00').getTime()
+const dentro = '2026-07-15T10:00:00-03:00'
+const fora = '2026-06-20T10:00:00-03:00'
+
+describe('faturamento = PEDIDO LIBERADO, não "Ganho" no funil', () => {
+  // 🔴 Decisão do Rodrigo (07/08/2026). A vendedora marca Ganho quando fecha; o
+  // financeiro libera depois, e é a liberação que manda produzir.
+  const pedidos: PedidoBI[] = [
+    { id: 'a', valor_total: 10_000, liberado_em: dentro, vendedor_id: 'v1' },
+    { id: 'b', valor_total: 5_000, liberado_em: dentro, vendedor_id: 'v2' },
+    { id: 'c', valor_total: 99_000, liberado_em: null, vendedor_id: 'v1' }, // ganho, NÃO liberado
+    { id: 'd', valor_total: 7_000, liberado_em: fora, vendedor_id: 'v1' },
+  ]
+
+  it('só entra o que foi liberado DENTRO do período', () => {
+    const f = faturamentoDoPeriodo(pedidos, INI, FIM)
+    expect(f.total).toBe(15_000)
+    expect(f.pedidos).toBe(2)
+  })
+
+  it('pedido ganho e ainda NÃO liberado fica de fora — receita que pode não acontecer', () => {
+    expect(faturamentoDoPeriodo(pedidos, INI, FIM).total).not.toBe(114_000)
+  })
+
+  it('ticket médio', () => {
+    expect(faturamentoDoPeriodo(pedidos, INI, FIM).ticketMedio).toBe(7_500)
+  })
+
+  it('mês sem venda dá 0, nunca NaN', () => {
+    const f = faturamentoDoPeriodo([], INI, FIM)
+    expect(f.ticketMedio).toBe(0)
+    expect(Number.isNaN(f.ticketMedio)).toBe(false)
+  })
+})
+
+describe('ciclo de venda', () => {
+  it('conta da criação do negócio até a LIBERAÇÃO do pedido', () => {
+    const negs: NegocioBI[] = [
+      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00' },
+      { id: 'n2', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-10T10:00:00-03:00' },
+    ]
+    const peds = new Map<string, PedidoBI>([
+      ['n1', { id: 'p1', valor_total: 100, liberado_em: '2026-07-11T10:00:00-03:00', vendedor_id: 'v1' }],
+      ['n2', { id: 'p2', valor_total: 100, liberado_em: '2026-07-12T10:00:00-03:00', vendedor_id: 'v1' }],
+    ])
+    const c = cicloDeVenda(negs, peds, INI, FIM)
+    expect(c.mediaDias).toBe(6) // (10 + 2) / 2
+    expect(c.amostra).toBe(2)
+  })
+
+  it('a MEDIANA resiste ao negócio parado seis meses que distorce a média', () => {
+    const negs: NegocioBI[] = [1, 2, 3, 180].map((d, i) => ({
+      id: `n${i}`, etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100,
+      criado_em: new Date(new Date('2026-07-20T10:00:00-03:00').getTime() - d * 86_400_000).toISOString(),
+    }))
+    const peds = new Map(negs.map((x) => [x.id, { id: 'p', valor_total: 100, liberado_em: '2026-07-20T10:00:00-03:00', vendedor_id: 'v1' }]))
+    const c = cicloDeVenda(negs, peds, INI, FIM)
+    expect(c.mediaDias).toBeGreaterThan(40)
+    expect(c.medianaDias).toBeLessThan(5)
+  })
+
+  it('sem venda no período não inventa número', () => {
+    expect(cicloDeVenda([], new Map(), INI, FIM)).toEqual({ mediaDias: 0, medianaDias: 0, amostra: 0 })
+  })
+})
+
+describe('saúde do funil é FOTO, não acumulado', () => {
+  const negs: NegocioBI[] = [
+    { id: '1', etapa: 'LEAD', vendedor_id: 'v1', valor_estimado: 1000, criado_em: dentro },
+    { id: '2', etapa: 'LEAD', vendedor_id: 'v1', valor_estimado: 2000, criado_em: dentro },
+    { id: '3', etapa: 'ORCAMENTO', vendedor_id: 'v1', valor_estimado: 5000, criado_em: dentro },
+    { id: '4', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 9000, criado_em: dentro, ganho_em: dentro },
+  ]
+
+  it('só conta quem está ABERTO — ganho e perdido saíram do funil', () => {
+    const s = saudeDoFunil(negs, ['LEAD', 'ORCAMENTO'])
+    expect(s.find((x) => x.etapa === 'LEAD')).toMatchObject({ negocios: 2, valor: 3000 })
+    expect(s.reduce((a, x) => a + x.negocios, 0)).toBe(3)
+  })
+
+  it('as fatias somam 100%', () => {
+    const s = saudeDoFunil(negs, ['LEAD', 'ORCAMENTO'])
+    expect(Math.round(s.reduce((a, x) => a + x.fatia, 0))).toBe(100)
+  })
+
+  it('conversão = ganhos ÷ fechados, e NUNCA passa de 100%', () => {
+    expect(taxaConversao(negs, INI, FIM)).toBe(100) // 1 ganho, 0 perdido
+    const comPerda = [...negs, { id: '5', etapa: 'PERDIDO', vendedor_id: 'v1', valor_estimado: 0, criado_em: dentro, perdido_em: dentro }]
+    expect(taxaConversao(comPerda, INI, FIM)).toBe(50)
+    expect(taxaConversao([], INI, FIM)).toBe(0)
+  })
+})
+
+describe('motivo de perda', () => {
+  it('perda SEM motivo vira "Sem motivo informado", não some', () => {
+    // É justamente o buraco que o gestor precisa enxergar para cobrar.
+    const negs: NegocioBI[] = [
+      { id: '1', etapa: 'PERDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: dentro, perdido_em: dentro, motivo_perda: 'PRECO' },
+      { id: '2', etapa: 'PERDIDO', vendedor_id: 'v1', valor_estimado: 200, criado_em: dentro, perdido_em: dentro, motivo_perda: null },
+    ]
+    const p = perdasPorMotivo(negs, INI, FIM)
+    expect(p.map((x) => x.motivo)).toContain('Sem motivo informado')
+    expect(p.reduce((a, x) => a + x.negocios, 0)).toBe(2)
+  })
+})
+
+describe('desempenho por vendedora', () => {
+  it('faturamento por atividade mostra quanto vale cada toque', () => {
+    const negs: NegocioBI[] = [{ id: '1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 0, criado_em: dentro, ganho_em: dentro }]
+    const peds: PedidoBI[] = [{ id: 'p', valor_total: 10_000, liberado_em: dentro, vendedor_id: 'v1' }]
+    const ativ = Array.from({ length: 4 }, () => ({ usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: dentro }))
+    const d = desempenhoPorVendedora(negs, peds, ativ, INI, FIM)[0]
+    expect(d.faturado).toBe(10_000)
+    expect(d.atividades).toBe(4)
+    expect(d.valorPorAtividade).toBe(2_500)
+  })
+
+  it('sem atividade não divide por zero', () => {
+    const peds: PedidoBI[] = [{ id: 'p', valor_total: 10_000, liberado_em: dentro, vendedor_id: 'v1' }]
+    expect(desempenhoPorVendedora([], peds, [], INI, FIM)[0].valorPorAtividade).toBe(0)
+  })
+})
+
+describe('atividades concluídas e planejadas', () => {
+  it('separa por tipo, como no print', () => {
+    const a = atividadesDoPeriodo(
+      [
+        { usuario_id: 'v1', tipo: 'CHAMADA', concluida: true, ts: dentro },
+        { usuario_id: 'v1', tipo: 'CHAMADA', concluida: false, ts: dentro },
+        { usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: dentro },
+        { usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: fora },
+      ],
+      INI, FIM,
+    )
+    expect(a.concluidas).toBe(2)
+    expect(a.planejadas).toBe(1)
+    expect(a.porTipo.find((x) => x.tipo === 'CHAMADA')).toEqual({ tipo: 'CHAMADA', concluidas: 1, planejadas: 1 })
+  })
+})
+
+describe('progressão e avanço', () => {
+  const ORDEM = ['LEAD', 'PROSPECTANDO', 'ORCAMENTO', 'NEGOCIACAO', 'VENDIDO']
+
+  it('progressão conta PASSAGENS — um negócio em cinco etapas conta cinco vezes', () => {
+    const ev = [
+      { entidade_id: 'n1', de: 'LEAD', para: 'PROSPECTANDO', ts: dentro },
+      { entidade_id: 'n1', de: 'PROSPECTANDO', para: 'ORCAMENTO', ts: dentro },
+      { entidade_id: 'n2', de: 'LEAD', para: 'PROSPECTANDO', ts: dentro },
+    ]
+    const p = progressaoDeNegocios(ev, INI, FIM)
+    expect(p.find((x) => x.etapa === 'PROSPECTANDO')?.vezes).toBe(2)
+    expect(p.reduce((a, x) => a + x.vezes, 0)).toBe(3)
+  })
+
+  it('avanço conta NEGÓCIOS, uma vez cada, por mais etapas que percorra', () => {
+    const ev = [
+      { entidade_id: 'n1', de: 'LEAD', para: 'PROSPECTANDO', ts: dentro },
+      { entidade_id: 'n1', de: 'PROSPECTANDO', para: 'ORCAMENTO', ts: dentro },
+    ]
+    expect(negociosQueAvancaram(ev, ORDEM, INI, FIM)).toBe(1)
+  })
+
+  it('🔴 RETROCEDER NÃO É AVANÇO — nem perder', () => {
+    // Sem isto, arrastar um card para trás inflaria o relatório.
+    const ev = [
+      { entidade_id: 'n1', de: 'ORCAMENTO', para: 'LEAD', ts: dentro },
+      { entidade_id: 'n2', de: 'ORCAMENTO', para: 'PERDIDO', ts: dentro },
+    ]
+    expect(negociosQueAvancaram(ev, ORDEM, INI, FIM)).toBe(0)
+  })
+
+  it('fora do período não conta', () => {
+    const ev = [{ entidade_id: 'n1', de: 'LEAD', para: 'ORCAMENTO', ts: fora }]
+    expect(negociosQueAvancaram(ev, ORDEM, INI, FIM)).toBe(0)
+    expect(progressaoDeNegocios(ev, INI, FIM)).toEqual([])
+  })
+})

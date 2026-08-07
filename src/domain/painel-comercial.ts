@@ -1,0 +1,301 @@
+/**
+ * PAINEL COMERCIAL — os indicadores que o Kaique pediu.
+ *
+ * Lista de 07/08/2026 (Rodrigo): avanço, saúde do funil, ticket médio, ciclo de
+ * venda, desempenho por vendedora, progressão, motivo de perda, atividades e
+ * faturamento por atividade.
+ *
+ * 🔴 FATURAMENTO É PEDIDO LIBERADO, não "Ganho" no funil (decisão do Rodrigo,
+ * 07/08/2026). A vendedora marca Ganho quando fecha com o cliente; o financeiro
+ * libera depois, e é a liberação que manda produzir. Contar o Ganho antecipa
+ * receita que ainda pode não acontecer.
+ *
+ * ⚠️ CONSEQUÊNCIA QUE A TELA PRECISA DIZER: ganhos e faturamento VÃO divergir, e
+ * isso é correto. Um orçamento ganho hoje e liberado semana que vem cai em
+ * semanas diferentes. Sem explicar, viram "bug" todo mês.
+ *
+ * SEM I/O: tudo aqui recebe listas prontas e devolve números.
+ */
+
+// ─── Entradas ───────────────────────────────────────────────────────────────
+
+export interface NegocioBI {
+  id: string
+  etapa: string
+  vendedor_id: string | null
+  valor_estimado: number | null
+  criado_em: string
+  ganho_em?: string | null
+  perdido_em?: string | null
+  motivo_perda?: string | null
+}
+
+export interface PedidoBI {
+  id: string
+  valor_total: number | null
+  /** Liberação do financeiro — é ISTO que conta como faturamento. */
+  liberado_em: string | null
+  vendedor_id: string | null
+}
+
+export interface AtividadeBI {
+  usuario_id: string | null
+  tipo: string
+  concluida: boolean
+  /** Quando foi concluída ou agendada — o que põe a atividade no período. */
+  ts: string
+}
+
+/** Mudança de etapa (`toledo_eventos_status`). */
+export interface EventoEtapaBI {
+  entidade_id: string
+  de: string | null
+  para: string
+  ts: string
+}
+
+const n = (v: unknown): number => {
+  const x = typeof v === 'number' ? v : Number(v ?? 0)
+  return Number.isFinite(x) ? x : 0
+}
+const r2 = (v: number) => Math.round(v * 100) / 100
+
+/** Está dentro do período? `fim` exclusivo — senão a virada conta duas vezes. */
+export function noIntervalo(iso: string | null | undefined, iniMs: number, fimMs: number): boolean {
+  const t = String(iso ?? '').trim()
+  if (!t) return false
+  const ms = new Date(t).getTime()
+  return Number.isFinite(ms) && ms >= iniMs && ms < fimMs
+}
+
+// ─── Faturamento e ticket médio ─────────────────────────────────────────────
+
+export interface Faturamento {
+  total: number
+  pedidos: number
+  ticketMedio: number
+}
+
+export function faturamentoDoPeriodo(pedidos: PedidoBI[], iniMs: number, fimMs: number): Faturamento {
+  const liberados = pedidos.filter((p) => noIntervalo(p.liberado_em, iniMs, fimMs))
+  const total = r2(liberados.reduce((a, p) => a + n(p.valor_total), 0))
+  // Divisão só quando há o que dividir: ticket de um mês sem venda é 0, não NaN.
+  return { total, pedidos: liberados.length, ticketMedio: liberados.length > 0 ? r2(total / liberados.length) : 0 }
+}
+
+// ─── Ciclo de venda ─────────────────────────────────────────────────────────
+
+export interface CicloVenda {
+  /** Média de dias entre criar o negócio e o pedido ser liberado. */
+  mediaDias: number
+  /** Mediana — resiste ao negócio que ficou seis meses parado e distorce a média. */
+  medianaDias: number
+  amostra: number
+}
+
+export function cicloDeVenda(
+  negocios: NegocioBI[],
+  pedidoPorNegocio: Map<string, PedidoBI>,
+  iniMs: number,
+  fimMs: number,
+): CicloVenda {
+  const dias: number[] = []
+  for (const neg of negocios) {
+    const ped = pedidoPorNegocio.get(neg.id)
+    if (!ped?.liberado_em || !noIntervalo(ped.liberado_em, iniMs, fimMs)) continue
+    const ini = new Date(neg.criado_em).getTime()
+    const fim = new Date(ped.liberado_em).getTime()
+    if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim < ini) continue
+    dias.push((fim - ini) / 86_400_000)
+  }
+  if (dias.length === 0) return { mediaDias: 0, medianaDias: 0, amostra: 0 }
+
+  const media = dias.reduce((a, d) => a + d, 0) / dias.length
+  const ord = [...dias].sort((a, b) => a - b)
+  const meio = Math.floor(ord.length / 2)
+  const mediana = ord.length % 2 ? ord[meio] : (ord[meio - 1] + ord[meio]) / 2
+  return { mediaDias: r2(media), medianaDias: r2(mediana), amostra: dias.length }
+}
+
+// ─── Saúde do funil ─────────────────────────────────────────────────────────
+
+export interface EtapaFunilBI {
+  etapa: string
+  negocios: number
+  valor: number
+  /** % do total de negócios abertos que está parado nesta etapa. */
+  fatia: number
+}
+
+/**
+ * Foto do funil ABERTO — quem já foi ganho ou perdido saiu dele.
+ *
+ * ⚠️ Isto é FOTO, não acumulado: mostra onde os negócios estão AGORA. Somar com
+ * o que passou faria a conversão passar de 100%, que é o sintoma clássico de
+ * misturar foto com histórico.
+ */
+export function saudeDoFunil(negocios: NegocioBI[], etapasAbertas: string[]): EtapaFunilBI[] {
+  const abertos = negocios.filter((x) => etapasAbertas.includes(x.etapa))
+  const total = abertos.length
+  return etapasAbertas.map((etapa) => {
+    const desta = abertos.filter((x) => x.etapa === etapa)
+    const valor = r2(desta.reduce((a, x) => a + n(x.valor_estimado), 0))
+    return { etapa, negocios: desta.length, valor, fatia: total > 0 ? r2((desta.length / total) * 100) : 0 }
+  })
+}
+
+/** Ganhos ÷ (ganhos + perdidos) no período, em %. */
+export function taxaConversao(negocios: NegocioBI[], iniMs: number, fimMs: number): number {
+  const ganhos = negocios.filter((x) => noIntervalo(x.ganho_em, iniMs, fimMs)).length
+  const perdidos = negocios.filter((x) => noIntervalo(x.perdido_em, iniMs, fimMs)).length
+  const fechados = ganhos + perdidos
+  // Sem negócio fechado não há taxa — 0% mentiria dizendo que ninguém converteu.
+  return fechados > 0 ? r2((ganhos / fechados) * 100) : 0
+}
+
+// ─── Desempenho por vendedora ───────────────────────────────────────────────
+
+export interface DesempenhoVendedora {
+  vendedor_id: string
+  ganhos: number
+  perdidos: number
+  faturado: number
+  atividades: number
+  /** Faturamento ÷ atividades: quanto vale cada toque que ela deu. */
+  valorPorAtividade: number
+  conversao: number
+}
+
+export function desempenhoPorVendedora(
+  negocios: NegocioBI[],
+  pedidos: PedidoBI[],
+  atividades: AtividadeBI[],
+  iniMs: number,
+  fimMs: number,
+): DesempenhoVendedora[] {
+  const ids = new Set<string>()
+  for (const x of negocios) if (x.vendedor_id) ids.add(x.vendedor_id)
+  for (const p of pedidos) if (p.vendedor_id) ids.add(p.vendedor_id)
+  for (const a of atividades) if (a.usuario_id) ids.add(a.usuario_id)
+
+  return [...ids].map((id) => {
+    const meus = negocios.filter((x) => x.vendedor_id === id)
+    const ganhos = meus.filter((x) => noIntervalo(x.ganho_em, iniMs, fimMs)).length
+    const perdidos = meus.filter((x) => noIntervalo(x.perdido_em, iniMs, fimMs)).length
+    const faturado = r2(
+      pedidos
+        .filter((p) => p.vendedor_id === id && noIntervalo(p.liberado_em, iniMs, fimMs))
+        .reduce((a, p) => a + n(p.valor_total), 0),
+    )
+    const feitas = atividades.filter((a) => a.usuario_id === id && a.concluida && noIntervalo(a.ts, iniMs, fimMs)).length
+    const fechados = ganhos + perdidos
+    return {
+      vendedor_id: id,
+      ganhos,
+      perdidos,
+      faturado,
+      atividades: feitas,
+      valorPorAtividade: feitas > 0 ? r2(faturado / feitas) : 0,
+      conversao: fechados > 0 ? r2((ganhos / fechados) * 100) : 0,
+    }
+  }).sort((a, b) => b.faturado - a.faturado)
+}
+
+// ─── Motivo de perda ────────────────────────────────────────────────────────
+
+export interface MotivoPerdaBI {
+  motivo: string
+  negocios: number
+  valor: number
+  fatia: number
+}
+
+export function perdasPorMotivo(negocios: NegocioBI[], iniMs: number, fimMs: number): MotivoPerdaBI[] {
+  const perdidos = negocios.filter((x) => noIntervalo(x.perdido_em, iniMs, fimMs))
+  const total = perdidos.length
+  const mapa = new Map<string, { n: number; v: number }>()
+  for (const x of perdidos) {
+    // Perda sem motivo registrado não some do relatório: some do MOTIVO, e é
+    // justamente o buraco que o gestor precisa enxergar para cobrar.
+    const k = String(x.motivo_perda ?? '').trim() || 'Sem motivo informado'
+    const at = mapa.get(k) ?? { n: 0, v: 0 }
+    mapa.set(k, { n: at.n + 1, v: at.v + n(x.valor_estimado) })
+  }
+  return [...mapa.entries()]
+    .map(([motivo, x]) => ({ motivo, negocios: x.n, valor: r2(x.v), fatia: total > 0 ? r2((x.n / total) * 100) : 0 }))
+    .sort((a, b) => b.negocios - a.negocios)
+}
+
+// ─── Atividades ─────────────────────────────────────────────────────────────
+
+export interface AtividadesBI {
+  concluidas: number
+  planejadas: number
+  porTipo: { tipo: string; concluidas: number; planejadas: number }[]
+}
+
+export function atividadesDoPeriodo(atividades: AtividadeBI[], iniMs: number, fimMs: number): AtividadesBI {
+  const doPeriodo = atividades.filter((a) => noIntervalo(a.ts, iniMs, fimMs))
+  const mapa = new Map<string, { c: number; p: number }>()
+  for (const a of doPeriodo) {
+    const at = mapa.get(a.tipo) ?? { c: 0, p: 0 }
+    if (a.concluida) at.c++
+    else at.p++
+    mapa.set(a.tipo, at)
+  }
+  return {
+    concluidas: doPeriodo.filter((a) => a.concluida).length,
+    planejadas: doPeriodo.filter((a) => !a.concluida).length,
+    porTipo: [...mapa.entries()]
+      .map(([tipo, x]) => ({ tipo, concluidas: x.c, planejadas: x.p }))
+      .sort((a, b) => b.concluidas + b.planejadas - (a.concluidas + a.planejadas)),
+  }
+}
+
+// ─── Progressão e avanço ────────────────────────────────────────────────────
+
+export interface ProgressaoBI {
+  etapa: string
+  vezes: number
+}
+
+/**
+ * Quantas vezes cada etapa foi ALCANÇADA no período.
+ *
+ * ⚠️ Conta PASSAGENS, não onde o negócio parou. Um negócio que percorreu cinco
+ * etapas no mês aparece nas cinco — é assim que o número fica maior que a
+ * quantidade de negócios, e é isso que o gráfico quer mostrar.
+ */
+export function progressaoDeNegocios(eventos: EventoEtapaBI[], iniMs: number, fimMs: number): ProgressaoBI[] {
+  const doPeriodo = eventos.filter((e) => noIntervalo(e.ts, iniMs, fimMs))
+  const mapa = new Map<string, number>()
+  for (const e of doPeriodo) mapa.set(e.para, (mapa.get(e.para) ?? 0) + 1)
+  return [...mapa.entries()].map(([etapa, vezes]) => ({ etapa, vezes })).sort((a, b) => b.vezes - a.vezes)
+}
+
+/**
+ * Negócios que AVANÇARAM no período — cada um contado uma vez, por mais etapas
+ * que tenha percorrido.
+ *
+ * ⚠️ Retroceder não é avanço, e perder muito menos. Sem filtrar a direção,
+ * arrastar um card para trás inflaria o relatório de avanço.
+ */
+export function negociosQueAvancaram(
+  eventos: EventoEtapaBI[],
+  ordemDasEtapas: string[],
+  iniMs: number,
+  fimMs: number,
+): number {
+  const pos = new Map(ordemDasEtapas.map((e, i) => [e, i]))
+  const avancaram = new Set<string>()
+  for (const e of eventos) {
+    if (!noIntervalo(e.ts, iniMs, fimMs)) continue
+    if (e.para === 'PERDIDO') continue
+    const de = e.de ? pos.get(e.de) : undefined
+    const para = pos.get(e.para)
+    if (para == null) continue
+    // Sem etapa de origem conhecida, a entrada no funil já é avanço.
+    if (de == null || para > de) avancaram.add(e.entidade_id)
+  }
+  return avancaram.size
+}
