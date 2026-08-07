@@ -2,9 +2,13 @@ import { describe, it, expect } from 'vitest'
 import {
   aplicarWebhook,
   duracaoPorExtenso,
+  duracaoRelogio,
+  fraseDaLigacao,
   houveConversa,
   motivoDoFim,
   podeLigar,
+  quandoFoi,
+  telefoneBonito,
   telefoneParaDiscagem,
   traduzirErroCentral,
 } from './ligacao'
@@ -151,5 +155,59 @@ describe('erro da central traduzido para o que fazer', () => {
 
   it('sem mensagem nenhuma ainda diz alguma coisa', () => {
     expect(traduzirErroCentral(null, 500)).toMatch(/recusou/i)
+  })
+})
+
+describe('histórico no estilo que o Rodrigo pediu (print do Pipedrive, 07/08)', () => {
+  const HOJE = '2026-08-07'
+
+  it('a frase inteira, com atendimento e encerramento', () => {
+    expect(
+      fraseDaLigacao({
+        telefone: '19998596412',
+        status: 'ENCERRADA',
+        atendida_em: '2026-08-07T09:40:59-03:00',
+        encerrada_em: '2026-08-07T09:42:32-03:00',
+        duracao_seg: 93,
+      }),
+    ).toBe('Ligação para (19) 99859-6412 atendida às 07/08/2026 09:40:59 e encerrada às 07/08/2026 09:42:32')
+  })
+
+  it('quem NÃO atendeu não ganha "encerrada" — seria descrever silêncio como ligação', () => {
+    const f = fraseDaLigacao({ telefone: '19998596412', status: 'ENCERRADA', duracao_seg: 0, hangup_causa: 'NO_ANSWER' })
+    expect(f).toContain('não foi atendida pelo seguinte motivo')
+    expect(f).toContain('Não atendeu')
+    expect(f).not.toContain('encerrada às')
+  })
+
+  it('em andamento e discando têm frase própria', () => {
+    expect(fraseDaLigacao({ telefone: '1938431234', status: 'DISCANDO' })).toContain('chamando')
+    expect(fraseDaLigacao({ telefone: '1938431234', status: 'ATENDIDA' })).toContain('andamento')
+  })
+
+  it('telefone formatado como se lê', () => {
+    expect(telefoneBonito('19998596412')).toBe('(19) 99859-6412')
+    expect(telefoneBonito('+5519998596412')).toBe('(19) 99859-6412')
+    expect(telefoneBonito('1938431234')).toBe('(19) 3843-1234')
+    expect(telefoneBonito('123')).toBe('123')
+    expect(telefoneBonito(null)).toBe('—')
+  })
+
+  it('duração no relógio, igual ao print', () => {
+    expect(duracaoRelogio(93)).toBe('00:01:33')
+    expect(duracaoRelogio(0)).toBe('00:00:00')
+    expect(duracaoRelogio(3661)).toBe('01:01:01')
+    expect(duracaoRelogio(null)).toBe('00:00:00')
+  })
+
+  it('"Hoje às" / "Ontem às" / data', () => {
+    expect(quandoFoi('2026-08-07T09:40:00-03:00', HOJE)).toBe('Hoje às 09:40')
+    expect(quandoFoi('2026-08-06T17:22:00-03:00', HOJE)).toBe('Ontem às 17:22')
+    expect(quandoFoi('2026-08-05T14:10:00-03:00', HOJE)).toBe('05/08 às 14:10')
+  })
+
+  it('22h em SP continua no MESMO dia — não vira "Ontem" pelo fuso', () => {
+    // 08/08 01:30 UTC = 07/08 22:30 em São Paulo.
+    expect(quandoFoi('2026-08-08T01:30:00Z', HOJE)).toBe('Hoje às 22:30')
   })
 })

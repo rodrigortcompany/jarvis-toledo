@@ -720,7 +720,6 @@ export async function DetalheDocumento({
             clienteId={null}
             telefone={cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
             ramal={ramal}
-            ligacoes={ligacoes}
           />
         </div>
       )}
@@ -761,6 +760,7 @@ export async function DetalheDocumento({
             eletrostaticas={eletroCrm}
             coresBobina={coresCrm}
             atividades={atividadesCrm}
+            ligacoes={ligacoes}
             hoje={hojeSP()}
           />
         </div>

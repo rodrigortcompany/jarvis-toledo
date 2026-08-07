@@ -10,6 +10,7 @@ import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Btn, Card, Input, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
 import { Aviso } from '@/components/aviso'
+import { ItemLigacao, type LigacaoTimeline } from './item-ligacao'
 import {
   COLUNAS_FUNIL,
   MOTIVOS_PERDA,
@@ -141,6 +142,8 @@ interface Props {
   /** Cores de bobina com o tipo — libera eletrostática só em chapa NATURAL. */
   coresBobina: CorBobina[]
   atividades: AtividadeView[]
+  /** Ligações do negócio — entram na MESMA timeline das atividades. */
+  ligacoes: LigacaoTimeline[]
   hoje: string
 }
 
@@ -190,7 +193,7 @@ const STATUS_TAREFA = {
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostaticas, coresBobina, atividades, hoje }: Props) {
+export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostaticas, coresBobina, atividades, ligacoes, hoje }: Props) {
   const router = useRouter()
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
@@ -201,6 +204,16 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
 
   const temProdutos = produtos.length > 0
   const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
+  // LINHA DO TEMPO ÚNICA: ligação e atividade no mesmo fio, do mais recente
+  // para o mais antigo. A data de ordenação é a do ACONTECIMENTO (quando
+  // atendeu, quando registrou), não a de criação da linha no banco.
+  const linhaDoTempo = [
+    ...atividades.map((a) => ({ tipo: 'ATIVIDADE' as const, quando: a.ts, ativ: a })),
+    ...ligacoes.map((l) => ({ tipo: 'LIGACAO' as const, quando: l.atendida_em ?? l.iniciada_em, ligacao: l })),
+  ].sort((a, b) => new Date(b.quando).getTime() - new Date(a.quando).getTime())
+
+  const nomeDoContato = negocio.clienteNome ?? negocio.contatoNome ?? null
+
   // Tabela de preço deste orçamento (planilha do Kaique tem as duas colunas).
   const tabela = tabelaDe(negocio.comNf)
 
@@ -529,16 +542,35 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, eletrostati
         }
       />
 
-      {/* Timeline */}
+      {/* TIMELINE ÚNICA — ligações e atividades no mesmo fio do tempo.
+          Rodrigo (07/08/2026) mandou o print do Pipedrive: "precisa ficar nesse
+          estilo o histórico".
+
+          ⚠️ Duas listas separadas obrigavam a pessoa a montar a ordem na
+          cabeça: "liguei antes ou depois de mandar o orçamento?". Com um fio
+          só, a conversa com o cliente se lê de cima para baixo. */}
       <Card className="p-4">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Histórico</h2>
-        {atividades.length === 0 ? (
+        {linhaDoTempo.length === 0 ? (
           <Vazio msg="Nenhuma atividade ainda." />
         ) : (
-          <ol className="space-y-4">
-            {atividades.map((a) => (
-              <ItemTimeline key={a.id} ativ={a} hoje={hoje} pendente={pendente} onAlternar={alternar} onEditar={setEditando} onExcluir={excluir} />
-            ))}
+          <ol className="space-y-0">
+            {linhaDoTempo.map((item) =>
+              item.tipo === 'LIGACAO' ? (
+                <ItemLigacao key={`lig-${item.ligacao.id}`} l={item.ligacao} hoje={hoje} contato={nomeDoContato} />
+              ) : (
+                <li key={item.ativ.id} className="pb-4">
+                  <ItemTimeline
+                    ativ={item.ativ}
+                    hoje={hoje}
+                    pendente={pendente}
+                    onAlternar={alternar}
+                    onEditar={setEditando}
+                    onExcluir={excluir}
+                  />
+                </li>
+              ),
+            )}
           </ol>
         )}
       </Card>

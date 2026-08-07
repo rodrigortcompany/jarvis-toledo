@@ -408,7 +408,6 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           clienteId={neg.cliente_id}
           telefone={neg.cliente?.telefones?.[0] ?? neg.contato_telefone ?? null}
           ramal={ramal}
-          ligacoes={ligacoes}
         />
       </div>
 
@@ -443,6 +442,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         eletrostaticas={eletrostaticas}
         coresBobina={coresBobina}
         atividades={atividades}
+        ligacoes={ligacoes}
         hoje={hoje}
       />
     </>

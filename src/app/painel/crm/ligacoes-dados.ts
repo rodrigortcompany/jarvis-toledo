@@ -18,7 +18,7 @@ export async function ligacoesDoNegocio(negocioId: string | null): Promise<Ligac
   if (!negocioId) return []
   const { data } = await db()
     .from('toledo_ligacoes')
-    .select('id, telefone, status, iniciada_em, duracao_seg, hangup_causa, gravacao_url, usuario_id')
+    .select('id, telefone, status, iniciada_em, atendida_em, encerrada_em, duracao_seg, hangup_causa, gravacao_url, usuario_id')
     .eq('negocio_id', negocioId)
     .order('iniciada_em', { ascending: false })
     .limit(30)

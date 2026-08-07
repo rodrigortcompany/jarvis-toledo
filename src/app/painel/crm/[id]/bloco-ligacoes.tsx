@@ -131,101 +131,35 @@ export function BotaoLigar({
   )
 }
 
+/**
+ * Cartão de ligações — hoje só o BOTÃO.
+ *
+ * ⚠️ O HISTÓRICO SAIU DAQUI (Rodrigo, 07/08/2026: "precisa ficar nesse estilo o
+ * histórico"). Ele passou para a timeline do negócio, junto com as atividades:
+ * duas listas separadas obrigavam a pessoa a montar a ordem na cabeça — "liguei
+ * antes ou depois de mandar o orçamento?". Com um fio só, a conversa com o
+ * cliente se lê de cima para baixo.
+ */
 export function BlocoLigacoes({
   negocioId,
   clienteId,
   telefone,
   ramal,
-  ligacoes,
 }: {
   negocioId: string | null
   clienteId: string | null
   telefone: string | null
-  /** Ramal de QUEM ESTÁ OLHANDO. Sem ramal, não há como a central tocar. */
   ramal: string | null
-  ligacoes: LigacaoView[]
 }) {
-  const router = useRouter()
-  const [pendente, iniciar] = useTransition()
-  const [msg, setMsg] = useState<MensagemAviso | null>(null)
-  const habilitado = podeLigar(telefone, ramal)
-
-  function ligar() {
-    iniciar(async () => {
-      const r = await ligarParaLead({ negocio_id: negocioId, cliente_id: clienteId, telefone: telefone ?? '' })
-      if (r.ok) {
-        setMsg({ ok: true, texto: 'Chamando… ATENDA NO SEU RAMAL: a central liga para você primeiro e depois conecta o cliente.' })
-        router.refresh()
-      } else {
-        setMsg({ ok: false, texto: r.erro })
-      }
-    })
-  }
-
   return (
     <Card className="p-4">
-      <Aviso msg={msg} aoFechar={() => setMsg(null)} />
-
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Ligações</h2>
-        <button
-          type="button"
-          onClick={ligar}
-          disabled={pendente || !habilitado}
-          title={
-            habilitado
-              ? 'Liga pelo seu ramal e conecta o cliente'
-              : !String(ramal ?? '').trim()
-                ? 'Seu ramal não está cadastrado — peça ao Kaique'
-                : 'Telefone do contato não serve para discagem'
-          }
-          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 shadow-sm transition hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale"
-        >
-          <IconeApi4com className="h-5 w-5" />
-          {pendente ? 'Chamando…' : 'Ligar'}
-        </button>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Ligações</h2>
+          <p className="mt-0.5 text-xs text-gray-400">O histórico aparece no Histórico do negócio, mais abaixo.</p>
+        </div>
+        <BotaoLigar negocioId={negocioId} clienteId={clienteId} telefone={telefone} ramal={ramal} />
       </div>
-
-      {!habilitado && (
-        <p className="mb-3 text-xs text-gray-400">
-          {!String(ramal ?? '').trim()
-            ? 'Para ligar daqui, seu ramal precisa estar cadastrado em Cadências & Vendedoras.'
-            : 'O telefone deste contato não tem DDD válido — corrija no cadastro para poder ligar.'}
-        </p>
-      )}
-
-      {ligacoes.length === 0 ? (
-        <p className="text-sm text-gray-400">Nenhuma ligação registrada ainda.</p>
-      ) : (
-        <ul className="divide-y divide-gray-100 text-sm">
-          {ligacoes.map((l) => (
-            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <div className="min-w-0">
-                <span className={`mr-2 inline-flex rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${COR[l.status]}`}>
-                  {ROTULO_STATUS[l.status]}
-                </span>
-                <span className="text-gray-700">{l.telefone}</span>
-                {l.quem && <span className="text-gray-400"> · {l.quem}</span>}
-                <div className="mt-0.5 text-xs text-gray-500">
-                  {new Date(l.iniciada_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}
-                  {l.status !== 'DISCANDO' && ` · ${duracaoPorExtenso(l.duracao_seg)}`}
-                  {l.hangup_causa && ` · ${motivoDoFim(l.hangup_causa, l.duracao_seg)}`}
-                </div>
-              </div>
-              {l.gravacao_url && (
-                <a
-                  href={l.gravacao_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 text-xs font-semibold text-verde-escuro underline"
-                >
-                  Ouvir gravação
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </Card>
   )
 }

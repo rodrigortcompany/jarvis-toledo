@@ -232,3 +232,99 @@ export function traduzirErroCentral(mensagem: string | null | undefined, http?: 
   // descobrir o próximo caso sem precisar de log.
   return mensagem ? `A central recusou: ${mensagem}` : `A central recusou a ligação${http ? ` (HTTP ${http})` : ''}.`
 }
+
+// ─── Como a ligação aparece no histórico ────────────────────────────────────
+//
+// FORMATO (Rodrigo, 07/08/2026): "precisa ficar nesse estilo o histórico" —
+// print do Pipedrive. A frase inteira numa linha, com hora de atendimento e de
+// encerramento, e a gravação numa faixa própria com a duração no relógio.
+//
+// ⚠️ Vale copiar porque a frase RESPONDE sem exigir leitura de tabela: quem bate
+// o olho já sabe se falaram, quando e por quanto tempo. Uma grade de colunas
+// obriga a cruzar cabeçalho com valor toda vez.
+
+/** `19998590592` → `(19) 99859-6412`. Número curto ou estranho sai como veio. */
+export function telefoneBonito(bruto: string | null | undefined): string {
+  const d = String(bruto ?? '').replace(/\D/g, '').replace(/^55/, '')
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return String(bruto ?? '').trim() || '—'
+}
+
+/** `07/08/2026 09:40:59` — no fuso da fábrica, com segundos. */
+export function dataHoraCompleta(iso: string | null | undefined): string | null {
+  const t = String(iso ?? '').trim()
+  if (!t) return null
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return null
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).format(d).replace(',', '')
+}
+
+/**
+ * `Hoje às 09:40` · `Ontem às 17:22` · `05/08 às 14:10`.
+ *
+ * Recebe `hojeISO` (YYYY-MM-DD no fuso da fábrica) em vez de olhar o relógio:
+ * função pura testa sem depender do dia em que roda.
+ */
+export function quandoFoi(iso: string | null | undefined, hojeISO: string): string | null {
+  const t = String(iso ?? '').trim()
+  if (!t) return null
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return null
+
+  const fmt = (o: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o }).format(d)
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d)
+  const hora = fmt({ hour: '2-digit', minute: '2-digit' })
+
+  if (dia === hojeISO) return `Hoje às ${hora}`
+  const ontem = new Date(`${hojeISO}T12:00:00-03:00`)
+  ontem.setDate(ontem.getDate() - 1)
+  const ontemISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(ontem)
+  if (dia === ontemISO) return `Ontem às ${hora}`
+  return `${fmt({ day: '2-digit', month: '2-digit' })} às ${hora}`
+}
+
+/** `93` → `00:01:33`. O formato de relógio que o pessoal já lê no Pipedrive. */
+export function duracaoRelogio(seg: number | null | undefined): string {
+  const s = Number(seg)
+  if (!Number.isFinite(s) || s < 0) return '00:00:00'
+  const n = Math.round(s)
+  const p = (x: number) => String(x).padStart(2, '0')
+  return `${p(Math.floor(n / 3600))}:${p(Math.floor((n % 3600) / 60))}:${p(n % 60)}`
+}
+
+/**
+ * A frase do histórico, inteira.
+ *
+ * ⚠️ MUDA COM O QUE ACONTECEU, não só com o status. "Atendida às X e encerrada
+ * às Y" só faz sentido quando houve conversa; para quem não atendeu, dizer
+ * "encerrada" seria descrever um silêncio como se fosse ligação.
+ */
+export function fraseDaLigacao(l: {
+  telefone: string | null | undefined
+  status: StatusLigacao
+  atendida_em?: string | null
+  encerrada_em?: string | null
+  duracao_seg?: number | null
+  hangup_causa?: string | null
+}): string {
+  const numero = telefoneBonito(l.telefone)
+  if (l.status === 'DISCANDO') return `Ligação para ${numero} — chamando…`
+  if (l.status === 'ATENDIDA') return `Ligação para ${numero} em andamento`
+
+  const atendeu = houveConversa(l.status, l.duracao_seg)
+  // Formato do Pipedrive, que o pessoal já lê (Rodrigo, 07/08/2026): a frase
+  // diz o QUE aconteceu e o PORQUÊ na mesma linha.
+  if (!atendeu) return `Ligação para ${numero} não foi atendida pelo seguinte motivo: ${motivoDoFim(l.hangup_causa, l.duracao_seg)}`
+
+  const ini = dataHoraCompleta(l.atendida_em)
+  const fim = dataHoraCompleta(l.encerrada_em)
+  if (ini && fim) return `Ligação para ${numero} atendida às ${ini} e encerrada às ${fim}`
+  if (ini) return `Ligação para ${numero} atendida às ${ini}`
+  return `Ligação para ${numero} concluída`
+}
