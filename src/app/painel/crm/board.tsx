@@ -20,6 +20,11 @@ import {
   estiloLiberacao,
   estiloSelo,
   seloDocumento,
+  sinalDoCard,
+  dataDoSinal,
+  SINAL_ROTULO,
+  type SinalFollowUp,
+  type TarefaDoCard,
   dataUltimaAtualizacao,
   temperatura,
   textoDiasParado,
@@ -394,7 +399,12 @@ function CardFunil({
       )}
     >
       {/* Cliente */}
-      <div className="truncate text-sm font-bold text-grafite group-hover:text-verde-escuro">{card.cliente}</div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="truncate text-sm font-bold text-grafite group-hover:text-verde-escuro">{card.cliente}</div>
+        {/* O sinal fica na linha do NOME, à direita: é onde o olho já passa ao
+            varrer a coluna, e não disputa espaço com o valor. */}
+        <SinalCard tarefas={card.tarefas} hoje={hoje} />
+      </div>
 
       {/* SELO DO DOCUMENTO — o número aparece assim que o documento existe, não
           só quando vira pedido (Rodrigo, 05/08/2026: "quando for feito orçamento
@@ -760,5 +770,53 @@ function ModalPerda({
         </Btn>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * SINAL DE FOLLOW-UP — o círculo no canto do card.
+ *
+ * Rodrigo (07/08/2026), print do Pipedrive: verde/direita = tarefa hoje ·
+ * vermelho/esquerda = atrasada · cinza/direita = próxima · amarelo = agendar.
+ *
+ * ⚠️ A SETA APONTA PARA TRÁS no atraso de propósito: é a única que anda contra
+ * a leitura, e o olho tropeça nela. Um card em dívida não pode parecer igual a
+ * um card em dia.
+ *
+ * ⚠️ `title` nativo, não tooltip de biblioteca: o board já é pesado (um card
+ * por negócio, com drag-and-drop) e nenhuma dependência nova se paga por um
+ * texto que aparece ao passar o mouse.
+ */
+function SinalCard({ tarefas, hoje }: { tarefas: TarefaDoCard[] | undefined; hoje: string }) {
+  const sinal = sinalDoCard(tarefas ?? [], hoje)
+  const quando = dataDoSinal(tarefas ?? [], hoje)
+
+  const estilo: Record<SinalFollowUp, string> = {
+    ATRASADA: 'bg-red-500 text-white',
+    HOJE: 'bg-verde text-white',
+    FUTURA: 'bg-gray-200 text-gray-500',
+    SEM_ATIVIDADE: 'bg-amber-100 text-amber-600',
+  }
+
+  // dd/mm no title: "atrasada" sem data não diz se é de ontem ou do mês passado.
+  const dataBR = quando ? quando.slice(8, 10) + '/' + quando.slice(5, 7) : null
+  const titulo = SINAL_ROTULO[sinal] + (dataBR ? ` · ${dataBR}` : '')
+
+  return (
+    <span
+      title={titulo}
+      aria-label={titulo}
+      className={cls('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full', estilo[sinal])}
+    >
+      {sinal === 'SEM_ATIVIDADE' ? (
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
+          <path d="M12 3.2 1.6 21h20.8L12 3.2zm0 5.6c.6 0 1 .4 1 1v4.4a1 1 0 1 1-2 0V9.8c0-.6.4-1 1-1zm0 8.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {sinal === 'ATRASADA' ? <path d="M15 6l-6 6 6 6" /> : <path d="M9 6l6 6-6 6" />}
+        </svg>
+      )}
+    </span>
   )
 }

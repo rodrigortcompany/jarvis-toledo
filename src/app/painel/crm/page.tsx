@@ -165,6 +165,17 @@ export default async function CrmPage({
     qPerdidos = qPerdidos.eq('tipo_funil', filtroFunil)
   }
 
+  // ── Tarefas ABERTAS por negócio: alimentam o sinal de follow-up do card
+  // (Rodrigo, 07/08/2026). Uma query só para o board inteiro — buscar por card
+  // seria uma consulta por linha na tela.
+  const qTarefasPorNegocio = db()
+    .from('toledo_atividades_crm')
+    .select('negocio_id, data_tarefa, concluida')
+    .eq('tipo', 'TAREFA')
+    .eq('concluida', false)
+    .not('data_tarefa', 'is', null)
+    .limit(5000)
+
   // ── Fila de tarefas do dia (no escopo da vendedora) ──
   let qTarefas = db()
     .from('toledo_atividades_crm')
@@ -197,11 +208,12 @@ export default async function CrmPage({
     .gte('ganho_em', mesInicioISO)
   if (filtroVendedor) qGanhos = qGanhos.eq('vendedor_id', filtroVendedor)
 
-  const [rBoard, rVendidos, rPerdidos, rTarefas, rVendedoras, rClientes, rMetas, rGanhos, rMetaEmpresa] = await Promise.all([
+  const [rBoard, rVendidos, rPerdidos, rTarefas, rTarefasCard, rVendedoras, rClientes, rMetas, rGanhos, rMetaEmpresa] = await Promise.all([
     qBoard,
     qVendidos,
     qPerdidos,
     qTarefas,
+    qTarefasPorNegocio,
     qVendedoras,
     qClientes,
     db().from('toledo_vendedores').select('user_id, meta_mensal_valor').eq('ativo', true),
@@ -237,6 +249,15 @@ export default async function CrmPage({
       if (lista?.length) c.produtoResumo = lista.length === 1 ? lista[0] : `${lista[0]} +${lista.length - 1}`
     }
   }
+
+  // Sinal de follow-up: tarefas abertas de cada negócio no card.
+  const tarefasPorNegocio = new Map<string, { data_tarefa: string | null; concluida: boolean }[]>()
+  for (const t of (rTarefasCard.data ?? []) as { negocio_id: string; data_tarefa: string | null; concluida: boolean }[]) {
+    const lista = tarefasPorNegocio.get(t.negocio_id) ?? []
+    lista.push({ data_tarefa: t.data_tarefa, concluida: t.concluida })
+    tarefasPorNegocio.set(t.negocio_id, lista)
+  }
+  for (const c of cardsEscopo) c.tarefas = tarefasPorNegocio.get(c.id) ?? []
 
   // LIBERAÇÃO FINANCEIRA (mapa mental 1.2): o card VENDIDO fica AMARELO com a tag
   // "Aguardando liberação" até o financeiro confirmar o recebimento, e VERDE depois.

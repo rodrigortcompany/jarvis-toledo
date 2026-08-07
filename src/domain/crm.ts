@@ -187,6 +187,8 @@ export interface CardNegocio {
   pedidoCriadoEm?: string | null
   /** `liberado_em` do pedido — decide se o rótulo é ORC ou PEDIDO. */
   pedidoLiberadoEm?: string | null
+  /** Tarefas ABERTAS deste negócio — alimentam o sinal de follow-up do card. */
+  tarefas?: TarefaDoCard[]
 }
 
 /**
@@ -388,4 +390,64 @@ export function dataUltimaAtualizacao(atualizadoISO: string | null | undefined):
     month: '2-digit',
     year: '2-digit',
   }).format(d)
+}
+
+/**
+ * SINAL DE FOLLOW-UP NO CARD — o que a vendedora deve fazer com este lead hoje.
+ *
+ * PEDIDO (Rodrigo, 07/08/2026): "todo card deve ter esse ícone, 4 opções" —
+ * print do Pipedrive. Verde/direita = tarefa para hoje · vermelho/esquerda =
+ * atrasada · cinza/direita = próxima atividade · amarelo = agendar.
+ *
+ * ⚠️ A ORDEM DE PRIORIDADE É O CORAÇÃO DISTO. Um lead com tarefa atrasada E
+ * tarefa para hoje mostra ATRASADA: o que passou do prazo é o que já custou
+ * dias de silêncio ao cliente. Mostrar "hoje" esconderia a dívida.
+ *
+ * ⚠️ E SEM TAREFA NENHUMA NÃO É "tudo certo" — é o pior estado do funil. Lead
+ * sem próximo passo é lead esquecido, e por isso ganha o amarelo de atenção em
+ * vez de ficar sem ícone. Card mudo passa despercebido; card amarelo é cobrado.
+ */
+export type SinalFollowUp = 'ATRASADA' | 'HOJE' | 'FUTURA' | 'SEM_ATIVIDADE'
+
+export const SINAL_ROTULO: Record<SinalFollowUp, string> = {
+  ATRASADA: 'Ver atividade atrasada',
+  HOJE: 'Ver atividade agendada para hoje',
+  FUTURA: 'Ver próxima atividade',
+  SEM_ATIVIDADE: 'Agendar uma atividade',
+}
+
+export interface TarefaDoCard {
+  /** `YYYY-MM-DD` — o dia agendado. */
+  data_tarefa: string | null
+  concluida: boolean
+}
+
+/**
+ * Só tarefa ABERTA conta. Tarefa concluída é histórico: mantê-la no cálculo
+ * faria um lead trabalhado ontem parecer que ainda tem pendência hoje.
+ */
+export function sinalDoCard(tarefas: TarefaDoCard[], hojeISO: string): SinalFollowUp {
+  const abertas = (tarefas ?? [])
+    .filter((t) => !t.concluida)
+    .map((t) => String(t.data_tarefa ?? '').slice(0, 10))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+
+  if (abertas.length === 0) return 'SEM_ATIVIDADE'
+  // Comparação de string funciona em ISO e evita fuso: `2026-08-07` < `2026-08-08`.
+  if (abertas.some((d) => d < hojeISO)) return 'ATRASADA'
+  if (abertas.some((d) => d === hojeISO)) return 'HOJE'
+  return 'FUTURA'
+}
+
+/** A data da tarefa que o sinal está apontando — para o card mostrar quando. */
+export function dataDoSinal(tarefas: TarefaDoCard[], hojeISO: string): string | null {
+  const abertas = (tarefas ?? [])
+    .filter((t) => !t.concluida)
+    .map((t) => String(t.data_tarefa ?? '').slice(0, 10))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort()
+  if (abertas.length === 0) return null
+  const atrasada = abertas.find((d) => d < hojeISO)
+  // Na dívida, a MAIS ANTIGA: é a que está esperando há mais tempo.
+  return atrasada ?? abertas.find((d) => d >= hojeISO) ?? null
 }

@@ -1,5 +1,27 @@
 import { describe, it, expect } from 'vitest'
-import { podeMoverEtapa, temperatura, diasParado, normalizarTelefone, statusTarefa, contarTarefasAbertas, agruparFunil, rotuloEtapa, rotuloMotivo, COLUNAS_FUNIL, situacaoLiberacao, estiloLiberacao, filtrarPorLiberacao, type CardNegocio, seloDocumento, estiloSelo, dataUltimaAtualizacao, textoDiasParado } from './crm'
+import {
+  COLUNAS_FUNIL,
+  SINAL_ROTULO,
+  agruparFunil,
+  contarTarefasAbertas,
+  dataDoSinal,
+  dataUltimaAtualizacao,
+  diasParado,
+  estiloLiberacao,
+  estiloSelo,
+  filtrarPorLiberacao,
+  normalizarTelefone,
+  podeMoverEtapa,
+  rotuloEtapa,
+  rotuloMotivo,
+  seloDocumento,
+  sinalDoCard,
+  situacaoLiberacao,
+  statusTarefa,
+  temperatura,
+  textoDiasParado,
+  type CardNegocio,
+} from './crm'
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -258,5 +280,50 @@ describe('toda ação do CRM toca a data — senão o card mente', () => {
     const src = readFileSyncCrm('app/painel/crm/actions.ts')
     const bloco = src.slice(src.indexOf('export async function moverEtapa'), src.indexOf('export async function adicionarAtividade'))
     expect(bloco).toContain('atualizado_em')
+  })
+})
+
+describe('sinal de follow-up no card (Rodrigo, 07/08/2026 — print do Pipedrive)', () => {
+  const HOJE = '2026-08-07'
+  const t = (data: string | null, concluida = false) => ({ data_tarefa: data, concluida })
+
+  it('🔴 ATRASADA vence HOJE — a dívida não pode se esconder atrás do dia', () => {
+    expect(sinalDoCard([t('2026-08-05'), t(HOJE)], HOJE)).toBe('ATRASADA')
+  })
+
+  it('tarefa de hoje', () => {
+    expect(sinalDoCard([t(HOJE)], HOJE)).toBe('HOJE')
+  })
+
+  it('só tarefa futura', () => {
+    expect(sinalDoCard([t('2026-08-20')], HOJE)).toBe('FUTURA')
+  })
+
+  it('🔴 sem tarefa NÃO é "tudo certo" — é o pior estado, e ganha atenção', () => {
+    // Lead sem próximo passo é lead esquecido. Card mudo passa despercebido.
+    expect(sinalDoCard([], HOJE)).toBe('SEM_ATIVIDADE')
+    expect(sinalDoCard([t(null)], HOJE)).toBe('SEM_ATIVIDADE')
+  })
+
+  it('tarefa CONCLUÍDA não conta — senão lead trabalhado ontem parece pendente', () => {
+    expect(sinalDoCard([t('2026-08-05', true)], HOJE)).toBe('SEM_ATIVIDADE')
+    expect(sinalDoCard([t('2026-08-05', true), t('2026-08-20')], HOJE)).toBe('FUTURA')
+  })
+
+  it('data inválida é ignorada em vez de virar atraso falso', () => {
+    expect(sinalDoCard([t('banana')], HOJE)).toBe('SEM_ATIVIDADE')
+  })
+
+  it('a data mostrada é a MAIS ANTIGA em atraso — a que espera há mais tempo', () => {
+    expect(dataDoSinal([t('2026-08-06'), t('2026-08-01')], HOJE)).toBe('2026-08-01')
+    expect(dataDoSinal([t('2026-08-20'), t('2026-08-25')], HOJE)).toBe('2026-08-20')
+    expect(dataDoSinal([], HOJE)).toBeNull()
+  })
+
+  it('cada sinal tem o texto do print', () => {
+    expect(SINAL_ROTULO.ATRASADA).toBe('Ver atividade atrasada')
+    expect(SINAL_ROTULO.HOJE).toBe('Ver atividade agendada para hoje')
+    expect(SINAL_ROTULO.FUTURA).toBe('Ver próxima atividade')
+    expect(SINAL_ROTULO.SEM_ATIVIDADE).toBe('Agendar uma atividade')
   })
 })
