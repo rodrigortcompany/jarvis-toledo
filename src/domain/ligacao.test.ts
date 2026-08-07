@@ -66,7 +66,10 @@ describe('motivo do fim, em português', () => {
     expect(motivoDoFim('USER_BUSY', 0)).toBe('Ocupado')
     expect(motivoDoFim('NO_ANSWER', 0)).toBe('Não atendeu')
     expect(motivoDoFim('CALL_REJECTED', 0)).toBe('Recusada')
-    expect(motivoDoFim('UNALLOCATED_NUMBER', 0)).toBe('Número inexistente')
+    expect(motivoDoFim('UNALLOCATED_NUMBER', 0)).toBe('Número inexistente ou mudou')
+    // NUMBER_CHANGED apareceu em produção 07/08: a operadora devolve isso
+    // quando o número não existe mais na base dela.
+    expect(motivoDoFim('NUMBER_CHANGED', 0)).toBe('Número inexistente ou mudou')
   })
 
   it('causa desconhecida aparece, não some', () => {
