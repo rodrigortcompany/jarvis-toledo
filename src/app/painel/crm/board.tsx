@@ -803,20 +803,39 @@ function SinalCard({ tarefas, hoje }: { tarefas: TarefaDoCard[] | undefined; hoj
   const titulo = SINAL_ROTULO[sinal] + (dataBR ? ` · ${dataBR}` : '')
 
   return (
-    <span
-      title={titulo}
-      aria-label={titulo}
-      className={cls('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full', estilo[sinal])}
-    >
-      {sinal === 'SEM_ATIVIDADE' ? (
-        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
-          <path d="M12 3.2 1.6 21h20.8L12 3.2zm0 5.6c.6 0 1 .4 1 1v4.4a1 1 0 1 1-2 0V9.8c0-.6.4-1 1-1zm0 8.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          {sinal === 'ATRASADA' ? <path d="M15 6l-6 6 6 6" /> : <path d="M9 6l6 6-6 6" />}
-        </svg>
-      )}
+    // ⚠️ TOOLTIP PRÓPRIO, não o `title` do navegador. O nativo tem ~1s de atraso
+    // FIXO — o navegador não deixa mudar — e num board que se varre com o olho
+    // isso faz a informação chegar depois que a pessoa já seguiu adiante
+    // (Rodrigo, 07/08/2026: "deve aparecer mais rápido! tá meio lerdo").
+    //
+    // `group/sinal` nomeado: o card inteiro já é um `group`, e sem nomear o
+    // tooltip abriria ao passar o mouse em qualquer canto do card.
+    <span className="group/sinal relative inline-flex shrink-0">
+      <span
+        role="img"
+        aria-label={titulo}
+        className={cls('inline-flex h-6 w-6 items-center justify-center rounded-full', estilo[sinal])}
+      >
+        {sinal === 'SEM_ATIVIDADE' ? (
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
+            <path d="M12 3.2 1.6 21h20.8L12 3.2zm0 5.6c.6 0 1 .4 1 1v4.4a1 1 0 1 1-2 0V9.8c0-.6.4-1 1-1zm0 8.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            {sinal === 'ATRASADA' ? <path d="M15 6l-6 6 6 6" /> : <path d="M9 6l6 6-6 6" />}
+          </svg>
+        )}
+      </span>
+
+      {/* Sai à ESQUERDA: o sinal fica na borda direita do card, e abrir para o
+          lado de fora jogaria o texto para debaixo da coluna vizinha.
+          `pointer-events-none` para o tooltip não roubar o clique do card. */}
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-grafite px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg group-hover/sinal:block"
+      >
+        {titulo}
+      </span>
     </span>
   )
 }
