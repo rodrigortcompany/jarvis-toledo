@@ -36,16 +36,41 @@ confirmar se TODA mudança de etapa do funil está sendo gravada nela — inclus
 o arrasto no board, que é por onde a maioria acontece. **Verificar antes de
 prometer o gráfico.**
 
-## Perguntas que mudam o resultado
+## Decisões já tomadas (Rodrigo, 07/08/2026)
 
-**"Saúde do funil (10% excelente)"** — 10% de quê? Provavelmente a taxa de
-conversão de lead para venda considerada boa. Confirmar com o Kaique qual é a
-régua: abaixo de X é ruim, acima de Y é excelente.
+🔴 **FATURAMENTO = PEDIDO LIBERADO.** Não é o "Ganho" do funil.
 
-**Faturamento = ganho no funil ou pedido liberado?** São números diferentes:
-o funil marca VENDIDO quando a vendedora fecha; o financeiro libera depois. O
-Pipedrive só tem o primeiro; aqui existem os dois, e misturar faz o mês fechar
-com valor que ninguém reconcilia.
+Isto vale para faturamento do mês, ticket médio e faturamento ÷ atividades — os
+três mudam de número conforme a escolha. A vendedora marca Ganho quando fecha
+com o cliente; o financeiro libera depois, e é a liberação que manda produzir.
+Contar o Ganho antecipa receita que ainda pode não acontecer.
 
-**Período padrão** — os prints estão todos em "Mês passado". Confirmar se o
-padrão da tela é mês corrente ou mês fechado.
+O Pipedrive só tem o primeiro momento; aqui existem os dois. Bate com a
+competência do DRE (`domain/competencia.ts`), que já usa `liberado_em`.
+
+⚠️ Consequência a mostrar na tela: **Ganho no funil e Faturamento vão divergir**,
+e isso é correto, não erro. Um orçamento ganho hoje e liberado semana que vem
+conta em semanas diferentes. Se a tela não explicar, alguém vai reportar como
+bug todo mês.
+
+**"Saúde do funil (10%)"** — descartado. Era média de mercado, não régua da
+Toledo.
+
+## Ainda a confirmar
+
+**Período padrão** — os prints estão todos em "Mês passado". A tela abre no mês
+corrente ou no fechado?
+
+## ✅ Verificado: o histórico de etapa EXISTE e é gravado
+
+`moverEtapa` chama `registrarEventoStatus` com `de → para`, autor e data
+(actions.ts:211) — e o arrasto no board usa essa mesma action. Confirmado no
+banco: 4 eventos de negócio gravados.
+
+Então **Relatório de Avanço e Progressão de negócio são viáveis** com o que já
+existe. Só têm pouco dado ainda porque a base é de teste.
+
+⚠️ Um detalhe para a hora de implementar: a criação do lead (etapa inicial) NÃO
+gera evento — só as mudanças. Para "progrediu N vezes" bater, a entrada em LEAD
+precisa ser contada a partir de `criado_em`, senão o primeiro passo de todo
+negócio some do gráfico.
