@@ -81,7 +81,10 @@ describe('as condições que apagavam o piso', () => {
 
   it('o servidor RECUSA item de matriz que não achou linha de preço', () => {
     // Sem isto, item quebrado entra sem piso e a trava fica muda para sempre.
-    expect(actions).toContain('exigeMatriz && !tabSemTinta')
+    // ⚠️ Era `!tabSemTinta`. Virou `!tab` em 08/08/2026, quando o preço passou a
+    // poder vir de DUAS origens (insumo ou planilha) e a variável deixou de ser
+    // só a da matriz — a guarda tem que valer para as duas.
+    expect(actions).toContain('exigeMatriz && !tab')
     expect(actions).toContain('exigeMatriz && (!payload.tipo_telha || !payload.maquina)')
   })
 })

@@ -19,6 +19,7 @@ import { rotuloDocumento } from '@/domain/numeracao'
 import { BlocoPerfil } from '@/components/desenho-perfil'
 import { fmtComprimento } from '@/domain/area'
 import { linhasEletrostatica } from '@/domain/precificacao'
+import { precoPraticado, resumoDeDesconto } from '@/domain/desconto-orcamento'
 import { BotaoImprimirSimples } from './botao-imprimir'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -153,7 +154,12 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const perfisDoOrcamento = [...new Set(produtos.map((p) => p.maquina).filter(Boolean))]
     .map((m) => perfilDaMaquina(m))
     .filter((p): p is NonNullable<typeof p> => p != null)
-  const total = Math.round(produtos.reduce((a, p) => a + p.subtotal, 0) * 100) / 100
+  // O QUE O CLIENTE VÊ DE ABATIMENTO (Rodrigo, 08/08/2026): "qualquer valor
+  // abaixo do valor IDEAL deve ser mostrado como 'desconto: R$ xxxxx' antes do
+  // valor total, pro cliente ver valor nisso". Em reais, não em % — R$ 4.160,00
+  // é dinheiro que ele deixou de pagar; "4,9%" é propaganda.
+  const resumo = resumoDeDesconto(produtos)
+  const total = resumo.total
   const metrosTotal = Math.round(produtos.reduce((a, p) => a + p.quantidade_m, 0) * 100) / 100
 
   const clienteNome = negocio.cliente?.nome ?? negocio.contato_nome ?? '—'
@@ -308,14 +314,12 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                             .join('  ·  ')}
                         </div>
                       )}
-                      {p.desconto_pct > 0 && (
-                        <div style={{ fontSize: '10pt', color: VERDE, fontWeight: 700, marginTop: '0.5mm' }}>
-                          desconto de {fmtNum(p.desconto_pct, 0)}% já aplicado
-                        </div>
-                      )}
                     </td>
                     <td style={{ textAlign: 'right' }}>{fmtNum(p.quantidade_m)}</td>
-                    <td style={{ textAlign: 'right' }}>{p.preco_metro != null ? reais(p.preco_metro) : '—'}</td>
+                    {/* O valor efetivamente cobrado. Antes saía `preco_metro`
+                        cru — que em item com desconto era o preço de TABELA, e
+                        não batia com o total da linha ao lado. */}
+                    <td style={{ textAlign: 'right' }}>{p.preco_metro != null ? reais(precoPraticado(p)) : '—'}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{reais(p.subtotal)}</td>
                   </tr>
                 ))}
@@ -354,6 +358,18 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
               <span>Metragem total</span>
               <span>{fmtNum(metrosTotal)} m</span>
             </div>
+            {resumo.temDesconto && (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', color: CINZA, marginTop: '1.5mm' }}>
+                  <span>Valor</span>
+                  <span>{reais(resumo.valorCheio)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', fontWeight: 700, color: VERDE, marginTop: '1mm' }}>
+                  <span>Desconto</span>
+                  <span>− {reais(resumo.desconto)}</span>
+                </div>
+              </>
+            )}
             <div
               style={{
                 display: 'flex',

@@ -9,6 +9,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { validarDesconto } from '@/domain/alcada'
+import { descontoEquivalente } from '@/domain/desconto-orcamento'
+import { carregarCatalogo, precoPorInsumos } from '@/lib/precificacao-insumos'
 import {
   adicionalEletrostaticoPorMetro,
   precoComPintura,
@@ -419,9 +421,9 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     if (qtdM <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m — confira quantidade e comprimento.' }
 
     const preco = payload.preco_metro != null && Number.isFinite(payload.preco_metro) ? Number(payload.preco_metro) : null
-    // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
-    const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
-    if (!vd.ok) return { ok: false, erro: vd.motivo }
+    // A alçada roda mais abaixo, quando o preço de tabela já é conhecido: desde
+    // 08/08/2026 o desconto não vem no payload, ele é DEDUZIDO do valor digitado.
+    const ctxAlcada = await contextoAlcada(perfil)
 
     // TRAVA DO MÍNIMO no servidor. O formulário já barra, mas o cliente é
     // sugestão: quem chamar a action direto tem que bater na mesma trava.
@@ -457,20 +459,47 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
         erro: 'Não consegui identificar o modelo deste produto para buscar o preço de tabela. Escolha o produto de novo e confira a cascata antes de salvar.',
       }
     }
-    const tabSemTinta = await precoDaMatriz(payload, qtdM, tabela)
-    if (exigeMatriz && !tabSemTinta) {
+    // 🔴 A MESMA ORIGEM DE PREÇO QUE A TELA. Ver `precoPorInsumos`: no dia em
+    // que a tela passou a calcular pelos insumos e esta action continuou lendo
+    // a matriz, a vendedora via R$ 108,09 e o servidor recusava por causa do
+    // mínimo de R$ 121,75 da tabela antiga. Não dava para lançar produto.
+    //
+    // Pelo caminho dos insumos a PINTURA já está dentro do preço (com margem),
+    // então `adicionalEletro` NÃO entra de novo — seria cobrar a tinta duas
+    // vezes, e o número ainda pareceria plausível.
+    const tab = await precoVigenteDoItem(payload, qtdM, tabela, adicionalEletro)
+    if (exigeMatriz && !tab) {
       return {
         ok: false,
         erro: `Esta combinação não existe na tabela de preço (${[payload.tipo_telha, payload.maquina, payload.espessura_mm ? `${payload.espessura_mm}mm` : null, payload.cor_interna, payload.cor_externa].filter(Boolean).join(' · ')}). Confira as opções ou fale com o Kaique.`,
       }
     }
-    const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
+    // ─── O VALOR PRATICADO É O QUE A VENDEDORA DIGITOU ──────────────────────
+    //
+    // DECISÃO (Rodrigo, 08/08/2026): "nem precisa ter a questão do desconto.
+    // Apenas mostrar o valor ideal e o valor mínimo (sistema travar no mínimo)".
+    //
+    // Antes a tela mandava o preço de TABELA em `preco_metro` e um desconto em
+    // %, e o subtotal saía de metros × tabela × (1 − desconto). Agora
+    // `preco_metro` É o valor cobrado e o desconto vai a zero.
+    //
+    // ⚠️ ISSO É PRECISÃO, NÃO ARRUMAÇÃO. Converter R$ 100,00 para "4,943% sobre
+    // R$ 105,20" e reconstruir o valor depois devolve R$ 99,99996 — R$ 0,03 de
+    // diferença num pedido de 800 m, entre o que ela combinou e o que o
+    // documento cobra. Guardando o valor, não há volta e não há erro.
     if (tab) {
-      const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
-      const vp = validarPrecoPraticado(praticado, tab.piso)
+      const vp = validarPrecoPraticado(preco ?? 0, tab.piso)
       if (!vp.ok) return { ok: false, erro: vp.motivo }
     }
-    const desconto = vd.desconto_pct
+
+    // A ALÇADA CONTINUA VALENDO, só que calculada a partir do valor. Sem isto,
+    // trocar a pergunta da tela desligaria em silêncio o teto por vendedora —
+    // um recurso que ninguém pediu para remover.
+    const descontoParaAlcada = tab ? descontoEquivalente(preco ?? 0, tab.cheio) : 0
+    const va = validarDesconto(descontoParaAlcada, ctxAlcada)
+    if (!va.ok) return { ok: false, erro: va.motivo }
+
+    const desconto = 0
     const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
       quantidade: Number(m.quantidade),
@@ -558,9 +587,9 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     )
     if (qtdM <= 0) return { ok: false, erro: 'As medidas resultaram em 0 m — confira quantidade e comprimento.' }
     const preco = payload.preco_metro != null && Number.isFinite(payload.preco_metro) ? Number(payload.preco_metro) : null
-    // Alçada de desconto (domain/alcada) — mesmo teto que vale no pedido.
-    const vd = validarDesconto(payload.desconto_pct, await contextoAlcada(perfil))
-    if (!vd.ok) return { ok: false, erro: vd.motivo }
+    // A alçada roda mais abaixo, quando o preço de tabela já é conhecido: desde
+    // 08/08/2026 o desconto não vem no payload, ele é DEDUZIDO do valor digitado.
+    const ctxAlcada = await contextoAlcada(perfil)
 
     // TRAVA DO MÍNIMO no servidor. O formulário já barra, mas o cliente é
     // sugestão: quem chamar a action direto tem que bater na mesma trava.
@@ -596,20 +625,24 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
         erro: 'Não consegui identificar o modelo deste produto para buscar o preço de tabela. Escolha o produto de novo e confira a cascata antes de salvar.',
       }
     }
-    const tabSemTinta = await precoDaMatriz(payload, qtdM, tabela)
-    if (exigeMatriz && !tabSemTinta) {
+    const tab = await precoVigenteDoItem(payload, qtdM, tabela, adicionalEletro)
+    if (exigeMatriz && !tab) {
       return {
         ok: false,
         erro: `Esta combinação não existe na tabela de preço (${[payload.tipo_telha, payload.maquina, payload.espessura_mm ? `${payload.espessura_mm}mm` : null, payload.cor_interna, payload.cor_externa].filter(Boolean).join(' · ')}). Confira as opções ou fale com o Kaique.`,
       }
     }
-    const tab = tabSemTinta ? precoComPintura({ faixa: 'ACIMA_100', cheio: tabSemTinta.cheio, piso: tabSemTinta.piso, descontoMaximoPct: null }, adicionalEletro) : null
+    // Mesma regra do lançamento: o valor digitado É o preço praticado, e o
+    // desconto é deduzido dele só para a alçada. Ver o comentário longo lá.
     if (tab) {
-      const praticado = (preco ?? 0) * (1 - vd.desconto_pct / 100)
-      const vp = validarPrecoPraticado(praticado, tab.piso)
+      const vp = validarPrecoPraticado(preco ?? 0, tab.piso)
       if (!vp.ok) return { ok: false, erro: vp.motivo }
     }
-    const desconto = vd.desconto_pct
+    const descontoParaAlcada = tab ? descontoEquivalente(preco ?? 0, tab.cheio) : 0
+    const va = validarDesconto(descontoParaAlcada, ctxAlcada)
+    if (!va.ok) return { ok: false, erro: va.motivo }
+
+    const desconto = 0
     const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
     const medidasLimpa = medidas.map((m) => ({
       quantidade: Number(m.quantidade),
@@ -826,7 +859,7 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
     const { data: itens } = await db()
       .from('toledo_negocio_produtos')
       .select(
-        'id, quantidade_m, desconto_pct, tipo_telha, maquina, espessura_mm, cor_interna, cor_externa, eletrostatica_preco_sup_m2, eletrostatica_preco_inf_m2',
+        'id, quantidade_m, desconto_pct, tipo_telha, maquina, espessura_mm, cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, eletrostatica_preco_sup_m2, eletrostatica_preco_inf_m2',
       )
       .eq('negocio_id', negocioId)
 
@@ -841,7 +874,17 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
         livres++
         continue
       }
-      const base = await precoDaMatriz(
+      // A pintura usa o SNAPSHOT gravado no item, não a tabela de cores de hoje:
+      // trocar com papel por sem papel não é motivo para reajustar a tinta.
+      // ⚠️ Isso vale para o caminho da MATRIZ. Pelos insumos a tinta entra na
+      // composição pelo NOME da cor e leva a margem junto — não dá para injetar
+      // um valor histórico no meio do cálculo sem reescrever a composição, e
+      // trocar a tabela do negócio já é um reajuste assumido de qualquer forma.
+      const adicionalSnapshot = adicionalEletrostaticoPorMetro(
+        it.eletrostatica_preco_sup_m2 != null ? Number(it.eletrostatica_preco_sup_m2) : null,
+        it.eletrostatica_preco_inf_m2 != null ? Number(it.eletrostatica_preco_inf_m2) : null,
+      )
+      const comTinta = await precoVigenteDoItem(
         {
           negocio_id: negocioId,
           produto_id: null,
@@ -855,24 +898,17 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
           espessura_mm: it.espessura_mm != null ? Number(it.espessura_mm) : null,
           cor_interna: (it.cor_interna as string | null) ?? null,
           cor_externa: (it.cor_externa as string | null) ?? null,
+          eletrostatica_superior: (it.eletrostatica_superior as string | null) ?? null,
+          eletrostatica_inferior: (it.eletrostatica_inferior as string | null) ?? null,
         },
         qtdM,
         tabela,
+        adicionalSnapshot,
       )
-      if (!base) {
+      if (!comTinta) {
         semPrecoNaTabela++
         continue
       }
-      // A pintura usa o SNAPSHOT gravado no item, não a tabela de cores de hoje:
-      // trocar com papel por sem papel não é motivo para reajustar a tinta.
-      const adicional = adicionalEletrostaticoPorMetro(
-        it.eletrostatica_preco_sup_m2 != null ? Number(it.eletrostatica_preco_sup_m2) : null,
-        it.eletrostatica_preco_inf_m2 != null ? Number(it.eletrostatica_preco_inf_m2) : null,
-      )
-      const comTinta = precoComPintura(
-        { faixa: 'ACIMA_100', cheio: base.cheio, piso: base.piso, descontoMaximoPct: null },
-        adicional,
-      )
       const desconto = Number(it.desconto_pct) || 0
       const { error } = await db()
         .from('toledo_negocio_produtos')
@@ -968,6 +1004,38 @@ async function produtoUsaMatriz(produtoId: string | null | undefined): Promise<b
  * só tem preço com nota) — quem chama transforma isso em recusa, não em preço
  * inventado.
  */
+/**
+ * 🔴 O PREÇO DO ITEM PELA ORIGEM VIGENTE — insumos ou tabela da planilha.
+ *
+ * A regra de qual origem usar estava em TRÊS lugares desta action (adicionar,
+ * editar e trocar a tabela do negócio). Três cópias da mesma decisão é como uma
+ * delas fica para trás: em 07/08/2026 a tela migrou para os insumos e as três
+ * continuaram lendo a matriz — a vendedora via R$ 108,09, salvava, e o servidor
+ * recusava por causa do mínimo de R$ 121,75 da tabela ANTIGA.
+ *
+ * ⚠️ Pelo caminho dos insumos a PINTURA já entra na composição e recebe margem,
+ * por isso `adicionalEletro` só é somado no caminho da matriz. Somar nos dois
+ * cobraria a tinta duas vezes.
+ */
+async function precoVigenteDoItem(
+  sel: ProdutoNegocioPayload,
+  metros: number,
+  tabela: TabelaPreco,
+  adicionalEletro: number,
+): Promise<{ cheio: number; piso: number | null } | null> {
+  const cat = await carregarCatalogo()
+  const porInsumo = precoPorInsumos(sel, metros, tabela, cat)
+  if (porInsumo) return { cheio: porInsumo.cheio, piso: porInsumo.piso }
+
+  const base = await precoDaMatriz(sel, metros, tabela)
+  if (!base) return null
+  const comTinta = precoComPintura(
+    { faixa: 'ACIMA_100', cheio: base.cheio, piso: base.piso, descontoMaximoPct: null },
+    adicionalEletro,
+  )
+  return { cheio: comTinta.cheio, piso: comTinta.piso }
+}
+
 async function precoDaMatriz(
   p: ProdutoNegocioPayload,
   metros: number,

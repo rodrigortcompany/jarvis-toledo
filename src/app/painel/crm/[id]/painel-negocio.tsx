@@ -34,6 +34,7 @@ import {
   type InsumoCadastrado,
 } from '@/domain/composicao-telha'
 import { precoCalculado, type Margens, type OrigemPreco } from '@/domain/margem'
+import { precoPraticado } from '@/domain/desconto-orcamento'
 
 /**
  * O MOTOR DE PREÇO POR INSUMO, do jeito que chega no client.
@@ -958,7 +959,6 @@ interface InicialProduto {
   descricao: string
   acabamento: string
   preco: string
-  desconto: string
   linhas: LinhaMedida[]
 }
 
@@ -968,8 +968,14 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
     produtoId: p.produto_id ?? ITEM_LIVRE,
     descricao: p.descricao ?? '',
     acabamento: p.acabamento ?? '',
-    preco: p.preco_metro != null ? String(p.preco_metro) : '',
-    desconto: p.desconto_pct > 0 ? String(p.desconto_pct) : '',
+    // ⚠️ CARREGA O VALOR PRATICADO, NÃO O DE TABELA.
+    //
+    // Item gravado ANTES de 08/08/2026 guarda o preço de tabela em `preco_metro`
+    // e o abatimento em `desconto_pct`. Jogar `preco_metro` cru no campo faria a
+    // simples edição de uma medida devolver o item ao preço cheio — o cliente
+    // recebia a proposta reajustada sem ninguém ter mexido em preço.
+    // `precoPraticado` resolve os dois formatos.
+    preco: p.preco_metro != null ? String(precoPraticado(p)) : '',
     linhas: p.medidas.length
       ? p.medidas.map((m) => ({
           quantidade: String(m.quantidade),
@@ -1093,7 +1099,6 @@ function FormProduto({
   const [descricao, setDescricao] = useState(inicial?.descricao ?? '')
   const [acabamento, setAcabamento] = useState(inicial?.acabamento ?? '')
   const [preco, setPreco] = useState(inicial?.preco ?? '') // R$/m² editável
-  const [desconto, setDesconto] = useState(inicial?.desconto ?? '')
   const [linhas, setLinhas] = useState<LinhaMedida[]>(inicial?.linhas?.length ? inicial.linhas : [novaLinha()])
   // Pintura eletrostática: uma face pode ter cor e a outra não. Guarda o NOME
   // (não o id) — é isso que vai pro orçamento e pra folha de produção.
@@ -1179,7 +1184,6 @@ function FormProduto({
     .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
   const m2 = comprimentoTotal(medidasValidas)
   const precoNum = preco.trim() ? Number(preco.replace(',', '.')) : null
-  const descNum = desconto.trim() ? Number(desconto.replace(',', '.')) : 0
   const subtotalVivo = 0 // recalculado abaixo, após resolver a tabela
 
   // ⚠️ "Natural (sem pintura)" É UMA COR DA MATRIZ, não ausência de cor.
@@ -1337,11 +1341,30 @@ function FormProduto({
         .reduce((soma, i) => soma + i.liquido, 0)
     : adicionalEletro
 
-  const precoBase = precoTabelaComTinta ? precoTabelaComTinta.cheio : precoNum != null && Number.isFinite(precoNum) ? precoNum : null
-  const descPct = Number.isFinite(descNum) ? descNum : 0
-  const precoFinal = precoBase != null ? precoBase * (1 - descPct / 100) : null
-  const abaixoDoMinimo = precoTabelaComTinta && precoFinal != null ? !validarPrecoPraticado(precoFinal, precoTabelaComTinta.piso).ok : false
-  const subtotal = subtotalProdutoCRM(m2, precoBase, descPct)
+  // ─── VALOR IDEAL × VALOR MÍNIMO ──────────────────────────────────────────
+  //
+  // PEDIDO (Rodrigo, 08/08/2026): "nem precisa ter a questão do desconto. Apenas
+  // mostrar na tela o valor ideal e valor mínimo que pode vender (sistema travar
+  // no valor mínimo e não conseguir abaixar mais do que aquilo)".
+  //
+  // O campo de desconto % saiu. A vendedora digita o VALOR e a régua é o mínimo.
+  // Antes o preço era derivado e o input ficava decorativo quando havia tabela —
+  // negociar só dava pelo percentual, que é uma conta a mais na cabeça de quem
+  // está no telefone com o cliente.
+  const valorIdealM = precoTabelaComTinta ? precoTabelaComTinta.cheio : null
+  const minimoM = precoTabelaComTinta ? precoTabelaComTinta.piso : null
+  // Enquanto ninguém digitou, o valor corrente é o ideal — negociar é descer a
+  // partir dele, nunca subir a partir do mínimo.
+  const precoBase =
+    precoNum != null && Number.isFinite(precoNum) && precoNum > 0 ? precoNum : (valorIdealM ?? null)
+  const precoFinal = precoBase
+  const abaixoDoMinimo = precoBase != null && minimoM != null ? !validarPrecoPraticado(precoBase, minimoM).ok : false
+  const subtotal = subtotalProdutoCRM(m2, precoBase, 0)
+  // O que o cliente vai ver como "Desconto: R$ X" na proposta.
+  const descontoReais =
+    valorIdealM != null && precoBase != null && valorIdealM > precoBase
+      ? Math.round((valorIdealM - precoBase) * m2 * 100) / 100
+      : 0
 
   /** Reinicia os passos seguintes da cascata — senão sobra escolha inválida. */
   function escolherCascata(campo: 'tipo' | 'maquina' | 'espessura' | 'interna' | 'externa', valor: string) {
@@ -1358,7 +1381,6 @@ function FormProduto({
     setDescricao('')
     setAcabamento('')
     setPreco('')
-    setDesconto('')
     setEletroSup('')
     setEletroInf('')
     setLinhas([novaLinha()])
@@ -1411,7 +1433,9 @@ function FormProduto({
         acabamento: acabamento.trim() || null,
         medidas,
         preco_metro: precoBase,
-        desconto_pct: Number.isFinite(descNum) ? descNum : 0,
+        // O desconto virou consequência do valor, não entrada. O servidor
+        // deduz o percentual para a alçada; o que ele grava é o valor.
+        desconto_pct: 0,
         // 🔴 EFETIVOS, NUNCA O STATE CRU (auditoria de 05/08/2026).
         //
         // `tipoTelha`/`maquina` só são preenchidos no onChange de escolher o
@@ -1733,33 +1757,51 @@ function FormProduto({
         </button>
       </div>
 
-      {/* Preço + desconto + subtotal */}
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* ── VALOR IDEAL · VALOR PRATICADO · MÍNIMO ──────────────────────────
+          "Apenas mostrar na tela o valor ideal e valor mínimo que pode vender"
+          (Rodrigo, 08/08/2026). O campo de desconto % saiu: ela digita o VALOR,
+          e a única régua é o mínimo. Os dois números ficam LADO A LADO do campo
+          porque a pergunta na hora da negociação é sempre "até quanto eu posso
+          descer?" — e a resposta não pode estar em outra parte da tela. */}
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div className="flex flex-col justify-end">
+          <Label>Valor ideal</Label>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-600">
+            {valorIdealM != null ? `${reais(valorIdealM)}/m` : '—'}
+          </div>
+        </div>
+
         <label className="block">
-          <Label>Preço R$/m (metro linear)</Label>
-          {/* PREÇO JÁ VEM PREENCHIDO (Rodrigo, 04/08/2026: "era pra puxar o
-              preço ali embaixo, já puxar o maior valor como padrão"). Mostra o
-              CHEIO da faixa como valor corrente enquanto ninguém digitou —
-              negociar é baixar a partir do cheio, nunca subir a partir do piso. */}
+          <Label>Valor de venda R$/m</Label>
           <Input
             type="number"
             inputMode="decimal"
             min="0"
             step="0.01"
-            value={preco !== '' ? preco : precoTabelaComTinta ? String(precoTabelaComTinta.cheio) : ''}
+            value={preco !== '' ? preco : valorIdealM != null ? String(valorIdealM) : ''}
             onChange={(e) => setPreco(e.target.value)}
             placeholder="0,00"
+            className={cls(abaixoDoMinimo && '!border-red-400 !ring-1 !ring-red-300')}
           />
-          {precoTabelaComTinta && (
-            <span className="mt-0.5 block text-[11px] text-gray-400">
-              mínimo {precoTabelaComTinta.piso != null ? reais(precoTabelaComTinta.piso) : '—'}/m
+          {descontoReais > 0 && (
+            <span className="mt-0.5 block text-[11px] font-semibold text-verde-escuro">
+              desconto de {reais(descontoReais)} — sai na proposta
             </span>
           )}
         </label>
-        <label className="block">
-          <Label>Desconto (%)</Label>
-          <Input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={desconto} onChange={(e) => setDesconto(e.target.value)} placeholder="0" />
-        </label>
+
+        <div className="flex flex-col justify-end">
+          <Label>Valor mínimo</Label>
+          <div
+            className={cls(
+              'rounded-lg border px-3 py-2 text-sm font-semibold',
+              abaixoDoMinimo ? 'border-red-300 bg-red-50 text-red-700' : 'border-gray-200 bg-gray-50 text-gray-600',
+            )}
+          >
+            {minimoM != null ? `${reais(minimoM)}/m` : '—'}
+          </div>
+        </div>
+
         <div className="flex flex-col justify-end">
           <Label>Subtotal · {NUM_BR.format(m2)} m</Label>
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-verde-escuro">

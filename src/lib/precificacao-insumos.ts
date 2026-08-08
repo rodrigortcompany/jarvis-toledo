@@ -20,10 +20,13 @@ import {
   compararComMatriz,
   MARGENS_DA_CALCULADORA,
   origemDe,
+  precoCalculado,
   precosNaFaixa,
   type Margens,
   type OrigemPreco,
 } from '@/domain/margem'
+import type { PrecoItem } from '@/domain/precificacao'
+import type { TabelaPreco } from '@/domain/tabela-preco'
 
 export interface CatalogoInsumos {
   insumos: InsumoCadastrado[]
@@ -140,6 +143,69 @@ export function margensDaLinha(cfg: Record<string, unknown>): Margens {
     },
     adicional_limpeza: n(cfg.adicional_limpeza),
   }
+}
+
+// ─── O preço vigente de um item ─────────────────────────────────────────────
+
+/**
+ * O PREÇO QUE VALE AGORA, pela origem configurada.
+ *
+ * 🔴 EXISTE POR UM BUG QUE FOI AO AR EM 07/08/2026 E DUROU UM DIA.
+ *
+ * A tela passou a calcular pelos insumos, mas a server action continuou
+ * consultando `toledo_precos_matriz`. O resultado foi pior do que preço errado:
+ * a vendedora via R$ 108,09 na tela, clicava em salvar, e o servidor recusava
+ * dizendo que o mínimo era R$ 121,75 — o mínimo da tabela ANTIGA. Ninguém
+ * conseguia lançar produto, e a mensagem de erro apontava para o lugar errado.
+ *
+ * A lição é a de sempre: quando existem DUAS origens de preço, as duas pontas
+ * têm que perguntar para a mesma. Por isso esta função é a única resposta para
+ * "quanto custa este item", e tanto a tela quanto a action passam por ela.
+ */
+export interface SelecaoDoItem {
+  tipo_telha?: string | null
+  maquina?: string | null
+  espessura_mm?: number | null
+  cor_interna?: string | null
+  cor_externa?: string | null
+  /** Cores de eletrostática — entram na composição e recebem margem. */
+  eletrostatica_superior?: string | null
+  eletrostatica_inferior?: string | null
+}
+
+/**
+ * Devolve `null` quando a composição não fecha (falta insumo), para quem chama
+ * cair na matriz. Nunca soma pela metade.
+ */
+export function precoPorInsumos(
+  sel: SelecaoDoItem,
+  metros: number,
+  tabela: TabelaPreco,
+  cat: CatalogoInsumos,
+): PrecoItem | null {
+  if (cat.origem !== 'INSUMOS') return null
+  const tipo = tipoPorId(sel.tipo_telha)
+  if (!tipo || !sel.maquina) return null
+
+  const r = composicaoDaTelha(
+    {
+      tipo: tipo.id,
+      maquina: sel.maquina,
+      espessura: chaveDaEspessuraNominal(sel.espessura_mm),
+      // Chapa única guarda a cor ora em interna, ora em externa.
+      cor_unica: sel.cor_interna ?? sel.cor_externa,
+      cor_interna: sel.cor_interna,
+      cor_externa: sel.cor_externa,
+      // A pintura entra AQUI e recebe markup junto com o resto (Rodrigo,
+      // 07/08/2026). Quem chamar esta função NÃO deve somar o adicional de novo
+      // depois — seria cobrar a tinta duas vezes.
+      pintura_superior: sel.eletrostatica_superior ?? null,
+      pintura_inferior: sel.eletrostatica_inferior ?? null,
+    },
+    { insumos: cat.insumos, pinturas: cat.pinturas, adicionalLimpeza: cat.margens.adicional_limpeza },
+  )
+  if (!r.ok) return null
+  return precoCalculado(r.custo, cat.margens, metros, tabela)
 }
 
 // ─── Comparação com a matriz ────────────────────────────────────────────────
