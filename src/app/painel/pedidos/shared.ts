@@ -11,7 +11,7 @@ import { podeEntrarFilaPCP } from '@/domain/status'
 import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
 import { normalizarRemonte, validarRemonte } from '@/domain/remonte'
 import type { Decisao, EstouroPreco } from '@/domain/aprovacao-desconto'
-import { escolherMaquina, type MaquinaCapaz } from '@/domain/kanban'
+import { escolherMaquina, maquinaDoPerfil, type MaquinaCapaz } from '@/domain/kanban'
 import {
   ErroReceita,
   type PesoPorFace,
@@ -807,19 +807,36 @@ export async function gerarOrdensProducao(
   const tipoPorProduto = new Map((produtosData ?? []).map((p) => [p.id as string, p.tipo as string]))
   // Máquina automática (PLANO 3.2): cada OP nasce já com a máquina que fabrica o
   // tipo do produto (mapa máquina→tipo editável em Cadastros › Máquinas).
-  const { data: maquinasData } = await db().from('toledo_maquinas').select('id, ativo, tipos_produto, status_operacional')
+  const { data: maquinasData } = await db().from('toledo_maquinas').select('id, nome, ativo, tipos_produto, status_operacional')
   const maquinas = (maquinasData ?? []) as MaquinaCapaz[]
+
+  // 🔴 AGRUPA POR PERFIL VENDIDO, não só por tipo de produto (08/08/2026).
+  //
+  // Agrupar só pelo tipo juntava numa MESMA OP a telha vendida em TM40/980 e a
+  // vendida em TM25/1020 — dois perfis diferentes, uma máquina só. E como o
+  // cadastro "Telha Termo" tem tipo TRAPEZIO_25, a OP inteira ia para o
+  // TM25/1020. A fábrica rodaria o perfil errado sem nada acusar.
+  //
+  // A chave carrega os dois: o tipo (que responde pela receita e pelo consumo) e
+  // o perfil (que responde pela máquina).
   const grupos = new Map<string, typeof itens>()
+  const perfilDoGrupo = new Map<string, string | null>()
+  const tipoDoGrupo = new Map<string, string>()
   for (const item of itens) {
     const tipo = tipoPorProduto.get(item.produto_id) ?? 'OUTRO'
-    const lista = grupos.get(tipo) ?? []
+    const perfil = (item as { maquina?: string | null }).maquina ?? null
+    const chave = `${tipo}||${perfil ?? ''}`
+    const lista = grupos.get(chave) ?? []
     lista.push(item)
-    grupos.set(tipo, lista)
+    grupos.set(chave, lista)
+    perfilDoGrupo.set(chave, perfil)
+    tipoDoGrupo.set(chave, tipo)
   }
 
   const opIds: string[] = []
   try {
-    for (const [tipo, grupo] of grupos) {
+    for (const [chave, grupo] of grupos) {
+      const tipo = tipoDoGrupo.get(chave) ?? 'OUTRO'
       const consumo = new Map<string, number>()
       let consumoCompleto = true
       for (const item of grupo) {
@@ -863,7 +880,13 @@ export async function gerarOrdensProducao(
       }
       const consumo_calculado = consumoCompleto ? [...consumo.entries()].map(([material_id, qtd]) => ({ material_id, qtd: Math.round(qtd * 1000) / 1000 })) : null
 
-      const maquinaId = escolherMaquina(tipo, maquinas)?.id ?? null
+      // O perfil que a venda escolheu manda. Sem perfil no item (item livre,
+      // pedido anterior à migration 049), cai no comportamento antigo.
+      // ⚠️ `perfilVendido`, não `perfil`: `perfil` neste escopo é o USUÁRIO que
+      // está liberando o pedido, e sombreá-lo faria `perfil.user_id` do evento
+      // de status apontar para uma string de nome de máquina.
+      const perfilVendido = perfilDoGrupo.get(chave) ?? null
+      const maquinaId = (maquinaDoPerfil(perfilVendido, maquinas) ?? escolherMaquina(tipo, maquinas))?.id ?? null
       const { data: op, error: eOp } = await db().from('toledo_ordens_producao').insert({ pedido_id: pedidoId, status: 'PENDENTE', consumo_calculado, maquina_id: maquinaId }).select('id').maybeSingle()
       if (eOp || !op) throw new Error(`Erro ao criar a ordem de produção: ${eOp?.message ?? 'sem retorno'}`)
       const { error: eOpItens } = await db().from('toledo_op_itens').insert(grupo.map((i) => ({ op_id: op.id, item_id: i.id })))

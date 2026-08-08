@@ -452,6 +452,41 @@ export interface MaquinaCapaz {
   ativo: boolean
   tipos_produto: string[] | null
   status_operacional?: string | null
+  /** Nome do perfil — "TM40/980". É por ele que a venda escolhe a máquina. */
+  nome?: string | null
+}
+
+/**
+ * A MÁQUINA QUE A VENDA ESCOLHEU, pelo nome do perfil.
+ *
+ * 🔴 EXISTE POR UM ERRO DE PRODUÇÃO ENCONTRADO NO PASSO A PASSO DE 08/08/2026.
+ *
+ * A OP escolhia a perfiladeira pelo TIPO do produto (`escolherMaquina`), e o
+ * tipo do cadastro "Telha Termo" é TRAPEZIO_25. Só que a vendedora escolhe o
+ * PERFIL na hora da venda — TM40/980, TM40/1020, TM100/952 — e nenhum produto
+ * tem `matriz_maquina` preenchido. Resultado: vendia-se TM40/980 e a OP nascia
+ * no TM25/1020. A fábrica rodaria o perfil errado, e o romaneio sairia com uma
+ * telha que não é a do orçamento.
+ *
+ * Quando o item diz em que perfil foi vendido, é ELE que manda. Sem isso, cai no
+ * comportamento antigo (pelo tipo) — item livre e pedido velho continuam
+ * funcionando.
+ *
+ * ⚠️ Perfil desativado ou parado devolve `null` em vez de cair no automático: se
+ * a venda pediu TM40/980 e ele está quebrado, isso é decisão do PCP, não um
+ * silencioso "manda pra outra máquina".
+ */
+export function maquinaDoPerfil(nomeDoPerfil: string | null | undefined, maquinas: MaquinaCapaz[]): MaquinaCapaz | null {
+  const alvo = String(nomeDoPerfil ?? '').trim().toUpperCase()
+  if (!alvo) return null
+  return (
+    maquinas.find(
+      (m) =>
+        m.ativo &&
+        String(m.nome ?? '').trim().toUpperCase() === alvo &&
+        (m.status_operacional ?? 'OPERANDO') === 'OPERANDO',
+    ) ?? null
+  )
 }
 
 /**

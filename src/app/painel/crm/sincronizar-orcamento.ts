@@ -37,6 +37,7 @@ interface ProdutoDoNegocio {
   medidas: unknown
   preco_metro: number | string | null
   desconto_pct: number | string | null
+  maquina: string | null
   espessura_mm: number | string | null
   cor_interna: string | null
   cor_externa: string | null
@@ -85,7 +86,7 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       .from('toledo_negocio_produtos')
       .select(
         `produto_id, descricao, acabamento, medidas, preco_metro, desconto_pct, espessura_mm,
-         cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, subtotal`,
+         cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, maquina, subtotal`,
       )
       .eq('negocio_id', negocioId)
     const produtos = ((prods ?? []) as unknown as ProdutoDoNegocio[]).filter((p) => p.produto_id)
@@ -207,6 +208,10 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
           eletrostatica_inferior: p.eletrostatica_inferior,
           com_filme: false,
           observacoes: p.acabamento ?? p.descricao,
+          // O PERFIL VIAJA JUNTO (migration 049). Sem isto a OP escolhia a
+          // perfiladeira pelo tipo do produto e mandava telha termo vendida em
+          // TM40/980 para o TM25/1020.
+          maquina: p.maquina ?? null,
           preco_m2: p.preco_metro != null ? Number(p.preco_metro) : null,
           desconto_pct: Number(p.desconto_pct ?? 0),
           area_m2: area,

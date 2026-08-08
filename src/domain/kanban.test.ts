@@ -12,11 +12,13 @@ import {
   colunasDoBoard,
   dataCurta,
   diffDias,
+  escolherMaquina,
   filtrarCards,
   formatarTotalizador,
   grupoCategoria,
   hojeSP,
   janelaFinalizados,
+  maquinaDoPerfil,
   maquinasOrdenadas,
   ordenarCards,
   tagsDoItem,
@@ -24,6 +26,7 @@ import {
   EXPEDICAO_HABILITADA,
   type CardOP,
   type ItemCard,
+  type MaquinaCapaz,
 } from './kanban'
 
 function item(sobre: Partial<ItemCard> = {}): ItemCard {
@@ -283,5 +286,44 @@ describe('tags e regras de destaque', () => {
   it('EXPEDIÇÃO fica atrás da flag (decisão pendente do cliente)', () => {
     expect(EXPEDICAO_HABILITADA).toBe(false)
     expect(colunasDoBoard()).toEqual(['PENDENTE', 'EM_PRODUCAO', 'FINALIZADO'])
+  })
+})
+
+// ─── Máquina pelo PERFIL vendido (08/08/2026) ───────────────────────────────
+
+describe('a OP vai para a perfiladeira que a venda escolheu', () => {
+  const FROTA: MaquinaCapaz[] = [
+    { id: 'm25', nome: 'TM25/1020', ativo: true, tipos_produto: ['TRAPEZIO_25'], status_operacional: 'OPERANDO' },
+    { id: 'm40', nome: 'TM40/980', ativo: true, tipos_produto: ['TRAPEZIO_40'], status_operacional: 'OPERANDO' },
+    { id: 'm100', nome: 'TM100/952', ativo: true, tipos_produto: ['TRAPEZIO_100'], status_operacional: 'PARADA' },
+    { id: 'velha', nome: 'TM17/980', ativo: false, tipos_produto: ['TRAPEZIO_17'], status_operacional: 'OPERANDO' },
+  ]
+
+  /**
+   * 🔴 O ERRO QUE ISTO IMPEDE: o cadastro "Telha Termo" tem tipo TRAPEZIO_25,
+   * então `escolherMaquina` mandava TODA telha termo para o TM25/1020 — mesmo
+   * quando vendida em TM40/980. A fábrica rodaria o perfil errado.
+   */
+  it('vendeu TM40/980, a OP vai para o TM40/980 — não para o tipo do cadastro', () => {
+    expect(maquinaDoPerfil('TM40/980', FROTA)?.id).toBe('m40')
+    // O caminho antigo, pelo tipo do produto, mandaria para outra máquina.
+    expect(escolherMaquina('TRAPEZIO_25', FROTA)?.id).toBe('m25')
+  })
+
+  it('não se importa com espaço nem caixa', () => {
+    expect(maquinaDoPerfil('  tm40/980 ', FROTA)?.id).toBe('m40')
+  })
+
+  it('perfil parado NÃO cai no automático — é decisão do PCP', () => {
+    expect(maquinaDoPerfil('TM100/952', FROTA)).toBeNull()
+  })
+
+  it('perfil desativado também não', () => {
+    expect(maquinaDoPerfil('TM17/980', FROTA)).toBeNull()
+  })
+
+  it('sem perfil no item, quem responde é o tipo (pedido antigo e item livre)', () => {
+    expect(maquinaDoPerfil(null, FROTA)).toBeNull()
+    expect(maquinaDoPerfil('', FROTA)).toBeNull()
   })
 })
