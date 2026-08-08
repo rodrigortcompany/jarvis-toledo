@@ -108,7 +108,24 @@ export function precoCalculado(
   // Mesma regra de `tabela-preco.baseNaTabela`, para as duas origens de preço se
   // comportarem igual na hora de negociar.
   const cheio = tabela === 'SEM_NF' ? semPapel : comPapel
-  const piso = semPapel
+
+  // 🔴 O MÍNIMO NUNCA PODE FICAR ACIMA DO IDEAL.
+  //
+  // Descoberto na varredura de 08/08/2026 (qa/preco-ponta-a-ponta): em ~100 dos
+  // 371 produtos o preço SEM papel saía MAIOR que o COM papel, e como o mínimo é
+  // o sem papel, a tela mostrava mínimo R$ 42,74 com ideal R$ 39,03 — a trava
+  // barrava a vendedora de vender pelo próprio preço de tabela.
+  //
+  // A CAUSA não é bug de conta, é desenho de margem: o par 50% (sobre o líquido)
+  // × 25% (sobre o bruto) só funciona enquanto bruto/líquido fica abaixo de 1,20.
+  // Em insumo com ICMS de 18% (bobina Natural 0,40 e todo o EPS) essa razão é
+  // 1,33, e a ordem se inverte. A mesma inversão existe na calculadora do Kaique
+  // — ela só não aparecia porque ninguém tinha varrido o catálogo inteiro.
+  //
+  // Grampear aqui mantém o sistema coerente enquanto o Kaique decide as margens:
+  // se o sem papel não fica abaixo do preço de tabela, então não há desconto a
+  // dar e o piso É o próprio preço. Nunca o contrário.
+  const piso = Math.min(semPapel, cheio)
 
   return {
     faixa,
@@ -183,7 +200,21 @@ export function compararComMatriz(
 export function espacoDeNegociacaoPct(custo: CustoComposicao, m: Margens, faixa: FaixaMetragem): number {
   const { comPapel, semPapel } = precosNaFaixa(custo, m, faixa)
   if (comPapel <= 0) return 0
-  return arredondar(100 * (1 - semPapel / comPapel))
+  // Negativo vira zero: quando o sem papel supera o com papel não existe espaço
+  // "menos que nenhum". Ver a nota do grampo em `precoCalculado`.
+  return Math.max(0, arredondar(100 * (1 - semPapel / comPapel)))
+}
+
+/**
+ * O SEM PAPEL FICOU MAIS CARO QUE O COM PAPEL neste produto?
+ *
+ * Sintoma de margem mal casada, não de conta errada — ver a nota longa em
+ * `precoCalculado`. A tela de Margens usa isto para listar os produtos afetados
+ * em vez de deixar o Kaique descobrir um a um.
+ */
+export function tabelasInvertidas(custo: CustoComposicao, m: Margens, faixa: FaixaMetragem): boolean {
+  const { comPapel, semPapel } = precosNaFaixa(custo, m, faixa)
+  return semPapel > comPapel
 }
 
 // ─── Origem do preço ────────────────────────────────────────────────────────

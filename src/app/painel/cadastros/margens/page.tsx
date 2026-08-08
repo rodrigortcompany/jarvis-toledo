@@ -103,6 +103,48 @@ export default async function MargensPage({
         </p>
       </Card>
 
+      {/* ── 🔴 O aviso que a varredura de 08/08/2026 destravou ── */}
+      {comp.invertidos.length > 0 && (
+        <Card className="mb-6 border-red-300 bg-red-50 p-4">
+          <h2 className="mb-1 text-sm font-bold uppercase tracking-wide text-red-800">
+            {comp.invertidos.length} produto(s) com o preço SEM papel acima do COM papel
+          </h2>
+          <p className="text-xs leading-relaxed text-red-800">
+            Sem papel deveria ser sempre mais barato. O par de margens só mantém essa ordem enquanto a razão entre o
+            custo bruto e o líquido fica abaixo de <strong>1,20</strong> — e em insumo com ICMS de 18% (bobina
+            Natural 0,40 e todo o EPS) ela é <strong>1,33</strong>. Aí a ordem inverte.
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-red-800">
+            <strong>Nada está quebrado na venda:</strong> nesses produtos o mínimo fica grampeado no próprio preço de
+            tabela, então a vendedora não é impedida de vender — ela só não tem desconto para dar. A correção é de
+            margem, não de sistema: aumentar o markup <em>com papel</em> ou reduzir o <em>sem papel</em>.
+          </p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="min-w-[520px] text-xs">
+              <thead>
+                <tr>
+                  <Th>Produto</Th>
+                  <Th className="text-right">C/ papel</Th>
+                  <Th className="text-right">S/ papel</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {comp.invertidos.slice(0, 5).map((i) => (
+                  <tr key={i.produto}>
+                    <Td className="text-[11px]">{i.produto}</Td>
+                    <Td className="text-right tabular-nums">R$ {fmtNum(i.comPapel)}</Td>
+                    <Td className="text-right font-semibold tabular-nums text-red-700">R$ {fmtNum(i.semPapel)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {comp.invertidos.length > 5 && (
+              <p className="mt-1 text-[11px] text-red-700">e mais {comp.invertidos.length - 5}…</p>
+            )}
+          </div>
+        </Card>
+      )}
+
       {/* ── As margens ── */}
       <Card className="mb-6 p-4">
         <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-gray-500">Markup por faixa</h2>

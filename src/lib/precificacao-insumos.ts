@@ -233,6 +233,16 @@ export interface Comparativo {
   resumo: ResumoPorTipo[]
   /** Produtos da matriz que o motor por insumo ainda não sabe calcular. */
   naoCobertos: { tipo: string; quantos: number; motivo: string }[]
+  /**
+   * Produtos em que o preço SEM papel sai MAIOR que o COM papel.
+   *
+   * Sintoma de margem mal casada: o par 50% (sobre o líquido) × 25% (sobre o
+   * bruto) só mantém a ordem certa enquanto bruto/líquido fica abaixo de 1,20, e
+   * em insumo com ICMS de 18% essa razão é 1,33. O sistema não quebra — o mínimo
+   * é grampeado no preço de tabela — mas comercialmente está errado, e quem
+   * decide a margem precisa ver quantos são.
+   */
+  invertidos: { produto: string; comPapel: number; semPapel: number }[]
 }
 
 /**
@@ -255,6 +265,7 @@ export async function compararComMatrizInteira(cat: CatalogoInsumos): Promise<Co
   const linhasMatriz = (data ?? []) as unknown as L[]
 
   const linhas: LinhaComparacao[] = []
+  const invertidos: Comparativo['invertidos'] = []
   const foraPorTipo = new Map<string, { quantos: number; motivo: string }>()
   const registrarFora = (tipo: string, motivo: string) => {
     const atual = foraPorTipo.get(tipo)
@@ -282,6 +293,13 @@ export async function compararComMatrizInteira(cat: CatalogoInsumos): Promise<Co
 
     // Comparação sempre na faixa cheia (acima de 100 m), que é a base da matriz.
     const novo = precosNaFaixa(r.custo, cat.margens, 'ACIMA_100')
+    if (novo.semPapel > novo.comPapel) {
+      invertidos.push({
+        produto: l.produto_label ?? `${l.tipo} ${l.maquina}`,
+        comPapel: novo.comPapel,
+        semPapel: novo.semPapel,
+      })
+    }
     const c = compararComMatriz({ preco_cheio_base: n(l.preco_cheio_base), preco_piso_base: l.preco_piso_base == null ? null : n(l.preco_piso_base) }, novo)
 
     linhas.push({
@@ -316,6 +334,7 @@ export async function compararComMatrizInteira(cat: CatalogoInsumos): Promise<Co
     linhas,
     resumo,
     naoCobertos: [...foraPorTipo.entries()].map(([tipo, v]) => ({ tipo, quantos: v.quantos, motivo: v.motivo })),
+    invertidos,
   }
 }
 
