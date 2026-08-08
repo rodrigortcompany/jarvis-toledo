@@ -9,7 +9,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { validarDesconto } from '@/domain/alcada'
-import { descontoEquivalente } from '@/domain/desconto-orcamento'
+import { descontoEquivalente, precoPraticado } from '@/domain/desconto-orcamento'
 import { carregarCatalogo, precoPorInsumos } from '@/lib/precificacao-insumos'
 import {
   adicionalEletrostaticoPorMetro,
@@ -19,6 +19,7 @@ import {
 } from '@/domain/precificacao'
 import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from '@/domain/tabela-preco'
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
+import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
@@ -492,12 +493,26 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
       if (!vp.ok) return { ok: false, erro: vp.motivo }
     }
 
-    // A ALÇADA CONTINUA VALENDO, só que calculada a partir do valor. Sem isto,
-    // trocar a pergunta da tela desligaria em silêncio o teto por vendedora —
-    // um recurso que ninguém pediu para remover.
+    // 🔴 A ALÇADA NÃO BARRA MAIS O ORÇAMENTO — O MÍNIMO É A ÚNICA PAREDE.
+    //
+    // Bloquear aqui deixou as QUATRO vendedoras sem conseguir vender um centavo
+    // abaixo da tabela: todas estão com `alcada_desconto_pct = 0`, e
+    // `tetoEfetivo` trata 0 como teto zero (só `null` é "sem limite"). A tela
+    // anunciava "valor mínimo R$ 113,82" e o servidor recusava com "você não tem
+    // alçada" — mensagem que nem fala do mínimo.
+    //
+    // Contraria duas decisões registradas, e é por isso que sai:
+    //   Rodrigo, 08/08/2026 — "sistema travar no valor mínimo e não conseguir
+    //     abaixar mais do que aquilo". Uma parede, não duas.
+    //   pedidos/shared.ts (31/07) — "estourar a alçada NÃO barra mais o
+    //     orçamento: vira pedido de aprovação. O bloqueio duro empurrava a
+    //     negociação pra fora do sistema."
+    //
+    // O percentual continua sendo calculado e gravado em `desconto_solicitado`
+    // para a mesa do Kaique decidir na liberação — quem segura a venda é o piso,
+    // que `validarPrecoPraticado` já aplicou logo acima.
     const descontoParaAlcada = tab ? descontoEquivalente(preco ?? 0, tab.cheio) : 0
-    const va = validarDesconto(descontoParaAlcada, ctxAlcada)
-    if (!va.ok) return { ok: false, erro: va.motivo }
+    const estouraAlcada = !validarDesconto(descontoParaAlcada, ctxAlcada).ok
 
     const desconto = 0
     const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
@@ -638,9 +653,9 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
       const vp = validarPrecoPraticado(preco ?? 0, tab.piso)
       if (!vp.ok) return { ok: false, erro: vp.motivo }
     }
+    // Ver a nota longa no lançamento: a alçada não barra, o mínimo barra.
     const descontoParaAlcada = tab ? descontoEquivalente(preco ?? 0, tab.cheio) : 0
-    const va = validarDesconto(descontoParaAlcada, ctxAlcada)
-    if (!va.ok) return { ok: false, erro: va.motivo }
+    const estouraAlcada = !validarDesconto(descontoParaAlcada, ctxAlcada).ok
 
     const desconto = 0
     const subtotal = subtotalProdutoCRM(qtdM, preco, desconto)
@@ -772,6 +787,7 @@ export async function editarNegocio(payload: EditarNegocioPayload): Promise<Resp
 async function validarEletrostaticaNaFace(sel: {
   cor_interna?: string | null
   cor_externa?: string | null
+  tipo_telha?: string | null
   eletrostatica_superior?: string | null
   eletrostatica_inferior?: string | null
 }): Promise<string | null> {
@@ -781,10 +797,37 @@ async function validarEletrostaticaNaFace(sel: {
 
   const { data } = await db().from('toledo_cores').select('nome, tipo').in('tipo', ['NATURAL', 'PP']).eq('ativo', true)
   const cores = ((data ?? []) as { nome: string; tipo: string }[]).map((c) => ({ nome: c.nome, tipo: c.tipo }))
-  const pode = facesPintaveis({ cor_interna: sel.cor_interna, cor_externa: sel.cor_externa }, cores)
+  const porCor = facesPintaveis({ cor_interna: sel.cor_interna, cor_externa: sel.cor_externa }, cores)
 
-  if (querSup && !pode.superior) return `Face superior: ${motivoBloqueio(sel.cor_externa || sel.cor_interna)}`
-  if (querInf && !pode.inferior) return `Face inferior: ${motivoBloqueio(sel.cor_interna || sel.cor_externa)}`
+  // 🔴 A FACE TEM QUE EXISTIR, não só ser de chapa nua.
+  //
+  // `facesPintaveis` só olha a cor da bobina. No TERMOFORRO a chapa de baixo é o
+  // forro acabado: ela passava na regra da chapa nua, entrava na composição com
+  // margem (+R$ 18/m) e saía impressa para o cliente como "Pintura
+  // eletrostática: FACE INFERIOR" — uma OP que a fábrica não executa.
+  //
+  // `facesPintaveisDoTipo` já combinava as duas regras desde 07/08 e não estava
+  // ligada em lugar nenhum. Aqui é o fail-closed do servidor; a tela faz igual.
+  const porTipo = facesPintaveisDoTipo(
+    tipoPorId(sel.tipo_telha),
+    { tipo: String(sel.tipo_telha ?? ''), maquina: '' },
+    () => true,
+  )
+  const pode = {
+    superior: porCor.superior && porTipo.superior,
+    inferior: porCor.inferior && porTipo.inferior,
+  }
+
+  if (querSup && !pode.superior) {
+    return porTipo.superior
+      ? `Face superior: ${motivoBloqueio(sel.cor_externa || sel.cor_interna)}`
+      : 'Este tipo de telha não tem face superior pintável.'
+  }
+  if (querInf && !pode.inferior) {
+    return porTipo.inferior
+      ? `Face inferior: ${motivoBloqueio(sel.cor_interna || sel.cor_externa)}`
+      : 'Este tipo de telha não tem face inferior para pintar — embaixo é o forro acabado.'
+  }
   return null
 }
 
@@ -859,7 +902,7 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
     const { data: itens } = await db()
       .from('toledo_negocio_produtos')
       .select(
-        'id, quantidade_m, desconto_pct, tipo_telha, maquina, espessura_mm, cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, eletrostatica_preco_sup_m2, eletrostatica_preco_inf_m2',
+        'id, quantidade_m, preco_metro, preco_cheio, desconto_pct, tipo_telha, maquina, espessura_mm, cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, eletrostatica_preco_sup_m2, eletrostatica_preco_inf_m2',
       )
       .eq('negocio_id', negocioId)
 
@@ -909,15 +952,39 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
         semPrecoNaTabela++
         continue
       }
-      const desconto = Number(it.desconto_pct) || 0
+      // 🔴 A NEGOCIAÇÃO NÃO PODE SER APAGADA PELA TROCA DE TABELA.
+      //
+      // Este bloco preservava o que a vendedora tinha combinado lendo
+      // `desconto_pct` — que desde 08/08/2026 é sempre ZERO, porque a negociação
+      // passou a viver no VALOR (`preco_metro`). O efeito era que trocar o check
+      // "com papel / sem papel" devolvia o item ao preço CHEIO de tabela e
+      // descartava o valor fechado com o cliente. Uma tecla.
+      //
+      // O que se preserva agora é o ABATIMENTO EM R$/m que ela tinha dado. Vale
+      // para os dois formatos: no registro novo o abatimento sai de
+      // (cheio − praticado); no antigo, `precoPraticado` resolve o percentual
+      // primeiro. Item vendido no cheio continua no cheio.
+      const abatimento = Math.max(
+        0,
+        Number(it.preco_cheio ?? it.preco_metro ?? 0) - precoPraticado(it as never),
+      )
+      // O abatimento não pode furar o mínimo da tabela NOVA — se o piso subiu,
+      // o desconto encolhe até ele em vez de virar venda abaixo do permitido.
+      const novoPraticado = Math.max(
+        comTinta.piso ?? 0,
+        Math.round((comTinta.cheio - abatimento) * 100) / 100,
+      )
+
       const { error } = await db()
         .from('toledo_negocio_produtos')
         .update({
-          preco_metro: comTinta.cheio,
+          preco_metro: novoPraticado,
           preco_cheio: comTinta.cheio,
           preco_piso: comTinta.piso,
           com_nf: comNfDe(tabela),
-          subtotal: subtotalProdutoCRM(qtdM, comTinta.cheio, desconto),
+          // Desconto zero: a negociação está no valor, não no percentual.
+          desconto_pct: 0,
+          subtotal: subtotalProdutoCRM(qtdM, novoPraticado, 0),
         })
         .eq('id', String(it.id))
       if (!error) reprecados++

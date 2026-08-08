@@ -303,6 +303,8 @@ export interface ItemPreparado {
   cor: string | null
   cor_superior: string | null
   cor_inferior: string | null
+  /** Perfil da telha (TM40/980…) — decide a perfiladeira da OP. */
+  maquina: string | null
   acabamento_forro: string | null
   isolante_tipo: string | null
   isolante_espessura_mm: number | null
@@ -545,6 +547,7 @@ export async function prepararItens(
       cor: item.cor,
       cor_superior: item.cor_superior ?? null,
       cor_inferior: item.cor_inferior ?? null,
+      maquina: item.maquina ?? null,
       acabamento_forro: item.acabamento_forro ?? null,
       isolante_tipo: item.isolante_tipo,
       isolante_espessura_mm: item.isolante_espessura_mm,
@@ -663,6 +666,9 @@ export async function inserirPedidoCompleto(args: {
         cor: i.cor,
         cor_superior: i.cor_superior,
         cor_inferior: i.cor_inferior,
+        // Perfil vendido (migration 049). Pedido manual e importação de PDF
+        // nasciam sem ele — a porta pela qual o bug do perfil errado voltaria.
+        maquina: i.maquina ?? null,
         acabamento_forro: i.acabamento_forro,
         isolante_tipo: i.isolante_tipo,
         isolante_espessura_mm: i.isolante_espessura_mm,
@@ -756,9 +762,29 @@ export async function gerarOrdensProducao(
   if (!pedido) return { ok: false, motivo: 'Pedido não encontrado.', permiteOverride: false, tipo: 'gate' }
   if (pedido.producao_gerada_em) return { ok: false, motivo: 'Pedido já foi enviado para produção.', permiteOverride: false, jaExiste: true, tipo: 'gate' }
 
+  // ⚠️ TRÊS CAMPOS QUE FALTAVAM AQUI, e cada um custava dinheiro em silêncio:
+  //
+  //   `maquina`  — o perfil vendido. Sem ele, a correção da migration 049 virava
+  //     código morto: o cast devolvia `undefined`, a chave de agrupamento ficava
+  //     `${tipo}||` e a OP caía sempre no `escolherMaquina(tipo)` antigo. A telha
+  //     vendida em TM40/980 ia para o TM25/1020 do mesmo jeito.
+  //
+  //   `cor_superior`/`cor_inferior` — `pesoFacesDoItem` lê os dois. Só `cor`
+  //     chegava, então a face de baixo do sanduíche era consumida pelo peso
+  //     PADRÃO da receita em vez do peso da bobina escolhida.
+  //
+  //   pingadeira e remonte nas medidas — `comprimentoEfetivoM` usa os cinco
+  //     campos. Sem eles, `Boolean(undefined)` é false: cobrava-se 8,25 m e
+  //     dava-se baixa de 8,00 m. O estoque de aço ficava otimista para sempre.
+  //
+  // Lição: campo que o código lê e a query não traz não dá erro — dá zero.
   const { data: itensData } = await db()
     .from('toledo_itens_pedido')
-    .select('id, produto_id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2, medidas:toledo_medidas(quantidade, comprimento_m)')
+    .select(
+      `id, produto_id, cor, cor_superior, cor_inferior, maquina, isolante_tipo, isolante_espessura_mm,
+       pintura_face, pintura_cor, com_filme, area_m2,
+       medidas:toledo_medidas(quantidade, comprimento_m, pingadeira, pingadeira_tamanho_cm, remonte, remonte_posicao, remonte_tamanho_cm)`,
+    )
     .eq('pedido_id', pedidoId)
     .order('id')
   const itens = itensData ?? []
@@ -807,7 +833,13 @@ export async function gerarOrdensProducao(
   const tipoPorProduto = new Map((produtosData ?? []).map((p) => [p.id as string, p.tipo as string]))
   // Máquina automática (PLANO 3.2): cada OP nasce já com a máquina que fabrica o
   // tipo do produto (mapa máquina→tipo editável em Cadastros › Máquinas).
-  const { data: maquinasData } = await db().from('toledo_maquinas').select('id, nome, ativo, tipos_produto, status_operacional')
+  // ORDER BY de propósito: `escolherMaquina` devolve a PRIMEIRA capaz, e
+  // TRAPEZIO_40 tem três (TM40/980, TM40/1020, TM40/1100). Sem ordem explícita,
+  // o perfil da OP era o que o Postgres resolvesse devolver naquele dia.
+  const { data: maquinasData } = await db()
+    .from('toledo_maquinas')
+    .select('id, nome, ativo, tipos_produto, status_operacional')
+    .order('nome')
   const maquinas = (maquinasData ?? []) as MaquinaCapaz[]
 
   // 🔴 AGRUPA POR PERFIL VENDIDO, não só por tipo de produto (08/08/2026).

@@ -22,6 +22,8 @@ export interface ItemPayload {
   cor: string | null
   cor_superior?: string | null
   cor_inferior?: string | null
+  /** Perfil da telha (TM40/980…) — decide a perfiladeira da OP (migration 049). */
+  maquina?: string | null
   acabamento_forro?: string | null
   isolante_tipo: string | null
   isolante_espessura_mm: number | null

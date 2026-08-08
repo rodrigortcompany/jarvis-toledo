@@ -30,6 +30,8 @@ import {
   TIPOS_TELHA,
   chaveDaEspessuraNominal,
   composicaoDaTelha,
+  facesPintaveisDoTipo,
+  tipoPorId,
   type CoresPintura,
   type InsumoCadastrado,
 } from '@/domain/composicao-telha'
@@ -1212,6 +1214,19 @@ function FormProduto({
     cor_externa: null,
   })
   const naturalDe = (cores: string[]): string | null => cores.find((c) => /natural/i.test(c)) ?? null
+  // ⚠️ PENDENTE — auditoria de 08/08/2026, não corrigido de propósito.
+  //
+  // Em telha de UMA face o preço sai de `cor_unica`, que prefere a INTERNA. No
+  // Semitermo o campo "cor interna" está escondido e ainda assim é preenchido
+  // com "Natural" aqui — então escolher Amadeirado na EXTERNA (o único campo à
+  // vista) cobra o preço da chapa nua: R$ 16,59/m a menos, R$ 6.220 num item de
+  // 375 m. A fábrica produz a telha certa; só o preço é o da errada.
+  //
+  // Não corrigido AQUI porque a mesma preferência existe no servidor
+  // (`precificacao-insumos.ts`, `cor_unica: sel.cor_interna ?? sel.cor_externa`)
+  // e mexer só de um lado recria a divergência tela × servidor que custou o dia
+  // 07/08. A correção certa é decidir a cor pelo campo que o TIPO expõe, nas
+  // duas pontas e no mesmo commit.
   const corInternaEfetiva = corInterna || naturalDe(casc0.coresInternas)
   const corExternaEfetiva = corExterna || naturalDe(casc0.coresExternas)
 
@@ -1253,11 +1268,33 @@ function FormProduto({
   // O que separa os dois é o EPS, e isso já está na matriz (`usaEspessura`) —
   // não precisa de lista de tipos no código.
   const chapaComIsolante = chapaUnica && usaEspessura
-  const temFaceInferior = !chapaComIsolante
+  // Termoforro tem duas chapas, mas a de baixo é forro acabado — `chapaUnica` é
+  // false e ele passava direto. Quem decide é o domínio.
+  const temFaceInferior =
+    !chapaComIsolante && facesPintaveisDoTipo(tipoPorId(tipoEfetivo), { tipo: tipoEfetivo, maquina: maquinaEfetiva }, () => true).inferior
   const soCorExterna = chapaComIsolante
   // Eletrostática só em chapa NUA: bobina pré-pintada já vem com tinta curada em
   // forno, e pintar por cima é venda que a fábrica não entrega (domain/eletrostatica).
-  const pintavel = facesPintaveis(selecao, coresBobina)
+  //
+  // 🔴 E SÓ NA FACE QUE EXISTE. `facesPintaveis` olha apenas a cor da bobina —
+  // não sabe o tipo. No TERMOFORRO a chapa de baixo é o forro acabado, então
+  // ela apareceu como pintável, entrou na composição com margem (+R$18/m) e
+  // saiu impressa no orçamento do cliente: "Pintura eletrostática: FACE
+  // INFERIOR". Uma OP que a fábrica não tem como executar.
+  //
+  // `facesPintaveisDoTipo` combina as duas regras e já estava escrita e testada
+  // desde 07/08 — só não tinha sido ligada. Função de domínio que ninguém chama
+  // é regra que não vale.
+  const pintavelPorCor = facesPintaveis(selecao, coresBobina)
+  const porTipo = facesPintaveisDoTipo(
+    tipoPorId(tipoEfetivo),
+    { tipo: tipoEfetivo, maquina: maquinaEfetiva },
+    () => true,
+  )
+  const pintavel = {
+    superior: pintavelPorCor.superior && porTipo.superior,
+    inferior: pintavelPorCor.inferior && porTipo.inferior,
+  }
   // COM PAPEL × SEM PAPEL: a linha da matriz carrega as DUAS colunas da planilha
   // (`preco_cheio_base` = com nota, `preco_piso_base` = sem nota). Quem traduz
   // isso em "preço" e "mínimo" é o domínio — aqui só se escolhe a coluna.
