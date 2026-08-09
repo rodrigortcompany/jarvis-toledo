@@ -1,0 +1,120 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+
+/**
+ * REGRA DE DOMÍNIO QUE NINGUÉM CHAMA É REGRA QUE NÃO VALE.
+ *
+ * 🔴 Os quatro bugs corrigidos em 08/08/2026 eram todos de LIGAÇÃO, não de
+ * lógica. A função existia, estava certa, estava testada — e o caminho real não
+ * passava por ela. Nenhum teste de unidade acusa isso, porque cada peça está
+ * correta sozinha.
+ *
+ * Este arquivo confere o FIO: que o caminho de produção chama o que deve.
+ * É checagem de texto-fonte, grosseira de propósito — não depende de banco nem
+ * de sessão, roda no gate de commit e quebra no instante em que alguém desligar
+ * um dos fios.
+ *
+ * Companheiro de `select-completo.test.ts`, que cobre a outra metade da mesma
+ * família: campo que o código lê e a query não traz.
+ */
+
+const fonte = (caminho: string) => readFileSync(new URL(`../${caminho}`, import.meta.url), 'utf8')
+
+describe('a face pintável conhece o TIPO da telha, não só a cor da bobina', () => {
+  /**
+   * `facesPintaveis` (domain/eletrostatica) só olha se a bobina é natural.
+   * No TERMOFORRO a chapa de baixo é o forro acabado — passava na regra da
+   * chapa nua, entrava na composição com margem (+R$ 18/m) e saía impressa
+   * para o cliente como "Pintura eletrostática: FACE INFERIOR".
+   *
+   * `facesPintaveisDoTipo` combina as duas regras. Estava escrita e testada
+   * desde 07/08 e não era chamada em lugar nenhum.
+   */
+  /**
+   * ⚠️ O PARÊNTESE É O TESTE.
+   *
+   * A primeira versão conferia só `'facesPintaveisDoTipo'` e passava verde com
+   * a função desligada — a linha de `import` contém o nome. Estava provando que
+   * o símbolo foi importado, não que alguém o chama. Descoberto no ciclo
+   * vermelho-verde: quebrei a chamada e o teste não mordeu.
+   */
+  it('a TELA combina cor com tipo', () => {
+    const tela = fonte('app/painel/crm/[id]/painel-negocio.tsx')
+    expect(tela).toContain('facesPintaveisDoTipo(')
+  })
+
+  it('o SERVIDOR combina cor com tipo — fail-closed vale nos dois lados', () => {
+    const servidor = fonte('app/painel/crm/actions.ts')
+    expect(servidor).toContain('facesPintaveisDoTipo(')
+  })
+})
+
+describe('a alçada não barra a venda — o mínimo é a única parede', () => {
+  const servidor = fonte('app/painel/crm/actions.ts')
+
+  /**
+   * As 4 vendedoras têm `alcada_desconto_pct = 0`, e `tetoEfetivo` trata 0 como
+   * teto zero (só `null` é "sem limite"). Como o servidor DEDUZ o percentual do
+   * valor digitado, qualquer centavo abaixo do ideal virava "você não tem
+   * alçada" — enquanto a tela anunciava um mínimo bem mais baixo.
+   *
+   * Rodrigo, 08/08/2026: "travar no valor mínimo e não conseguir abaixar mais
+   * do que aquilo". UMA parede.
+   */
+  it('estouro de alçada não vira `return` de erro', () => {
+    // O padrão antigo: `const va = validarDesconto(...)` seguido de
+    // `if (!va.ok) return { ok: false, erro: va.motivo }`.
+    expect(servidor).not.toContain('if (!va.ok) return')
+  })
+
+  it('mas a alçada continua sendo avaliada — não foi apagada, foi despromovida', () => {
+    expect(servidor).toContain('validarDesconto(')
+    expect(servidor).toContain('estouraAlcada')
+  })
+
+  it('e o mínimo continua barrando, nos dois caminhos', () => {
+    // Adicionar e editar. Se um dos dois sumir, a trava vira meia trava.
+    const ocorrencias = servidor.split('validarPrecoPraticado').length - 1
+    expect(ocorrencias).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('trocar com/sem papel preserva o que foi negociado', () => {
+  const servidor = fonte('app/painel/crm/actions.ts')
+
+  /**
+   * A reprecificação preservava a negociação lendo `desconto_pct` — sempre 0
+   * desde 08/08, porque a negociação passou a viver no VALOR. Uma tecla
+   * devolvia todos os itens ao preço cheio, PARA CIMA, e o aviso dizia
+   * "N produtos repreçados" como se fosse sucesso.
+   */
+  it('grava o valor recalculado, nunca o preço cheio cru', () => {
+    const i = servidor.indexOf('reprecados++')
+    const bloco = servidor.slice(Math.max(0, i - 2000), i)
+    expect(bloco).toContain('novoPraticado')
+    expect(bloco).not.toContain('preco_metro: comTinta.cheio')
+  })
+
+  it('o abatimento sai do preço praticado, resolvendo os dois formatos', () => {
+    expect(servidor).toContain('precoPraticado(')
+  })
+})
+
+describe('a OP nasce na perfiladeira que foi vendida', () => {
+  const producao = fonte('app/painel/pedidos/shared.ts')
+
+  /**
+   * `maquinaDoPerfil` devolve null para perfil parado/desativado de propósito:
+   * mandar para outra máquina é decisão do PCP, não silêncio. O fallback por
+   * tipo só existe para item livre e pedido anterior à migration 049.
+   */
+  it('a escolha passa pelo perfil antes de cair no automático por tipo', () => {
+    expect(producao).toContain('maquinaDoPerfil(')
+    expect(producao).toContain('escolherMaquina(')
+  })
+
+  it('o perfil também é gravado no pedido manual e na importação', () => {
+    const i = producao.indexOf("from('toledo_itens_pedido')")
+    expect(producao.slice(i, i + 1200)).toContain('maquina:')
+  })
+})
