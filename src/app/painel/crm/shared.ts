@@ -182,13 +182,23 @@ export interface ProdutoNegocioRow {
   eletrostatica_inferior: string | null
   /** Perfil escolhido — é o que seleciona o DESENHO TÉCNICO no orçamento. */
   maquina: string | null
+  /**
+   * A especificação da telha, para o papel dizer de qual telha se trata.
+   *
+   * Sem estes três, o orçamento imprimia só "Telha Termo — TM 25/1020": Termo
+   * 50 mm Amadeirado saía indistinguível de Termo 30 mm Natural, com R$ 44/m de
+   * diferença. O cliente leva esse papel pra obra.
+   */
+  espessura_mm: number | null
+  cor_interna: string | null
+  cor_externa: string | null
 }
 
 /** Produtos anexados a um negócio (com o nome do produto do catálogo). */
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, preco_cheio, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, preco_cheio, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, espessura_mm, cor_interna, cor_externa, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -208,6 +218,9 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     eletrostatica_superior: r.eletrostatica_superior ?? null,
     eletrostatica_inferior: r.eletrostatica_inferior ?? null,
     maquina: r.maquina ?? null,
+    espessura_mm: r.espessura_mm != null ? Number(r.espessura_mm) : null,
+    cor_interna: r.cor_interna ?? null,
+    cor_externa: r.cor_externa ?? null,
   }))
 }
 

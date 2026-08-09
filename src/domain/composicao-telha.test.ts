@@ -8,6 +8,7 @@ import {
   facesPintaveisDoTipo,
   maquinasDoTipo,
   nomeDoProduto,
+  opcoesDaVenda,
   rotuloFace,
   tipoPorId,
   TIPOS_TELHA,
@@ -302,5 +303,91 @@ describe('nome do produto', () => {
     )
     expect(n).toContain('PINT.SUP. AMARELO')
     expect(n).toContain('PINT.INF. BRANCO')
+  })
+})
+
+// ─── A venda sai dos INSUMOS, não de um catálogo (08/08/2026) ────────────────
+
+describe('o que dá para vender vem do que está cadastrado', () => {
+  const MAQUINAS = ['TM17/980', 'TM25/1020', 'TM40/980', 'TM40/1020', 'TM100/952']
+
+  it('os 4 tipos aparecem quando há bobina, cola e os dois isolantes', () => {
+    expect(opcoesDaVenda({}, INSUMOS, MAQUINAS).tipos).toHaveLength(4)
+  })
+
+  /**
+   * Tipo que precisa de cola e não tem cola some da lista — em vez de aparecer,
+   * ser escolhido e falhar só na hora do preço.
+   */
+  it('sem cola, sobra só a Simples', () => {
+    const semCola = INSUMOS.filter((i) => i.grupo !== 'COLA')
+    expect(opcoesDaVenda({}, semCola, MAQUINAS).tipos.map((t) => t.id)).toEqual(['TELHA SIMPLES'])
+  })
+
+  it('sem EPS Forro, o Termoforro some', () => {
+    const semForro = INSUMOS.filter((i) => i.grupo !== 'ISOLANTE_FORRO')
+    expect(opcoesDaVenda({}, semForro, MAQUINAS).tipos.map((t) => t.id)).not.toContain('TELHA TERMOFORRO')
+  })
+
+  it('as cores são as bobinas cadastradas — cadastrar bobina é publicar cor', () => {
+    expect(opcoesDaVenda({ tipo: 'TELHA SIMPLES' }, INSUMOS, MAQUINAS).cores).toEqual([
+      'Natural 0,40', 'Natural 0,50', 'Natural 0,65', 'Branco', 'Grafite',
+    ])
+  })
+
+  it('Termoforro só oferece o TM40/980', () => {
+    expect(opcoesDaVenda({ tipo: 'TELHA TERMOFORRO' }, INSUMOS, MAQUINAS).maquinas).toEqual(['TM40/980'])
+  })
+
+  it('a Simples não pergunta espessura; a Termo pergunta', () => {
+    expect(opcoesDaVenda({ tipo: 'TELHA SIMPLES' }, INSUMOS, MAQUINAS).exigeEspessura).toBe(false)
+    expect(opcoesDaVenda({ tipo: 'TELHA TERMO' }, INSUMOS, MAQUINAS).exigeEspessura).toBe(true)
+  })
+
+  /**
+   * O EPS trapezoidal do TM100 é TROCA automática (`chaveIsolanteEfetiva`), não
+   * escolha. Oferecê-lo faria a vendedora decidir o que a máquina decide.
+   */
+  it('o EPS trapezoidal do TM100 não aparece como opção', () => {
+    const esp = opcoesDaVenda({ tipo: 'TELHA TERMO' }, INSUMOS, MAQUINAS).espessuras
+    expect(esp.map((e) => e.valor)).toEqual(['28', '48'])
+    expect(esp.map((e) => e.valor)).not.toContain(CHAVE_EPS_TRAPEZOIDAL_TM100)
+  })
+
+  it('o Termoforro puxa o EPS FORRO, não o comum', () => {
+    expect(opcoesDaVenda({ tipo: 'TELHA TERMOFORRO' }, INSUMOS, MAQUINAS).espessuras.map((e) => e.valor)).toEqual(['28'])
+  })
+
+  /**
+   * 🔴 UMA FACE = UM CAMPO DE COR.
+   *
+   * Com a cascata vindo da matriz, a telha de uma face mostrava DOIS campos e o
+   * preço saía do interno — auto-preenchido com "Natural" mesmo quando a
+   * vendedora escolhia pré-pintada no externo (o único visível no Semitermo).
+   * R$ 16,59/m a menos, R$ 6.220 num item de 375 m. Sem campo escondido, não há
+   * o que divergir.
+   */
+  it('Simples e Semitermo têm UMA face; Termo e Termoforro têm duas', () => {
+    expect(opcoesDaVenda({ tipo: 'TELHA SIMPLES' }, INSUMOS, MAQUINAS).faces).toBe(1)
+    expect(opcoesDaVenda({ tipo: 'TELHA SEMI TERMO' }, INSUMOS, MAQUINAS).faces).toBe(1)
+    expect(opcoesDaVenda({ tipo: 'TELHA TERMO' }, INSUMOS, MAQUINAS).faces).toBe(2)
+    expect(opcoesDaVenda({ tipo: 'TELHA TERMOFORRO' }, INSUMOS, MAQUINAS).faces).toBe(2)
+  })
+
+  it('tudo que a tela oferece, a composição consegue precificar', () => {
+    const o = opcoesDaVenda({ tipo: 'TELHA TERMO' }, INSUMOS, MAQUINAS)
+    const falhas: string[] = []
+    for (const maquina of o.maquinas) {
+      for (const esp of o.espessuras) {
+        for (const cor of o.cores) {
+          const r = composicaoDaTelha(
+            { tipo: 'TELHA TERMO', maquina, espessura: esp.valor, cor_interna: cor, cor_externa: cor },
+            CTX,
+          )
+          if (!r.ok) falhas.push(`${maquina} ${esp.valor} ${cor}`)
+        }
+      }
+    }
+    expect(falhas).toEqual([])
   })
 })

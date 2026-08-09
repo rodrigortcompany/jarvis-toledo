@@ -31,6 +31,8 @@ import {
   chaveDaEspessuraNominal,
   composicaoDaTelha,
   facesPintaveisDoTipo,
+  nomeDoProduto,
+  opcoesDaVenda,
   tipoPorId,
   type CoresPintura,
   type InsumoCadastrado,
@@ -49,13 +51,13 @@ import { precoPraticado } from '@/domain/desconto-orcamento'
 export interface MotorInsumos {
   origem: OrigemPreco
   insumos: InsumoCadastrado[]
+  /** Perfis ativos — o que existe de máquina define o que dá para vender. */
+  maquinas: string[]
   pinturas: CoresPintura[]
   margens: Margens
 }
 import {
   ROTULO_FAIXA,
-  exigeEspessura,
-  opcoesCascata,
   adicionalEletrostaticoPorMetro,
   precoComPintura,
   precoNaFaixa,
@@ -990,18 +992,6 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
 }
 
 /**
- * A composição de cada tipo em uma linha, no botão.
- *
- * Sai de `TIPOS_TELHA` para não virar uma segunda lista: se um tipo mudar de
- * composição, muda no domínio e a tela acompanha. Tipo que o domínio ainda não
- * calcula (TERMOPIR, à espera do insumo PIR) simplesmente fica sem subtítulo —
- * continua vendável pela tabela da planilha.
- */
-const DESCRICAO_TIPO: Record<string, string | undefined> = Object.fromEntries(
-  TIPOS_TELHA.map((t) => [t.id, t.descricao]),
-)
-
-/**
  * ESCOLHA EM BOTÕES — no lugar do `<select>`.
  *
  * PEDIDO (Rodrigo, 07/08/2026): "na tela de orçamento, deixar um pouco mais
@@ -1206,29 +1196,40 @@ function FormProduto({
   // vazio num remount.
   const maquinaEfetiva = itemEscolhido?.matrizMaquina ?? maquina ?? ''
 
-  const casc0 = opcoesCascata(matriz, {
-    tipo: tipoEfetivo || null,
-    maquina: maquinaEfetiva || null,
-    espessura_mm: espessura ? Number(espessura) : null,
-    cor_interna: null,
-    cor_externa: null,
-  })
+  // ─── O QUE DÁ PARA VENDER SAI DOS INSUMOS ────────────────────────────────
+  //
+  // DECISÃO (Rodrigo, 08/08/2026): "não é pra ter 98 produtos, é pra ter somente
+  // os insumos e o sistema cria o produto + descrição de acordo com os itens
+  // selecionados no orçamento".
+  //
+  // Antes quem dizia o que existe era `toledo_precos_matriz` — 371 linhas que
+  // respondiam ao mesmo tempo *o que existe* e *quanto custa*. Desde que o preço
+  // passou a nascer do custo, ela só respondia a primeira, e mal: bobina nova
+  // cadastrada em Insumos não aparecia para vender até alguém regerar a matriz.
+  //
+  // O que sumiu junto, e é o melhor da troca: `chapaUnica`, `soCorExterna` e
+  // `temFaceInferior` eram DEDUZIDOS da matriz ("nenhuma linha de simples traz
+  // as duas cores"). Agora vêm do domínio, que sabe a resposta de verdade.
+  const opcoes = opcoesDaVenda({ tipo: tipoEfetivo || null }, motor.insumos, motor.maquinas)
+  const usaEspessura = opcoes.exigeEspessura
+  const umaFace = opcoes.faces === 1
+
   const naturalDe = (cores: string[]): string | null => cores.find((c) => /natural/i.test(c)) ?? null
-  // ⚠️ PENDENTE — auditoria de 08/08/2026, não corrigido de propósito.
+
+  // 🔴 UMA FACE = UM CAMPO DE COR, e é o campo EXTERNO.
   //
-  // Em telha de UMA face o preço sai de `cor_unica`, que prefere a INTERNA. No
-  // Semitermo o campo "cor interna" está escondido e ainda assim é preenchido
-  // com "Natural" aqui — então escolher Amadeirado na EXTERNA (o único campo à
-  // vista) cobra o preço da chapa nua: R$ 16,59/m a menos, R$ 6.220 num item de
-  // 375 m. A fábrica produz a telha certa; só o preço é o da errada.
+  // Aqui morava um erro de R$ 16,59/m: a telha de uma face mostrava DOIS campos
+  // e o preço saía do INTERNO, auto-preenchido com "Natural" mesmo quando a
+  // vendedora escolhia pré-pintada no externo — o único campo à vista no
+  // Semitermo. A fábrica produzia a telha certa e o preço era o da chapa nua;
+  // R$ 6.220 num item de 375 m.
   //
-  // Não corrigido AQUI porque a mesma preferência existe no servidor
-  // (`precificacao-insumos.ts`, `cor_unica: sel.cor_interna ?? sel.cor_externa`)
-  // e mexer só de um lado recria a divergência tela × servidor que custou o dia
-  // 07/08. A correção certa é decidir a cor pelo campo que o TIPO expõe, nas
-  // duas pontas e no mesmo commit.
-  const corInternaEfetiva = corInterna || naturalDe(casc0.coresInternas)
-  const corExternaEfetiva = corExterna || naturalDe(casc0.coresExternas)
+  // Sem campo escondido não há o que divergir. O servidor recebe `cor_interna`
+  // nula em telha de uma face e `cor_unica: cor_interna ?? cor_externa` acerta
+  // sozinho — as duas pontas passam a concordar por construção, não por
+  // coincidência.
+  const corExternaEfetiva = corExterna || naturalDe(opcoes.cores)
+  const corInternaEfetiva = umaFace ? null : corInterna || naturalDe(opcoes.cores)
 
   const selecao = {
     tipo: tipoEfetivo || null,
@@ -1237,37 +1238,12 @@ function FormProduto({
     cor_interna: corInternaEfetiva,
     cor_externa: corExternaEfetiva,
   }
-  const casc = opcoesCascata(matriz, selecao)
-  const usaEspessura = exigeEspessura(matriz, tipoEfetivo || null)
 
-  // CHAPA ÚNICA — telha SIMPLES é uma chapa só: pinta um lado OU o outro, nunca
-  // os dois (Rodrigo, 04/08/2026: "quando telha SIMPLES só pode ter pintura
-  // INTERNA ou EXTERNA... se selecionado apenas 1, o outro lado não pode ser
-  // pintado").
-  //
-  // Detectado da MATRIZ, não de uma lista de tipos no código: nenhuma linha de
-  // telha simples traz cor interna e externa ao mesmo tempo. Assim, se o Kaique
-  // cadastrar um tipo novo com a mesma característica, a trava já vale.
-  const linhasDoTipo = matriz.filter(
-    (l) => (!tipoEfetivo || l.tipo === tipoEfetivo) && (!maquina || l.maquina === maquina),
-  )
-  const chapaUnica = linhasDoTipo.length > 0 && !linhasDoTipo.some((l) => l.cor_interna && l.cor_externa)
-  const pintouInterna = chapaUnica && corInterna !== ''
-  const pintouExterna = chapaUnica && corExterna !== ''
+  // Telha SIMPLES é chapa nua dos dois lados; SEMITERMO tem o EPS colado por
+  // baixo. Os dois têm uma face de bobina, mas só a Simples tem dois lados
+  // expostos para eletrostática — quem separa é o isolante (Rodrigo, 04/08).
+  const chapaComIsolante = umaFace && usaEspessura
 
-  // ⚠️ CHAPA ÚNICA NÃO É UMA COISA SÓ — a diferença é FÍSICA (Rodrigo,
-  // 04/08/2026):
-  //
-  //   TELHA SIMPLES  — chapa nua, os DOIS lados ficam expostos. Bobina
-  //     pré-pintada só de um lado (interna OU externa), mas eletrostática nas
-  //     DUAS faces (superior e inferior).
-  //
-  //   SEMI TERMO     — chapa + EPS colado por baixo. O lado de dentro encosta
-  //     no isolante: só existe pintura EXTERNA, em bobina e em eletrostática.
-  //
-  // O que separa os dois é o EPS, e isso já está na matriz (`usaEspessura`) —
-  // não precisa de lista de tipos no código.
-  const chapaComIsolante = chapaUnica && usaEspessura
   // Termoforro tem duas chapas, mas a de baixo é forro acabado — `chapaUnica` é
   // false e ele passava direto. Quem decide é o domínio.
   const temFaceInferior =
@@ -1298,10 +1274,21 @@ function FormProduto({
   // COM PAPEL × SEM PAPEL: a linha da matriz carrega as DUAS colunas da planilha
   // (`preco_cheio_base` = com nota, `preco_piso_base` = sem nota). Quem traduz
   // isso em "preço" e "mínimo" é o domínio — aqui só se escolhe a coluna.
-  const baseDaTabela = casc.linha ? baseNaTabela(casc.linha, tabela) : null
-  // Produto que não existe na tabela escolhida (TERMOPIR só tem com nota): não
-  // inventa preço, avisa. Silenciar aqui produziria orçamento com valor errado.
-  const semPrecoNaTabela = casc.linha != null && baseDaTabela == null
+  // A matriz virou APENAS fallback de preço — ela não diz mais o que existe.
+  // A busca é pela seleção; combinação que a matriz não tem (agora são muitas,
+  // porque o catálogo saiu dos insumos) simplesmente não tem fallback, e o preço
+  // vem da composição.
+  const linhaMatriz =
+    matriz.find(
+      (l) =>
+        l.tipo === tipoEfetivo &&
+        l.maquina === maquinaEfetiva &&
+        (l.espessura_mm ?? null) === (espessura ? Number(espessura) : null) &&
+        (l.cor_interna ?? null) === corInternaEfetiva &&
+        (l.cor_externa ?? null) === corExternaEfetiva,
+    ) ?? null
+  const baseDaTabela = linhaMatriz ? baseNaTabela(linhaMatriz, tabela) : null
+  const semPrecoNaTabela = linhaMatriz != null && baseDaTabela == null
 
   // ─── DE ONDE VEM O PREÇO (migration 047) ─────────────────────────────────
   //
@@ -1572,7 +1559,7 @@ function FormProduto({
               <div className="sm:col-span-2">
                 <Label>Modelo / máquina</Label>
                 <EscolhaBotoes
-                  opcoes={casc.maquinas.map((m) => ({ valor: m, rotulo: m }))}
+                  opcoes={opcoes.maquinas.map((m) => ({ valor: m, rotulo: m }))}
                   valor={maquina}
                   onEscolher={(v) => escolherCascata('maquina', v)}
                   vazio="Nenhum perfil disponível para este produto."
@@ -1591,10 +1578,10 @@ function FormProduto({
                 <div className="sm:col-span-2">
                   <Label>Tipo da telha</Label>
                   <EscolhaBotoes
-                    opcoes={casc.tipos.map((t) => ({
-                      valor: t,
-                      rotulo: rotuloTipoTelha(t),
-                      sub: DESCRICAO_TIPO[t],
+                    opcoes={opcoes.tipos.map((t) => ({
+                      valor: t.id,
+                      rotulo: t.nome,
+                      sub: t.descricao,
                     }))}
                     valor={tipoTelha}
                     onEscolher={(v) => escolherCascata('tipo', v)}
@@ -1610,7 +1597,7 @@ function FormProduto({
                 <div className="sm:col-span-2">
                   <Label>Modelo / máquina</Label>
                   <EscolhaBotoes
-                    opcoes={casc.maquinas.map((m) => ({ valor: m, rotulo: m }))}
+                    opcoes={opcoes.maquinas.map((m) => ({ valor: m, rotulo: m }))}
                     valor={maquina}
                     onEscolher={(v) => escolherCascata('maquina', v)}
                     vazio="Nenhum perfil disponível para este tipo."
@@ -1624,7 +1611,7 @@ function FormProduto({
             <div className="sm:col-span-2">
               <Label>Espessura do EPS</Label>
               <EscolhaBotoes
-                opcoes={casc.espessuras.map((e2) => ({ valor: String(e2), rotulo: `${e2} mm` }))}
+                opcoes={opcoes.espessuras.map((e2) => ({ valor: e2.valor, rotulo: e2.rotulo }))}
                 valor={espessura}
                 onEscolher={(v) => escolherCascata('espessura', v)}
                 vazio="Nenhuma espessura disponível para este perfil."
@@ -1642,27 +1629,24 @@ function FormProduto({
               era pra ter a opção cor INTERNA"). É a telha de cima: o lado de
               dentro encosta no EPS. Vale igual para a telha simples, onde a
               única face pintável já era tratada como externa. */}
-          {maquina && (!usaEspessura || espessura) && !soCorExterna && casc0.coresInternas.length > 0 && (
+          {/* 🔴 TELHA DE UMA FACE NÃO TEM "COR INTERNA".
+              Este campo só aparece quando o TIPO tem duas chapas. Enquanto ele
+              existia na telha de uma face, era ele que governava o preço — e
+              vinha auto-preenchido com Natural, cobrando chapa nua por telha
+              pré-pintada (R$ 16,59/m). O domínio responde `faces`; a tela
+              obedece. */}
+          {maquina && (!usaEspessura || espessura) && !umaFace && opcoes.cores.length > 0 && (
             <label className="block">
               <Label>Cor interna</Label>
               {/* PADRÃO NATURAL (Rodrigo, 04/08/2026: "vir por padrão sempre
                   escrito Pintura: Natural (sem pintura)"). A opção vazia dizia
                   "Escolha…", o que faz a telha sem pintura parecer pendência. */}
-              <Select
-                value={corInterna}
-                onChange={(e) => escolherCascata('interna', e.target.value)}
-                disabled={pintouExterna}
-              >
+              <Select value={corInterna} onChange={(e) => escolherCascata('interna', e.target.value)}>
                 <option value="">Natural (sem pintura)</option>
-                {casc0.coresInternas.map((c) => (
+                {opcoes.cores.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </Select>
-              {pintouExterna && (
-                <span className="mt-0.5 block text-[11px] text-gray-400">
-                  chapa única: já pintada por fora
-                </span>
-              )}
             </label>
           )}
 
@@ -1672,12 +1656,12 @@ function FormProduto({
               linhas de Natural interna não têm externa. Semi termo, que é só a
               telha de cima, ficava sem como pintar por fora.
               A seleção completa continua valendo para resolver o PREÇO. */}
-          {maquina && (!usaEspessura || espessura) && casc0.coresExternas.length > 0 && (
+          {maquina && (!usaEspessura || espessura) && opcoes.cores.length > 0 && (
             <label className="block">
-              <Label>Cor externa</Label>
+              <Label>{umaFace ? 'Cor da telha' : 'Cor externa'}</Label>
               <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>
                 <option value="">Natural (sem pintura)</option>
-                {casc0.coresExternas.map((c) => (
+                {opcoes.cores.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </Select>
@@ -1765,9 +1749,12 @@ function FormProduto({
             )}
           </div>
         )}
-        {tipoTelha && casc.candidatas === 0 && (
+        {/* Antes dizia "não existe na tabela de preços". Agora a tabela não
+            manda mais em nada: se falta alguma coisa, falta INSUMO — e o aviso
+            diz exatamente qual, em vez de mandar conferir o modelo. */}
+        {tipoEfetivo && composicao?.ok === false && (
           <p className="mt-2 text-sm text-amber-700">
-            Essa combinação não existe na tabela de preços — confira o modelo e as cores.
+            Falta escolher: {composicao.faltando.join(' · ')}
           </p>
         )}
       </div>

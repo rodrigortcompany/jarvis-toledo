@@ -79,6 +79,30 @@ function imagemExistente(maquina: string | null | undefined): string | null {
   }
 }
 
+/**
+ * A ESPECIFICAÇÃO DA TELHA, montada do que o item guardou.
+ *
+ * Espessura do isolante e cor de cada face — o que distingue uma telha de outra
+ * e não aparecia no papel. Fica em uma linha só, abaixo do nome, no mesmo estilo
+ * das linhas de eletrostática.
+ *
+ * Item livre não tem nada disso e devolve vazio, em vez de imprimir uma linha
+ * com travessões.
+ */
+function especificacaoDoItem(p: {
+  espessura_mm?: number | null
+  cor_interna?: string | null
+  cor_externa?: string | null
+}): string {
+  const partes: string[] = []
+  if (p.espessura_mm != null) partes.push(`EPS ${p.espessura_mm} mm`)
+  const int = p.cor_interna?.trim()
+  const ext = p.cor_externa?.trim()
+  if (int && ext && int !== ext) partes.push(`interna ${int}`, `externa ${ext}`)
+  else if (ext || int) partes.push(`cor ${ext || int}`)
+  return partes.join(' · ')
+}
+
 export default async function OrcamentoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
 
@@ -290,6 +314,22 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                           ? nomeComModelo(p.produtoNome, p.maquina)
                           : (p.descricao ?? 'Produto')}
                       </div>
+                      {/* 🔴 A ESPECIFICAÇÃO, montada do que foi escolhido.
+                          O papel dizia só "Telha Termo — TM 25/1020": cor da
+                          bobina e espessura do EPS não apareciam em lugar
+                          nenhum. Termo 50 mm Amadeirado (R$ 109,53/m) saía
+                          indistinguível de Termo 30 mm Natural (R$ 65,56/m), e
+                          o cliente levava esse papel pra obra pra comparar com
+                          o concorrente sem saber o que estava comparando.
+
+                          DECISÃO (Rodrigo, 08/08/2026): "o sistema cria o
+                          produto + descrição de acordo com os itens
+                          selecionados no orçamento". */}
+                      {especificacaoDoItem(p) && (
+                        <div style={{ fontSize: '10pt', color: CINZA, marginTop: '0.5mm' }}>
+                          {especificacaoDoItem(p)}
+                        </div>
+                      )}
                       {p.acabamento && (
                         <div style={{ fontSize: '10pt', color: CINZA, marginTop: '0.5mm' }}>{p.acabamento}</div>
                       )}

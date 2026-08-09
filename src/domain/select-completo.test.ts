@@ -116,4 +116,14 @@ describe('o orçamento do cliente pede o preço de tabela do item', () => {
   it('produtosDoNegocio traz preco_cheio', () => {
     expect(selectComAncora(codigo, 'toledo_negocio_produtos', 'quantidade_m')).toContain('preco_cheio')
   })
+
+  /**
+   * Espessura e cores montam a linha de especificação do impresso. Sem elas o
+   * papel diz só "Telha Termo — TM 25/1020", e Termo 50 mm Amadeirado fica
+   * indistinguível de Termo 30 mm Natural — R$ 44/m de diferença.
+   */
+  it('e traz a especificação que o papel imprime', () => {
+    const sel = selectComAncora(codigo, 'toledo_negocio_produtos', 'quantidade_m')
+    for (const c of ['espessura_mm', 'cor_interna', 'cor_externa']) expect(sel).toContain(c)
+  })
 })

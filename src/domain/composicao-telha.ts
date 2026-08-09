@@ -157,6 +157,97 @@ export function chaveIsolanteEfetiva(
   return k
 }
 
+// ─── O que dá para vender ───────────────────────────────────────────────────
+
+/**
+ * AS OPÇÕES DA VENDA SAEM DOS INSUMOS, NÃO DE UM CATÁLOGO.
+ *
+ * DECISÃO (Rodrigo, 08/08/2026): "não é pra ter 98 produtos, é pra ter somente
+ * os insumos e o sistema cria o produto + descrição de acordo com os itens
+ * selecionados no orçamento".
+ *
+ * Antes a cascata era dirigida por `toledo_precos_matriz` — 371 linhas que
+ * diziam ao mesmo tempo *o que existe* e *quanto custa*. Desde que o preço
+ * passou a nascer do custo (migration 047), a matriz só respondia a primeira
+ * pergunta, e mal: uma cor nova cadastrada em Insumos não aparecia para vender
+ * até alguém regerar 371 linhas.
+ *
+ * Agora o que existe de INSUMO define o que dá para vender, e o nome do produto
+ * é montado a partir da escolha (`nomeDoProduto`). Cadastrar uma bobina passa a
+ * ser o ato completo: ela aparece na venda, tem preço e tem descrição.
+ *
+ * ⚠️ ISSO AMPLIA O CATÁLOGO. As 371 combinações da matriz viram ~888 — toda
+ * cor passa a valer para todo perfil. É o efeito pretendido, mas é bom saber que
+ * a vendedora vai enxergar combinação que antes não existia.
+ */
+export interface OpcaoRotulada {
+  valor: string
+  rotulo: string
+}
+
+export interface OpcoesDaVenda {
+  tipos: TipoTelha[]
+  maquinas: string[]
+  espessuras: OpcaoRotulada[]
+  cores: string[]
+  /** O tipo leva isolante? Decide se a tela pergunta a espessura. */
+  exigeEspessura: boolean
+  /**
+   * Quantos campos de COR a tela mostra.
+   *
+   * 🔴 É AQUI QUE MORRE UM BUG DE R$ 16,59/m. Com a cascata vindo da matriz, a
+   * telha de uma face mostrava DOIS campos de cor e o preço saía do interno —
+   * auto-preenchido com "Natural" mesmo quando a vendedora escolhia pré-pintada
+   * no externo, que era o único campo à vista no Semitermo. A fábrica produzia a
+   * telha certa e o preço era o da chapa nua.
+   *
+   * Uma face = UM campo. Sem campo escondido, não há o que divergir.
+   */
+  faces: 1 | 2
+}
+
+/**
+ * O que oferecer, dado o que já foi escolhido.
+ *
+ * `maquinasAtivas` vem do cadastro de máquinas; o resto sai dos insumos. Cada
+ * passo só oferece o que tem insumo cadastrado — sem insumo, a opção não
+ * aparece, em vez de aparecer e falhar no preço.
+ */
+export function opcoesDaVenda(
+  sel: { tipo?: string | null },
+  insumos: InsumoCadastrado[],
+  maquinasAtivas: string[],
+): OpcoesDaVenda {
+  const tipo = tipoPorId(sel.tipo)
+
+  // Só oferece o tipo cuja composição tem TODOS os insumos cadastrados. Tipo
+  // que precisa de cola e não tem cola some da lista em vez de dar erro depois.
+  const temGrupo = (g: GrupoInsumo) => insumos.some((i) => i.grupo === g)
+  const tipos = TIPOS_TELHA.filter(
+    (t) => temGrupo('BOBINA') && (!t.isolante || (temGrupo(t.isolante) && temGrupo('COLA'))),
+  )
+
+  const grupoIsolante = tipo?.isolante ?? null
+  const espessuras = grupoIsolante
+    ? insumos
+        .filter((i) => i.grupo === grupoIsolante)
+        // O EPS trapezoidal do TM100 é uma TROCA automática, não uma escolha.
+        // Oferecê-lo faria a vendedora decidir uma coisa que a máquina decide.
+        .filter((i) => i.chave !== CHAVE_EPS_TRAPEZOIDAL_TM100)
+        .map((i) => ({ valor: i.chave, rotulo: i.nome }))
+        .sort((a, b) => Number(a.valor) - Number(b.valor) || a.valor.localeCompare(b.valor))
+    : []
+
+  return {
+    tipos,
+    maquinas: maquinasDoTipo(tipo, maquinasAtivas),
+    espessuras,
+    cores: insumos.filter((i) => i.grupo === 'BOBINA').map((i) => i.chave),
+    exigeEspessura: grupoIsolante != null,
+    faces: tipo?.faces ?? 1,
+  }
+}
+
 /**
  * ESPESSURA NOMINAL → CHAVE DO INSUMO.
  *

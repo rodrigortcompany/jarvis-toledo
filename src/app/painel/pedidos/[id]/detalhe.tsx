@@ -11,7 +11,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
-import { carregarCatalogo } from '@/lib/precificacao-insumos'
+import { carregarCatalogo, maquinasAtivas } from '@/lib/precificacao-insumos'
 import { MARGENS_DA_CALCULADORA } from '@/domain/margem'
 import { Badge, Card, PageHeader, Tabela, Td, Th, Textarea } from '@/components/ui'
 import { hrefDocumento, hrefVoltar, palavraDocumento, rotuloDocumento, tipoDocumento } from '@/domain/numeracao'
@@ -217,7 +217,7 @@ export async function DetalheDocumento({
   // Em vez de recriar etapas/produtos/timeline aqui, reusa o MESMO componente
   // client que o funil usa (PainelNegocio). Duas cópias da mesma tela divergem
   // no primeiro ajuste que alguém fizer só de um lado.
-  const [ativCrm, produtosCrm, catalogoCrm, matrizCrm, eletroCrm, coresCrm, insumosCrm] = neg
+  const [ativCrm, produtosCrm, catalogoCrm, matrizCrm, eletroCrm, coresCrm, insumosCrm, maquinasCrm] = neg
     ? await Promise.all([
         db()
           .from('toledo_atividades_crm')
@@ -231,8 +231,9 @@ export async function DetalheDocumento({
         coresBobinaCRM(),
         // Mesma origem de preço do funil — as duas telas são a MESMA tela.
         carregarCatalogo(),
+        maquinasAtivas(),
       ])
-    : [null, [], [], [], [], [], null]
+    : [null, [], [], [], [], [], null, []]
 
   const atividadesCrm: AtividadeView[] = (
     (ativCrm?.data ?? []) as unknown as {
@@ -766,6 +767,7 @@ export async function DetalheDocumento({
             motor={{
               origem: insumosCrm?.origem ?? 'MATRIZ',
               insumos: insumosCrm?.insumos ?? [],
+              maquinas: maquinasCrm ?? [],
               pinturas: insumosCrm?.pinturas ?? [],
               margens: insumosCrm?.margens ?? MARGENS_DA_CALCULADORA,
             }}

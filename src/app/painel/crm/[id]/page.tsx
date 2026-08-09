@@ -32,7 +32,7 @@ import { hojeSP } from '@/domain/kanban'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagamento'
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
-import { carregarCatalogo } from '@/lib/precificacao-insumos'
+import { carregarCatalogo, maquinasAtivas } from '@/lib/precificacao-insumos'
 import { CondicoesOrcamento } from './condicoes-orcamento'
 import { BlocoLigacoes, BotaoLigar } from './bloco-ligacoes'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
@@ -127,7 +127,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
 
   // Produtos anexados + catálogo (com preço vigente) alimentam o Card de produtos
   // do painel client, que compõe o valor estimado do negócio.
-  const [{ data: ativData }, pedido, produtos, catalogo, matriz, eletrostaticas, coresBobina, catalogoInsumos] = await Promise.all([
+  const [{ data: ativData }, pedido, produtos, catalogo, matriz, eletrostaticas, coresBobina, catalogoInsumos, maquinasDoCatalogo] = await Promise.all([
     db()
       .from('toledo_atividades_crm')
       .select('id, tipo, texto, data_tarefa, concluida, concluida_em, usuario_id, ts, autor:usuario_id(nome)')
@@ -149,6 +149,9 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
     coresBobinaCRM(),
     // Insumos + margens: com a chave em INSUMOS o preço passa a nascer daqui.
     carregarCatalogo(),
+    // Perfis ativos — desde 08/08 é o cadastro que define o que dá para vender,
+    // não mais as 371 linhas da matriz.
+    maquinasAtivas(),
   ])
 
   const atividades: AtividadeView[] = ((ativData ?? []) as unknown as AtividadeRaw[]).map((a) => ({
@@ -446,6 +449,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         motor={{
           origem: catalogoInsumos.origem,
           insumos: catalogoInsumos.insumos,
+          maquinas: maquinasDoCatalogo,
           pinturas: catalogoInsumos.pinturas,
           margens: catalogoInsumos.margens,
         }}
