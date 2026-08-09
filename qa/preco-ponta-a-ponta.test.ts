@@ -258,3 +258,30 @@ describe('o dinheiro do orçamento fecha', () => {
     for (const it of itens) expect(precoPraticado(it)).toBe(it.preco_metro)
   })
 })
+
+describe('o peso da telha sai do cadastro, não de zero', () => {
+  /**
+   * 🔴 Todo pedido nascido do CRM gravava `peso_kg = 0` literal, e
+   * `sugerirVeiculo` procura "o menor caminhão que comporta o peso" — o menor
+   * sempre comportava. Este teste confere contra os insumos REAIS que o peso
+   * agora existe, porque a correção depende de `peso_kg_por_metro` estar
+   * preenchido no banco, não só do código.
+   */
+  it('nenhum produto ativo sai com peso zero', () => {
+    const semPeso: string[] = []
+    for (const l of matriz) {
+      const r = composicaoDaTelha(selDaLinha(l), ctx())
+      if (r.ok && !(r.custo.pesoPorMetroKg > 0)) semPeso.push(String(l.produto_label))
+    }
+    expect(semPeso).toEqual([])
+  })
+
+  it('uma telha termo pesa alguns quilos por metro, não gramas', () => {
+    const termo = matriz.find((l) => l.tipo === 'TELHA TERMO')!
+    const r = composicaoDaTelha(selDaLinha(termo), ctx())
+    if (!r.ok) throw new Error('não compôs')
+    // eslint-disable-next-line no-console
+    console.log(`\n  ⚖️  ${termo.produto_label}: ${r.custo.pesoPorMetroKg} kg/m · 300 m = ${Math.round(r.custo.pesoPorMetroKg * 300)} kg\n`)
+    expect(r.custo.pesoPorMetroKg).toBeGreaterThan(5)
+  })
+})
