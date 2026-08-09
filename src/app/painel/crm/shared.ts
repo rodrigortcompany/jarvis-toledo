@@ -192,13 +192,15 @@ export interface ProdutoNegocioRow {
   espessura_mm: number | null
   cor_interna: string | null
   cor_externa: string | null
+  /** Tipo da telha — junto com o perfil, é o que a edição precisa resemear. */
+  tipo_telha: string | null
 }
 
 /** Produtos anexados a um negócio (com o nome do produto do catálogo). */
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, preco_cheio, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, espessura_mm, cor_interna, cor_externa, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, preco_cheio, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, espessura_mm, cor_interna, cor_externa, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -221,6 +223,7 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     espessura_mm: r.espessura_mm != null ? Number(r.espessura_mm) : null,
     cor_interna: r.cor_interna ?? null,
     cor_externa: r.cor_externa ?? null,
+    tipo_telha: r.tipo_telha ?? null,
   }))
 }
 

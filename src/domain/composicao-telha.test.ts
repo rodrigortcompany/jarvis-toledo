@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   CHAVE_EPS_TRAPEZOIDAL_TM100,
   chaveDaEspessuraNominal,
+  espessuraNominalDaChave,
   chaveIsolanteEfetiva,
   cobraAdicionalLimpeza,
   composicaoDaTelha,
@@ -350,12 +351,13 @@ describe('o que dá para vender vem do que está cadastrado', () => {
    */
   it('o EPS trapezoidal do TM100 não aparece como opção', () => {
     const esp = opcoesDaVenda({ tipo: 'TELHA TERMO' }, INSUMOS, MAQUINAS).espessuras
-    expect(esp.map((e) => e.valor)).toEqual(['28', '48'])
+    // Valor = nominal (o que o item grava); rótulo = medida real.
+    expect(esp.map((e) => e.valor)).toEqual(['30', '50'])
     expect(esp.map((e) => e.valor)).not.toContain(CHAVE_EPS_TRAPEZOIDAL_TM100)
   })
 
   it('o Termoforro puxa o EPS FORRO, não o comum', () => {
-    expect(opcoesDaVenda({ tipo: 'TELHA TERMOFORRO' }, INSUMOS, MAQUINAS).espessuras.map((e) => e.valor)).toEqual(['28'])
+    expect(opcoesDaVenda({ tipo: 'TELHA TERMOFORRO' }, INSUMOS, MAQUINAS).espessuras.map((e) => e.valor)).toEqual(['30'])
   })
 
   /**
@@ -380,8 +382,15 @@ describe('o que dá para vender vem do que está cadastrado', () => {
     for (const maquina of o.maquinas) {
       for (const esp of o.espessuras) {
         for (const cor of o.cores) {
+          // A tela converte nominal → chave antes de compor, igual ao servidor.
           const r = composicaoDaTelha(
-            { tipo: 'TELHA TERMO', maquina, espessura: esp.valor, cor_interna: cor, cor_externa: cor },
+            {
+              tipo: 'TELHA TERMO',
+              maquina,
+              espessura: chaveDaEspessuraNominal(Number(esp.valor)),
+              cor_interna: cor,
+              cor_externa: cor,
+            },
             CTX,
           )
           if (!r.ok) falhas.push(`${maquina} ${esp.valor} ${cor}`)
@@ -389,5 +398,32 @@ describe('o que dá para vender vem do que está cadastrado', () => {
       }
     }
     expect(falhas).toEqual([])
+  })
+})
+
+describe('a ponte entre a espessura nominal e a real', () => {
+  /**
+   * O item grava 30/50 (o que receita, matriz e estoque entendem) e a tela
+   * mostra 28/48 (a medida real). Se as duas pontas discordarem, a busca de
+   * variante de receita não casa e a OP nasce sem consumo.
+   */
+  it('a volta desfaz a ida', () => {
+    expect(espessuraNominalDaChave(chaveDaEspessuraNominal(30))).toBe(30)
+    expect(espessuraNominalDaChave(chaveDaEspessuraNominal(50))).toBe(50)
+  })
+
+  it('espessura fora do mapa atravessa nos dois sentidos', () => {
+    expect(espessuraNominalDaChave(chaveDaEspessuraNominal(35))).toBe(35)
+  })
+
+  it('vazio não vira zero', () => {
+    expect(espessuraNominalDaChave(null)).toBeNull()
+    expect(espessuraNominalDaChave('')).toBeNull()
+  })
+
+  it('o BOTÃO oferece o nominal, e o rótulo mostra a medida real', () => {
+    const esp = opcoesDaVenda({ tipo: 'TELHA TERMO' }, INSUMOS, ['TM40/980']).espessuras
+    expect(esp.map((e) => e.valor)).toEqual(['30', '50'])
+    expect(esp.map((e) => e.rotulo)).toEqual(['28 mm', '48 mm'])
   })
 })

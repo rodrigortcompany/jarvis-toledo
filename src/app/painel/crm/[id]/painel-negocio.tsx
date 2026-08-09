@@ -147,6 +147,22 @@ export interface ProdutoNegocioView {
   preco_metro: number | null
   desconto_pct: number
   subtotal: number
+  /**
+   * 🔴 A CASCATA INTEIRA, para a EDIÇÃO conseguir se resemear.
+   *
+   * Sem estes campos, reabrir "Editar produto" trazia o formulário EM BRANCO:
+   * nenhum perfil marcado, sem EPS, sem cor, sem pintura. E como os 4 produtos
+   * ativos têm `matriz_maquina` nulo, o payload saía sem máquina e a action
+   * recusava com "não consegui identificar o modelo". Na prática, item lançado
+   * não podia mais ser corrigido — só apagado e refeito.
+   */
+  tipo_telha: string | null
+  maquina: string | null
+  espessura_mm: number | null
+  cor_interna: string | null
+  cor_externa: string | null
+  eletrostatica_superior: string | null
+  eletrostatica_inferior: string | null
 }
 
 /** Item do catálogo com o preço vigente hoje (view client — espelha CatalogoProdutoCRM). */
@@ -964,6 +980,14 @@ interface InicialProduto {
   acabamento: string
   preco: string
   linhas: LinhaMedida[]
+  /** A cascata como foi vendida — ver a nota em `ProdutoNegocioView`. */
+  tipoTelha: string
+  maquina: string
+  espessura: string
+  corInterna: string
+  corExterna: string
+  eletroSup: string
+  eletroInf: string
 }
 
 /** ProdutoNegocioView → estado inicial do FormProduto (modo edição). */
@@ -980,6 +1004,15 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
     // recebia a proposta reajustada sem ninguém ter mexido em preço.
     // `precoPraticado` resolve os dois formatos.
     preco: p.preco_metro != null ? String(precoPraticado(p)) : '',
+    // A cascata como foi vendida. Sem isto o formulário de edição abria em
+    // branco e o salvamento morria em "não consegui identificar o modelo".
+    tipoTelha: p.tipo_telha ?? '',
+    maquina: p.maquina ?? '',
+    espessura: p.espessura_mm != null ? String(p.espessura_mm) : '',
+    corInterna: p.cor_interna ?? '',
+    corExterna: p.cor_externa ?? '',
+    eletroSup: p.eletrostatica_superior ?? '',
+    eletroInf: p.eletrostatica_inferior ?? '',
     linhas: p.medidas.length
       ? p.medidas.map((m) => ({
           quantidade: String(m.quantidade),
@@ -1094,18 +1127,21 @@ function FormProduto({
   const [linhas, setLinhas] = useState<LinhaMedida[]>(inicial?.linhas?.length ? inicial.linhas : [novaLinha()])
   // Pintura eletrostática: uma face pode ter cor e a outra não. Guarda o NOME
   // (não o id) — é isso que vai pro orçamento e pra folha de produção.
-  const [eletroSup, setEletroSup] = useState('')
-  const [eletroInf, setEletroInf] = useState('')
+  const [eletroSup, setEletroSup] = useState(inicial?.eletroSup ?? '')
+  const [eletroInf, setEletroInf] = useState(inicial?.eletroInf ?? '')
   const [erroLocal, setErroLocal] = useState<string | null>(null)
 
   // ── Cascata de seleção (mapa mental 2.1), dirigida pela matriz de preço ──
   // Cada passo só oferece o que EXISTE na tabela do Kaique. A regra do 0,50 mm
   // (chapa 0,50 não tem pré-pintada) cai fora sozinha: a cor não aparece.
-  const [tipoTelha, setTipoTelha] = useState('')
-  const [maquina, setMaquina] = useState('')
-  const [espessura, setEspessura] = useState('')
-  const [corInterna, setCorInterna] = useState('')
-  const [corExterna, setCorExterna] = useState('')
+  // ⚠️ SEMEADOS DO ITEM. Ficavam vazios em modo edição, e o produto não podia
+  // responder por eles: os 4 produtos ativos têm `matriz_maquina` nulo de
+  // propósito — o perfil é escolha da venda, não do cadastro.
+  const [tipoTelha, setTipoTelha] = useState(inicial?.tipoTelha ?? '')
+  const [maquina, setMaquina] = useState(inicial?.maquina ?? '')
+  const [espessura, setEspessura] = useState(inicial?.espessura ?? '')
+  const [corInterna, setCorInterna] = useState(inicial?.corInterna ?? '')
+  const [corExterna, setCorExterna] = useState(inicial?.corExterna ?? '')
 
   const ehLivre = produtoId === ITEM_LIVRE
   const catItem = produtoId && produtoId !== ITEM_LIVRE ? catalogo.find((c) => c.id === produtoId) : null

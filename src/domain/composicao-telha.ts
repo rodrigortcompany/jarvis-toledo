@@ -234,7 +234,10 @@ export function opcoesDaVenda(
         // O EPS trapezoidal do TM100 é uma TROCA automática, não uma escolha.
         // Oferecê-lo faria a vendedora decidir uma coisa que a máquina decide.
         .filter((i) => i.chave !== CHAVE_EPS_TRAPEZOIDAL_TM100)
-        .map((i) => ({ valor: i.chave, rotulo: i.nome }))
+        // ⚠️ `valor` é a espessura NOMINAL (30/50) porque é o que o item grava e
+        // o que receita, matriz e estoque entendem. O rótulo mostra a medida
+        // real do insumo (28/48 mm) — ver `espessuraNominalDaChave`.
+        .map((i) => ({ valor: String(espessuraNominalDaChave(i.chave) ?? i.chave), rotulo: i.nome }))
         .sort((a, b) => Number(a.valor) - Number(b.valor) || a.valor.localeCompare(b.valor))
     : []
 
@@ -266,6 +269,27 @@ export function opcoesDaVenda(
  * de 35, ele vale pelo próprio número.
  */
 const ESPESSURA_NOMINAL_PARA_CHAVE: Record<number, string> = { 30: '28', 50: '48' }
+
+/**
+ * O CAMINHO DE VOLTA: chave do insumo → espessura nominal.
+ *
+ * O item continua GRAVANDO 30/50, e não 28/48. Não é teimosia: as receitas, a
+ * matriz e os materiais do estoque ("EPS Trapézio de 30") todos falam nominal.
+ * Gravar 28 quebraria a busca de variante de receita e deixaria os itens antigos
+ * num vocabulário e os novos em outro.
+ *
+ * O 28/48 aparece só no RÓTULO do botão, que é a medida de verdade. Este par de
+ * funções é a ponte entre os dois mundos e morre no dia em que as receitas
+ * passarem a ser derivadas da composição.
+ */
+export function espessuraNominalDaChave(chave: string | null | undefined): number | null {
+  const k = String(chave ?? '').trim()
+  if (!k) return null
+  const achado = Object.entries(ESPESSURA_NOMINAL_PARA_CHAVE).find(([, v]) => v === k)
+  if (achado) return Number(achado[0])
+  const n = Number(k)
+  return Number.isFinite(n) ? n : null
+}
 
 export function chaveDaEspessuraNominal(mm: number | null | undefined): string | null {
   if (mm == null || !Number.isFinite(Number(mm))) return null
