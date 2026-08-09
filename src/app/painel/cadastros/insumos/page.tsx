@@ -26,6 +26,8 @@ type Origem = 'COR' | 'MATERIAL'
 
 interface LinhaInsumo extends Insumo {
   origem: Origem
+  /** Bobina que vende mas não tem material de estoque para consumir. */
+  semMaterial?: boolean
   /** Chave de gravação: nome da cor ou nome do material. */
   chave: string
   /** Como aparece para quem lê. */
@@ -55,7 +57,7 @@ export default async function InsumosPage({
   const [coresRes, matsRes] = await Promise.all([
     svc
       .from('toledo_cores')
-      .select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, codigo_bobina, ordem, ativo')
+      .select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, codigo_bobina, ordem, ativo, material_id')
       .in('tipo', ['NATURAL', 'PP'])
       .order('ordem'),
     svc
@@ -71,6 +73,7 @@ export default async function InsumosPage({
     rotulo: c.nome,
     codigo: (c.codigo_bobina as string) ?? null,
     natural: c.tipo === 'NATURAL',
+    semMaterial: c.material_id == null,
     custo_bruto: n(c.custo_bruto),
     icms_pct: n(c.icms_pct),
     ipi_pct: n(c.ipi_pct),
@@ -107,6 +110,7 @@ export default async function InsumosPage({
   const semCusto = todos.filter((i) => i.custo_bruto <= 0)
   const semPeso = todos.filter((i) => i.unidade === 'kg' && n(i.peso_kg_por_metro) <= 0)
   const freteMudo = todos.filter((i) => freteIgnoradoNoLiquido(i))
+  const semMaterial = bobinas.filter((b) => b.semMaterial)
 
   return (
     <div>
@@ -139,6 +143,19 @@ export default async function InsumosPage({
         <Card className="mb-4 border-red-300 bg-red-50 p-3 text-sm text-red-800">
           ⚠️ {semPeso.length} insumo(s) por quilo sem peso por metro:{' '}
           <strong>{semPeso.map((i) => i.rotulo).join(', ')}</strong>. Sem o peso, o insumo entra valendo R$ 0.
+        </Card>
+      )}
+      {/* 🔴 Cor que vende e não consome: o preço sai certo, o estoque não baixa
+          e o CMV daquela telha fica em branco — sem erro em lugar nenhum. */}
+      {semMaterial.length > 0 && (
+        <Card className="mb-4 border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          ⚠️ <strong>{semMaterial.map((i) => i.rotulo).join(', ')}</strong>{' '}
+          {semMaterial.length === 1 ? 'vende mas não tem' : 'vendem mas não têm'} material de estoque ligado. A telha
+          sai com preço certo, mas a produção não dá baixa e o CMV dela fica em branco.
+          <span className="mt-1 block text-xs">
+            Amadeirado tem três materiais no estoque (claro, escuro 3D e rústico) e é preciso dizer qual é o de venda.
+            Grafite não tem material nenhum cadastrado. Ligue em Cadastros › Materiais.
+          </span>
         </Card>
       )}
       {freteMudo.length > 0 && (
