@@ -17,9 +17,9 @@ import type { CustoComposicao } from '@/domain/custo-insumo'
  * TELHA TERMO TM40/980, EPS 28, duas faces Natural 0,50 — a composição testada
  * em composicao-telha.test. Custo líquido 70,13 e bruto 81,30.
  */
-const TERMO: CustoComposicao = { itens: [], totalLiquido: 70.13, totalBruto: 81.3 }
+const TERMO: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 70.13, totalBruto: 81.3 }
 /** A mesma telha no TM100/952, que leva o EPS trapezoidal mais caro. */
-const TERMO_TM100: CustoComposicao = { itens: [], totalLiquido: 72.06, totalBruto: 83.86 }
+const TERMO_TM100: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 72.06, totalBruto: 83.86 }
 
 const M = MARGENS_DA_CALCULADORA
 
@@ -160,14 +160,14 @@ describe('pintura é insumo e leva margem', () => {
    * TELHA SIMPLES Natural 0,40 pintada dos dois lados (Amarelo 17 em cima,
    * Branco 12 embaixo) + R$ 12 de limpeza: custo 22,96 + 41,00 = 63,96.
    */
-  const SIMPLES_PINTADA: CustoComposicao = { itens: [], totalLiquido: 63.96, totalBruto: 71.53 }
+  const SIMPLES_PINTADA: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 63.96, totalBruto: 71.53 }
 
   it('a tinta entra no markup, não depois dele', () => {
     expect(precosNaFaixa(SIMPLES_PINTADA, M, 'ACIMA_100').comPapel).toBe(95.94)
   })
 
   it('e isso é R$ 20,50/m a mais do que somar a tinta no fim', () => {
-    const soAco: CustoComposicao = { itens: [], totalLiquido: 22.96, totalBruto: 30.53 }
+    const soAco: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }
     const comMargemNaTinta = precosNaFaixa(SIMPLES_PINTADA, M, 'ACIMA_100').comPapel
     const tintaColadaNoFim = precosNaFaixa(soAco, M, 'ACIMA_100').comPapel + 41
     expect(tintaColadaNoFim).toBe(75.44)
@@ -176,7 +176,7 @@ describe('pintura é insumo e leva margem', () => {
 
   it('o mínimo sobe junto — tinta não vira brecha para furar o piso', () => {
     const p = precoCalculado(SIMPLES_PINTADA, M, 150, 'COM_NF')
-    const semTinta = precoCalculado({ itens: [], totalLiquido: 22.96, totalBruto: 30.53 }, M, 150, 'COM_NF')
+    const semTinta = precoCalculado({ itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }, M, 150, 'COM_NF')
     expect(p.piso as number).toBeGreaterThan(semTinta.piso as number)
   })
 })

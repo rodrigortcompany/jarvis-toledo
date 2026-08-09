@@ -20,6 +20,8 @@
 
 import { db } from '@/lib/data'
 import { round2, comprimentoTotal, areaItem } from '@/domain/area'
+import { carregarCatalogo } from '@/lib/precificacao-insumos'
+import { chaveDaEspessuraNominal, composicaoDaTelha, tipoPorId } from '@/domain/composicao-telha'
 import { normalizarTelefone } from '@/domain/crm'
 import type { Perfil } from '@/lib/supabase/server'
 
@@ -38,6 +40,8 @@ interface ProdutoDoNegocio {
   preco_metro: number | string | null
   desconto_pct: number | string | null
   maquina: string | null
+  /** O tipo decide o isolante e a composição — sem ele o peso sai zero. */
+  tipo_telha: string | null
   espessura_mm: number | string | null
   cor_interna: string | null
   cor_externa: string | null
@@ -67,6 +71,18 @@ function medidasDoJson(bruto: unknown): { quantidade: number; comprimento_m: num
  * Se o espelho falhar, o trabalho da vendedora não pode ser perdido — o funil
  * continua certo e a próxima edição tenta de novo.
  */
+/**
+ * O NOME DO ISOLANTE QUE A PRODUÇÃO ENTENDE.
+ *
+ * As variantes de receita estão cadastradas como 'EPS TRAPEZIO' e 'EPS BANDEJA'
+ * — o Termoforro leva bandeja (o forro acabado), os demais levam trapézio. Sair
+ * daqui com 'EPS' literal fazia a comparação por igualdade exata falhar em todos
+ * os itens, e a OP nascia sem consumo calculado.
+ */
+function rotuloIsolanteDoTipo(tipoTelha: string | null | undefined): string {
+  return tipoPorId(tipoTelha)?.isolante === 'ISOLANTE_FORRO' ? 'EPS BANDEJA' : 'EPS TRAPEZIO'
+}
+
 export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: Perfil): Promise<void> {
   try {
     const { data: neg } = await db()
@@ -86,10 +102,12 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       .from('toledo_negocio_produtos')
       .select(
         `produto_id, descricao, acabamento, medidas, preco_metro, desconto_pct, espessura_mm,
-         cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, maquina, subtotal`,
+         cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, subtotal`,
       )
       .eq('negocio_id', negocioId)
     const produtos = ((prods ?? []) as unknown as ProdutoDoNegocio[]).filter((p) => p.produto_id)
+    // Uma leitura só para todos os itens — peso e isolante saem daqui.
+    const cat = await carregarCatalogo()
 
     // Sem produto com medida não há orçamento a espelhar. Um documento de valor
     // zero na lista de Orçamentos é ruído, não informação.
@@ -194,6 +212,23 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       // numericamente igual aos metros, que é o que a produção lê hoje.
       const area = areaItem(medidas, 1)
 
+      // O peso da telha montada, pela mesma composição que faz o preço.
+      // `isolante_tipo` sai do TIPO, não de um literal — ver o insert abaixo.
+      const comp = composicaoDaTelha(
+        {
+          tipo: String(p.tipo_telha ?? ''),
+          maquina: String(p.maquina ?? ''),
+          espessura: chaveDaEspessuraNominal(p.espessura_mm != null ? Number(p.espessura_mm) : null),
+          cor_unica: p.cor_interna ?? p.cor_externa,
+          cor_interna: p.cor_interna,
+          cor_externa: p.cor_externa,
+        },
+        { insumos: cat.insumos, pinturas: cat.pinturas, adicionalLimpeza: cat.margens.adicional_limpeza },
+      )
+      // Sem composição o peso fica nulo em vez de zero: zero é "cabe em
+      // qualquer caminhão", nulo a tela sabe denunciar.
+      const pesoPorMetro = comp.ok ? comp.custo.pesoPorMetroKg : 0
+
       const { data: item } = await db()
         .from('toledo_itens_pedido')
         .insert({
@@ -202,7 +237,11 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
           cor: p.cor_externa ?? p.cor_interna,
           cor_superior: p.cor_externa,
           cor_inferior: p.cor_interna,
-          isolante_tipo: p.espessura_mm != null ? 'EPS' : null,
+          // 🔴 ERA `'EPS'` LITERAL. O Termoforro usa EPS BANDEJA (R$ 15,90/pç),
+          // não o Trapézio (R$ 8,73/pç) — materiais diferentes no estoque. A
+          // busca de variante de receita compara por igualdade exata, então
+          // NENHUM item casava: a OP nascia sem consumo, sem baixa e sem CMV.
+          isolante_tipo: p.espessura_mm != null ? rotuloIsolanteDoTipo(p.tipo_telha) : null,
           isolante_espessura_mm: p.espessura_mm != null ? Number(p.espessura_mm) : null,
           eletrostatica_superior: p.eletrostatica_superior,
           eletrostatica_inferior: p.eletrostatica_inferior,
@@ -215,7 +254,17 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
           preco_m2: p.preco_metro != null ? Number(p.preco_metro) : null,
           desconto_pct: Number(p.desconto_pct ?? 0),
           area_m2: area,
-          peso_kg: 0,
+          // 🔴 ERA `peso_kg: 0` LITERAL — não fallback, constante.
+          //
+          // `sugerirVeiculo` procura "o menor caminhão que comporta o peso", e
+          // com peso zero o menor sempre comporta: TODA carga nascida do CRM
+          // sugeria o menor veículo da frota, com a barra de ocupação em 0% e
+          // verde. Quem descobria era o motorista, na rampa.
+          //
+          // O peso sai da MESMA composição que faz o preço — as duas coisas
+          // vêm da mesma escolha, e é por terem sido calculadas em lugares
+          // diferentes que uma ficou certa e a outra zerada.
+          peso_kg: round2(pesoPorMetro * metros),
           complementos: [],
         })
         .select('id')

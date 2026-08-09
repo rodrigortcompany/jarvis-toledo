@@ -427,3 +427,47 @@ describe('a ponte entre a espessura nominal e a real', () => {
     expect(esp.map((e) => e.rotulo)).toEqual(['28 mm', '48 mm'])
   })
 })
+
+describe('o peso da telha, para a carga não sair errada', () => {
+  /**
+   * 🔴 `peso_kg` era gravado ZERO literal no pedido nascido do CRM. Como
+   * `sugerirVeiculo` procura "o menor caminhão que comporta o peso", o menor
+   * sempre comportava: TODA carga sugeria o menor veículo da frota, com a barra
+   * de ocupação em 0% e verde. Quem descobria era o motorista, na rampa.
+   *
+   * O peso agora sai da MESMA composição que faz o preço — as duas coisas vêm
+   * da mesma escolha, e é por terem sido calculadas em lugares diferentes que
+   * uma ficou certa e a outra zerada.
+   */
+  it('a Simples pesa o da própria chapa', () => {
+    const c = ok(composicaoDaTelha({ tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }, CTX))
+    expect(c.pesoPorMetroKg).toBe(3.65)
+  })
+
+  it('a Termo soma as duas faces, a cola e o EPS', () => {
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' },
+      { ...CTX, insumos: INSUMOS.map((i) => (i.grupo === 'ISOLANTE' ? { ...i, peso_unitario_kg: 0.4 } : i)) },
+    ))
+    // 4,50 × 2 faces + 0,15 de cola + 0,40 do EPS
+    expect(c.pesoPorMetroKg).toBe(9.55)
+  })
+
+  it('pintura não pesa — é tinta, não aço', () => {
+    const semTinta = ok(composicaoDaTelha({ tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }, CTX))
+    const comTinta = ok(composicaoDaTelha(
+      { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40', pintura_superior: 'Amarelo' },
+      CTX,
+    ))
+    expect(comTinta.pesoPorMetroKg).toBe(semTinta.pesoPorMetroKg)
+    expect(comTinta.totalLiquido).toBeGreaterThan(semTinta.totalLiquido)
+  })
+
+  it('uma carga de 300 m de termo dá tonelada, não zero', () => {
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' },
+      { ...CTX, insumos: INSUMOS.map((i) => (i.grupo === 'ISOLANTE' ? { ...i, peso_unitario_kg: 0.4 } : i)) },
+    ))
+    expect(Math.round(c.pesoPorMetroKg * 300)).toBe(2865)
+  })
+})

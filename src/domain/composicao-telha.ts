@@ -114,6 +114,14 @@ export type GrupoInsumo = 'BOBINA' | 'COLA' | GrupoIsolante
 
 export interface InsumoCadastrado extends Insumo {
   grupo: GrupoInsumo
+  /**
+   * Quilos deste insumo em UM metro de telha.
+   *
+   * Na bobina é o peso por metro da chapa; no EPS é o peso da peça (uma por
+   * metro). Não é o mesmo que `peso_kg_por_metro`, que só existe em insumo
+   * comprado por quilo e serve para o CUSTO — este serve para a CARGA.
+   */
+  peso_unitario_kg?: number | null
   /** Nome que a vendedora vê — "Natural 0,50", "Cola Flexx", "28 mm". */
   nome: string
   codigo: string
@@ -409,7 +417,19 @@ function acharInsumo(
 
 function linha(nome: string, insumo: InsumoCadastrado): ItemComposicao {
   const c = custoDoInsumo(insumo)
-  return { descricao: nome, codigo: insumo.codigo, liquido: c.porMetroLiquido, bruto: c.porMetroBruto }
+  // Insumo comprado por quilo já diz quantos quilos entram no metro; o comprado
+  // por peça pesa o que a peça pesa, e entra uma por metro.
+  const peso =
+    insumo.unidade === 'kg'
+      ? Number(insumo.peso_kg_por_metro) || 0
+      : Number(insumo.peso_unitario_kg) || 0
+  return {
+    descricao: nome,
+    codigo: insumo.codigo,
+    liquido: c.porMetroLiquido,
+    bruto: c.porMetroBruto,
+    pesoKg: peso,
+  }
 }
 
 /**

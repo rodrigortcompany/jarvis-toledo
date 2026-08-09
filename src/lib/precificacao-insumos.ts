@@ -56,7 +56,7 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
 
   const [coresRes, matsRes, cfgRes] = await Promise.all([
     svc.from('toledo_cores').select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, preco_adicional_m2, codigo_bobina, ordem, ativo'),
-    svc.from('toledo_materiais').select('nome, unidade, custo_referencia, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, grupo_preco, chave_preco, rotulo_preco, usa_no_preco, ativo').eq('usa_no_preco', true),
+    svc.from('toledo_materiais').select('nome, unidade, custo_referencia, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, peso_kg_por_unidade, grupo_preco, chave_preco, rotulo_preco, usa_no_preco, ativo').eq('usa_no_preco', true),
     svc.from('toledo_precificacao_config').select('*').eq('id', 1).maybeSingle(),
   ])
 
@@ -86,11 +86,13 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
       frete: n(c.frete),
       unidade: 'kg',
       peso_kg_por_metro: n(c.peso_kg_por_metro),
+      // Bobina: o peso por metro serve para o custo E para a carga.
+      peso_unitario_kg: n(c.peso_kg_por_metro),
     }))
 
   type LinhaMat = {
     nome: string; unidade: string; custo_referencia: unknown; icms_pct: unknown; ipi_pct: unknown
-    pis_cofins_pct: unknown; frete: unknown; peso_kg_por_metro: unknown
+    pis_cofins_pct: unknown; frete: unknown; peso_kg_por_metro: unknown; peso_kg_por_unidade: unknown
     grupo_preco: string | null; chave_preco: string | null; rotulo_preco: string | null; ativo: boolean | null
   }
   const mats = ((matsRes.data ?? []) as unknown as LinhaMat[])
@@ -111,6 +113,8 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
       // corresponde a um metro de telha. Só `kg` usa peso.
       unidade: m.unidade === 'kg' ? 'kg' : 'pc',
       peso_kg_por_metro: n(m.peso_kg_por_metro),
+      // EPS é por peça: o que pesa é a peça, e entra uma por metro de telha.
+      peso_unitario_kg: n(m.peso_kg_por_unidade) || n(m.peso_kg_por_metro),
     }))
 
   const pinturas = cores

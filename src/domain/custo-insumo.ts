@@ -147,10 +147,21 @@ export interface ItemComposicao {
   codigo: string
   liquido: number
   bruto: number
+  /**
+   * Quilos deste insumo em UM metro de telha.
+   *
+   * Anda junto do custo de propósito: os dois saem da mesma escolha, e mantê-los
+   * separados foi como o pedido nasceu com `peso_kg = 0` enquanto o preço estava
+   * certo — o sistema sugeria o MENOR caminhão da frota para qualquer carga,
+   * porque `sugerirVeiculo` procura o menor que comporta o peso.
+   */
+  pesoKg?: number
 }
 
 export interface CustoComposicao {
   itens: ItemComposicao[]
+  /** Quilos por metro linear de telha montada — soma das faces e do isolante. */
+  pesoPorMetroKg: number
   /** Custo por metro com crédito de imposto — base do preço COM PAPEL. */
   totalLiquido: number
   /** Custo por metro sem crédito — base do preço SEM PAPEL. */
@@ -167,11 +178,20 @@ export interface CustoComposicao {
 export function somarComposicao(itens: ItemComposicao[]): CustoComposicao {
   let liquido = 0
   let bruto = 0
+  let peso = 0
   for (const i of itens) {
     liquido += num(i.liquido)
     bruto += num(i.bruto)
+    peso += num(i.pesoKg)
   }
-  return { itens, totalLiquido: arredondar(liquido), totalBruto: arredondar(bruto) }
+  return {
+    itens,
+    totalLiquido: arredondar(liquido),
+    totalBruto: arredondar(bruto),
+    // 3 casas: o peso vira tonelagem de caminhão, e arredondar a 2 casas por
+    // metro erra quilos num pedido de 800 m.
+    pesoPorMetroKg: Math.round(peso * 1000) / 1000,
+  }
 }
 
 // ─── Auxiliares ─────────────────────────────────────────────────────────────
