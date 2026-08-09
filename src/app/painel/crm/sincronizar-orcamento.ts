@@ -18,7 +18,7 @@
 // Deixar o funil sobrescrevê-lo faria a fábrica receber uma ordem diferente da
 // que começou a produzir.
 
-import { db } from '@/lib/data'
+import { auditar, db } from '@/lib/data'
 import { round2, comprimentoTotal, areaItem } from '@/domain/area'
 import { carregarCatalogo } from '@/lib/precificacao-insumos'
 import { chaveDaEspessuraNominal, composicaoDaTelha, tipoPorId } from '@/domain/composicao-telha'
@@ -284,7 +284,31 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       )
       void metros
     }
-  } catch {
-    // Espelho é consequência, não requisito: o produto do funil já está salvo.
+  } catch (e) {
+    // 🔴 ENGOLIR A FALHA CALADO CUSTOU UM ORÇAMENTO DE R$ 5.129,20.
+    //
+    // O negócio `c6a70e0e` tem dois produtos com medida, contato e cidade
+    // preenchidos — e `pedido_id` NULO. O impresso dele sai sem número, que é
+    // exatamente a dor que o Rodrigo levantou em 07/08 ("todo LEAD, todo
+    // ORÇAMENTO precisa ter um número"). Ninguém foi avisado, e não há tela que
+    // liste "negócio com produto e sem orçamento".
+    //
+    // Continua não derrubando o salvamento — o produto do funil já está gravado,
+    // e falhar aqui perderia o trabalho dela por causa do espelho. Mas passa a
+    // deixar rastro em dois lugares: no log do servidor e na auditoria, que é
+    // consultável pela tela.
+    const motivo = e instanceof Error ? e.message : String(e)
+    console.error(`[orcamento] espelho falhou no negócio ${negocioId}: ${motivo}`)
+    try {
+      await auditar({
+        usuario_id: perfil.user_id,
+        acao: 'orcamento.espelho_falhou',
+        entidade: 'toledo_negocios',
+        entidade_id: negocioId,
+        depois: { erro: motivo },
+      })
+    } catch {
+      // Auditoria indisponível não pode derrubar o salvamento do produto.
+    }
   }
 }
