@@ -30,6 +30,16 @@ export interface NegocioBI {
   ganho_em?: string | null
   perdido_em?: string | null
   motivo_perda?: string | null
+  /** NOVO | RECORRENCIA — separa prospecção de cliente que já compra. */
+  tipo_funil?: string | null
+  /**
+   * Documento gerado por este negócio.
+   *
+   * ⚠️ É POR AQUI que o ciclo de venda acha o pedido. Casar por vendedora faria
+   * qualquer pedido dela virar o pedido deste negócio, e a conta mediria a
+   * distância entre coisas sem relação.
+   */
+  pedido_id?: string | null
 }
 
 export interface PedidoBI {
@@ -55,6 +65,8 @@ export interface AtividadeBI {
   concluida: boolean
   /** Quando foi concluída ou agendada — o que põe a atividade no período. */
   ts: string
+  /** Negócio a que pertence; é por ele que se descobre o tipo de funil. */
+  negocio_id?: string | null
 }
 
 /** Mudança de etapa (`toledo_eventos_status`). */
@@ -280,6 +292,51 @@ export function atividadesDoPeriodo(atividades: AtividadeBI[], iniMs: number, fi
       .map(([tipo, x]) => ({ tipo, concluidas: x.c, planejadas: x.p }))
       .sort((a, b) => b.concluidas + b.planejadas - (a.concluidas + a.planejadas)),
   }
+}
+
+// ─── Atividades por usuário e funil ─────────────────────────────────────────
+
+export interface AtividadePorUsuarioFunil {
+  usuario_id: string
+  /** NOVO | RECORRENCIA | SEM FUNIL */
+  funil: string
+  concluidas: number
+  planejadas: number
+}
+
+/**
+ * Quem tocou o quê, separado por tipo de funil.
+ *
+ * PEDIDO (Rodrigo, 09/08/2026): "atividades por usuário por funil".
+ *
+ * ⚠️ Atividade órfã (sem dono ou sem negócio) cai em `SEM DONO` / `SEM FUNIL`
+ * em vez de ser descartada. Alguém gastou tempo nela; sumir do relatório é pior
+ * do que aparecer num balde identificado — e um balde com número alto é sinal
+ * de dado sujo, que é informação útil.
+ */
+export function atividadesPorUsuarioEFunil(
+  atividades: AtividadeBI[],
+  negocios: NegocioBI[],
+  iniMs: number,
+  fimMs: number,
+): AtividadePorUsuarioFunil[] {
+  const funilDoNegocio = new Map(negocios.map((x) => [x.id, x.tipo_funil ?? 'SEM FUNIL']))
+  const mapa = new Map<string, AtividadePorUsuarioFunil>()
+
+  for (const a of atividades) {
+    if (!noIntervalo(a.ts, iniMs, fimMs)) continue
+    const usuario_id = a.usuario_id ?? 'SEM DONO'
+    const funil = (a.negocio_id ? funilDoNegocio.get(a.negocio_id) : null) ?? 'SEM FUNIL'
+    const chave = `${usuario_id}|${funil}`
+    const linha = mapa.get(chave) ?? { usuario_id, funil, concluidas: 0, planejadas: 0 }
+    if (a.concluida) linha.concluidas++
+    else linha.planejadas++
+    mapa.set(chave, linha)
+  }
+
+  return [...mapa.values()].sort(
+    (a, b) => a.usuario_id.localeCompare(b.usuario_id) || a.funil.localeCompare(b.funil),
+  )
 }
 
 // ─── Progressão e avanço ────────────────────────────────────────────────────

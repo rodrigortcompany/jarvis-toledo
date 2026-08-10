@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   atividadesDoPeriodo,
+  atividadesPorUsuarioEFunil,
   cicloDeVenda,
   desempenhoPorVendedora,
   faturamentoDoPeriodo,
@@ -10,6 +11,7 @@ import {
   saudeDoFunil,
   taxaConversao,
   valorPorAtividadeGlobal,
+  type AtividadeBI,
   type NegocioBI,
   type PedidoBI,
 } from './painel-comercial'
@@ -267,5 +269,48 @@ describe('progressão e avanço', () => {
     const ev = [{ entidade_id: 'n1', de: 'LEAD', para: 'ORCAMENTO', ts: fora }]
     expect(negociosQueAvancaram(ev, ORDEM, INI, FIM)).toBe(0)
     expect(progressaoDeNegocios(ev, INI, FIM)).toEqual([])
+  })
+})
+
+describe('atividades por usuário e por funil', () => {
+  const INI = Date.parse('2026-08-01T00:00:00-03:00')
+  const FIM = Date.parse('2026-09-01T00:00:00-03:00')
+
+  const NEGOCIOS: NegocioBI[] = [
+    { id: 'n1', etapa: 'LEAD', vendedor_id: 'u1', valor_estimado: 0, criado_em: '2026-08-01T09:00:00-03:00', tipo_funil: 'NOVO' },
+    { id: 'n2', etapa: 'LEAD', vendedor_id: 'u1', valor_estimado: 0, criado_em: '2026-08-01T09:00:00-03:00', tipo_funil: 'RECORRENCIA' },
+  ]
+  const at = (usuario_id: string | null, negocio_id: string | null, concluida: boolean): AtividadeBI => ({
+    usuario_id, negocio_id, tipo: 'LIGACAO', concluida, ts: '2026-08-10T10:00:00-03:00',
+  })
+
+  it('separa a mesma pessoa por tipo de funil', () => {
+    const r = atividadesPorUsuarioEFunil(
+      [at('u1', 'n1', true), at('u1', 'n1', true), at('u1', 'n2', true)],
+      NEGOCIOS, INI, FIM,
+    )
+    expect(r).toEqual([
+      { usuario_id: 'u1', funil: 'NOVO', concluidas: 2, planejadas: 0 },
+      { usuario_id: 'u1', funil: 'RECORRENCIA', concluidas: 1, planejadas: 0 },
+    ])
+  })
+
+  it('conta concluída e planejada separadamente', () => {
+    const r = atividadesPorUsuarioEFunil([at('u1', 'n1', true), at('u1', 'n1', false)], NEGOCIOS, INI, FIM)
+    expect(r[0]).toEqual({ usuario_id: 'u1', funil: 'NOVO', concluidas: 1, planejadas: 1 })
+  })
+
+  /**
+   * ⚠️ Atividade órfã não pode sumir da conta. Ela existe, alguém gastou tempo
+   * nela — some do relatório é pior que aparecer num balde chamado SEM FUNIL.
+   */
+  it('atividade sem negócio e sem dono aparece, num balde próprio', () => {
+    const r = atividadesPorUsuarioEFunil([at(null, null, true)], NEGOCIOS, INI, FIM)
+    expect(r).toEqual([{ usuario_id: 'SEM DONO', funil: 'SEM FUNIL', concluidas: 1, planejadas: 0 }])
+  })
+
+  it('atividade fora do período não entra', () => {
+    const fora: AtividadeBI = { usuario_id: 'u1', negocio_id: 'n1', tipo: 'LIGACAO', concluida: true, ts: '2026-07-10T10:00:00-03:00' }
+    expect(atividadesPorUsuarioEFunil([fora], NEGOCIOS, INI, FIM)).toEqual([])
   })
 })
