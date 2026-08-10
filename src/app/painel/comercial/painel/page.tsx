@@ -77,7 +77,7 @@ export default async function PainelComercialPage({
   return (
     <div>
       <PageHeader
-        titulo="Painel Comercial"
+        titulo="Relatórios comerciais"
         sub={`${periodo.rotulo} · números crus, sem régua de qualidade — os patamares dependem do Kaique`}
         acoes={
           <Link

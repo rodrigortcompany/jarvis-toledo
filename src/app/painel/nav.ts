@@ -71,6 +71,12 @@ export const SETORES: SetorNav[] = [
       { href: '/painel/crm/tarefas', label: 'Tarefas', icon: IC.tarefa, papeis: ['vendedor', 'pcp', 'financeiro'] },
       { href: '/painel/comercial', label: 'Cadências & Vendedoras', icon: IC.users, papeis: ['pcp'] },
       { href: '/painel/dashboards/comercial', label: 'Painel comercial', icon: IC.grafico, papeis: ['pcp', 'financeiro'] },
+      // ⚠️ NOME PRECISA SER DIFERENTE DE "Painel comercial", logo acima. São duas
+      // telas: aquela é a foto do funil de agora; esta é o RELATÓRIO do período
+      // (11 indicadores, filtro de data). Nasceu fora do menu e o Kaique clicou
+      // no nome parecido e chegou na outra — tela que não está no menu não
+      // existe para quem usa.
+      { href: '/painel/comercial/painel', label: 'Relatórios comerciais', icon: IC.grafico, papeis: ['pcp'] },
     ],
   },
   {

@@ -153,4 +153,27 @@ describe('o Painel Comercial não faz conta na tela', () => {
       expect(blocos).not.toContain(proibido)
     }
   })
+
+  /**
+   * 🔴 TELA FORA DO MENU É TELA QUE NÃO EXISTE.
+   *
+   * 10/08/2026: a tela subiu em produção, respondeu 307, o health deu ok — e o
+   * Kaique não achou. Ela tinha entrado só como card dentro de "Cadências &
+   * Vendedoras", e o item de menu chamado "Painel comercial" apontava para
+   * `/painel/dashboards/comercial`, outra tela. Ele clicou no nome certo e
+   * chegou no lugar errado.
+   *
+   * É a MESMA família dos bugs de ligação solta, um andar acima: a rota existia,
+   * estava certa, estava testada, e o caminho real do usuário não passava por
+   * ela. Deploy verde não prova que alguém consegue chegar na tela.
+   */
+  it('a rota está no menu, e com nome que não colide com o painel antigo', () => {
+    const nav = fonte('app/painel/nav.ts')
+    expect(nav).toContain("href: '/painel/comercial/painel'")
+
+    // Dois itens com o mesmo label mandariam o usuário para a tela errada — foi
+    // exatamente o que aconteceu.
+    const rotulos = [...nav.matchAll(/label: '([^']+)'/g)].map((m) => m[1])
+    expect(new Set(rotulos).size).toBe(rotulos.length)
+  })
 })
