@@ -29,3 +29,6 @@ yarn-error.log*
 
 # Workspace da skill subagent-driven-development (rascunho, nao versionado)
 .superpowers/
+
+# graphify — grafo gerado, regenerável com `graphify update .`
+graphify-out/
