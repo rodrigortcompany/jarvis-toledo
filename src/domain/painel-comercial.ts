@@ -17,6 +17,8 @@
  * SEM I/O: tudo aqui recebe listas prontas e devolve números.
  */
 
+import { noPeriodo } from '@/domain/competencia'
+
 // ─── Entradas ───────────────────────────────────────────────────────────────
 
 export interface NegocioBI {
@@ -28,14 +30,33 @@ export interface NegocioBI {
   ganho_em?: string | null
   perdido_em?: string | null
   motivo_perda?: string | null
+  /** NOVO | RECORRENCIA — separa prospecção de cliente que já compra. */
+  tipo_funil?: string | null
+  /**
+   * Documento gerado por este negócio.
+   *
+   * ⚠️ É POR AQUI que o ciclo de venda acha o pedido. Casar por vendedora faria
+   * qualquer pedido dela virar o pedido deste negócio, e a conta mediria a
+   * distância entre coisas sem relação.
+   */
+  pedido_id?: string | null
 }
 
 export interface PedidoBI {
   id: string
   valor_total: number | null
-  /** Liberação do financeiro — é ISTO que conta como faturamento. */
+  /** Liberação do financeiro — sem ela não há receita. */
   liberado_em: string | null
   vendedor_id: string | null
+  /**
+   * Data explícita da venda; só o importador do ERP preenche.
+   *
+   * 🔴 Entra aqui porque o MÊS do faturamento sai de `noPeriodo`, a mesma
+   * função do DRE. Sem estes dois campos o painel atribuiria o pedido a um mês
+   * e o DRE a outro, e ninguém saberia qual dos dois olhar.
+   */
+  vendido_em?: string | null
+  criado_em?: string | null
 }
 
 export interface AtividadeBI {
@@ -43,6 +64,17 @@ export interface AtividadeBI {
   tipo: string
   concluida: boolean
   /** Quando foi concluída ou agendada — o que põe a atividade no período. */
+  ts: string
+  /** Negócio a que pertence; é por ele que se descobre o tipo de funil. */
+  negocio_id?: string | null
+}
+
+/** Ligação registrada pela central (`toledo_ligacoes`). */
+export interface LigacaoBI {
+  usuario_id: string | null
+  /** Segundos de conversa. Zero ou nulo = não completou. */
+  duracao_seg: number | null
+  /** Encerramento da ligação — o que a põe no período. */
   ts: string
 }
 
@@ -77,7 +109,9 @@ export interface Faturamento {
 }
 
 export function faturamentoDoPeriodo(pedidos: PedidoBI[], iniMs: number, fimMs: number): Faturamento {
-  const liberados = pedidos.filter((p) => noIntervalo(p.liberado_em, iniMs, fimMs))
+  // Duas condições, e as duas importam: só pedido LIBERADO é receita, e a
+  // COMPETÊNCIA decide em que mês ele cai (a mesma regra do DRE).
+  const liberados = pedidos.filter((p) => p.liberado_em != null && noPeriodo(p, iniMs, fimMs))
   const total = r2(liberados.reduce((a, p) => a + n(p.valor_total), 0))
   // Divisão só quando há o que dividir: ticket de um mês sem venda é 0, não NaN.
   return { total, pedidos: liberados.length, ticketMedio: liberados.length > 0 ? r2(total / liberados.length) : 0 }
@@ -102,7 +136,12 @@ export function cicloDeVenda(
   const dias: number[] = []
   for (const neg of negocios) {
     const ped = pedidoPorNegocio.get(neg.id)
-    if (!ped?.liberado_em || !noIntervalo(ped.liberado_em, iniMs, fimMs)) continue
+    // 🔴 A MESMA COMPETÊNCIA DO FATURAMENTO (`noPeriodo`), não `liberado_em`
+    // cru. Um pedido vendido em 28/ago e liberado em 02/set apareceria no
+    // faturamento de AGOSTO e no ciclo de SETEMBRO — dois recortes na mesma
+    // tela, nenhum dos dois parecendo errado. `liberado_em != null` continua
+    // sendo o gate de "é venda"; quem decide o MÊS é a competência.
+    if (!ped?.liberado_em || !noPeriodo(ped, iniMs, fimMs)) continue
     const ini = new Date(neg.criado_em).getTime()
     const fim = new Date(ped.liberado_em).getTime()
     if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim < ini) continue
@@ -184,7 +223,7 @@ export function desempenhoPorVendedora(
     const perdidos = meus.filter((x) => noIntervalo(x.perdido_em, iniMs, fimMs)).length
     const faturado = r2(
       pedidos
-        .filter((p) => p.vendedor_id === id && noIntervalo(p.liberado_em, iniMs, fimMs))
+        .filter((p) => p.vendedor_id === id && p.liberado_em != null && noPeriodo(p, iniMs, fimMs))
         .reduce((a, p) => a + n(p.valor_total), 0),
     )
     const feitas = atividades.filter((a) => a.usuario_id === id && a.concluida && noIntervalo(a.ts, iniMs, fimMs)).length
@@ -226,15 +265,42 @@ export function perdasPorMotivo(negocios: NegocioBI[], iniMs: number, fimMs: num
     .sort((a, b) => b.negocios - a.negocios)
 }
 
+// ─── R$ por atividade ───────────────────────────────────────────────────────
+
+/**
+ * Quanto de faturamento cada atividade realizada gerou.
+ *
+ * PEDIDO (Rodrigo, 09/08/2026): "quanto vale cada atividade" — um número só,
+ * para saber se aumentar esforço está virando dinheiro.
+ *
+ * ⚠️ O divisor inclui atividade marcada à mão, que o Thiago já apontou ser
+ * inflada. A tela imprime a ressalva ao lado do número; usar só o verificável
+ * ignoraria visita, reunião e WhatsApp de verdade.
+ */
+export function valorPorAtividadeGlobal(faturado: number, atividadesRealizadas: number): number | null {
+  if (!Number.isFinite(atividadesRealizadas) || atividadesRealizadas <= 0) return null
+  return r2(n(faturado) / atividadesRealizadas)
+}
+
 // ─── Atividades ─────────────────────────────────────────────────────────────
 
 export interface AtividadesBI {
+  /** Marcadas à mão em `toledo_atividades_crm`. Só existe o clique. */
   concluidas: number
   planejadas: number
   porTipo: { tipo: string; concluidas: number; planejadas: number }[]
+  /** Ligações com duração registrada — o sistema SABE que aconteceram. */
+  verificaveis: number
+  /** `concluidas + verificaveis`. É o divisor do R$ por atividade. */
+  totalRealizado: number
 }
 
-export function atividadesDoPeriodo(atividades: AtividadeBI[], iniMs: number, fimMs: number): AtividadesBI {
+export function atividadesDoPeriodo(
+  atividades: AtividadeBI[],
+  ligacoes: LigacaoBI[],
+  iniMs: number,
+  fimMs: number,
+): AtividadesBI {
   const doPeriodo = atividades.filter((a) => noIntervalo(a.ts, iniMs, fimMs))
   const mapa = new Map<string, { c: number; p: number }>()
   for (const a of doPeriodo) {
@@ -243,13 +309,66 @@ export function atividadesDoPeriodo(atividades: AtividadeBI[], iniMs: number, fi
     else at.p++
     mapa.set(a.tipo, at)
   }
+
+  const concluidas = doPeriodo.filter((a) => a.concluida).length
+  // ⚠️ Duração ZERO não é ligação feita, é tentativa. Contar como verificada
+  // seria repetir o vício que esta separação existe para denunciar.
+  const verificaveis = ligacoes.filter((l) => noIntervalo(l.ts, iniMs, fimMs) && n(l.duracao_seg) > 0).length
+
   return {
-    concluidas: doPeriodo.filter((a) => a.concluida).length,
+    concluidas,
     planejadas: doPeriodo.filter((a) => !a.concluida).length,
     porTipo: [...mapa.entries()]
       .map(([tipo, x]) => ({ tipo, concluidas: x.c, planejadas: x.p }))
       .sort((a, b) => b.concluidas + b.planejadas - (a.concluidas + a.planejadas)),
+    verificaveis,
+    totalRealizado: concluidas + verificaveis,
   }
+}
+
+// ─── Atividades por usuário e funil ─────────────────────────────────────────
+
+export interface AtividadePorUsuarioFunil {
+  usuario_id: string
+  /** NOVO | RECORRENCIA | SEM FUNIL */
+  funil: string
+  concluidas: number
+  planejadas: number
+}
+
+/**
+ * Quem tocou o quê, separado por tipo de funil.
+ *
+ * PEDIDO (Rodrigo, 09/08/2026): "atividades por usuário por funil".
+ *
+ * ⚠️ Atividade órfã (sem dono ou sem negócio) cai em `SEM DONO` / `SEM FUNIL`
+ * em vez de ser descartada. Alguém gastou tempo nela; sumir do relatório é pior
+ * do que aparecer num balde identificado — e um balde com número alto é sinal
+ * de dado sujo, que é informação útil.
+ */
+export function atividadesPorUsuarioEFunil(
+  atividades: AtividadeBI[],
+  negocios: NegocioBI[],
+  iniMs: number,
+  fimMs: number,
+): AtividadePorUsuarioFunil[] {
+  const funilDoNegocio = new Map(negocios.map((x) => [x.id, x.tipo_funil ?? 'SEM FUNIL']))
+  const mapa = new Map<string, AtividadePorUsuarioFunil>()
+
+  for (const a of atividades) {
+    if (!noIntervalo(a.ts, iniMs, fimMs)) continue
+    const usuario_id = a.usuario_id ?? 'SEM DONO'
+    const funil = (a.negocio_id ? funilDoNegocio.get(a.negocio_id) : null) ?? 'SEM FUNIL'
+    const chave = `${usuario_id}|${funil}`
+    const linha = mapa.get(chave) ?? { usuario_id, funil, concluidas: 0, planejadas: 0 }
+    if (a.concluida) linha.concluidas++
+    else linha.planejadas++
+    mapa.set(chave, linha)
+  }
+
+  return [...mapa.values()].sort(
+    (a, b) => a.usuario_id.localeCompare(b.usuario_id) || a.funil.localeCompare(b.funil),
+  )
 }
 
 // ─── Progressão e avanço ────────────────────────────────────────────────────

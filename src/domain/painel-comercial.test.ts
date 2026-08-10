@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   atividadesDoPeriodo,
+  atividadesPorUsuarioEFunil,
   cicloDeVenda,
   desempenhoPorVendedora,
   faturamentoDoPeriodo,
@@ -9,6 +10,9 @@ import {
   progressaoDeNegocios,
   saudeDoFunil,
   taxaConversao,
+  valorPorAtividadeGlobal,
+  type AtividadeBI,
+  type LigacaoBI,
   type NegocioBI,
   type PedidoBI,
 } from './painel-comercial'
@@ -49,6 +53,42 @@ describe('faturamento = PEDIDO LIBERADO, não "Ganho" no funil', () => {
   })
 })
 
+describe('faturamento usa a MESMA competência do DRE', () => {
+  /**
+   * 🔴 Duas regras para o mesmo mês é como o Kaique vê dois faturamentos.
+   * O DRE atribui por `vendido_em ?? liberado_em ?? criado_em`.
+   */
+  const AGO = [Date.parse('2026-08-01T00:00:00-03:00'), Date.parse('2026-09-01T00:00:00-03:00')] as const
+  const SET = [Date.parse('2026-09-01T00:00:00-03:00'), Date.parse('2026-10-01T00:00:00-03:00')] as const
+
+  it('vendido em agosto e liberado em setembro cai em AGOSTO, como no DRE', () => {
+    const p: PedidoBI = {
+      id: '1', valor_total: 1000, vendedor_id: null,
+      vendido_em: '2026-08-28T10:00:00-03:00',
+      liberado_em: '2026-09-02T10:00:00-03:00',
+    }
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).total).toBe(1000)
+    expect(faturamentoDoPeriodo([p], SET[0], SET[1]).total).toBe(0)
+  })
+
+  it('sem vendido_em, a liberação manda — comportamento de hoje, preservado', () => {
+    const p: PedidoBI = {
+      id: '1', valor_total: 500, vendedor_id: null,
+      vendido_em: null, liberado_em: '2026-08-10T10:00:00-03:00',
+    }
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).total).toBe(500)
+  })
+
+  it('orçamento NÃO liberado nunca é receita, mesmo com vendido_em preenchido', () => {
+    const p: PedidoBI = {
+      id: '1', valor_total: 900, vendedor_id: null,
+      vendido_em: '2026-08-05T10:00:00-03:00', liberado_em: null,
+    }
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).total).toBe(0)
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).pedidos).toBe(0)
+  })
+})
+
 describe('ciclo de venda', () => {
   it('conta da criação do negócio até a LIBERAÇÃO do pedido', () => {
     const negs: NegocioBI[] = [
@@ -77,6 +117,33 @@ describe('ciclo de venda', () => {
 
   it('sem venda no período não inventa número', () => {
     expect(cicloDeVenda([], new Map(), INI, FIM)).toEqual({ mediaDias: 0, medianaDias: 0, amostra: 0 })
+  })
+
+  /**
+   * 🔴 A MESMA COMPETÊNCIA DO FATURAMENTO.
+   *
+   * `faturamentoDoPeriodo` e `desempenhoPorVendedora` usam `noPeriodo`
+   * (`vendido_em ?? liberado_em ?? criado_em`) desde a Task 1. Se o ciclo
+   * atribuísse o mês por `liberado_em` cru, um pedido vendido em 28/ago e
+   * liberado em 02/set apareceria no faturamento de AGOSTO e no ciclo de
+   * SETEMBRO — dois recortes, nenhum dos dois parecendo errado.
+   *
+   * Os dias decorridos continuam medidos até `liberado_em`: aquilo é o evento
+   * real da entrega da venda, não a competência contábil. Uma coisa é em que
+   * mês a venda cai; outra é quanto tempo ela levou.
+   */
+  it('atribui o mês pela competência, não pela liberação crua', () => {
+    const negs: NegocioBI[] = [
+      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00' },
+    ]
+    // Vendido DENTRO do período; liberado depois que ele fechou.
+    const peds = new Map<string, PedidoBI>([
+      ['n1', { id: 'p1', valor_total: 100, vendido_em: '2026-07-20T10:00:00-03:00', liberado_em: '2026-08-02T10:00:00-03:00', vendedor_id: 'v1' }],
+    ])
+    const c = cicloDeVenda(negs, peds, INI, FIM)
+    expect(c.amostra).toBe(1)
+    // 01/07 → 02/08 = 32 dias corridos, medidos até a LIBERAÇÃO.
+    expect(c.mediaDias).toBe(32)
   })
 })
 
@@ -135,6 +202,22 @@ describe('desempenho por vendedora', () => {
     const peds: PedidoBI[] = [{ id: 'p', valor_total: 10_000, liberado_em: dentro, vendedor_id: 'v1' }]
     expect(desempenhoPorVendedora([], peds, [], INI, FIM)[0].valorPorAtividade).toBe(0)
   })
+
+  it('a soma do faturado por vendedora fecha com o total do painel — consistência interna', () => {
+    /**
+     * 🔴 Agora que faturamentoDoPeriodo usa noPeriodo (competência do DRE),
+     * desempenhoPorVendedora precisa usar a mesma regra. Senão o Kaique vê
+     * dois números diferentes na MESMA tela: total vs. soma por vendedora.
+     */
+    const AGO = [Date.parse('2026-08-01T00:00:00-03:00'), Date.parse('2026-09-01T00:00:00-03:00')] as const
+    const pedidos: PedidoBI[] = [
+      { id: '1', valor_total: 1000, vendedor_id: 'v1', vendido_em: '2026-08-28T10:00:00-03:00', liberado_em: '2026-09-02T10:00:00-03:00' },
+      { id: '2', valor_total: 500, vendedor_id: 'v2', vendido_em: null, liberado_em: '2026-08-10T10:00:00-03:00' },
+    ]
+    const total = faturamentoDoPeriodo(pedidos, AGO[0], AGO[1]).total
+    const somaPorVendedora = desempenhoPorVendedora([], pedidos, [], AGO[0], AGO[1]).reduce((a, d) => a + d.faturado, 0)
+    expect(somaPorVendedora).toBe(total)
+  })
 })
 
 describe('atividades concluídas e planejadas', () => {
@@ -146,11 +229,37 @@ describe('atividades concluídas e planejadas', () => {
         { usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: dentro },
         { usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: fora },
       ],
+      [],
       INI, FIM,
     )
     expect(a.concluidas).toBe(2)
     expect(a.planejadas).toBe(1)
     expect(a.porTipo.find((x) => x.tipo === 'CHAMADA')).toEqual({ tipo: 'CHAMADA', concluidas: 1, planejadas: 1 })
+  })
+})
+
+describe('R$ por atividade', () => {
+  it('divide o faturamento pelas atividades realizadas', () => {
+    expect(valorPorAtividadeGlobal(30000, 60)).toBe(500)
+  })
+
+  /**
+   * ⚠️ `null`, não zero e não Infinity. "Não dá para dividir" é uma resposta
+   * diferente de "cada atividade vale nada" — e a tela precisa poder mostrar
+   * "sem atividade no período" em vez de R$ 0,00.
+   */
+  it('sem atividade, devolve null', () => {
+    expect(valorPorAtividadeGlobal(30000, 0)).toBeNull()
+    expect(valorPorAtividadeGlobal(30000, -3)).toBeNull()
+    expect(valorPorAtividadeGlobal(30000, Number.NaN)).toBeNull()
+  })
+
+  it('mês sem faturamento vale zero por atividade, e isso é um número real', () => {
+    expect(valorPorAtividadeGlobal(0, 40)).toBe(0)
+  })
+
+  it('arredonda em centavos', () => {
+    expect(valorPorAtividadeGlobal(1000, 3)).toBe(333.33)
   })
 })
 
@@ -189,5 +298,86 @@ describe('progressão e avanço', () => {
     const ev = [{ entidade_id: 'n1', de: 'LEAD', para: 'ORCAMENTO', ts: fora }]
     expect(negociosQueAvancaram(ev, ORDEM, INI, FIM)).toBe(0)
     expect(progressaoDeNegocios(ev, INI, FIM)).toEqual([])
+  })
+})
+
+describe('atividades por usuário e por funil', () => {
+  const INI = Date.parse('2026-08-01T00:00:00-03:00')
+  const FIM = Date.parse('2026-09-01T00:00:00-03:00')
+
+  const NEGOCIOS: NegocioBI[] = [
+    { id: 'n1', etapa: 'LEAD', vendedor_id: 'u1', valor_estimado: 0, criado_em: '2026-08-01T09:00:00-03:00', tipo_funil: 'NOVO' },
+    { id: 'n2', etapa: 'LEAD', vendedor_id: 'u1', valor_estimado: 0, criado_em: '2026-08-01T09:00:00-03:00', tipo_funil: 'RECORRENCIA' },
+  ]
+  const at = (usuario_id: string | null, negocio_id: string | null, concluida: boolean): AtividadeBI => ({
+    usuario_id, negocio_id, tipo: 'LIGACAO', concluida, ts: '2026-08-10T10:00:00-03:00',
+  })
+
+  it('separa a mesma pessoa por tipo de funil', () => {
+    const r = atividadesPorUsuarioEFunil(
+      [at('u1', 'n1', true), at('u1', 'n1', true), at('u1', 'n2', true)],
+      NEGOCIOS, INI, FIM,
+    )
+    expect(r).toEqual([
+      { usuario_id: 'u1', funil: 'NOVO', concluidas: 2, planejadas: 0 },
+      { usuario_id: 'u1', funil: 'RECORRENCIA', concluidas: 1, planejadas: 0 },
+    ])
+  })
+
+  it('conta concluída e planejada separadamente', () => {
+    const r = atividadesPorUsuarioEFunil([at('u1', 'n1', true), at('u1', 'n1', false)], NEGOCIOS, INI, FIM)
+    expect(r[0]).toEqual({ usuario_id: 'u1', funil: 'NOVO', concluidas: 1, planejadas: 1 })
+  })
+
+  /**
+   * ⚠️ Atividade órfã não pode sumir da conta. Ela existe, alguém gastou tempo
+   * nela — some do relatório é pior que aparecer num balde chamado SEM FUNIL.
+   */
+  it('atividade sem negócio e sem dono aparece, num balde próprio', () => {
+    const r = atividadesPorUsuarioEFunil([at(null, null, true)], NEGOCIOS, INI, FIM)
+    expect(r).toEqual([{ usuario_id: 'SEM DONO', funil: 'SEM FUNIL', concluidas: 1, planejadas: 0 }])
+  })
+
+  it('atividade fora do período não entra', () => {
+    const fora: AtividadeBI = { usuario_id: 'u1', negocio_id: 'n1', tipo: 'LIGACAO', concluida: true, ts: '2026-07-10T10:00:00-03:00' }
+    expect(atividadesPorUsuarioEFunil([fora], NEGOCIOS, INI, FIM)).toEqual([])
+  })
+})
+
+describe('atividade verificável × marcada à mão', () => {
+  const INI = Date.parse('2026-08-01T00:00:00-03:00')
+  const FIM = Date.parse('2026-09-01T00:00:00-03:00')
+  const noPrazo = '2026-08-10T10:00:00-03:00'
+
+  const manual = (concluida: boolean): AtividadeBI => ({ usuario_id: 'u1', tipo: 'WHATSAPP', concluida, ts: noPrazo })
+  const ligacao = (duracao_seg: number | null): LigacaoBI => ({ usuario_id: 'u1', duracao_seg, ts: noPrazo })
+
+  it('ligação com duração é verificável; tarefa marcada é manual', () => {
+    const r = atividadesDoPeriodo([manual(true), manual(true)], [ligacao(42)], INI, FIM)
+    expect(r.concluidas).toBe(2)
+    expect(r.verificaveis).toBe(1)
+    expect(r.totalRealizado).toBe(3)
+  })
+
+  /**
+   * ⚠️ Ligação que não completou não é atividade verificada — é tentativa.
+   * Contar como feita seria o mesmo vício que ela existe para denunciar.
+   */
+  it('ligação sem duração não conta como verificável', () => {
+    const r = atividadesDoPeriodo([], [ligacao(0), ligacao(null)], INI, FIM)
+    expect(r.verificaveis).toBe(0)
+    expect(r.totalRealizado).toBe(0)
+  })
+
+  it('ligação fora do período não entra', () => {
+    const velha: LigacaoBI = { usuario_id: 'u1', duracao_seg: 60, ts: '2026-07-01T10:00:00-03:00' }
+    expect(atividadesDoPeriodo([], [velha], INI, FIM).verificaveis).toBe(0)
+  })
+
+  it('o que já funcionava continua: planejadas e quebra por tipo', () => {
+    const r = atividadesDoPeriodo([manual(true), manual(false)], [], INI, FIM)
+    expect(r.concluidas).toBe(1)
+    expect(r.planejadas).toBe(1)
+    expect(r.porTipo).toEqual([{ tipo: 'WHATSAPP', concluidas: 1, planejadas: 1 }])
   })
 })

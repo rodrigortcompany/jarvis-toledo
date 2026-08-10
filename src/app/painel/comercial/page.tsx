@@ -16,6 +16,11 @@ export default async function ComercialPage() {
 
   const cards = [
     {
+      href: '/painel/comercial/painel',
+      titulo: 'Painel Comercial',
+      sub: 'Faturamento, funil, ciclo de venda, desempenho e atividades — com filtro de período',
+    },
+    {
       href: '/painel/comercial/vendedores',
       titulo: 'Vendedoras',
       sub: 'Metas, alçada de desconto, carteira e cadência padrão de cada vendedora',

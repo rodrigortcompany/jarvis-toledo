@@ -118,3 +118,39 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
     expect(producao.slice(i, i + 1200)).toContain('maquina:')
   })
 })
+
+describe('o Painel Comercial não faz conta na tela', () => {
+  const pagina = fonte('app/painel/comercial/painel/page.tsx')
+  const blocos = fonte('app/painel/comercial/painel/blocos.tsx')
+
+  /**
+   * 🔴 Três bugs de 08/08 foram de ligação solta: a função existia, estava
+   * certa, e o caminho real não passava por ela. A tela chama o domínio.
+   */
+  it('a página chama as funções de domínio', () => {
+    for (const f of [
+      'faturamentoDoPeriodo(', 'cicloDeVenda(', 'saudeDoFunil(', 'desempenhoPorVendedora(',
+      'perdasPorMotivo(', 'atividadesDoPeriodo(', 'progressaoDeNegocios(', 'negociosQueAvancaram(',
+      'atividadesPorUsuarioEFunil(', 'valorPorAtividadeGlobal(', 'periodoDoFiltro(',
+    ]) {
+      expect(pagina).toContain(f)
+    }
+  })
+
+  /**
+   * Divisão ou multiplicação em cima de dinheiro no `.tsx` é conta que escapou
+   * do domínio — e conta em dois lugares é conta que vai divergir.
+   *
+   * ⚠️ `'reduce((a'` (versão anterior) só pegava `reduce` cujo PRIMEIRO
+   * PARÂMETRO (o acumulador) começa com `a` — `reduce((soma, l) => ...)` e
+   * `reduce((total, x) => ...)` passavam batido, porque o nome da variável é
+   * escolha de quem escreve, não parte da sintaxe. `.reduce(` é genérico: pega
+   * a chamada do método, não o nome de quem acumula. O bloco recebe número
+   * pronto — não deve ter `reduce` nenhum, com qualquer nome de acumulador.
+   */
+  it('os blocos não dividem nem multiplicam nada', () => {
+    for (const proibido of ['/ 100', '* 100', '.reduce(', '.toFixed(']) {
+      expect(blocos).not.toContain(proibido)
+    }
+  })
+})

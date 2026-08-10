@@ -38,6 +38,15 @@ const fonte = (caminho: string) => readFileSync(new URL(`../${caminho}`, import.
  * do pedido aparece no insert, na leitura da OP e na tela). Quem chama procura
  * o select que interessa por uma coluna âncora — pegar "o primeiro" foi
  * justamente como a primeira versão deste teste olhou para o select errado.
+ *
+ * ⚠️ O recorte é pelo LITERAL DE STRING do `.select(...)`, nunca por uma janela
+ * de caracteres fixa. Uma janela fixa de 900 chars já produziu falso positivo
+ * de verdade: em `dados.ts` as sete leituras ficam em linhas curtas e
+ * consecutivas, então a janela de uma tabela invadia o select da tabela
+ * SEGUINTE — os testes que diziam guardar `criado_em` de `toledo_negocios` e
+ * de `toledo_pedidos` passavam verdes mesmo com a coluna removida do select
+ * real, porque `criado_em` reaparecia vindo do vizinho. Se alguém
+ * "simplificar" isto de volta para uma janela fixa, o mesmo furo volta.
  */
 function selectsDe(codigo: string, tabela: string): string[] {
   const alvo = `.from('${tabela}')`
@@ -45,10 +54,36 @@ function selectsDe(codigo: string, tabela: string): string[] {
   let i = codigo.indexOf(alvo)
   while (i >= 0) {
     const j = codigo.indexOf('.select(', i)
-    if (j >= 0) blocos.push(codigo.slice(j, j + 900))
+    if (j >= 0) {
+      const literal = literalDoSelect(codigo, j + '.select('.length)
+      if (literal !== null) blocos.push(literal)
+    }
     i = codigo.indexOf(alvo, i + alvo.length)
   }
   return blocos
+}
+
+/**
+ * Acha a aspa de abertura do argumento do `.select(` — pode vir depois de
+ * espaço ou quebra de linha, como nos selects quebrados em várias linhas — e
+ * devolve tudo até a aspa de FECHAMENTO correspondente (mesmo tipo de aspa),
+ * sem incluir as aspas.
+ *
+ * Não corta no primeiro `)`: o select do Supabase aceita recurso embutido com
+ * parêntese — `.select('id, cliente:toledo_clientes(nome)')` — e cortar no
+ * primeiro `)` truncaria o literal no meio. O literal de string é o recorte
+ * certo porque é exatamente o que o Supabase manda para o Postgres.
+ */
+function literalDoSelect(codigo: string, inicio: number): string | null {
+  let k = inicio
+  while (k < codigo.length && /\s/.test(codigo[k])) k++
+  const aspa = codigo[k]
+  if (aspa !== "'" && aspa !== '"' && aspa !== '`') return null
+  let fim = k + 1
+  while (fim < codigo.length && codigo[fim] !== aspa) {
+    fim += codigo[fim] === '\\' ? 2 : 1
+  }
+  return fim < codigo.length ? codigo.slice(k + 1, fim) : null
 }
 
 /** O select que contém a coluna âncora — o que de fato alimenta aquele código. */
@@ -125,5 +160,30 @@ describe('o orçamento do cliente pede o preço de tabela do item', () => {
   it('e traz a especificação que o papel imprime', () => {
     const sel = selectComAncora(codigo, 'toledo_negocio_produtos', 'quantidade_m')
     for (const c of ['espessura_mm', 'cor_interna', 'cor_externa']) expect(sel).toContain(c)
+  })
+})
+
+describe('o painel comercial pede tudo que ele lê', () => {
+  const codigo = fonte('app/painel/comercial/painel/dados.ts')
+
+  it('negócio traz o tipo de funil e as datas de fecho', () => {
+    const sel = selectComAncora(codigo, 'toledo_negocios', 'valor_estimado')
+    for (const c of ['tipo_funil', 'ganho_em', 'perdido_em', 'motivo_perda', 'criado_em', 'pedido_id']) expect(sel).toContain(c)
+  })
+
+  /** Sem `vendido_em` o faturamento volta a divergir do DRE (Task 1). */
+  it('pedido traz as três datas da competência', () => {
+    const sel = selectComAncora(codigo, 'toledo_pedidos', 'valor_total')
+    for (const c of ['liberado_em', 'vendido_em', 'criado_em']) expect(sel).toContain(c)
+  })
+
+  it('atividade traz negócio e as datas que a põem no período', () => {
+    const sel = selectComAncora(codigo, 'toledo_atividades_crm', 'concluida')
+    for (const c of ['negocio_id', 'concluida_em', 'data_tarefa']) expect(sel).toContain(c)
+  })
+
+  /** Sem duração, toda ligação vira "não verificável" e o indicador zera. */
+  it('ligação traz a duração', () => {
+    expect(selectComAncora(codigo, 'toledo_ligacoes', 'usuario_id')).toContain('duracao_seg')
   })
 })
