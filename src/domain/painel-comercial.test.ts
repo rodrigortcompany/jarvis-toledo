@@ -49,6 +49,42 @@ describe('faturamento = PEDIDO LIBERADO, não "Ganho" no funil', () => {
   })
 })
 
+describe('faturamento usa a MESMA competência do DRE', () => {
+  /**
+   * 🔴 Duas regras para o mesmo mês é como o Kaique vê dois faturamentos.
+   * O DRE atribui por `vendido_em ?? liberado_em ?? criado_em`.
+   */
+  const AGO = [Date.parse('2026-08-01T00:00:00-03:00'), Date.parse('2026-09-01T00:00:00-03:00')] as const
+  const SET = [Date.parse('2026-09-01T00:00:00-03:00'), Date.parse('2026-10-01T00:00:00-03:00')] as const
+
+  it('vendido em agosto e liberado em setembro cai em AGOSTO, como no DRE', () => {
+    const p: PedidoBI = {
+      id: '1', valor_total: 1000, vendedor_id: null,
+      vendido_em: '2026-08-28T10:00:00-03:00',
+      liberado_em: '2026-09-02T10:00:00-03:00',
+    }
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).total).toBe(1000)
+    expect(faturamentoDoPeriodo([p], SET[0], SET[1]).total).toBe(0)
+  })
+
+  it('sem vendido_em, a liberação manda — comportamento de hoje, preservado', () => {
+    const p: PedidoBI = {
+      id: '1', valor_total: 500, vendedor_id: null,
+      vendido_em: null, liberado_em: '2026-08-10T10:00:00-03:00',
+    }
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).total).toBe(500)
+  })
+
+  it('orçamento NÃO liberado nunca é receita, mesmo com vendido_em preenchido', () => {
+    const p: PedidoBI = {
+      id: '1', valor_total: 900, vendedor_id: null,
+      vendido_em: '2026-08-05T10:00:00-03:00', liberado_em: null,
+    }
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).total).toBe(0)
+    expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).pedidos).toBe(0)
+  })
+})
+
 describe('ciclo de venda', () => {
   it('conta da criação do negócio até a LIBERAÇÃO do pedido', () => {
     const negs: NegocioBI[] = [

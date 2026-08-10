@@ -17,6 +17,8 @@
  * SEM I/O: tudo aqui recebe listas prontas e devolve números.
  */
 
+import { noPeriodo } from '@/domain/competencia'
+
 // ─── Entradas ───────────────────────────────────────────────────────────────
 
 export interface NegocioBI {
@@ -33,9 +35,18 @@ export interface NegocioBI {
 export interface PedidoBI {
   id: string
   valor_total: number | null
-  /** Liberação do financeiro — é ISTO que conta como faturamento. */
+  /** Liberação do financeiro — sem ela não há receita. */
   liberado_em: string | null
   vendedor_id: string | null
+  /**
+   * Data explícita da venda; só o importador do ERP preenche.
+   *
+   * 🔴 Entra aqui porque o MÊS do faturamento sai de `noPeriodo`, a mesma
+   * função do DRE. Sem estes dois campos o painel atribuiria o pedido a um mês
+   * e o DRE a outro, e ninguém saberia qual dos dois olhar.
+   */
+  vendido_em?: string | null
+  criado_em?: string | null
 }
 
 export interface AtividadeBI {
@@ -77,7 +88,9 @@ export interface Faturamento {
 }
 
 export function faturamentoDoPeriodo(pedidos: PedidoBI[], iniMs: number, fimMs: number): Faturamento {
-  const liberados = pedidos.filter((p) => noIntervalo(p.liberado_em, iniMs, fimMs))
+  // Duas condições, e as duas importam: só pedido LIBERADO é receita, e a
+  // COMPETÊNCIA decide em que mês ele cai (a mesma regra do DRE).
+  const liberados = pedidos.filter((p) => p.liberado_em != null && noPeriodo(p, iniMs, fimMs))
   const total = r2(liberados.reduce((a, p) => a + n(p.valor_total), 0))
   // Divisão só quando há o que dividir: ticket de um mês sem venda é 0, não NaN.
   return { total, pedidos: liberados.length, ticketMedio: liberados.length > 0 ? r2(total / liberados.length) : 0 }
