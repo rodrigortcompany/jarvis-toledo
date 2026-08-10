@@ -127,3 +127,28 @@ describe('o orçamento do cliente pede o preço de tabela do item', () => {
     for (const c of ['espessura_mm', 'cor_interna', 'cor_externa']) expect(sel).toContain(c)
   })
 })
+
+describe('o painel comercial pede tudo que ele lê', () => {
+  const codigo = fonte('app/painel/comercial/painel/dados.ts')
+
+  it('negócio traz o tipo de funil e as datas de fecho', () => {
+    const sel = selectComAncora(codigo, 'toledo_negocios', 'valor_estimado')
+    for (const c of ['tipo_funil', 'ganho_em', 'perdido_em', 'motivo_perda', 'criado_em', 'pedido_id']) expect(sel).toContain(c)
+  })
+
+  /** Sem `vendido_em` o faturamento volta a divergir do DRE (Task 1). */
+  it('pedido traz as três datas da competência', () => {
+    const sel = selectComAncora(codigo, 'toledo_pedidos', 'valor_total')
+    for (const c of ['liberado_em', 'vendido_em', 'criado_em']) expect(sel).toContain(c)
+  })
+
+  it('atividade traz negócio e as datas que a põem no período', () => {
+    const sel = selectComAncora(codigo, 'toledo_atividades_crm', 'concluida')
+    for (const c of ['negocio_id', 'concluida_em', 'data_tarefa']) expect(sel).toContain(c)
+  })
+
+  /** Sem duração, toda ligação vira "não verificável" e o indicador zera. */
+  it('ligação traz a duração', () => {
+    expect(selectComAncora(codigo, 'toledo_ligacoes', 'usuario_id')).toContain('duracao_seg')
+  })
+})
