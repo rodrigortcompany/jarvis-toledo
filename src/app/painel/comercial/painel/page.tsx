@@ -15,12 +15,26 @@ import { periodoDoFiltro } from '@/domain/periodo'
 import { hojeSP } from '@/domain/kanban'
 import {
   atividadesDoPeriodo,
+  atividadesPorUsuarioEFunil,
   cicloDeVenda,
+  desempenhoPorVendedora,
   faturamentoDoPeriodo,
+  negociosQueAvancaram,
+  perdasPorMotivo,
+  progressaoDeNegocios,
+  saudeDoFunil,
   taxaConversao,
   valorPorAtividadeGlobal,
   type PedidoBI,
 } from '@/domain/painel-comercial'
+import {
+  BlocoAtividades,
+  BlocoAtividadesPorFunil,
+  BlocoDesempenho,
+  BlocoFunil,
+  BlocoPerdas,
+  BlocoProgressao,
+} from './blocos'
 
 export default async function PainelComercialPage({
   searchParams,
@@ -49,6 +63,17 @@ export default async function PainelComercialPage({
   )
   const ciclo = cicloDeVenda(d.negocios, pedidoPorNegocio, periodo.iniMs, periodo.fimMs)
 
+  const etapasAbertas = d.etapas.filter((e) => e.ativo && !e.sistema).map((e) => e.chave)
+  const rotuloEtapa = new Map(d.etapas.map((e) => [e.chave, e.rotulo]))
+  const ordemEtapas = [...d.etapas].sort((a, b) => a.ordem - b.ordem).map((e) => e.chave)
+
+  const funil = saudeDoFunil(d.negocios, etapasAbertas)
+  const desempenho = desempenhoPorVendedora(d.negocios, d.pedidos, d.atividades, periodo.iniMs, periodo.fimMs)
+  const perdas = perdasPorMotivo(d.negocios, periodo.iniMs, periodo.fimMs)
+  const progressao = progressaoDeNegocios(d.eventos, periodo.iniMs, periodo.fimMs)
+  const avancaram = negociosQueAvancaram(d.eventos, ordemEtapas, periodo.iniMs, periodo.fimMs)
+  const porFunil = atividadesPorUsuarioEFunil(d.atividades, d.negocios, periodo.iniMs, periodo.fimMs)
+
   return (
     <div>
       <PageHeader
@@ -68,7 +93,11 @@ export default async function PainelComercialPage({
 
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi titulo="Faturamento" valor={`R$ ${fmtNum(fat.total)}`} sub={`${fat.pedidos} pedido(s) liberado(s)`} v="verde" />
-        <Kpi titulo="Ticket médio" valor={`R$ ${fmtNum(fat.ticketMedio)}`} sub="por pedido liberado" />
+        <Kpi
+          titulo="Ticket médio"
+          valor={fat.pedidos > 0 ? `R$ ${fmtNum(fat.ticketMedio)}` : '—'}
+          sub={fat.pedidos > 0 ? 'por pedido liberado' : 'ainda sem histórico'}
+        />
         <Kpi
           titulo="Ciclo de venda"
           valor={ciclo.amostra > 0 ? `${fmtNum(ciclo.medianaDias, 0)} dias` : '—'}
@@ -90,6 +119,15 @@ export default async function PainelComercialPage({
         {ativ.verificaveis}); só a segunda o sistema consegue confirmar. Taxa de conversão do período:{' '}
         <strong className="text-gray-700">{fmtNum(conversao)}%</strong>.
       </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <BlocoFunil linhas={funil} etapas={rotuloEtapa} />
+        <BlocoProgressao linhas={progressao} avancaram={avancaram} etapas={rotuloEtapa} />
+        <BlocoDesempenho linhas={desempenho} nomes={d.nomePorUsuario} />
+        <BlocoPerdas linhas={perdas} />
+        <BlocoAtividades dados={ativ} />
+        <BlocoAtividadesPorFunil linhas={porFunil} nomes={d.nomePorUsuario} />
+      </div>
     </div>
   )
 }
