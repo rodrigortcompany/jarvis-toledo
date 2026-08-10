@@ -12,6 +12,7 @@ import {
   taxaConversao,
   valorPorAtividadeGlobal,
   type AtividadeBI,
+  type LigacaoBI,
   type NegocioBI,
   type PedidoBI,
 } from './painel-comercial'
@@ -201,6 +202,7 @@ describe('atividades concluídas e planejadas', () => {
         { usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: dentro },
         { usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: fora },
       ],
+      [],
       INI, FIM,
     )
     expect(a.concluidas).toBe(2)
@@ -312,5 +314,43 @@ describe('atividades por usuário e por funil', () => {
   it('atividade fora do período não entra', () => {
     const fora: AtividadeBI = { usuario_id: 'u1', negocio_id: 'n1', tipo: 'LIGACAO', concluida: true, ts: '2026-07-10T10:00:00-03:00' }
     expect(atividadesPorUsuarioEFunil([fora], NEGOCIOS, INI, FIM)).toEqual([])
+  })
+})
+
+describe('atividade verificável × marcada à mão', () => {
+  const INI = Date.parse('2026-08-01T00:00:00-03:00')
+  const FIM = Date.parse('2026-09-01T00:00:00-03:00')
+  const noPrazo = '2026-08-10T10:00:00-03:00'
+
+  const manual = (concluida: boolean): AtividadeBI => ({ usuario_id: 'u1', tipo: 'WHATSAPP', concluida, ts: noPrazo })
+  const ligacao = (duracao_seg: number | null): LigacaoBI => ({ usuario_id: 'u1', duracao_seg, ts: noPrazo })
+
+  it('ligação com duração é verificável; tarefa marcada é manual', () => {
+    const r = atividadesDoPeriodo([manual(true), manual(true)], [ligacao(42)], INI, FIM)
+    expect(r.concluidas).toBe(2)
+    expect(r.verificaveis).toBe(1)
+    expect(r.totalRealizado).toBe(3)
+  })
+
+  /**
+   * ⚠️ Ligação que não completou não é atividade verificada — é tentativa.
+   * Contar como feita seria o mesmo vício que ela existe para denunciar.
+   */
+  it('ligação sem duração não conta como verificável', () => {
+    const r = atividadesDoPeriodo([], [ligacao(0), ligacao(null)], INI, FIM)
+    expect(r.verificaveis).toBe(0)
+    expect(r.totalRealizado).toBe(0)
+  })
+
+  it('ligação fora do período não entra', () => {
+    const velha: LigacaoBI = { usuario_id: 'u1', duracao_seg: 60, ts: '2026-07-01T10:00:00-03:00' }
+    expect(atividadesDoPeriodo([], [velha], INI, FIM).verificaveis).toBe(0)
+  })
+
+  it('o que já funcionava continua: planejadas e quebra por tipo', () => {
+    const r = atividadesDoPeriodo([manual(true), manual(false)], [], INI, FIM)
+    expect(r.concluidas).toBe(1)
+    expect(r.planejadas).toBe(1)
+    expect(r.porTipo).toEqual([{ tipo: 'WHATSAPP', concluidas: 1, planejadas: 1 }])
   })
 })

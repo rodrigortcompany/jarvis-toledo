@@ -69,6 +69,15 @@ export interface AtividadeBI {
   negocio_id?: string | null
 }
 
+/** Ligação registrada pela central (`toledo_ligacoes`). */
+export interface LigacaoBI {
+  usuario_id: string | null
+  /** Segundos de conversa. Zero ou nulo = não completou. */
+  duracao_seg: number | null
+  /** Encerramento da ligação — o que a põe no período. */
+  ts: string
+}
+
 /** Mudança de etapa (`toledo_eventos_status`). */
 export interface EventoEtapaBI {
   entidade_id: string
@@ -271,12 +280,22 @@ export function valorPorAtividadeGlobal(faturado: number, atividadesRealizadas: 
 // ─── Atividades ─────────────────────────────────────────────────────────────
 
 export interface AtividadesBI {
+  /** Marcadas à mão em `toledo_atividades_crm`. Só existe o clique. */
   concluidas: number
   planejadas: number
   porTipo: { tipo: string; concluidas: number; planejadas: number }[]
+  /** Ligações com duração registrada — o sistema SABE que aconteceram. */
+  verificaveis: number
+  /** `concluidas + verificaveis`. É o divisor do R$ por atividade. */
+  totalRealizado: number
 }
 
-export function atividadesDoPeriodo(atividades: AtividadeBI[], iniMs: number, fimMs: number): AtividadesBI {
+export function atividadesDoPeriodo(
+  atividades: AtividadeBI[],
+  ligacoes: LigacaoBI[],
+  iniMs: number,
+  fimMs: number,
+): AtividadesBI {
   const doPeriodo = atividades.filter((a) => noIntervalo(a.ts, iniMs, fimMs))
   const mapa = new Map<string, { c: number; p: number }>()
   for (const a of doPeriodo) {
@@ -285,12 +304,20 @@ export function atividadesDoPeriodo(atividades: AtividadeBI[], iniMs: number, fi
     else at.p++
     mapa.set(a.tipo, at)
   }
+
+  const concluidas = doPeriodo.filter((a) => a.concluida).length
+  // ⚠️ Duração ZERO não é ligação feita, é tentativa. Contar como verificada
+  // seria repetir o vício que esta separação existe para denunciar.
+  const verificaveis = ligacoes.filter((l) => noIntervalo(l.ts, iniMs, fimMs) && n(l.duracao_seg) > 0).length
+
   return {
-    concluidas: doPeriodo.filter((a) => a.concluida).length,
+    concluidas,
     planejadas: doPeriodo.filter((a) => !a.concluida).length,
     porTipo: [...mapa.entries()]
       .map(([tipo, x]) => ({ tipo, concluidas: x.c, planejadas: x.p }))
       .sort((a, b) => b.concluidas + b.planejadas - (a.concluidas + a.planejadas)),
+    verificaveis,
+    totalRealizado: concluidas + verificaveis,
   }
 }
 
