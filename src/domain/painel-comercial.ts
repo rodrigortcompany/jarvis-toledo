@@ -117,6 +117,41 @@ export function faturamentoDoPeriodo(pedidos: PedidoBI[], iniMs: number, fimMs: 
   return { total, pedidos: liberados.length, ticketMedio: liberados.length > 0 ? r2(total / liberados.length) : 0 }
 }
 
+// ─── Negócios por situação ──────────────────────────────────────────────────
+
+export interface NegociosPorSituacao {
+  /** FOTO de agora: quantos estão parados numa etapa aberta. */
+  abertos: number
+  ganhos: number
+  perdidos: number
+}
+
+/**
+ * O empilhado Aberto/Perdido/Ganho do relatório (formato do Pipedrive).
+ *
+ * ⚠️ As três parcelas NÃO respondem à mesma pergunta, e isso é de propósito:
+ * aberto é foto de AGORA (onde o negócio está), ganho e perdido são do PERÍODO
+ * (quando fechou). Somar as três não dá "total de negócios do mês" — dá a
+ * leitura que o Kaique quer da barra: o que ainda está de pé, o que virou venda
+ * e o que caiu.
+ *
+ * Negócio fechado FORA do período não vira "aberto" para tapar buraco: ele não
+ * está aberto, está fechado em outro mês. Contá-lo aqui faria a barra crescer
+ * sozinha a cada mês que passa.
+ */
+export function negociosPorSituacao(
+  negocios: NegocioBI[],
+  etapasAbertas: string[],
+  iniMs: number,
+  fimMs: number,
+): NegociosPorSituacao {
+  return {
+    abertos: negocios.filter((x) => etapasAbertas.includes(x.etapa)).length,
+    ganhos: negocios.filter((x) => noIntervalo(x.ganho_em, iniMs, fimMs)).length,
+    perdidos: negocios.filter((x) => noIntervalo(x.perdido_em, iniMs, fimMs)).length,
+  }
+}
+
 // ─── Ciclo de venda ─────────────────────────────────────────────────────────
 
 export interface CicloVenda {

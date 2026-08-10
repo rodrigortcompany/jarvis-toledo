@@ -1,7 +1,12 @@
-// Blocos do Painel Comercial. Cada um recebe números PRONTOS e só desenha.
+// Blocos dos Relatórios Comerciais. Cada um recebe números PRONTOS e só desenha.
 // Nenhuma conta aqui: quem calcula é `src/domain/painel-comercial`.
+//
+// FORMATO: os prints do Pipedrive que o Kaique mandou em 10/08/2026 — barra
+// empilhada, pizza, barra por pessoa. Antes eram tabelas; ele foi explícito
+// que tinha que ficar igual ao que ele já lê.
 
 import { Card, Tabela, Td, Th, Vazio } from '@/components/ui'
+import { BarrasEmpilhadas, BarrasHEmpilhadas, BarrasV, Rosca, type Ponto } from '@/components/graficos'
 import { fmtNum } from '@/lib/data'
 import type {
   AtividadePorUsuarioFunil,
@@ -9,6 +14,7 @@ import type {
   DesempenhoVendedora,
   EtapaFunilBI,
   MotivoPerdaBI,
+  NegociosPorSituacao,
   ProgressaoBI,
 } from '@/domain/painel-comercial'
 
@@ -26,37 +32,44 @@ function Bloco({ titulo, nota, children }: { titulo: string; nota?: string; chil
 
 const rotuloDe = (etapas: Map<string, string>, chave: string) => etapas.get(chave) ?? chave
 
-export function BlocoFunil({ linhas, etapas }: { linhas: EtapaFunilBI[]; etapas: Map<string, string> }) {
-  // `saudeDoFunil` devolve uma linha por etapa aberta mesmo sem negócio nenhum,
-  // então `length === 0` diria "sem etapa cadastrada", não "sem negócio". E somar
-  // aqui seria conta na tela — o que esta arquitetura existe para não ter.
-  const semNegocio = linhas.every((l) => l.negocios === 0)
+/** Paleta cíclica para listas de tamanho variável (etapas, motivos, tipos). */
+const TONS = ['vermelho', 'amarelo', 'azul', 'verde', 'roxo', 'laranja', 'ouro', 'cinza'] as const
+const tomPorIndice = (i: number) => TONS[i % TONS.length]
+
+/**
+ * ABERTO / PERDIDO / GANHO — o "Novo relatório de desempenho de negócio".
+ *
+ * A régua dos 10% é pedido do Kaique (07 e 10/08/2026): ele considera 10% de
+ * conversão o patamar de excelência. É o ÚNICO julgamento de qualidade da tela,
+ * e está aqui porque ele pediu duas vezes — o resto continua número cru.
+ */
+export function BlocoSituacao({ dados, conversao }: { dados: NegociosPorSituacao; conversao: number }) {
+  const series: Ponto[] = [
+    { rotulo: 'Aberto', valor: dados.abertos, tom: 'azul' },
+    { rotulo: 'Perdido', valor: dados.perdidos, tom: 'vermelho' },
+    { rotulo: 'Ganho', valor: dados.ganhos, tom: 'verde' },
+  ]
+  const excelente = conversao >= 10
   return (
-    <Bloco titulo="Saúde do funil" nota="Foto de AGORA: onde os negócios abertos estão parados. Ganho e perdido já saíram.">
-      {semNegocio ? (
-        <Vazio msg="Nenhum negócio aberto." />
-      ) : (
-        <Tabela>
-          <thead>
-            <tr>
-              <Th>Etapa</Th>
-              <Th className="text-right">Negócios</Th>
-              <Th className="text-right">Valor</Th>
-              <Th className="text-right">Fatia</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {linhas.map((l) => (
-              <tr key={l.etapa} className="hover:bg-gray-50">
-                <Td className="font-medium">{rotuloDe(etapas, l.etapa)}</Td>
-                <Td className="text-right tabular-nums">{l.negocios}</Td>
-                <Td className="text-right tabular-nums">R$ {fmtNum(l.valor)}</Td>
-                <Td className="text-right tabular-nums text-gray-500">{fmtNum(l.fatia)}%</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Tabela>
-      )}
+    <Bloco
+      titulo="Desempenho de negócio"
+      nota="Aberto é foto de AGORA; ganho e perdido são do período. Somar os três não dá o total do mês."
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <span className="text-xs text-gray-500">Saúde do funil:</span>
+        <span className="tnum text-sm font-bold text-grafite">{fmtNum(conversao)}%</span>
+        <span
+          className={
+            excelente
+              ? 'rounded-full bg-verde-claro px-2 py-0.5 text-[10px] font-bold text-verde-escuro'
+              : 'rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500'
+          }
+          title="Patamar definido pelo Kaique: 10% de conversão é excelente."
+        >
+          {excelente ? 'excelente (≥ 10%)' : 'abaixo de 10%'}
+        </span>
+      </div>
+      <BarrasEmpilhadas series={series} />
     </Bloco>
   )
 }
@@ -69,10 +82,7 @@ export function BlocoDesempenho({
   nomes: Map<string, string>
 }) {
   return (
-    <Bloco
-      titulo="Desempenho por vendedora"
-      nota="Faturamento é pedido liberado; ganhos são o que ela fechou no funil. Divergem, e está certo. A coluna R$/atividade usa só tarefa marcada à mão — o KPI do topo inclui também as ligações com duração, então os dois não somam."
-    >
+    <Bloco titulo="Desempenho por vendedora" nota="Faturamento é pedido liberado; ganhos são o que ela fechou no funil. Divergem, e está certo. A coluna R$/atividade usa só tarefa marcada à mão — o KPI do topo inclui também as ligações com duração, então os dois não somam.">
       {linhas.length === 0 ? (
         <Vazio msg="Ainda sem histórico no período." />
       ) : (
@@ -105,67 +115,30 @@ export function BlocoDesempenho({
   )
 }
 
+/** Motivo de perda — PIZZA, como no print "Motivo de perda Funil Tráfego". */
 export function BlocoPerdas({ linhas }: { linhas: MotivoPerdaBI[] }) {
+  const dados: Ponto[] = linhas.map((l, i) => ({ rotulo: l.motivo, valor: l.negocios, tom: tomPorIndice(i) }))
   return (
     <Bloco titulo="Por que perdemos" nota="Só negócios marcados como perdidos no período.">
-      {linhas.length === 0 ? (
-        <Vazio msg="Nenhuma perda registrada no período." />
-      ) : (
-        <Tabela>
-          <thead>
-            <tr>
-              <Th>Motivo</Th>
-              <Th className="text-right">Negócios</Th>
-              <Th className="text-right">Valor</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {linhas.map((l) => (
-              <tr key={l.motivo} className="hover:bg-gray-50">
-                <Td className="font-medium">{l.motivo}</Td>
-                <Td className="text-right tabular-nums">{l.negocios}</Td>
-                <Td className="text-right tabular-nums">R$ {fmtNum(l.valor)}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Tabela>
-      )}
+      {linhas.length === 0 ? <Vazio msg="Nenhuma perda registrada no período." /> : <Rosca dados={dados} />}
     </Bloco>
   )
 }
 
+/** Atividades por tipo — empilhado, como o print com o tooltip por tipo. */
 export function BlocoAtividades({ dados }: { dados: AtividadesBI }) {
+  const series: Ponto[] = dados.porTipo.map((l, i) => ({ rotulo: l.tipo, valor: l.concluidas, tom: tomPorIndice(i) }))
   return (
     <Bloco
-      titulo="Atividades"
-      nota={`${dados.verificaveis} verificada(s) pela central de ligações · ${dados.concluidas} marcada(s) à mão`}
+      titulo="Atividades concluídas"
+      nota={`${dados.verificaveis} verificada(s) pela central de ligações · ${dados.concluidas} marcada(s) à mão · ${dados.planejadas} ainda planejada(s)`}
     >
-      {dados.porTipo.length === 0 ? (
-        <Vazio msg="Ainda sem histórico no período." />
-      ) : (
-        <Tabela>
-          <thead>
-            <tr>
-              <Th>Tipo</Th>
-              <Th className="text-right">Concluídas</Th>
-              <Th className="text-right">Planejadas</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {dados.porTipo.map((l) => (
-              <tr key={l.tipo} className="hover:bg-gray-50">
-                <Td className="font-medium">{l.tipo}</Td>
-                <Td className="text-right tabular-nums">{l.concluidas}</Td>
-                <Td className="text-right tabular-nums text-gray-500">{l.planejadas}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Tabela>
-      )}
+      <BarrasEmpilhadas series={series} total={String(dados.concluidas)} />
     </Bloco>
   )
 }
 
+/** Progressão — empilhado por etapa alcançada, como "Progresso de negócio". */
 export function BlocoProgressao({
   linhas,
   avancaram,
@@ -175,31 +148,67 @@ export function BlocoProgressao({
   avancaram: number
   etapas: Map<string, string>
 }) {
+  const series: Ponto[] = linhas.map((l, i) => ({ rotulo: rotuloDe(etapas, l.etapa), valor: l.vezes, tom: tomPorIndice(i) }))
   return (
     <Bloco
-      titulo="Progressão e avanço"
-      nota={`${avancaram} negócio(s) avançaram no período. A tabela conta PASSAGENS: um negócio que percorreu quatro etapas aparece quatro vezes.`}
+      titulo="Progresso de negócio"
+      nota={`${avancaram} negócio(s) avançaram no período. A barra conta PASSAGENS: um negócio que percorreu quatro etapas aparece quatro vezes.`}
     >
-      {linhas.length === 0 ? (
-        <Vazio msg="Ainda sem histórico no período." />
+      <BarrasEmpilhadas series={series} />
+    </Bloco>
+  )
+}
+
+/** Saúde do funil — barras verticais por etapa, com o valor parado em cada. */
+export function BlocoFunil({ linhas, etapas }: { linhas: EtapaFunilBI[]; etapas: Map<string, string> }) {
+  // `saudeDoFunil` devolve uma linha por etapa aberta mesmo sem negócio nenhum,
+  // então `length === 0` diria "sem etapa cadastrada", não "sem negócio". E somar
+  // aqui seria conta na tela — o que esta arquitetura existe para não ter.
+  const semNegocio = linhas.every((l) => l.negocios === 0)
+  const dados: Ponto[] = linhas.map((l, i) => ({ rotulo: rotuloDe(etapas, l.etapa), valor: l.negocios, tom: tomPorIndice(i) }))
+  return (
+    <Bloco titulo="Funil por etapa" nota="Foto de AGORA: onde os negócios abertos estão parados. Ganho e perdido já saíram.">
+      {semNegocio ? (
+        <Vazio msg="Nenhum negócio aberto." />
       ) : (
-        <Tabela>
-          <thead>
-            <tr>
-              <Th>Etapa alcançada</Th>
-              <Th className="text-right">Vezes</Th>
-            </tr>
-          </thead>
-          <tbody>
+        <>
+          <BarrasV dados={dados} />
+          <ul className="mt-3 space-y-1 text-xs text-gray-500">
             {linhas.map((l) => (
-              <tr key={l.etapa} className="hover:bg-gray-50">
-                <Td className="font-medium">{rotuloDe(etapas, l.etapa)}</Td>
-                <Td className="text-right tabular-nums">{l.vezes}</Td>
-              </tr>
+              <li key={l.etapa} className="flex justify-between gap-2">
+                <span className="truncate">{rotuloDe(etapas, l.etapa)}</span>
+                <span className="tnum shrink-0">R$ {fmtNum(l.valor)} · {fmtNum(l.fatia)}%</span>
+              </li>
             ))}
-          </tbody>
-        </Tabela>
+          </ul>
+        </>
       )}
+    </Bloco>
+  )
+}
+
+/** "Status das atividades por usuário" — concluída × a fazer, por pessoa. */
+export function BlocoStatusPorUsuario({
+  linhas,
+  nomes,
+}: {
+  linhas: AtividadePorUsuarioFunil[]
+  nomes: Map<string, string>
+}) {
+  // A mesma pessoa aparece uma vez por funil no domínio; aqui a leitura é por
+  // PESSOA, então as linhas dela se somam. `Map` preserva a ordem de inserção,
+  // que já vem ordenada por usuário do domínio.
+  const porPessoa = new Map<string, { rotulo: string; a: number; b: number }>()
+  for (const l of linhas) {
+    const nome = nomes.get(l.usuario_id) ?? l.usuario_id
+    const atual = porPessoa.get(l.usuario_id) ?? { rotulo: nome, a: 0, b: 0 }
+    atual.a += l.concluidas
+    atual.b += l.planejadas
+    porPessoa.set(l.usuario_id, atual)
+  }
+  return (
+    <Bloco titulo="Status das atividades por usuário" nota="Quem está tocando o funil — e quanto ainda está na fila de cada um.">
+      <BarrasHEmpilhadas linhas={[...porPessoa.values()]} rotuloA="Concluída" rotuloB="A fazer" />
     </Bloco>
   )
 }

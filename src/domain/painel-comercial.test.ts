@@ -3,6 +3,7 @@ import {
   atividadesDoPeriodo,
   atividadesPorUsuarioEFunil,
   cicloDeVenda,
+  negociosPorSituacao,
   desempenhoPorVendedora,
   faturamentoDoPeriodo,
   negociosQueAvancaram,
@@ -86,6 +87,33 @@ describe('faturamento usa a MESMA competência do DRE', () => {
     }
     expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).total).toBe(0)
     expect(faturamentoDoPeriodo([p], AGO[0], AGO[1]).pedidos).toBe(0)
+  })
+})
+
+describe('negócios por situação (o empilhado Aberto/Perdido/Ganho)', () => {
+  const negs: NegocioBI[] = [
+    { id: 'a', etapa: 'LEAD', vendedor_id: 'v1', valor_estimado: 10, criado_em: '2026-07-05T10:00:00-03:00' },
+    { id: 'b', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 20, criado_em: '2026-07-05T10:00:00-03:00', ganho_em: '2026-07-20T10:00:00-03:00' },
+    { id: 'c', etapa: 'PERDIDO', vendedor_id: 'v1', valor_estimado: 30, criado_em: '2026-07-05T10:00:00-03:00', perdido_em: '2026-07-21T10:00:00-03:00' },
+  ]
+
+  it('aberto é FOTO de agora; ganho e perdido são do PERÍODO', () => {
+    const r = negociosPorSituacao(negs, ['LEAD'], INI, FIM)
+    expect(r).toEqual({ abertos: 1, ganhos: 1, perdidos: 1 })
+  })
+
+  /**
+   * ⚠️ Fechado fora do período sai da contagem, mas NÃO volta para "aberto" —
+   * ele não está aberto, está fechado em outro mês. Contá-lo como aberto faria
+   * a barra crescer sozinha a cada mês que passa.
+   */
+  it('ganho em outro mês não vira aberto', () => {
+    const r = negociosPorSituacao(negs, ['LEAD'], Date.parse('2026-09-01T00:00:00-03:00'), Date.parse('2026-10-01T00:00:00-03:00'))
+    expect(r).toEqual({ abertos: 1, ganhos: 0, perdidos: 0 })
+  })
+
+  it('sem negócio nenhum não quebra', () => {
+    expect(negociosPorSituacao([], [], INI, FIM)).toEqual({ abertos: 0, ganhos: 0, perdidos: 0 })
   })
 })
 
