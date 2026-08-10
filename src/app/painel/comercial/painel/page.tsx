@@ -80,12 +80,22 @@ export default async function PainelComercialPage({
         titulo="Relatórios comerciais"
         sub={`${periodo.rotulo} · números crus, sem régua de qualidade — os patamares dependem do Kaique`}
         acoes={
-          <Link
-            href="/painel/comercial"
-            className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            ← Comercial
-          </Link>
+          // As duas telas existem e respondem perguntas diferentes. O link
+          // evita a pergunta "qual eu abro?" virar "qual está certa?".
+          <div className="flex items-center gap-2">
+            <Link
+              href="/painel/dashboards/comercial"
+              className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              Painel comercial (funil de agora)
+            </Link>
+            <Link
+              href="/painel/comercial"
+              className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              ← Comercial
+            </Link>
+          </div>
         }
       />
 
@@ -119,7 +129,10 @@ export default async function PainelComercialPage({
         {ativ.verificaveis}); só a segunda o sistema consegue confirmar. Se alguém ligar pelo discador{' '}
         <em>e também</em> abrir uma atividade do tipo Ligação para anotar a conversa, o mesmo telefonema conta nos
         dois lados — são dois cadastros independentes, e o sistema não tem como saber que é a mesma ligação. Taxa de
-        conversão do período: <strong className="text-gray-700">{fmtNum(conversao)}%</strong>.
+        conversão do período: <strong className="text-gray-700">{fmtNum(conversao)}%</strong> — aqui ela conta pela
+        DATA do ganho; o <strong className="text-gray-700">Painel comercial</strong> exige também que o negócio ainda
+        esteja na etapa Ganho hoje, então um negócio ganho e depois movido aparece só neste. Se os dois números
+        divergirem, é isso, e nenhum dos dois está errado.
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

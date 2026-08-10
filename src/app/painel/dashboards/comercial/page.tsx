@@ -71,12 +71,23 @@ export default async function DashboardComercialPage({
               : 'Visão do funil de vendas — leads, negociações e fechamento do período'
         }
         acoes={
-          <Link
-            href="/painel/crm"
-            className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-          >
-            Ver funil
-          </Link>
+          // Esta tela é a FOTO do funil de agora. Faturamento por competência,
+          // ciclo de venda, motivo de perda e atividades por pessoa vivem no
+          // relatório do período — o link evita procurar aqui o que não está.
+          <div className="flex items-center gap-2">
+            <Link
+              href="/painel/comercial/painel"
+              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Relatórios do período
+            </Link>
+            <Link
+              href="/painel/crm"
+              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Ver funil
+            </Link>
+          </div>
         }
       />
 
