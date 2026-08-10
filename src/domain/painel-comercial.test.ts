@@ -171,6 +171,22 @@ describe('desempenho por vendedora', () => {
     const peds: PedidoBI[] = [{ id: 'p', valor_total: 10_000, liberado_em: dentro, vendedor_id: 'v1' }]
     expect(desempenhoPorVendedora([], peds, [], INI, FIM)[0].valorPorAtividade).toBe(0)
   })
+
+  it('a soma do faturado por vendedora fecha com o total do painel — consistência interna', () => {
+    /**
+     * 🔴 Agora que faturamentoDoPeriodo usa noPeriodo (competência do DRE),
+     * desempenhoPorVendedora precisa usar a mesma regra. Senão o Kaique vê
+     * dois números diferentes na MESMA tela: total vs. soma por vendedora.
+     */
+    const AGO = [Date.parse('2026-08-01T00:00:00-03:00'), Date.parse('2026-09-01T00:00:00-03:00')] as const
+    const pedidos: PedidoBI[] = [
+      { id: '1', valor_total: 1000, vendedor_id: 'v1', vendido_em: '2026-08-28T10:00:00-03:00', liberado_em: '2026-09-02T10:00:00-03:00' },
+      { id: '2', valor_total: 500, vendedor_id: 'v2', vendido_em: null, liberado_em: '2026-08-10T10:00:00-03:00' },
+    ]
+    const total = faturamentoDoPeriodo(pedidos, AGO[0], AGO[1]).total
+    const somaPorVendedora = desempenhoPorVendedora([], pedidos, [], AGO[0], AGO[1]).reduce((a, d) => a + d.faturado, 0)
+    expect(somaPorVendedora).toBe(total)
+  })
 })
 
 describe('atividades concluídas e planejadas', () => {

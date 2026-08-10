@@ -197,7 +197,7 @@ export function desempenhoPorVendedora(
     const perdidos = meus.filter((x) => noIntervalo(x.perdido_em, iniMs, fimMs)).length
     const faturado = r2(
       pedidos
-        .filter((p) => p.vendedor_id === id && noIntervalo(p.liberado_em, iniMs, fimMs))
+        .filter((p) => p.vendedor_id === id && p.liberado_em != null && noPeriodo(p, iniMs, fimMs))
         .reduce((a, p) => a + n(p.valor_total), 0),
     )
     const feitas = atividades.filter((a) => a.usuario_id === id && a.concluida && noIntervalo(a.ts, iniMs, fimMs)).length
