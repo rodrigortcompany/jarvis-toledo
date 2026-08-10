@@ -61,3 +61,86 @@ export const diaDaFabrica = (v: unknown): string | null => {
   const s = String(v)
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T12:00:00-03:00` : s
 }
+
+/** Arredonda pra 2 casas — mesma fórmula usada nos outros arquivos de domínio
+ * (`round2` em area.ts/cmv.ts/dre.ts, `r2` em painel-comercial.ts). Cada
+ * arquivo de domínio mantém a própria cópia local: não há um util cruzado
+ * porque `src/domain/*` não importa entre si (confirmado via graphify — os 6
+ * `round2` do projeto vivem isolados, um por arquivo). */
+function round2(v: number): number {
+  return Math.round(v * 100) / 100
+}
+
+/** `ms` de volta pra 'yyyy-mm-dd' no fuso da fábrica — inverso de
+ * `Date.parse(...'-03:00')`, mesma timeZone que `somaDias` já usa acima. */
+const fmtDataFabrica = (ms: number): string => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+
+/**
+ * Período imediatamente anterior, com a MESMA duração — é o "vs. período
+ * anterior" que o Pipedrive Insights mostra nos KPIs (ex.: ▲ +R$ 1.807 no
+ * valor médio de negócio ganho). `fimMs` do atual vira `fimMs` (exclusivo) do
+ * anterior, então não sobra nem falta um dia entre os dois recortes.
+ */
+export function periodoAnterior(p: Periodo): Periodo {
+  const dur = p.fimMs - p.iniMs
+  const iniMs = p.iniMs - dur
+  const fimMs = p.iniMs
+  const de = fmtDataFabrica(iniMs)
+  // `fimMs` é EXCLUSIVO (mesma regra do resto do arquivo) — o último dia
+  // incluído é o instante um ms antes dele, não o próprio `fimMs`.
+  const ate = fmtDataFabrica(fimMs - 1)
+  return { iniMs, fimMs, de, ate, rotulo: `${de} a ${ate}` }
+}
+
+/** Variação de um KPI contra o período anterior (Pipedrive Insights: "▲ +R$
+ * 1.807 (13.22%)"). */
+export interface Variacao {
+  /** Diferença absoluta: atual − anterior. */
+  delta: number
+  /** Variação percentual. `null` quando não dá para dividir. */
+  pct: number | null
+  sentido: 'sobe' | 'desce' | 'igual'
+}
+
+export function variacao(atual: number, anterior: number): Variacao {
+  const diff = atual - anterior
+  const sentido: Variacao['sentido'] = diff > 0 ? 'sobe' : diff < 0 ? 'desce' : 'igual'
+  // Sair de ZERO pra qualquer coisa não tem porcentagem: "não dá pra
+  // dividir" é diferente de "não variou" (que seria pct 0, com anterior
+  // != 0) e diferente de Infinity (matemático, mas ilegível na tela).
+  // Mesmo princípio de `valorPorAtividadeGlobal`, que devolve null pra
+  // zero atividades. O `delta` continua valendo — a tela mostra só ele.
+  const pct = anterior === 0 ? null : round2((diff / anterior) * 100)
+  return { delta: round2(diff), pct, sentido }
+}
+
+/**
+ * Formata dias fracionários como o Pipedrive: "7 dias, 8 horas". Cada parte
+ * (dias/horas) some quando é zero — "12 horas" e não "0 dias, 12 horas" — e
+ * fica no singular quando vale 1.
+ */
+export function duracaoLegivel(dias: number): string {
+  // Não finito (NaN/Infinity) ou negativo: o sistema não tem duração negativa
+  // hoje, mas a função não pode inventar um texto pra um número que não faz
+  // sentido — cai no mesmo '—' de "sem dado" do resto do painel.
+  if (!Number.isFinite(dias) || dias < 0) return '—'
+  // Zero É um número (zero negócios fechados no dia, p.ex.), mas "0 dias"
+  // mente por omissão — o painel usa '—' pra "não há o que mostrar".
+  if (dias === 0) return '—'
+
+  let diasInt = Math.floor(dias)
+  let horas = Math.round((dias - diasInt) * 24)
+  // Arredondar as horas pode estourar pra 24 (ex.: 1.99 dias → 23.76h → 24h).
+  // "1 dia, 24 horas" não existe: vira mais 1 dia inteiro, 0 horas.
+  if (horas === 24) {
+    diasInt += 1
+    horas = 0
+  }
+
+  const partes: string[] = []
+  if (diasInt > 0) partes.push(`${diasInt} ${diasInt === 1 ? 'dia' : 'dias'}`)
+  if (horas > 0) partes.push(`${horas} ${horas === 1 ? 'hora' : 'horas'}`)
+  // Sobra pra durações menores que ~30min, que arredondam pra 0 dias e 0
+  // horas sem serem exatamente zero: mesma lógica do zero, nada pra mostrar.
+  return partes.length > 0 ? partes.join(', ') : '—'
+}
