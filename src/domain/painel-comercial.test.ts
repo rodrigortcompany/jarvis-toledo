@@ -9,6 +9,7 @@ import {
   progressaoDeNegocios,
   saudeDoFunil,
   taxaConversao,
+  valorPorAtividadeGlobal,
   type NegocioBI,
   type PedidoBI,
 } from './painel-comercial'
@@ -203,6 +204,31 @@ describe('atividades concluídas e planejadas', () => {
     expect(a.concluidas).toBe(2)
     expect(a.planejadas).toBe(1)
     expect(a.porTipo.find((x) => x.tipo === 'CHAMADA')).toEqual({ tipo: 'CHAMADA', concluidas: 1, planejadas: 1 })
+  })
+})
+
+describe('R$ por atividade', () => {
+  it('divide o faturamento pelas atividades realizadas', () => {
+    expect(valorPorAtividadeGlobal(30000, 60)).toBe(500)
+  })
+
+  /**
+   * ⚠️ `null`, não zero e não Infinity. "Não dá para dividir" é uma resposta
+   * diferente de "cada atividade vale nada" — e a tela precisa poder mostrar
+   * "sem atividade no período" em vez de R$ 0,00.
+   */
+  it('sem atividade, devolve null', () => {
+    expect(valorPorAtividadeGlobal(30000, 0)).toBeNull()
+    expect(valorPorAtividadeGlobal(30000, -3)).toBeNull()
+    expect(valorPorAtividadeGlobal(30000, Number.NaN)).toBeNull()
+  })
+
+  it('mês sem faturamento vale zero por atividade, e isso é um número real', () => {
+    expect(valorPorAtividadeGlobal(0, 40)).toBe(0)
+  })
+
+  it('arredonda em centavos', () => {
+    expect(valorPorAtividadeGlobal(1000, 3)).toBe(333.33)
   })
 })
 

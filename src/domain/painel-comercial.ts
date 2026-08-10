@@ -239,6 +239,23 @@ export function perdasPorMotivo(negocios: NegocioBI[], iniMs: number, fimMs: num
     .sort((a, b) => b.negocios - a.negocios)
 }
 
+// ─── R$ por atividade ───────────────────────────────────────────────────────
+
+/**
+ * Quanto de faturamento cada atividade realizada gerou.
+ *
+ * PEDIDO (Rodrigo, 09/08/2026): "quanto vale cada atividade" — um número só,
+ * para saber se aumentar esforço está virando dinheiro.
+ *
+ * ⚠️ O divisor inclui atividade marcada à mão, que o Thiago já apontou ser
+ * inflada. A tela imprime a ressalva ao lado do número; usar só o verificável
+ * ignoraria visita, reunião e WhatsApp de verdade.
+ */
+export function valorPorAtividadeGlobal(faturado: number, atividadesRealizadas: number): number | null {
+  if (!Number.isFinite(atividadesRealizadas) || atividadesRealizadas <= 0) return null
+  return r2(n(faturado) / atividadesRealizadas)
+}
+
 // ─── Atividades ─────────────────────────────────────────────────────────────
 
 export interface AtividadesBI {
