@@ -118,6 +118,33 @@ describe('ciclo de venda', () => {
   it('sem venda no período não inventa número', () => {
     expect(cicloDeVenda([], new Map(), INI, FIM)).toEqual({ mediaDias: 0, medianaDias: 0, amostra: 0 })
   })
+
+  /**
+   * 🔴 A MESMA COMPETÊNCIA DO FATURAMENTO.
+   *
+   * `faturamentoDoPeriodo` e `desempenhoPorVendedora` usam `noPeriodo`
+   * (`vendido_em ?? liberado_em ?? criado_em`) desde a Task 1. Se o ciclo
+   * atribuísse o mês por `liberado_em` cru, um pedido vendido em 28/ago e
+   * liberado em 02/set apareceria no faturamento de AGOSTO e no ciclo de
+   * SETEMBRO — dois recortes, nenhum dos dois parecendo errado.
+   *
+   * Os dias decorridos continuam medidos até `liberado_em`: aquilo é o evento
+   * real da entrega da venda, não a competência contábil. Uma coisa é em que
+   * mês a venda cai; outra é quanto tempo ela levou.
+   */
+  it('atribui o mês pela competência, não pela liberação crua', () => {
+    const negs: NegocioBI[] = [
+      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00' },
+    ]
+    // Vendido DENTRO do período; liberado depois que ele fechou.
+    const peds = new Map<string, PedidoBI>([
+      ['n1', { id: 'p1', valor_total: 100, vendido_em: '2026-07-20T10:00:00-03:00', liberado_em: '2026-08-02T10:00:00-03:00', vendedor_id: 'v1' }],
+    ])
+    const c = cicloDeVenda(negs, peds, INI, FIM)
+    expect(c.amostra).toBe(1)
+    // 01/07 → 02/08 = 32 dias corridos, medidos até a LIBERAÇÃO.
+    expect(c.mediaDias).toBe(32)
+  })
 })
 
 describe('saúde do funil é FOTO, não acumulado', () => {

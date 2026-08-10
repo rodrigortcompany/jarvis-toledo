@@ -116,8 +116,10 @@ export default async function PainelComercialPage({
         <strong className="text-gray-700">Como ler:</strong> faturamento é <strong>pedido liberado</strong> — orçamento
         ganho e ainda não liberado não conta, então ganhos e faturamento vão divergir, e isso está certo. O R$ por
         atividade inclui tarefa marcada à mão ({ativ.concluidas}) além das ligações com duração registrada (
-        {ativ.verificaveis}); só a segunda o sistema consegue confirmar. Taxa de conversão do período:{' '}
-        <strong className="text-gray-700">{fmtNum(conversao)}%</strong>.
+        {ativ.verificaveis}); só a segunda o sistema consegue confirmar. Se alguém ligar pelo discador{' '}
+        <em>e também</em> abrir uma atividade do tipo Ligação para anotar a conversa, o mesmo telefonema conta nos
+        dois lados — são dois cadastros independentes, e o sistema não tem como saber que é a mesma ligação. Taxa de
+        conversão do período: <strong className="text-gray-700">{fmtNum(conversao)}%</strong>.
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

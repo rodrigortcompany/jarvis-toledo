@@ -136,7 +136,12 @@ export function cicloDeVenda(
   const dias: number[] = []
   for (const neg of negocios) {
     const ped = pedidoPorNegocio.get(neg.id)
-    if (!ped?.liberado_em || !noIntervalo(ped.liberado_em, iniMs, fimMs)) continue
+    // 🔴 A MESMA COMPETÊNCIA DO FATURAMENTO (`noPeriodo`), não `liberado_em`
+    // cru. Um pedido vendido em 28/ago e liberado em 02/set apareceria no
+    // faturamento de AGOSTO e no ciclo de SETEMBRO — dois recortes na mesma
+    // tela, nenhum dos dois parecendo errado. `liberado_em != null` continua
+    // sendo o gate de "é venda"; quem decide o MÊS é a competência.
+    if (!ped?.liberado_em || !noPeriodo(ped, iniMs, fimMs)) continue
     const ini = new Date(neg.criado_em).getTime()
     const fim = new Date(ped.liberado_em).getTime()
     if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim < ini) continue
