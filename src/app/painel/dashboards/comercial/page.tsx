@@ -20,7 +20,7 @@ import { FunilAvanco, KpiDelta } from '@/components/graficos'
 import { guardArea } from '@/app/painel/dashboards/shared'
 import { avancoFunilComercial, dashboardComercial } from '@/app/painel/dashboards/metricas'
 import { FiltroPeriodoPills } from '@/components/filtro-periodo'
-import { FiltroVendedora, type VendedoraOpcao } from '@/app/painel/dashboards/filtro-vendedora'
+import { FiltroVendedora, vendedorasDaUrl, type VendedoraOpcao } from '@/app/painel/dashboards/filtro-vendedora'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
 import { escopoCarteira } from '@/domain/carteira'
@@ -78,32 +78,40 @@ async function vendedorasDoFiltro(): Promise<VendedoraOpcao[]> {
 export default async function DashboardComercialPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string; de?: string; ate?: string; vendedora?: string }>
+  searchParams: Promise<{ periodo?: string; de?: string; ate?: string; vendedora?: string; vendedoras?: string }>
 }) {
   const { perfil } = await guardArea('vendedor', 'pcp', 'financeiro')
   const sp = await searchParams
   const range = intervaloPeriodo(sp.periodo ?? '30d', hojeSP(), sp.de, sp.ate)
 
   // CARTEIRA: a vendedora vê o painel DELA e só. O escopo vem do perfil e
-  // IGNORA o ?vendedora= da URL — senão bastava editar o endereço para ver o
+  // IGNORA o ?vendedoras= da URL — senão bastava editar o endereço para ver o
   // resultado da colega (Rodrigo, 04/08/2026).
+  //
+  // A gestão escolhe 1 ou mais; lista VAZIA é "todas", que é o padrão da tela.
   const forcado = escopoCarteira(perfil)
-  const vendedorId = forcado ?? (sp.vendedora?.trim() || null)
   const podeFiltrar = forcado == null
+  const vendedorIds = forcado != null ? [forcado] : vendedorasDaUrl(sp)
 
   const [dash, avanco, vendedoras, bruto] = await Promise.all([
-    dashboardComercial(range, vendedorId),
-    avancoFunilComercial(range, vendedorId),
+    dashboardComercial(range, vendedorIds),
+    avancoFunilComercial(range, vendedorIds),
     podeFiltrar ? vendedorasDoFiltro() : Promise.resolve([] as VendedoraOpcao[]),
     carregarPainelComercial(),
   ])
-  const nomeFiltrada = vendedorId ? (vendedoras.find((v) => v.user_id === vendedorId)?.nome ?? null) : null
+  // Nome de quem está no recorte, para o cabeçalho não deixar dúvida sobre o
+  // que a tela está mostrando. Filtro esquecido ligado é o erro clássico aqui:
+  // a pessoa vê a empresa "vendendo pouco" e é só o recorte.
+  const nomesFiltrados = vendedorIds
+    .map((id) => vendedoras.find((v) => v.user_id === id)?.nome)
+    .filter((x): x is string => x != null)
+  const nomeFiltrada = nomesFiltrados.length > 0 ? nomesFiltrados.join(', ') : null
 
   // ─── Indicadores do período ──────────────────────────────────────────────
   // O recorte de carteira acontece UMA VEZ, nas listas. Filtrar dentro de cada
   // indicador seriam 12 lugares para errar, e o dia em que alguém esquecesse um,
   // a vendedora veria o número da empresa achando que era o dela.
-  const d = recortarPorVendedora(bruto, vendedorId)
+  const d = recortarPorVendedora(bruto, vendedorIds)
   const periodo = periodoDoIntervalo(range)
   const antes = periodoAnterior(periodo)
 
@@ -168,7 +176,9 @@ export default async function DashboardComercialPage({
         </div>
         <p className="mt-3 text-xs text-gray-400">
           Período: {dash.periodoRotulo}
-          {podeFiltrar ? ` · ${nomeFiltrada ? `Vendedora: ${nomeFiltrada}` : 'Todas as vendedoras'}` : ' · Sua carteira'}
+          {podeFiltrar
+            ? ` · ${nomeFiltrada ? `${nomesFiltrados.length > 1 ? `${nomesFiltrados.length} vendedoras` : 'Vendedora'}: ${nomeFiltrada}` : 'Todas as vendedoras'}`
+            : ' · Sua carteira'}
           {' · comparado com '}
           {antes.de} a {antes.ate}
         </p>
@@ -218,10 +228,18 @@ export default async function DashboardComercialPage({
           />
         </Card>
         <Card className="p-4">
+          {/* "Valor faturamento / tarefas realizadas" — pedido do Rodrigo em
+              07 e 11/08. O `sub` mostra a DIVISÃO inteira de propósito: sem ver
+              o divisor, ninguém confere o número nem entende por que ele cai
+              quando o time trabalha mais. */}
           <KpiDelta
-            titulo="R$ por atividade"
+            titulo="Valor por tarefa realizada"
             valor={porAtividade != null ? reais2(porAtividade) : '—'}
-            sub={porAtividade != null ? `${ativ.totalRealizado} atividade(s) realizadas` : 'sem atividade no período'}
+            sub={
+              porAtividade != null
+                ? `${reais2(fat.total)} ÷ ${ativ.totalRealizado} tarefa(s)`
+                : 'sem tarefa realizada no período'
+            }
             delta={porAtividade != null && porAtividadeAntes != null ? comSinal(vAtiv.delta, reais2(Math.abs(vAtiv.delta))) : null}
             pct={vAtiv.pct}
             sentido={vAtiv.sentido}

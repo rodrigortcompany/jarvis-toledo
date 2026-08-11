@@ -484,20 +484,33 @@ export interface DadosDoFunil {
  * função recebe o resultado pronto, não o `QuemOlha`, para o domínio de BI não
  * precisar saber o que é um papel de usuário.
  */
-export function recortarPorVendedora(d: DadosDoFunil, vendedorId: string | null): DadosDoFunil {
+export function recortarPorVendedora(d: DadosDoFunil, vendedores: string | string[] | null): DadosDoFunil {
+  // Aceita uma pessoa ou várias: a gestão marca 1 ou mais no filtro, e a
+  // vendedora entra forçada como lista de um.
+  const ids = vendedores == null ? [] : Array.isArray(vendedores) ? vendedores : [vendedores]
+
+  // 🔴 LISTA VAZIA É "TODAS", NÃO "NENHUMA". O filtro nasce sem marcação e o
+  // padrão é a empresa inteira. Tratar `[]` como "nenhuma vendedora" zeraria a
+  // tela no primeiro carregamento, e tela zerada lê como sistema quebrado.
+  //
   // Gestão enxerga tudo, inclusive o que não tem dono — é ali que o trabalho
   // órfão aparece para alguém assumir. Sem cópia: nada mudou, não há por que
   // duplicar cinco arrays que podem chegar a milhares de linhas.
-  if (vendedorId == null) return d
+  if (ids.length === 0) return d
+
+  // `Set` e não `Array.includes`: com 20.000 atividades e 4 vendedoras marcadas,
+  // o `includes` dentro do `filter` faria 80.000 comparações à toa.
+  const alvo = new Set(ids)
 
   // Registro com o campo de ligação NULO (negócio sem vendedor, atividade sem
-  // dono) fica de fora do recorte de uma pessoa — órfão não é dela. Ele só
-  // reaparece no modo gestão (acima), que é o comportamento correto: gestão
+  // dono) fica de fora do recorte — órfão não é de ninguém em particular. Ele só
+  // reaparece no modo "todas" (acima), que é o comportamento correto: gestão
   // não pode esconder trabalho sem responsável.
-  const negocios = d.negocios.filter((x) => x.vendedor_id === vendedorId)
-  const pedidos = d.pedidos.filter((x) => x.vendedor_id === vendedorId)
-  const atividades = d.atividades.filter((x) => x.usuario_id === vendedorId)
-  const ligacoes = d.ligacoes.filter((x) => x.usuario_id === vendedorId)
+  const naLista = (id: string | null) => id != null && alvo.has(id)
+  const negocios = d.negocios.filter((x) => naLista(x.vendedor_id))
+  const pedidos = d.pedidos.filter((x) => naLista(x.vendedor_id))
+  const atividades = d.atividades.filter((x) => naLista(x.usuario_id))
+  const ligacoes = d.ligacoes.filter((x) => naLista(x.usuario_id))
 
   // 🔴 EVENTO NÃO TEM VENDEDOR: `toledo_eventos_status` só sabe de qual NEGÓCIO
   // ele é (`entidade_id`), não de quem é o dono. A única forma correta de

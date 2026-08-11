@@ -438,6 +438,80 @@ describe('atividade verificável × marcada à mão', () => {
   })
 })
 
+describe('recortarPorVendedora — várias vendedoras de uma vez', () => {
+  /**
+   * 🔴 Pedido do Rodrigo (11/08/2026): "possibilidade de selecionar por
+   * vendedoras (1 ou mais). E todos os filtros abaixo são filtrados."
+   *
+   * ⚠️ LISTA VAZIA É "TODAS", não "nenhuma". O filtro nasce sem marcação e o
+   * padrão é a empresa inteira — tratar `[]` como "nenhuma vendedora" zeraria a
+   * tela no primeiro carregamento e pareceria bug.
+   */
+  const negocios: NegocioBI[] = [
+    { id: 'n1', etapa: 'LEAD', vendedor_id: 'v1', valor_estimado: 100, criado_em: dentro },
+    { id: 'n2', etapa: 'LEAD', vendedor_id: 'v2', valor_estimado: 200, criado_em: dentro },
+    { id: 'n3', etapa: 'LEAD', vendedor_id: 'v3', valor_estimado: 300, criado_em: dentro },
+    { id: 'n4', etapa: 'LEAD', vendedor_id: null, valor_estimado: 400, criado_em: dentro }, // órfão
+  ]
+  const eventos: EventoEtapaBI[] = [
+    { entidade_id: 'n1', de: null, para: 'LEAD', ts: dentro },
+    { entidade_id: 'n2', de: null, para: 'LEAD', ts: dentro },
+    { entidade_id: 'n3', de: null, para: 'LEAD', ts: dentro },
+  ]
+  const base: DadosDoFunil = {
+    negocios,
+    pedidos: [
+      { id: 'p1', valor_total: 10, liberado_em: dentro, vendedor_id: 'v1' },
+      { id: 'p2', valor_total: 20, liberado_em: dentro, vendedor_id: 'v2' },
+      { id: 'p3', valor_total: 30, liberado_em: dentro, vendedor_id: 'v3' },
+    ],
+    atividades: [
+      { usuario_id: 'v1', tipo: 'WHATSAPP', concluida: true, ts: dentro },
+      { usuario_id: 'v2', tipo: 'WHATSAPP', concluida: true, ts: dentro },
+      { usuario_id: 'v3', tipo: 'WHATSAPP', concluida: true, ts: dentro },
+    ],
+    ligacoes: [
+      { usuario_id: 'v1', duracao_seg: 60, ts: dentro },
+      { usuario_id: 'v3', duracao_seg: 60, ts: dentro },
+    ],
+    eventos,
+  }
+
+  it('duas vendedoras trazem as duas, e só elas', () => {
+    const r = recortarPorVendedora(base, ['v1', 'v2'])
+    expect(r.negocios.map((x) => x.id)).toEqual(['n1', 'n2'])
+    expect(r.pedidos.map((x) => x.id)).toEqual(['p1', 'p2'])
+    expect(r.atividades).toHaveLength(2)
+    expect(r.ligacoes).toHaveLength(1) // v2 não tem ligação
+  })
+
+  /** O evento acompanha o negócio — é a única lista sem campo de pessoa. */
+  it('o evento acompanha os negócios das selecionadas', () => {
+    const r = recortarPorVendedora(base, ['v1', 'v3'])
+    expect(r.eventos.map((e) => e.entidade_id)).toEqual(['n1', 'n3'])
+  })
+
+  it('lista vazia é TODAS, inclusive o órfão', () => {
+    const r = recortarPorVendedora(base, [])
+    expect(r.negocios).toHaveLength(4)
+  })
+
+  it('null continua sendo TODAS', () => {
+    expect(recortarPorVendedora(base, null).negocios).toHaveLength(4)
+  })
+
+  it('uma só se comporta como antes', () => {
+    const r = recortarPorVendedora(base, ['v2'])
+    expect(r.negocios.map((x) => x.id)).toEqual(['n2'])
+  })
+
+  it('id que não existe devolve tudo vazio, sem quebrar', () => {
+    const r = recortarPorVendedora(base, ['fantasma'])
+    expect(r.negocios).toHaveLength(0)
+    expect(r.eventos).toHaveLength(0)
+  })
+})
+
 describe('recortarPorVendedora — a carteira aplicada uma vez, antes dos 12 indicadores', () => {
   // v1 = Vera, v2 = Ju. `null` no campo de ligação representa registro órfão
   // (negócio sem vendedor, atividade sem dono) — não é de ninguém.

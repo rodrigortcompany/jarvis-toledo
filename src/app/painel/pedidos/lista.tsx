@@ -29,7 +29,7 @@ import { AvisoDeRota } from '@/components/aviso'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
 import { FiltroPeriodoPills } from '@/components/filtro-periodo'
-import { FiltroVendedora as FiltroVendedoraLista } from '@/app/painel/dashboards/filtro-vendedora'
+import { FiltroVendedora as FiltroVendedoraLista, vendedorasDaUrl } from '@/app/painel/dashboards/filtro-vendedora'
 
 export type ModoLista = 'ORCAMENTO' | 'PEDIDO'
 
@@ -97,6 +97,7 @@ export async function ListaPedidos({
     de?: string
     ate?: string
     vendedora?: string
+    vendedoras?: string
     pagina?: string
   }
 }) {
@@ -137,8 +138,14 @@ export async function ListaPedidos({
 
   // VENDEDORA — só a gestão escolhe; a vendedora já está presa à própria
   // carteira pela linha acima, e o `escopo` vence o parâmetro da URL.
-  const filtroVendedora = !escopo && sp.vendedora?.trim() ? sp.vendedora.trim() : null
-  if (filtroVendedora) query = query.eq('vendedor_id', filtroVendedora)
+  //
+  // ⚠️ Lê pelo MESMO helper que o filtro escreve. Em 11/08/2026 o componente
+  // passou a gravar `?vendedoras=a,b` (seleção múltipla) e esta tela ainda lia
+  // `?vendedora=` no singular: o botão diria "2 selecionadas" e a lista viria
+  // inteira, sem filtrar nada — filtro que mente é pior que filtro que não
+  // existe. `vendedorasDaUrl` aceita os dois formatos e devolve [] para "todas".
+  const filtroVendedoras = escopo ? [] : vendedorasDaUrl(sp)
+  if (filtroVendedoras.length > 0) query = query.in('vendedor_id', filtroVendedoras)
 
   if (status) query = query.eq('status_pagamento', status)
   if (origem) query = query.eq('origem', origem)
