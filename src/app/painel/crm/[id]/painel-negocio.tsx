@@ -125,6 +125,8 @@ interface NegocioResumo {
   id: string
   etapa: EtapaFunil
   temPedido: boolean
+  /** Liberado pelo financeiro — é ISTO que trava o funil, não a existência do documento. */
+  pedidoLiberado: boolean
   origem: string | null
   cidade: string | null
   contatoNome: string | null
@@ -426,7 +428,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
       {/* Barra de etapa */}
       <Card className="p-4">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Etapa do funil</h2>
-        {negocio.temPedido && (
+        {negocio.pedidoLiberado && (
           <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-verde-escuro">
             <Icone d={ICONE.cadeado} className="h-4 w-4" />
             Venda fechada e virou pedido — o funil fica travado.
@@ -435,7 +437,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
         <div className="flex flex-wrap items-center gap-2">
           {COLUNAS_FUNIL.map((alvo) => {
             const atual = negocio.etapa === alvo
-            const regra = podeMoverEtapa(negocio.etapa, alvo, negocio.temPedido)
+            const regra = podeMoverEtapa(negocio.etapa, alvo, negocio.pedidoLiberado)
             // 🔴 GANHO ABRE O MODAL DE FECHAMENTO (Rodrigo, 11/08/2026) — o
             // servidor exige forma de pagamento + entrada (validarFechamento).
             // Sem orçamento com valor nem adianta abrir o modal: o botão já
@@ -465,14 +467,14 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
           })}
           <button
             type="button"
-            disabled={pendente || negocio.etapa === 'PERDIDO' || negocio.temPedido}
+            disabled={pendente || negocio.etapa === 'PERDIDO' || negocio.pedidoLiberado}
             onClick={() => setPerdendo(true)}
             className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {negocio.etapa === 'PERDIDO' ? '● Perdido' : 'Marcar perdido'}
           </button>
         </div>
-        {negocio.etapa === 'PERDIDO' && !negocio.temPedido && (
+        {negocio.etapa === 'PERDIDO' && !negocio.pedidoLiberado && (
           <p className="mt-3 text-xs text-gray-500">Para reabrir, escolha uma etapa acima.</p>
         )}
         {/* Mesmo aviso do servidor (validarFechamento), antecipado: sem isto a

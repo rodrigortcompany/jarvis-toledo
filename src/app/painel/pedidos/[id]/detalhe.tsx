@@ -751,6 +751,8 @@ export async function DetalheDocumento({
               id: neg.id,
               etapa: neg.etapa as Parameters<typeof PainelNegocio>[0]['negocio']['etapa'],
               temPedido: true,
+              // O documento existe; o que trava o funil é ter sido LIBERADO.
+              pedidoLiberado: Boolean(pedido.liberado_em),
               origem: neg.origem,
               cidade: neg.cidade,
               contatoNome: neg.contato_nome,

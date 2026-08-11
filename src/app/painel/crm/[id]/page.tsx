@@ -205,6 +205,11 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
   const temp = temperatura(neg.atualizado_em, hoje, neg.etapa)
   const parado = diasParado(neg.atualizado_em, hoje)
   const temPedido = Boolean(neg.pedido_id)
+  // 🔴 ORÇAMENTO NÃO TRAVA O FUNIL — só a liberação do financeiro trava. O
+  // `temPedido` fica para o que é sobre EXISTIR documento (mostrar o número,
+  // abrir o impresso); quem decide o que pode mover é `pedidoLiberado`.
+  // Confundir os dois congelou cinco negócios em "Novo lead" (11/08/2026).
+  const pedidoLiberado = Boolean(pedidoRow?.liberado_em)
   const perdido = neg.etapa === 'PERDIDO'
   const vendido = neg.etapa === 'VENDIDO'
 
@@ -434,6 +439,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           id: neg.id,
           etapa: neg.etapa,
           temPedido,
+          pedidoLiberado,
           origem: neg.origem,
           cidade: neg.cidade,
           contatoNome: neg.contato_nome,
