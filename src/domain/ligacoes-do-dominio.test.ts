@@ -178,11 +178,31 @@ describe('quem retira na fábrica não vai para a fila do caminhão', () => {
     expect(auto.indexOf('ehRetirada(')).toBeLessThan(auto.indexOf("from('toledo_romaneios')"))
   })
 
-  /** Os dois campos nascem dessincronizados — ler um só deixa metade dos casos passar. */
+  /**
+   * Os dois campos nascem dessincronizados — ler um só deixa metade dos casos
+   * passar.
+   *
+   * ⚠️ Confere o SELECT literal, não uma janela de N caracteres antes da
+   * chamada. A primeira versão desta guarda usava `slice(i - 500, i)` e quebrou
+   * no dia seguinte, quando um comentário cresceu entre a consulta e o uso —
+   * exatamente o defeito que o `selectsDe` de `select-completo.test.ts` teve com
+   * a janela de 900 chars. Distância no arquivo não é relação entre as coisas.
+   */
   it('o select traz os DOIS campos de retirada', () => {
-    const sel = auto.slice(auto.indexOf('ehRetirada(') - 500, auto.indexOf('ehRetirada('))
-    expect(sel).toContain('cliente_retira')
-    expect(sel).toContain('retirada_cliente')
+    expect(auto).toContain("select('cliente_retira, retirada_cliente')")
+  })
+
+  /**
+   * 🔴 FALHA FECHADO. Se a leitura da retirada errar, não se monta carga.
+   * Deixar o erro passar reto recriaria — em silêncio — o bug do pedido preso
+   * que esta checagem existe para corrigir.
+   */
+  it('leitura que falha não vira carga montada', () => {
+    const i = auto.indexOf("select('cliente_retira, retirada_cliente')")
+    const depois = auto.slice(i)
+    expect(depois).toContain('erroRetira')
+    // O `return` do erro vem antes de qualquer escrita de romaneio.
+    expect(depois.indexOf('erroRetira')).toBeLessThan(depois.indexOf("from('toledo_romaneios')"))
   })
 })
 

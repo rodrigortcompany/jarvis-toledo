@@ -44,6 +44,10 @@ interface ClienteEmbed {
   cpf_cnpj: string | null
 }
 interface NegocioDetalhe {
+  /** Fechamento da venda (migrations 051/052) — o acordo que a vendedora registra ao marcar Ganho. */
+  fechamento_forma_pagamento: string | null
+  entrada_valor: number | string | null
+  fechado_em: string | null
   id: string
   cliente_id: string | null
   contato_nome: string | null
@@ -105,6 +109,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
       `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade, com_nf,
        orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
        valor_estimado, previsao_fechamento, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
+       fechamento_forma_pagamento, entrada_valor, fechado_em,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
@@ -210,6 +215,16 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
   // abrir o impresso); quem decide o que pode mover é `pedidoLiberado`.
   // Confundir os dois congelou cinco negócios em "Novo lead" (11/08/2026).
   const pedidoLiberado = Boolean(pedidoRow?.liberado_em)
+  // O acordo do fechamento tem que aparecer para quem abre a venda: a vendedora
+  // digita forma de pagamento e entrada ao marcar Ganho, e sem isto na tela o
+  // dado ficaria só no banco — quem aprova não veria o que está aprovando.
+  const fechamento =
+    neg.fechado_em != null
+      ? {
+          forma: String(neg.fechamento_forma_pagamento ?? '—'),
+          entrada: neg.entrada_valor != null ? Number(neg.entrada_valor) : 0,
+        }
+      : null
   const perdido = neg.etapa === 'PERDIDO'
   const vendido = neg.etapa === 'VENDIDO'
 
@@ -326,6 +341,17 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
                     ? 'Este negócio virou pedido.'
                     : 'Este negócio virou orçamento — vira pedido quando o financeiro liberar para o PCP.'}
                 </p>
+                {/* O acordo do fechamento na tela: quem aprova precisa ver o que
+                    está aprovando, e a entrada que a vendedora digitou não pode
+                    ficar só no banco. */}
+                {fechamento && (
+                  <p className="mt-1.5 text-sm font-medium text-verde-escuro">
+                    {fechamento.forma}
+                    {fechamento.entrada > 0
+                      ? ` · entrada de R$ ${fmtNum(fechamento.entrada)}`
+                      : ' · sem entrada'}
+                  </p>
+                )}
               </div>
               <Link
                 href={`/painel/pedidos/${neg.pedido_id}`}

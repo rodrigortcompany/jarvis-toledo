@@ -76,23 +76,7 @@ export function podeAprovarFechamento(quem: { papel: string; aprova_desconto?: b
   return podeAprovarDesconto(quem)
 }
 
-export type SituacaoFechamento = 'N_A' | 'SEM_REGISTRO' | 'AGUARDANDO' | 'LIBERADO'
-
-/**
- * Em que pé está a venda ganha — é isto que pinta o card.
- *
- * ⚠️ `SEM_REGISTRO` é a venda ganha que não passou por este fluxo: veio de antes
- * da regra, ou entrou pela importação do ERP. Ela não pode aparecer como
- * "aguardando aprovação", porque ninguém pediu aprovação nenhuma — mas também
- * não está liberada. Chamar as duas coisas de amarelo encheria a fila de
- * aprovação com trabalho que não existe.
- */
-export function situacaoDoFechamento(v: {
-  etapa: string
-  fechadoEm: string | null
-  liberadoEm: string | null
-}): SituacaoFechamento {
-  if (v.etapa !== 'VENDIDO') return 'N_A'
-  if (v.liberadoEm) return 'LIBERADO'
-  return v.fechadoEm ? 'AGUARDANDO' : 'SEM_REGISTRO'
-}
+// `situacaoDoFechamento` foi removida antes de nascer morta: ela devolvia
+// AGUARDANDO/LIBERADO exatamente como `situacaoLiberacao` (domain/crm), que já
+// está ligada no card há semanas. Duas funções decidindo a cor do mesmo card é
+// como as duas telas de painel comercial começaram — e custou uma fusão.

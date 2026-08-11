@@ -49,12 +49,22 @@ export async function alocarPedidoEmCarga(pedidoId: string): Promise<void> {
     //
     // `ehRetirada` lê os DOIS campos porque eles nascem dessincronizados —
     // ver a nota em `domain/carga`.
-    const { data: ped } = await db()
+    const { data: ped, error: erroRetira } = await db()
       .from('toledo_pedidos')
       .select('cliente_retira, retirada_cliente')
       .eq('id', pedidoId)
       .maybeSingle()
-    if (ped && ehRetirada(ped)) return
+
+    // ⚠️ FALHA FECHADO. Se a leitura errar, NÃO se monta carga. O `ehRetirada`
+    // existe justamente porque alocar quem vai buscar prende o pedido num
+    // romaneio que nunca fecha — deixar o erro passar reto recriaria o bug que
+    // esta checagem corrige, e em silêncio. Não alocar é reversível: a próxima
+    // transição de OP chama isto de novo. Alocar errado não é.
+    if (erroRetira || !ped) {
+      console.error(`[auto-carga] não deu para saber se ${pedidoId} é retirada — carga não montada:`, erroRetira?.message)
+      return
+    }
+    if (ehRetirada(ped)) return
 
     // Agrupa por CIDADE de destino: reusa a carga automática em montagem daquela
     // cidade, ou cria uma nova. Tag `[AUTO:<CIDADE>]` no início das observações.

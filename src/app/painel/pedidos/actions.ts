@@ -17,6 +17,7 @@ import {
 } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
 import { rotuloDocumento } from '@/domain/numeracao'
+import { podeAprovarFechamento } from '@/domain/fechamento-venda'
 import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
@@ -29,7 +30,7 @@ import type {
   NovoPedidoPayload,
   ResultadoAcao,
 } from '@/app/painel/pedidos/tipos'
-import type { Perfil } from '@/lib/supabase/server'
+import { usuarioAtual, type Perfil } from '@/lib/supabase/server'
 
 const ROTA_LISTA = '/painel/pedidos'
 
@@ -193,9 +194,25 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
     // rastro de status + auditoria (CONVENTIONS #2 — este é o fechamento
     // comercial; a transição de etapa não pode ficar sem evento/auditoria).
     if (payload.negocio_id) {
+      // 🔴 NÃO REPONTA UM NEGÓCIO QUE JÁ TEM ORÇAMENTO PARA UM SEGUNDO
+      // DOCUMENTO. Desde que o orçamento nasce junto com o primeiro produto
+      // (11/08/2026), passar por aqui com um negócio já orçado criava um segundo
+      // pedido e ORFANAVA o orçamento: o número que a vendedora mandou ao
+      // cliente deixava de ser o documento da venda, e ninguém era avisado.
+      //
+      // Também pulava a forma de pagamento e a entrada, que o Ganho no funil
+      // passou a exigir — a venda entrava na produção sem ninguém ter dito como
+      // o cliente paga.
+      const { data: jaTem } = await db().from('toledo_negocios').select('pedido_id').eq('id', payload.negocio_id).maybeSingle()
+      if (jaTem?.pedido_id && jaTem.pedido_id !== ins.id) {
+        return {
+          ok: false,
+          erro: 'Este negócio já tem orçamento. Marque Ganho no funil (informando pagamento e entrada) em vez de gerar um segundo documento.',
+        }
+      }
       await db()
         .from('toledo_negocios')
-        .update({ pedido_id: ins.id, etapa: 'VENDIDO', ganho_em: new Date().toISOString(), atualizado_em: new Date().toISOString() })
+        .update({ pedido_id: ins.id, etapa: 'VENDIDO', ganho_em: new Date().toISOString(), perdido_em: null, atualizado_em: new Date().toISOString() })
         .eq('id', payload.negocio_id)
       await registrarEventoStatus({
         entidade: 'negocio',
@@ -609,12 +626,22 @@ export async function liberarPedido(formData: FormData): Promise<void> {
   const pedido_id = String(formData.get('pedido_id') ?? '')
   if (!pedido_id) redirect(ROTA_LISTA)
 
-  let perfil: Perfil
-  try {
-    perfil = (await exigirPapel('financeiro')).perfil
-  } catch {
-    irCom(pedido_id, 'erro', 'Sem permissão: só o financeiro (ou um administrador) libera o pedido.')
+  // 🔴 QUEM LIBERA É QUEM TEM A PERMISSÃO, NÃO UM NOME NO CÓDIGO.
+  //
+  // O Rodrigo (11/08/2026) descreveu a aprovação como "do Kaique ou do Jefferson
+  // ou do financeiro". O Jefferson não existe como usuário — e escrever nome de
+  // gente em código obriga a mexer em código toda vez que alguém entra, sai ou
+  // muda de função. Agora vale o papel `financeiro`, OU admin, OU a flag
+  // `aprova_desconto` do perfil: cadastrar a pessoa e marcar a flag basta.
+  //
+  // `podeAprovarFechamento` é a MESMA regra da aprovação de desconto — duas
+  // regras de "quem manda" divergiriam no primeiro dia em que alguém mudasse uma.
+  const sessao = await usuarioAtual()
+  const eu = sessao?.perfil
+  if (!eu || !(eu.papel === 'financeiro' || podeAprovarFechamento(eu))) {
+    irCom(pedido_id, 'erro', 'Sem permissão para liberar. Fale com o Kaique, o financeiro, ou com quem tem a aprovação.')
   }
+  const perfil: Perfil = eu
 
   const { data: pedido } = await db()
     .from('toledo_pedidos')

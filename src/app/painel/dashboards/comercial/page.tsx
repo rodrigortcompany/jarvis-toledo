@@ -99,12 +99,17 @@ export default async function DashboardComercialPage({
   // quem cuida de produção e de contas a pagar. Expor ranking entre as quatro é
   // decisão que, uma vez tomada, não se desfaz bem — então é explícito.
   const vePessoas = perfil.papel === 'admin' || perfil.papel === 'pcp'
-  const vendedorIds = forcado != null ? [forcado] : vendedorasDaUrl(sp)
+  //
+  // ⚠️ O FILTRO SEGUE A MESMA REGRA DOS BLOCOS. Esconder o comparativo do
+  // financeiro e deixar o filtro por pessoa na mão dele não esconde nada:
+  // bastava selecionar uma de cada vez e anotar. Quem não vê o ranking também
+  // não escolhe por pessoa.
+  const vendedorIds = forcado != null ? [forcado] : vePessoas ? vendedorasDaUrl(sp) : []
 
   const [dash, avanco, vendedoras, bruto] = await Promise.all([
     dashboardComercial(range, vendedorIds),
     avancoFunilComercial(range, vendedorIds),
-    podeFiltrar ? vendedorasDoFiltro() : Promise.resolve([] as VendedoraOpcao[]),
+    vePessoas ? vendedorasDoFiltro() : Promise.resolve([] as VendedoraOpcao[]),
     carregarPainelComercial(),
   ])
   // Nome de quem está no recorte, para o cabeçalho não deixar dúvida sobre o
@@ -123,6 +128,10 @@ export default async function DashboardComercialPage({
   const periodo = periodoDoIntervalo(range)
   const antes = periodoAnterior(periodo)
 
+  // ⚠️ Se `toledo_etapas_funil` falhar ao carregar, `bruto.etapas` vem vazio e a
+  // tela desenharia funil zerado, zero abertos e zero avanços — tudo com cara de
+  // dado válido. O CRM já se protege disso com o mesmo fallback.
+  const etapasCarregadas = bruto.etapas.length > 0
   const etapasAbertas = bruto.etapas.filter((e) => e.ativo && !e.sistema).map((e) => e.chave)
   const rotuloEtapa = new Map(bruto.etapas.map((e) => [e.chave, e.rotulo]))
   const ordemEtapas = [...bruto.etapas].sort((a, b) => a.ordem - b.ordem).map((e) => e.chave)
@@ -183,13 +192,13 @@ export default async function DashboardComercialPage({
       <Card className="mb-6 p-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <FiltroPeriodoPills intervaloRotulo={dash.periodoRotulo} />
-          {podeFiltrar && <FiltroVendedora vendedoras={vendedoras} />}
+          {vePessoas && <FiltroVendedora vendedoras={vendedoras} />}
         </div>
         <p className="mt-3 text-xs text-gray-400">
           Período: {dash.periodoRotulo}
-          {podeFiltrar
-            ? ` · ${nomeFiltrada ? `${nomesFiltrados.length > 1 ? `${nomesFiltrados.length} vendedoras` : 'Vendedora'}: ${nomeFiltrada}` : 'Todas as vendedoras'}`
-            : ' · Sua carteira'}
+          {!podeFiltrar
+            ? ' · Sua carteira'
+            : ` · ${nomeFiltrada ? `${nomesFiltrados.length > 1 ? `${nomesFiltrados.length} vendedoras` : 'Vendedora'}: ${nomeFiltrada}` : 'Todas as vendedoras'}`}
           {' · comparado com '}
           {antes.de} a {antes.ate}
         </p>
@@ -294,6 +303,13 @@ export default async function DashboardComercialPage({
       </Card>
 
       {/* Blocos do período. Os que COMPARAM pessoas só existem para gestão. */}
+      {!etapasCarregadas && (
+        <Card className="mt-6 border-l-4 border-l-red-500 p-4 text-sm text-red-700">
+          Não foi possível carregar as etapas do funil. Os blocos abaixo estão sem base de comparação — o que aparece
+          como zero pode ser falha de leitura, não ausência de venda. Recarregue antes de tirar conclusão.
+        </Card>
+      )}
+
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <BlocoSituacao dados={situacao} conversao={conversao} />
         <BlocoProgressao linhas={progressao} avancaram={avancaram} etapas={rotuloEtapa} />

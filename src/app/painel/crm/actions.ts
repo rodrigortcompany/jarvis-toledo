@@ -229,11 +229,23 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
 
       const agora = new Date().toISOString()
       patch.ganho_em = agora
-      patch.orc_forma_pagamento = String(payload.forma_pagamento).trim()
+      // 🔴 SAIR DA PERDA AO GANHAR. Um negócio perdido e depois reaberto e ganho
+      // ficaria com `ganho_em` E `perdido_em` preenchidos: contaria 1 ganho + 1
+      // perdido para a MESMA venda, a conversão diria 50% onde foi 100%, e a
+      // venda apareceria na lista de "por que perdemos". As duas datas são
+      // estados excludentes do mesmo negócio.
+      patch.perdido_em = null
+      patch.motivo_perda = null
+      patch.motivo_perda_obs = null
+      // ⚠️ CAMPO PRÓPRIO, não `orc_forma_pagamento`. Aquele é o texto livre das
+      // CONDIÇÕES comerciais que saem impressas na proposta ("50% de entrada,
+      // saldo em 30/60") — gravar "PIX" ali apagaria o que a vendedora
+      // negociou por escrito com o cliente. Ver migration 052.
+      patch.fechamento_forma_pagamento = String(payload.forma_pagamento).trim()
       patch.entrada_valor = Number(payload.entrada_valor ?? 0)
       patch.fechado_em = agora
       patch.fechado_por = perfil.user_id
-      textoAtiv = `Venda GANHA — ${patch.orc_forma_pagamento}, entrada R$ ${Number(patch.entrada_valor).toFixed(2)}. Aguardando aprovação para produzir.`
+      textoAtiv = `Venda GANHA — ${patch.fechamento_forma_pagamento}, entrada R$ ${Number(patch.entrada_valor).toFixed(2)}. Aguardando aprovação para produzir.`
     }
 
     if (payload.para === 'PERDIDO') {
@@ -244,6 +256,10 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       patch.motivo_perda = motivo
       patch.motivo_perda_obs = limpo(payload.motivo_perda_obs)
       patch.perdido_em = new Date().toISOString()
+      // Mesma razão do lado oposto: perder um negócio que já esteve ganho tem
+      // que apagar o ganho, senão ele soma nos dois indicadores.
+      patch.ganho_em = null
+      patch.fechado_em = null
       textoAtiv = `Marcado como PERDIDO (${motivo}${payload.motivo_perda_obs ? `: ${payload.motivo_perda_obs}` : ''}).`
     }
 

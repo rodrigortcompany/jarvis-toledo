@@ -108,7 +108,9 @@ export function BlocoDesempenho({
                 <Td className="font-medium">{nomes.get(l.vendedor_id) ?? '—'}</Td>
                 <Td className="text-right tabular-nums">{l.ganhos}</Td>
                 <Td className="text-right tabular-nums">{l.perdidos}</Td>
-                <Td className="text-right tabular-nums">{fmtNum(l.conversao)}%</Td>
+                {/* `null` = nada fechou no período dela. `fmtNum(null)` já devolve '—',
+                    então concatenar o % imprimiria o literal "—%". */}
+                <Td className="text-right tabular-nums">{l.conversao != null ? `${fmtNum(l.conversao)}%` : '—'}</Td>
                 <Td className="text-right tabular-nums">R$ {fmtNum(l.faturado)}</Td>
                 <Td className="text-right tabular-nums text-gray-500">R$ {fmtNum(l.valorPorAtividade)}</Td>
               </tr>
