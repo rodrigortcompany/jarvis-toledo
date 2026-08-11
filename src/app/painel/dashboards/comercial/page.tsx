@@ -91,6 +91,14 @@ export default async function DashboardComercialPage({
   // A gestão escolhe 1 ou mais; lista VAZIA é "todas", que é o padrão da tela.
   const forcado = escopoCarteira(perfil)
   const podeFiltrar = forcado == null
+  // 🔴 QUEM VÊ O RANKING ENTRE AS VENDEDORAS.
+  //
+  // `podeFiltrar` responde "não é vendedora", que NÃO é a mesma pergunta.
+  // `guardArea` admite pcp e financeiro, então usar `podeFiltrar` aqui punha o
+  // comparativo nome-a-nome (ganhos, faturado, conversão de cada uma) na tela de
+  // quem cuida de produção e de contas a pagar. Expor ranking entre as quatro é
+  // decisão que, uma vez tomada, não se desfaz bem — então é explícito.
+  const vePessoas = perfil.papel === 'admin' || perfil.papel === 'pcp'
   const vendedorIds = forcado != null ? [forcado] : vendedorasDaUrl(sp)
 
   const [dash, avanco, vendedoras, bruto] = await Promise.all([
@@ -138,7 +146,10 @@ export default async function DashboardComercialPage({
 
   const vFat = variacao(fat.total, fatAntes.total)
   const vTicket = variacao(fat.ticketMedio, fatAntes.ticketMedio)
-  const vCiclo = variacao(ciclo.mediaDias, cicloAntes.mediaDias)
+  // ⚠️ MEDIANA, não média: é a mediana que está estampada no card. Um negócio
+  // parado 180 dias move a média sozinho, e a seta descreveria um número que
+  // não está na tela.
+  const vCiclo = variacao(ciclo.medianaDias, cicloAntes.medianaDias)
   const vAtiv = variacao(porAtividade ?? 0, porAtividadeAntes ?? 0)
 
   const desempenho = desempenhoPorVendedora(d.negocios, d.pedidos, d.atividades, periodo.iniMs, periodo.fimMs)
@@ -186,9 +197,16 @@ export default async function DashboardComercialPage({
 
       {/* KPIs da foto do funil (leads abertos, valor, vendidos, conversão) */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {dash.kpis.map((k, i) => (
-          <Kpi key={i} titulo={k.titulo} valor={k.valor} sub={k.sub} v={k.tom} />
-        ))}
+        {/* 🔴 Só "Leads abertos" e "Valor no funil". "Vendidos" e "Conversão"
+            saíram daqui: `dashboardComercial` os calcula com OUTRA regra (exige
+            etapa VENDIDO hoje, e compara data em texto UTC), e a tela já mostra
+            os dois vindos do domínio, logo abaixo. Dois números para a mesma
+            pergunta na mesma tela foi o motivo da fusão. */}
+        {dash.kpis
+          .filter((k) => k.titulo !== 'Vendidos' && k.titulo !== 'Conversão')
+          .map((k, i) => (
+            <Kpi key={i} titulo={k.titulo} valor={k.valor} sub={k.sub} v={k.tom} />
+          ))}
       </div>
 
       {/* KPIs do PERÍODO, com a variação contra o período anterior — formato dos
@@ -221,7 +239,14 @@ export default async function DashboardComercialPage({
             titulo="Duração do negócio"
             valor={ciclo.amostra > 0 ? duracaoLegivel(ciclo.medianaDias) : '—'}
             sub={ciclo.amostra > 0 ? `mediana · média ${duracaoLegivel(ciclo.mediaDias)} · ${ciclo.amostra} venda(s)` : 'ainda sem histórico'}
-            delta={ciclo.amostra > 0 ? comSinal(vCiclo.delta, duracaoLegivel(Math.abs(vCiclo.delta))) : null}
+            /* `duracaoLegivel` devolve '—' para zero e para menos de meia hora,
+               então sem esta guarda o card estampa um literal "+—". Sem
+               movimento, a linha de variação não aparece. */
+            delta={
+              ciclo.amostra > 0 && duracaoLegivel(Math.abs(vCiclo.delta)) !== '—'
+                ? comSinal(vCiclo.delta, duracaoLegivel(Math.abs(vCiclo.delta)))
+                : null
+            }
             pct={vCiclo.pct}
             sentido={vCiclo.sentido}
             melhorQuando="desce"
@@ -275,9 +300,9 @@ export default async function DashboardComercialPage({
         <BlocoFunil linhas={funil} etapas={rotuloEtapa} />
         <BlocoPerdas linhas={perdas} />
         <BlocoAtividades dados={ativ} />
-        {podeFiltrar && <BlocoStatusPorUsuario linhas={porFunil} nomes={bruto.nomePorUsuario} />}
-        {podeFiltrar && <BlocoDesempenho linhas={desempenho} nomes={bruto.nomePorUsuario} />}
-        {podeFiltrar && <BlocoAtividadesPorFunil linhas={porFunil} nomes={bruto.nomePorUsuario} />}
+        {vePessoas && <BlocoStatusPorUsuario linhas={porFunil} nomes={bruto.nomePorUsuario} />}
+        {vePessoas && <BlocoDesempenho linhas={desempenho} nomes={bruto.nomePorUsuario} />}
+        {vePessoas && <BlocoAtividadesPorFunil linhas={porFunil} nomes={bruto.nomePorUsuario} />}
       </div>
 
       <Card className="mt-4 p-3 text-xs leading-relaxed text-gray-500">
