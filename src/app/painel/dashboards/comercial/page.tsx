@@ -20,10 +20,10 @@ import { FunilAvanco, KpiDelta } from '@/components/graficos'
 import { guardArea } from '@/app/painel/dashboards/shared'
 import { avancoFunilComercial, dashboardComercial } from '@/app/painel/dashboards/metricas'
 import { FiltroPeriodoPills } from '@/components/filtro-periodo'
-import { FiltroVendedora, vendedorasDaUrl, type VendedoraOpcao } from '@/app/painel/dashboards/filtro-vendedora'
+import { FiltroVendedora, type VendedoraOpcao } from '@/app/painel/dashboards/filtro-vendedora'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
-import { escopoCarteira } from '@/domain/carteira'
+import { escopoCarteira, vendedorasDaUrl } from '@/domain/carteira'
 import { carregarPainelComercial } from '@/app/painel/comercial/painel/dados'
 import {
   BlocoAtividades,

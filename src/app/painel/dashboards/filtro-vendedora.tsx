@@ -20,6 +20,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { vendedorasDaUrl } from '@/domain/carteira'
 
 const rotulo = 'mb-1 block text-[11px] font-bold uppercase tracking-wide text-gray-500'
 
@@ -28,25 +29,11 @@ export interface VendedoraOpcao {
   nome: string
 }
 
-/**
- * Lê `?vendedoras=a,b` da URL. Devolve [] para "TODAS" — nunca há um segundo
- * jeito (tipo `null`) de dizer a mesma coisa, senão quem lê o filtro (esta
- * página e o servidor) precisa tratar uma ambiguidade que não devia existir.
- * Vazio/ausente = todas é o padrão pedido pelo Rodrigo — nunca inventar um
- * estado "nenhuma vendedora", que mostraria o painel zerado e pareceria bug.
- *
- * Compatibilidade: aceita o `?vendedora=<id>` antigo (era seleção única antes
- * desta mudança) e trata como lista de um único id — link já mandado no
- * WhatsApp com o formato velho continua funcionando.
- */
-export function vendedorasDaUrl(sp: { vendedoras?: string; vendedora?: string }): string[] {
-  const bruto = sp.vendedoras?.trim() || sp.vendedora?.trim() || ''
-  if (!bruto) return []
-  return bruto
-    .split(',')
-    .map((id) => id.trim())
-    .filter(Boolean)
-}
+// ⚠️ `vendedorasDaUrl` NÃO mora aqui. Este arquivo é `'use client'`, e quem lê a
+// URL é o SERVIDOR — em 11/08/2026 o painel caiu em produção com "Attempted to
+// call vendedorasDaUrl() from the server". Ela vive em `@/domain/carteira`, com
+// o resto da regra de carteira. De um módulo client o servidor só pode receber
+// componente ou tipo.
 
 export function FiltroVendedora({ vendedoras }: { vendedoras: VendedoraOpcao[] }) {
   const router = useRouter()

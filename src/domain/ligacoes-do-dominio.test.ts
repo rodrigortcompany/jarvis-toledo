@@ -169,6 +169,35 @@ describe('o Painel Comercial não faz conta na tela', () => {
    * estava certa, estava testada, e o caminho real do usuário não passava por
    * ela. Deploy verde não prova que alguém consegue chegar na tela.
    */
+  /**
+   * 🔴 SERVIDOR NÃO CHAMA FUNÇÃO DE MÓDULO `'use client'`.
+   *
+   * 11/08/2026: `vendedorasDaUrl` foi exportada de `filtro-vendedora.tsx`, que
+   * tem `'use client'`, e a página do servidor a chamou. O painel inteiro caiu
+   * em produção com "Attempted to call vendedorasDaUrl() from the server but
+   * vendedorasDaUrl is on the client".
+   *
+   * ⚠️ O `npm run build` PASSOU LIMPO. `tsc` também. Esta classe de erro só
+   * aparece quando a página realmente renderiza — foi por isso que o HTTP 307
+   * do curl não pegou: ele mede o redirect do login, não a renderização.
+   *
+   * A guarda: arquivo `'use client'` só exporta COMPONENTE (nome em maiúscula)
+   * ou tipo. Função utilitária que os dois lados usam mora no domínio, que é
+   * neutro.
+   */
+  it('arquivo client não exporta função que o servidor possa chamar', () => {
+    for (const caminho of ['app/painel/dashboards/filtro-vendedora.tsx', 'components/filtro-periodo.tsx']) {
+      const src = fonte(caminho)
+      if (!src.includes("'use client'")) continue
+      const exportados = [...src.matchAll(/export (?:async )?function (\w+)/g)].map((m) => m[1])
+      for (const nome of exportados) {
+        expect(nome[0], `${caminho} exporta a função \`${nome}\`; se o servidor chamar, quebra em runtime`).toBe(
+          nome[0].toUpperCase(),
+        )
+      }
+    }
+  })
+
   it('a rota está no menu, e com nome que não colide com o painel antigo', () => {
     const nav = fonte('app/painel/nav.ts')
     expect(nav).toContain("href: '/painel/dashboards/comercial'")
