@@ -1147,8 +1147,25 @@ function FormProduto({
   const catItem = produtoId && produtoId !== ITEM_LIVRE ? catalogo.find((c) => c.id === produtoId) : null
 
   function escolherProduto(valor: string) {
+    const trocouDeProduto = valor !== produtoId
     setProdutoId(valor)
     setErroLocal(null)
+
+    // 🔴 TROCAR O PRODUTO DESCARTA O PREÇO NEGOCIADO DO PRODUTO ANTERIOR.
+    //
+    // Auditoria de 11/08/2026: em EDIÇÃO o campo de preço nunca está vazio (vem
+    // semeado com o praticado antigo), então a regra "só preenche quando o campo
+    // está vazio", lá embaixo, deixava o preço do produto velho colado no
+    // produto novo. Reproduzido com escrita real: item de Termoacústica a
+    // R$ 116,52/m virou Telha Simples (ideal R$ 51,37/m) e gravou R$ 116,52 —
+    // R$ 1.954,50 de sobrepreço num item de 30 m, sem erro e sem aviso, porque
+    // a trava do servidor só barra preço ABAIXO do mínimo.
+    //
+    // Preço praticado pertence ao produto que foi negociado. Outro produto, outro
+    // preço base — a cascata recalcula, e a vendedora renegocia se quiser. É o
+    // oposto de trocar com/sem papel, onde o produto é o MESMO e o abatimento em
+    // R$/m é preservado de propósito.
+    if (trocouDeProduto) setPreco('')
 
     // O PRODUTO JÁ É O MODELO + PERFIL (Rodrigo, 04/08/2026: "deveria ter apenas
     // 1 cadastro de produto... a pessoa seleciona só o PRODUTO, já com preço

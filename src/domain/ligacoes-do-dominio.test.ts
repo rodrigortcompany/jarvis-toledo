@@ -119,6 +119,57 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
   })
 })
 
+describe('quem retira na fábrica não vai para a fila do caminhão', () => {
+  const auto = fonte('app/painel/logistica/auto.ts')
+
+  /**
+   * 🔴 11/08/2026: `alocarPedidoEmCarga` não lia campo de retirada NENHUM. Como
+   * pedido de retirada não grava endereço, ele caía no balde `[AUTO:SEM CIDADE]`
+   * em MONTANDO e ficava preso — a régua do romaneio não tem atalho para quem
+   * não sai de caminhão. A trava anti-carga-duplicada então o mantinha lá.
+   *
+   * Reproduzido com escrita real no banco antes da correção.
+   */
+  it('a alocação automática consulta a retirada antes de montar carga', () => {
+    expect(auto).toContain('ehRetirada(')
+  })
+
+  /**
+   * ⚠️ A checagem tem que vir ANTES de criar ou reusar o romaneio. Depois não
+   * adianta: o pedido já entrou na carga, e é justamente a entrada que prende.
+   */
+  it('a checagem vem antes de montar o romaneio', () => {
+    expect(auto.indexOf('ehRetirada(')).toBeLessThan(auto.indexOf("from('toledo_romaneios')"))
+  })
+
+  /** Os dois campos nascem dessincronizados — ler um só deixa metade dos casos passar. */
+  it('o select traz os DOIS campos de retirada', () => {
+    const sel = auto.slice(auto.indexOf('ehRetirada(') - 500, auto.indexOf('ehRetirada('))
+    expect(sel).toContain('cliente_retira')
+    expect(sel).toContain('retirada_cliente')
+  })
+})
+
+describe('trocar o produto descarta o preço do produto anterior', () => {
+  const tela = fonte('app/painel/crm/[id]/painel-negocio.tsx')
+
+  /**
+   * 🔴 11/08/2026, reproduzido com escrita real: em EDIÇÃO o campo de preço
+   * nunca está vazio (vem semeado com o praticado antigo), então a regra "só
+   * preenche quando o campo está vazio" deixava o preço do produto velho colado
+   * no produto novo. Termoacústica a R$ 116,52/m virou Telha Simples (ideal
+   * R$ 51,37/m) e gravou R$ 116,52 — R$ 1.954,50 de sobrepreço em 30 m, sem
+   * aviso, porque a trava do servidor só barra preço ABAIXO do mínimo.
+   */
+  it('a troca de produto limpa o preço para a cascata recalcular', () => {
+    const i = tela.indexOf('function escolherProduto')
+    expect(i).toBeGreaterThan(-1)
+    const corpo = tela.slice(i, i + 2000)
+    expect(corpo).toContain('trocouDeProduto')
+    expect(corpo).toContain("setPreco('')")
+  })
+})
+
 describe('o Painel Comercial não faz conta na tela', () => {
   // Fusão de 11/08/2026: a página passou a ser a de `dashboards/comercial`.
   // `comercial/painel` virou redirecionamento e não tem mais indicador nenhum.

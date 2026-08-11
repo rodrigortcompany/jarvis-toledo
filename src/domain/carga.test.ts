@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sugerirVeiculo, chaveCidade, pedidoProntoParaCarga, type VeiculoCapacidade } from './carga'
+import { sugerirVeiculo, chaveCidade, ehRetirada, pedidoProntoParaCarga, type VeiculoCapacidade } from './carga'
 
 const frota: VeiculoCapacidade[] = [
   { id: 'p', identificacao: 'Toco', capacidadeKg: 4000 },
@@ -52,5 +52,40 @@ describe('pedidoProntoParaCarga — meio pedido não sobe no caminhão', () => {
 
   it('sem OP nenhuma não é pronto (nada foi produzido)', () => {
     expect(pedidoProntoParaCarga([])).toBe(false)
+  })
+})
+
+describe('quem retira na fábrica não entra na fila do caminhão', () => {
+  /**
+   * 🔴 Auditoria de 11/08/2026, reproduzida com escrita real no banco.
+   *
+   * `alocarPedidoEmCarga` nunca lia campo de retirada nenhum. Pedido de retirada
+   * não grava endereço (por regra), então caía no balde `[AUTO:SEM CIDADE]` em
+   * status MONTANDO, esperando um caminhão que não vem — e a régua do romaneio
+   * não tem atalho (MONTANDO → CARREGANDO → EM_ROTA → ENTREGUE, sem pular).
+   * O pedido ficava preso para sempre, a menos que alguém fingisse um frete.
+   *
+   * ⚠️ SÃO DOIS CAMPOS, e eles nascem DESSINCRONIZADOS: `cliente_retira` é o que
+   * a venda marca; `retirada_cliente` é o que o PCP marca ao programar. Criar o
+   * pedido com um NÃO preenche o outro. Por isso a leitura é fail-safe: se
+   * QUALQUER um dos dois diz retirada, não se manda caminhão. O erro de não
+   * mandar caminhão para quem queria entrega aparece na hora (o cliente cobra);
+   * o de mandar caminhão para quem ia buscar prende o pedido em silêncio.
+   */
+  it('a venda marcou retirada', () => {
+    expect(ehRetirada({ cliente_retira: true, retirada_cliente: false })).toBe(true)
+  })
+
+  it('só o PCP marcou retirada — vale igual', () => {
+    expect(ehRetirada({ cliente_retira: false, retirada_cliente: true })).toBe(true)
+  })
+
+  it('ninguém marcou: é entrega, e o caminhão vai', () => {
+    expect(ehRetirada({ cliente_retira: false, retirada_cliente: false })).toBe(false)
+  })
+
+  it('campo ausente ou nulo não vira retirada por engano', () => {
+    expect(ehRetirada({})).toBe(false)
+    expect(ehRetirada({ cliente_retira: null, retirada_cliente: null })).toBe(false)
   })
 })

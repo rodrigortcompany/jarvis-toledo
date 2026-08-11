@@ -4,7 +4,7 @@
 // o caminhão e despacha (avança o status), o que já avisa o cliente.
 import 'server-only'
 import { db } from '@/lib/data'
-import { chaveCidade, pedidoProntoParaCarga } from '@/domain/carga'
+import { chaveCidade, ehRetirada, pedidoProntoParaCarga } from '@/domain/carga'
 
 /** Cidade de entrega do pedido (normalizada) — chave de agrupamento da carga. */
 async function cidadeDoPedido(pedidoId: string): Promise<string> {
@@ -37,6 +37,24 @@ export async function alocarPedidoEmCarga(pedidoId: string): Promise<void> {
   try {
     if (!(await pedidoTotalmenteFinalizado(pedidoId))) return
     if (await jaEmCargaAtiva(pedidoId)) return
+
+    // 🔴 QUEM RETIRA NA FÁBRICA NÃO ENTRA NA FILA DO CAMINHÃO.
+    //
+    // Até 11/08/2026 esta função não lia campo de retirada nenhum. O pedido de
+    // retirada não grava endereço (por regra), então caía no balde
+    // `[AUTO:SEM CIDADE]` em MONTANDO — e a régua do romaneio não tem atalho
+    // (MONTANDO → CARREGANDO → EM_ROTA → ENTREGUE, sem pular). O pedido ficava
+    // preso para sempre, a menos que alguém fingisse um frete que não existe.
+    // Pior: a trava que evita carga duplicada passava a mantê-lo lá.
+    //
+    // `ehRetirada` lê os DOIS campos porque eles nascem dessincronizados —
+    // ver a nota em `domain/carga`.
+    const { data: ped } = await db()
+      .from('toledo_pedidos')
+      .select('cliente_retira, retirada_cliente')
+      .eq('id', pedidoId)
+      .maybeSingle()
+    if (ped && ehRetirada(ped)) return
 
     // Agrupa por CIDADE de destino: reusa a carga automática em montagem daquela
     // cidade, ou cria uma nova. Tag `[AUTO:<CIDADE>]` no início das observações.

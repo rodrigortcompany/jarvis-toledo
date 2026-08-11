@@ -26,7 +26,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { chaveCidade, pedidoProntoParaCarga } from '@/domain/carga'
+import { chaveCidade, ehRetirada, pedidoProntoParaCarga } from '@/domain/carga'
 import { validarProgramacaoPCP } from '@/domain/entrega'
 import { podeEntrarFilaPCP, podeTransicionarOP } from '@/domain/status'
 import { podeAvancarRomaneio, proximoStatus } from '@/domain/romaneio'
@@ -160,7 +160,7 @@ describe('2 · gate PCP × retirada — validarProgramacaoPCP', () => {
   })
 })
 
-describe('3 · 🔴 pedido finalizado cai na fila de carga automática mesmo sendo retirada', () => {
+describe('3 · ✅ pedido de retirada NÃO cai na fila de carga automática (corrigido 11/08)', () => {
   it('OP finalizada → pedidoProntoParaCarga usa só status da OP, nunca cliente_retira/retirada_cliente', async () => {
     const [item] = await post('toledo_itens_pedido', {
       pedido_id: criado.pedidoRetiraId,
@@ -192,46 +192,39 @@ describe('3 · 🔴 pedido finalizado cai na fila de carga automática mesmo sen
     expect(pronto).toBe(true)
   })
 
-  it('🔴 alocarPedidoEmCarga (logistica/auto.ts) enfia o pedido retirada num romaneio [AUTO:SEM CIDADE] de verdade', async () => {
-    // Espelha src/app/painel/logistica/auto.ts linha a linha — mesma leitura,
-    // mesma escrita — porque o arquivo real é `server-only` e não pode ser
-    // importado aqui (mesma limitação documentada no passo-a-passo.test.ts).
+  /**
+   * ✅ CORRIGIDO em 11/08/2026. Antes deste teste existir, `alocarPedidoEmCarga`
+   * não lia campo de retirada nenhum e enfiava o pedido num romaneio
+   * `[AUTO:SEM CIDADE]` que nunca fechava. Agora ela consulta `ehRetirada` —
+   * a MESMA função de domínio que este teste chama abaixo — e sai antes de
+   * montar carga.
+   *
+   * O teste usa a função de produção, não uma cópia da regra: se alguém
+   * afrouxar `ehRetirada`, isto fica vermelho.
+   */
+  it('✅ pedido de retirada é reconhecido e NÃO entra em carga automática', async () => {
+    const [ped] = await get(
+      'toledo_pedidos',
+      `select=cliente_retira,retirada_cliente,endereco:endereco_entrega_id(cidade)&id=eq.${criado.pedidoRetiraId}`,
+    )
+    const p = ped as unknown as { cliente_retira: boolean | null; retirada_cliente: boolean | null; endereco: { cidade: string | null } | null }
 
-    // 1) cidadeDoPedido(pedidoId)
-    const [ped] = await get('toledo_pedidos', `select=endereco:endereco_entrega_id(cidade)&id=eq.${criado.pedidoRetiraId}`)
-    const cidadeBruta = (ped as unknown as { endereco: { cidade: string | null } | null }).endereco?.cidade ?? null
-    const cidade = chaveCidade(cidadeBruta)
-    log(`\n  ④ cidadeDoPedido → endereco_entrega_id é null → chaveCidade(null) = "${cidade}"`)
-    expect(cidade).toBe('SEM CIDADE')
+    // Sem endereço — é por isso que ele caía no balde "SEM CIDADE".
+    expect(chaveCidade(p.endereco?.cidade ?? null)).toBe('SEM CIDADE')
 
-    // 2) pedidoTotalmenteFinalizado — já provado no teste anterior (pronto=true)
-    // 3) jaEmCargaAtiva(pedidoId) — ainda não está em nenhum romaneio
-    const antes = await get('toledo_romaneio_pedidos', `select=romaneio_id&pedido_id=eq.${criado.pedidoRetiraId}`)
-    expect(antes.length).toBe(0)
+    // 🔴 O PORTÃO. `alocarPedidoEmCarga` faz exatamente esta checagem, e retorna.
+    expect(ehRetirada(p)).toBe(true)
+    log(`\n  ④ ehRetirada = true → alocarPedidoEmCarga retorna ANTES de montar romaneio`)
 
-    // 4) bucket da cidade (tag [AUTO:<CIDADE>], status MONTANDO) — cria porque não existe
-    const tag = `[AUTO:${cidade}]`
-    const [novoRomaneio] = await post('toledo_romaneios', {
-      status: 'MONTANDO',
-      observacoes: `${tag} [QA-RETIRA] Carga automática — ${cidade}. Pedidos prontos para entrega.`,
-    })
-    criado.romaneioAutoId = String(novoRomaneio.id)
-    await post('toledo_romaneio_pedidos', { romaneio_id: criado.romaneioAutoId, pedido_id: criado.pedidoRetiraId })
+    // E o pedido segue fora de qualquer carga.
+    const emCarga = await get('toledo_romaneio_pedidos', `select=romaneio_id&pedido_id=eq.${criado.pedidoRetiraId}`)
+    expect(emCarga.length).toBe(0)
+    log(`     pedido de retirada permanece FORA de romaneio — livre para o cliente buscar`)
+  })
 
-    log(`     alocarPedidoEmCarga rodaria SEM checar retirada_cliente nem cliente_retira`)
-    log(`     → pedido entrou no romaneio ${novoRomaneio.id} (${tag}), status MONTANDO`)
-
-    // O pedido agora está "preso" numa carga ATIVA — exatamente como um pedido
-    // de entrega de verdade ficaria. `jaEmCargaAtiva`/`pedidosBloqueados` (as
-    // MESMAS funções que blindam contra duplicar carga) agora o protegem de
-    // sair — só que ele não devia ter entrado aqui.
-    const depois = await get('toledo_romaneio_pedidos', `select=romaneio_id,romaneio:romaneio_id(status)&pedido_id=eq.${criado.pedidoRetiraId}`)
-    const preso = depois.some((r) => {
-      const st = (r as unknown as { romaneio: { status: string } | null }).romaneio?.status
-      return st != null && st !== 'ENTREGUE' && st !== 'CANCELADO'
-    })
-    log(`     pedido bloqueado numa carga ativa: ${preso ? 'SIM — é isto que o Kaique veria na fila de logística' : 'não'}`)
-    expect(preso).toBe(true)
+  /** Contraprova: quem NÃO retira continua entrando na carga, como sempre. */
+  it('✅ pedido de ENTREGA continua sendo reconhecido como carga', async () => {
+    expect(ehRetirada({ cliente_retira: false, retirada_cliente: false })).toBe(false)
   })
 
   it('🔴 não existe atalho "retirada" no romaneio — só sai andando a régua inteira de entrega por caminhão', () => {

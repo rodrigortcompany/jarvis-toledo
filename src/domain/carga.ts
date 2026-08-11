@@ -58,3 +58,23 @@ export function pedidoProntoParaCarga(statusDasOps: string[]): boolean {
   const ativas = statusDasOps.filter((s) => s !== 'CANCELADO')
   return ativas.length > 0 && ativas.every((s) => s === 'FINALIZADO')
 }
+
+/**
+ * O cliente vem buscar na fábrica?
+ *
+ * 🔴 SÃO DOIS CAMPOS, e eles nascem DESSINCRONIZADOS. `cliente_retira` é o que a
+ * VENDA marca no pedido; `retirada_cliente` é o que o PCP marca ao programar a
+ * produção. Criar o pedido com um não preenche o outro, e nenhuma tela deriva um
+ * do outro.
+ *
+ * ⚠️ FAIL-SAFE POR ASSIMETRIA DO ERRO: se QUALQUER um dos dois diz retirada, não
+ * se manda caminhão. Não mandar caminhão para quem queria entrega aparece na
+ * hora — o cliente liga cobrando. Mandar caminhão para quem ia buscar prende o
+ * pedido num romaneio que nunca fecha, em silêncio. Foi o que acontecia até
+ * 11/08/2026: o pedido de retirada não grava endereço, caía no balde
+ * `[AUTO:SEM CIDADE]` e ficava MONTANDO para sempre, porque a régua do romaneio
+ * não tem atalho para quem não sai de caminhão.
+ */
+export function ehRetirada(pedido: { cliente_retira?: boolean | null; retirada_cliente?: boolean | null }): boolean {
+  return pedido.cliente_retira === true || pedido.retirada_cliente === true
+}
