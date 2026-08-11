@@ -66,10 +66,24 @@ export function Rosca({ dados }: { dados: Ponto[] }) {
       </svg>
       <ul className="space-y-1.5 text-sm">
         {dados.map((d, i) => (
-          <li key={i} className="flex items-center gap-2">
+          // `group relative` por item da legenda: cada fatia vira seu próprio alvo de
+          // hover. A fatia do SVG em si não ganhou hover — recortar um setor de
+          // círculo em CSS puro (sem JS de ângulo) é bem mais frágil que reagir na
+          // legenda, que já é uma lista 1:1 com os dados (é por isso que o pedido cita
+          // a legenda como a solução mais simples aqui).
+          <li key={i} className="group relative flex items-center gap-2">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COR_HEX[d.tom ?? 'cinza'] ?? '#cbd5e1' }} />
             <span className="text-gray-600">{d.rotulo}</span>
             <span className="tnum ml-auto font-semibold text-grafite">{d.valor}</span>
+            {/* CSS puro (hidden → group-hover:block), sem estado — Server Component
+                continua Server Component. Ancorado à esquerda (não centralizado):
+                a legenda fica dentro do Card, que não recorta (sem overflow-hidden),
+                então não corta; `left-0` só evita que o cartão saia flutuando pra
+                fora do próprio texto sem necessidade. */}
+            <div className="pointer-events-none absolute bottom-full left-0 z-10 mb-1.5 hidden w-max max-w-[14rem] rounded-lg border border-gray-200 bg-white p-2 text-xs shadow-lg group-hover:block">
+              <p className="font-semibold text-grafite">{d.rotulo}</p>
+              <p className="tnum text-gray-600">{d.valor}</p>
+            </div>
           </li>
         ))}
       </ul>
@@ -223,15 +237,42 @@ export function BarrasEmpilhadas({
   return (
     <div className="flex flex-col items-center">
       {total && <span className="tnum mb-2 text-sm font-bold text-grafite">{total}</span>}
-      <div className="flex w-16 flex-col overflow-hidden rounded-lg" style={{ height: `${altura}px` }}>
-        {visiveis.map((d, i) => (
-          <div
-            key={i}
-            title={`${d.rotulo}: ${d.valor}`}
-            className={COR_BAR[d.tom ?? 'cinza'] ?? 'bg-gray-300'}
-            style={{ height: `${(d.valor / soma) * altura}px` }}
-          />
-        ))}
+      {/* `group relative` fica FORA do `overflow-hidden` da pilha (que arredonda os
+          cantos das fatias): se o cartão de hover fosse filho do elemento com
+          overflow-hidden, ele seria recortado junto com a fatia que estoura. O Card
+          que envolve este componente (ui.tsx) não tem overflow-hidden, então o
+          cartão nunca é cortado por ele — no pior caso sobrepõe visualmente o card
+          vizinho do grid, o que é aceitável (sobrepor ≠ cortar). */}
+      <div className="group relative">
+        <div className="flex w-16 flex-col overflow-hidden rounded-lg" style={{ height: `${altura}px` }}>
+          {visiveis.map((d, i) => (
+            <div
+              key={i}
+              title={`${d.rotulo}: ${d.valor}`}
+              className={COR_BAR[d.tom ?? 'cinza'] ?? 'bg-gray-300'}
+              style={{ height: `${(d.valor / soma) * altura}px` }}
+            />
+          ))}
+        </div>
+        {/* Cartão CSS puro (hidden → group-hover:block): sem estado, sem hook, sem
+            'use client' — o `group` no wrapper acima reage ao :hover puramente via
+            Tailwind, então o arquivo continua rodando em Server Component. Lista
+            TODAS as fatias (inclusive as com valor 0, como a legenda abaixo já faz)
+            e o total no topo — é o print do Pipedrive que o Kaique mandou.
+            `pointer-events-none` evita que o cartão vire alvo do próprio :hover e
+            pisque ao ficar sob o cursor. */}
+        <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-max max-w-[16rem] -translate-x-1/2 rounded-lg border border-gray-200 bg-white p-2.5 text-xs shadow-lg group-hover:block">
+          <p className="tnum mb-1.5 border-b border-gray-100 pb-1 font-bold text-grafite">Total: {soma}</p>
+          <ul className="space-y-1">
+            {series.map((d, i) => (
+              <li key={i} className="flex items-center gap-1.5">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: COR_HEX[d.tom ?? 'cinza'] ?? '#cbd5e1' }} />
+                <span className="text-gray-600">{d.rotulo}</span>
+                <span className="tnum ml-auto pl-2 font-semibold text-grafite">{d.valor}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
       <ul className="mt-4 space-y-1.5 text-sm">
         {series.map((d, i) => (
@@ -257,20 +298,46 @@ export function BarrasV({ dados, altura = 160 }: { dados: Ponto[]; altura?: numb
     return <p className="py-6 text-center text-sm text-gray-400">Sem dados no período.</p>
   }
   return (
+    // `overflow-x-auto` sem `overflow-y` explícito faz o navegador tratar o eixo Y
+    // como "auto" também — testei na prática (não é achismo de spec): mesmo
+    // forçando `overflow-y: visible` do lado de fora, o corte vertical continua
+    // (os dois eixos ficam acoplados quando um não é "visible"). Por isso o cartão
+    // de hover NÃO pode escapar pra cima do topo desta div — precisa nascer DENTRO
+    // dela. O `pt-20` abaixo reserva 80px acima das barras pra caber um cartão de
+    // até 2 linhas (rótulo completo, que pode ser longo, + valor) sem ser cortado —
+    // medido: 1 linha cabe até em 64px, 2 linhas só coube com 80px.
     <div className="overflow-x-auto">
-      <div className="flex items-end gap-3">
-        {dados.map((d, i) => (
-          <div key={i} className="flex w-14 shrink-0 flex-col items-center">
-            <span className="tnum mb-1 text-sm font-bold text-grafite">{d.valor}</span>
-            <div
-              className={cls('w-full rounded-t', COR_BAR[d.tom ?? 'cinza'] ?? 'bg-gray-300')}
-              style={{ height: `${d.valor > 0 ? Math.max(3, (d.valor / maior) * altura) : 0}px` }}
-            />
-            <span className="mt-1.5 w-full truncate text-center text-[11px] leading-tight text-gray-600" title={d.rotulo}>
-              {d.rotulo}
-            </span>
-          </div>
-        ))}
+      <div className="flex items-end gap-3 pt-20">
+        {dados.map((d, i) => {
+          const primeira = i === 0
+          const ultima = i === dados.length - 1
+          return (
+            <div key={i} className="group relative flex w-14 shrink-0 flex-col items-center">
+              {/* Ancoragem horizontal por posição: a primeira barra gruda o cartão à
+                  esquerda e a última à direita — centralizado nelas estouraria pra
+                  antes do início ou depois do fim da área de scroll. As do meio ficam
+                  centralizadas, que é o caso comum. CSS puro, decidido no servidor
+                  pelo índice — nenhum JS de posição em runtime. */}
+              <div
+                className={cls(
+                  'pointer-events-none absolute bottom-full z-10 mb-2 hidden w-max max-w-[12rem] rounded-lg border border-gray-200 bg-white p-2 text-xs shadow-lg group-hover:block',
+                  primeira ? 'left-0' : ultima ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                )}
+              >
+                <p className="font-semibold text-grafite">{d.rotulo}</p>
+                <p className="tnum text-gray-600">{d.valor}</p>
+              </div>
+              <span className="tnum mb-1 text-sm font-bold text-grafite">{d.valor}</span>
+              <div
+                className={cls('w-full rounded-t', COR_BAR[d.tom ?? 'cinza'] ?? 'bg-gray-300')}
+                style={{ height: `${d.valor > 0 ? Math.max(3, (d.valor / maior) * altura) : 0}px` }}
+              />
+              <span className="mt-1.5 w-full truncate text-center text-[11px] leading-tight text-gray-600" title={d.rotulo}>
+                {d.rotulo}
+              </span>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
@@ -313,10 +380,32 @@ export function BarrasHEmpilhadas({
             <span className="w-28 shrink-0 truncate text-xs text-gray-600" title={l.rotulo}>
               {l.rotulo}
             </span>
-            <div className="h-3 flex-1 overflow-hidden rounded-full bg-gray-100">
-              <div className="flex h-full" style={{ width: `${larguraLinha}%` }}>
-                {l.a > 0 && <div className={cls('h-full', COR_BAR.verde)} style={{ width: `${pctA}%` }} title={`${rotuloA}: ${l.a}`} />}
-                {l.b > 0 && <div className={cls('h-full', COR_BAR.cinza)} style={{ width: `${pctB}%` }} title={`${rotuloB}: ${l.b}`} />}
+            {/* `group relative` na trilha da barra, não na linha inteira: o cartão
+                nasce ancorado sobre a parte colorida, não sobre o nome. O
+                overflow-hidden do trilho (pra arredondar as pontas das duas fatias)
+                fica num filho separado — se o cartão fosse filho DELE, seria
+                recortado junto com a fatia que sai da borda arredondada. Este bloco
+                não vive dentro de overflow-x-auto (o Bloco/Card que o envolve não
+                recorta), então o cartão pode nascer acima da linha sem risco de
+                corte vertical. */}
+            <div className="group relative flex-1">
+              <div className="h-3 overflow-hidden rounded-full bg-gray-100">
+                <div className="flex h-full" style={{ width: `${larguraLinha}%` }}>
+                  {l.a > 0 && <div className={cls('h-full', COR_BAR.verde)} style={{ width: `${pctA}%` }} title={`${rotuloA}: ${l.a}`} />}
+                  {l.b > 0 && <div className={cls('h-full', COR_BAR.cinza)} style={{ width: `${pctB}%` }} title={`${rotuloB}: ${l.b}`} />}
+                </div>
+              </div>
+              <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden w-max max-w-[14rem] -translate-x-1/2 rounded-lg border border-gray-200 bg-white p-2 text-xs shadow-lg group-hover:block">
+                <p className="mb-1 font-semibold text-grafite">{l.rotulo}</p>
+                <p className="flex items-center gap-1.5 text-gray-600">
+                  <span className={cls('h-2 w-2 shrink-0 rounded-full', COR_BAR.verde)} />
+                  {rotuloA}: <span className="tnum font-semibold text-grafite">{l.a}</span>
+                </p>
+                <p className="flex items-center gap-1.5 text-gray-600">
+                  <span className={cls('h-2 w-2 shrink-0 rounded-full', COR_BAR.cinza)} />
+                  {rotuloB}: <span className="tnum font-semibold text-grafite">{l.b}</span>
+                </p>
+                <p className="tnum mt-1 border-t border-gray-100 pt-1 font-bold text-grafite">Total: {totalLinha}</p>
               </div>
             </div>
             <span className="tnum w-8 shrink-0 text-right text-xs font-semibold text-grafite">{totalLinha}</span>
