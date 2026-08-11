@@ -453,3 +453,59 @@ export function negociosQueAvancaram(
   }
   return avancaram.size
 }
+
+// ─── Recorte por carteira ───────────────────────────────────────────────────
+
+/** As cinco listas que alimentam os indicadores do painel — vindas prontas do banco. */
+export interface DadosDoFunil {
+  negocios: NegocioBI[]
+  pedidos: PedidoBI[]
+  atividades: AtividadeBI[]
+  ligacoes: LigacaoBI[]
+  eventos: EventoEtapaBI[]
+}
+
+/**
+ * Recorta as cinco listas para a carteira de UMA pessoa. `vendedorId === null`
+ * é o modo gestão: sem recorte, listas devolvidas como vieram.
+ *
+ * 🔴 POR QUE FILTRAR AQUI E NÃO DENTRO DE CADA UM DOS 12 INDICADORES: filtrar lá
+ * são 12 lugares para esquecer um filtro, e no dia em que alguém esquecer, a
+ * vendedora vê o número da empresa inteira achando que é o dela. Recortando as
+ * LISTAS uma vez, antes de qualquer indicador rodar, existe um lugar só para
+ * essa regra viver — e os 12 indicadores continuam burros e sem saber que
+ * carteira existe.
+ *
+ * Usa `escopoCarteira` (`@/domain/carteira`) para chegar no `vendedorId`; esta
+ * função recebe o resultado pronto, não o `QuemOlha`, para o domínio de BI não
+ * precisar saber o que é um papel de usuário.
+ */
+export function recortarPorVendedora(d: DadosDoFunil, vendedorId: string | null): DadosDoFunil {
+  // Gestão enxerga tudo, inclusive o que não tem dono — é ali que o trabalho
+  // órfão aparece para alguém assumir. Sem cópia: nada mudou, não há por que
+  // duplicar cinco arrays que podem chegar a milhares de linhas.
+  if (vendedorId == null) return d
+
+  // Registro com o campo de ligação NULO (negócio sem vendedor, atividade sem
+  // dono) fica de fora do recorte de uma pessoa — órfão não é dela. Ele só
+  // reaparece no modo gestão (acima), que é o comportamento correto: gestão
+  // não pode esconder trabalho sem responsável.
+  const negocios = d.negocios.filter((x) => x.vendedor_id === vendedorId)
+  const pedidos = d.pedidos.filter((x) => x.vendedor_id === vendedorId)
+  const atividades = d.atividades.filter((x) => x.usuario_id === vendedorId)
+  const ligacoes = d.ligacoes.filter((x) => x.usuario_id === vendedorId)
+
+  // 🔴 EVENTO NÃO TEM VENDEDOR: `toledo_eventos_status` só sabe de qual NEGÓCIO
+  // ele é (`entidade_id`), não de quem é o dono. A única forma correta de
+  // recortar é achar quais negócios sobraram no filtro acima e manter só os
+  // eventos desses negócios — senão a progressão de etapa da carteira inteira
+  // vaza para a vendedora errada.
+  //
+  // `Set`, não `.includes` dentro do `filter`: essa lista chega a ~20.000
+  // linhas, e `includes` num array por linha vira O(n²). Com o Set a checagem
+  // de pertencimento é O(1), e o corte fica O(negócios + eventos).
+  const idsDosNegocios = new Set(negocios.map((x) => x.id))
+  const eventos = d.eventos.filter((e) => idsDosNegocios.has(e.entidade_id))
+
+  return { negocios, pedidos, atividades, ligacoes, eventos }
+}

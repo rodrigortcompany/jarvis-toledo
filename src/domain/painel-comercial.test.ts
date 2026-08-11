@@ -9,10 +9,13 @@ import {
   negociosQueAvancaram,
   perdasPorMotivo,
   progressaoDeNegocios,
+  recortarPorVendedora,
   saudeDoFunil,
   taxaConversao,
   valorPorAtividadeGlobal,
   type AtividadeBI,
+  type DadosDoFunil,
+  type EventoEtapaBI,
   type LigacaoBI,
   type NegocioBI,
   type PedidoBI,
@@ -407,5 +410,85 @@ describe('atividade verificável × marcada à mão', () => {
     expect(r.concluidas).toBe(1)
     expect(r.planejadas).toBe(1)
     expect(r.porTipo).toEqual([{ tipo: 'WHATSAPP', concluidas: 1, planejadas: 1 }])
+  })
+})
+
+describe('recortarPorVendedora — a carteira aplicada uma vez, antes dos 12 indicadores', () => {
+  // v1 = Vera, v2 = Ju. `null` no campo de ligação representa registro órfão
+  // (negócio sem vendedor, atividade sem dono) — não é de ninguém.
+  const negocios: NegocioBI[] = [
+    { id: 'n1', etapa: 'LEAD', vendedor_id: 'v1', valor_estimado: 100, criado_em: dentro },
+    { id: 'n2', etapa: 'LEAD', vendedor_id: 'v2', valor_estimado: 200, criado_em: dentro },
+    { id: 'n3', etapa: 'LEAD', vendedor_id: null, valor_estimado: 300, criado_em: dentro }, // órfão
+  ]
+  const pedidos: PedidoBI[] = [
+    { id: 'p1', valor_total: 1_000, liberado_em: dentro, vendedor_id: 'v1' },
+    { id: 'p2', valor_total: 2_000, liberado_em: dentro, vendedor_id: 'v2' },
+    { id: 'p3', valor_total: 3_000, liberado_em: dentro, vendedor_id: null }, // órfão
+  ]
+  const atividades: AtividadeBI[] = [
+    { usuario_id: 'v1', tipo: 'TAREFA', concluida: true, ts: dentro },
+    { usuario_id: 'v2', tipo: 'TAREFA', concluida: true, ts: dentro },
+    { usuario_id: null, tipo: 'TAREFA', concluida: true, ts: dentro }, // órfã
+  ]
+  const ligacoes: LigacaoBI[] = [
+    { usuario_id: 'v1', duracao_seg: 30, ts: dentro },
+    { usuario_id: 'v2', duracao_seg: 45, ts: dentro },
+    { usuario_id: null, duracao_seg: 60, ts: dentro }, // órfã
+  ]
+  // Eventos NÃO têm vendedor — `entidade_id` aponta pro negócio (n1 é do v1,
+  // n2 é do v2, n3 é órfão). 'nX' não é id de negócio nenhum.
+  const eventos: EventoEtapaBI[] = [
+    { entidade_id: 'n1', de: null, para: 'LEAD', ts: dentro },
+    { entidade_id: 'n2', de: null, para: 'LEAD', ts: dentro },
+    { entidade_id: 'n3', de: null, para: 'LEAD', ts: dentro },
+    { entidade_id: 'nX', de: null, para: 'LEAD', ts: dentro },
+  ]
+  const dados: DadosDoFunil = { negocios, pedidos, atividades, ligacoes, eventos }
+
+  it('recorte por uma vendedora traz só o que é dela, nas cinco listas', () => {
+    const r = recortarPorVendedora(dados, 'v1')
+    expect(r.negocios).toEqual([negocios[0]])
+    expect(r.pedidos).toEqual([pedidos[0]])
+    expect(r.atividades).toEqual([atividades[0]])
+    expect(r.ligacoes).toEqual([ligacoes[0]])
+  })
+
+  /**
+   * 🔴 O TESTE QUE MAIS IMPORTA: evento não tem `vendedor_id` — ele se liga
+   * pelo `entidade_id`, que é o id do NEGÓCIO. Um recorte ingênuo (por exemplo,
+   * checar algum campo que não existe em EventoEtapaBI e deixar passar tudo)
+   * vazaria a progressão de etapa da carteira da colega. O evento só pode
+   * sobreviver ao recorte se o negócio dono dele sobreviveu.
+   */
+  it('o evento acompanha o negócio — evento de negócio de OUTRA vendedora não entra', () => {
+    const r = recortarPorVendedora(dados, 'v1')
+    expect(r.eventos).toEqual([eventos[0]]) // só o evento de n1 (do v1)
+    expect(r.eventos.some((e) => e.entidade_id === 'n2')).toBe(false) // negócio da Ju
+    expect(r.eventos.some((e) => e.entidade_id === 'n3')).toBe(false) // negócio órfão
+    expect(r.eventos.some((e) => e.entidade_id === 'nX')).toBe(false) // não é negócio de ninguém
+  })
+
+  /**
+   * ⚠️ `null` = gestão. O órfão (sem vendedor/sem dono) TEM que continuar
+   * aparecendo aqui — é o modo gestão que existe para achar esse trabalho sem
+   * dono e atribuir a alguém. Escondê-lo seria o mesmo vazamento ao contrário.
+   */
+  it('null devolve tudo, inclusive os registros órfãos — é o modo gestão', () => {
+    const r = recortarPorVendedora(dados, null)
+    expect(r.negocios).toEqual(negocios)
+    expect(r.pedidos).toEqual(pedidos)
+    expect(r.atividades).toEqual(atividades)
+    expect(r.ligacoes).toEqual(ligacoes)
+    expect(r.eventos).toEqual(eventos)
+    // "mesma referência é aceitável; não copie à toa"
+    expect(r.negocios).toBe(negocios)
+    expect(r.eventos).toBe(eventos)
+  })
+
+  it('id que não bate com ninguém devolve tudo vazio, sem lançar', () => {
+    expect(() => recortarPorVendedora(dados, 'v-fantasma')).not.toThrow()
+    const r = recortarPorVendedora(dados, 'v-fantasma')
+    expect(r).toEqual({ negocios: [], pedidos: [], atividades: [], ligacoes: [], eventos: [] })
   })
 })
