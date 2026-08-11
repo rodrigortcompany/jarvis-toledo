@@ -39,6 +39,8 @@ import {
 } from '@/domain/composicao-telha'
 import { precoCalculado, type Margens, type OrigemPreco } from '@/domain/margem'
 import { precoPraticado } from '@/domain/desconto-orcamento'
+import { validarFechamento } from '@/domain/fechamento-venda'
+import { FORMAS, type FormaPagamento } from '@/domain/forma-pagamento'
 
 /**
  * O MOTOR DE PREÇO POR INSUMO, do jeito que chega no client.
@@ -244,6 +246,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
   const [pendente, iniciar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
   const [perdendo, setPerdendo] = useState(false)
+  const [ganhando, setGanhando] = useState(false)
   const [editando, setEditando] = useState<AtividadeView | null>(null)
   const [editandoNegocio, setEditandoNegocio] = useState(false)
   const [editandoProduto, setEditandoProduto] = useState<ProdutoNegocioView | null>(null)
@@ -251,6 +254,16 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
   const temProdutos = produtos.length > 0
   const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
   const nomeDoContato = negocio.clienteNome ?? negocio.contatoNome ?? null
+
+  // Pré-checagem do botão Ganho: mesma regra do servidor (validarFechamento),
+  // só a parte do orçamento — forma/entrada neutras aqui só pra isolar essa
+  // checagem; quem decide com os dados reais é o modal.
+  const validacaoOrcamento = validarFechamento({
+    forma_pagamento: 'x',
+    entrada_valor: 0,
+    valor_total: negocio.temPedido ? negocio.valorEstimado : null,
+  })
+  const bloqueioGanho = validacaoOrcamento.ok ? null : validacaoOrcamento.motivo
 
   // Tabela de preço deste orçamento (planilha do Kaique tem as duas colunas).
   const tabela = tabelaDe(negocio.comNf)
@@ -266,6 +279,14 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
   function mover(para: EtapaFunil, motivo?: MotivoPerda, obs?: string) {
     aplicar(async () => {
       const r = await moverEtapa({ negocio_id: negocio.id, para, motivo_perda: motivo ?? null, motivo_perda_obs: obs ?? null })
+      return { ok: r.ok, texto: r.msg }
+    })
+  }
+
+  /** Confirma o Ganho com forma de pagamento + entrada (o servidor exige os dois — validarFechamento). */
+  function ganhar(forma: FormaPagamento, entrada: number) {
+    aplicar(async () => {
+      const r = await moverEtapa({ negocio_id: negocio.id, para: 'VENDIDO', forma_pagamento: forma, entrada_valor: entrada })
       return { ok: r.ok, texto: r.msg }
     })
   }
@@ -415,10 +436,13 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
           {COLUNAS_FUNIL.map((alvo) => {
             const atual = negocio.etapa === alvo
             const regra = podeMoverEtapa(negocio.etapa, alvo, negocio.temPedido)
-            const desabilitado = pendente || atual || !regra.ok
-            // VENDIDO é confirmado gerando o pedido (duplo check), não por moverEtapa.
-            const onEtapa =
-              alvo === 'VENDIDO' ? () => router.push(`/painel/orcamentos/novo?negocio=${negocio.id}`) : () => mover(alvo)
+            // 🔴 GANHO ABRE O MODAL DE FECHAMENTO (Rodrigo, 11/08/2026) — o
+            // servidor exige forma de pagamento + entrada (validarFechamento).
+            // Sem orçamento com valor nem adianta abrir o modal: o botão já
+            // nasce desabilitado, com o aviso logo abaixo explicando o porquê.
+            const desabilitado =
+              pendente || atual || !regra.ok || (alvo === 'VENDIDO' && bloqueioGanho != null)
+            const onEtapa = alvo === 'VENDIDO' ? () => setGanhando(true) : () => mover(alvo)
             return (
               <button
                 key={alvo}
@@ -450,6 +474,11 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
         </div>
         {negocio.etapa === 'PERDIDO' && !negocio.temPedido && (
           <p className="mt-3 text-xs text-gray-500">Para reabrir, escolha uma etapa acima.</p>
+        )}
+        {/* Mesmo aviso do servidor (validarFechamento), antecipado: sem isto a
+            vendedora só descobre que falta orçamento depois de tentar Ganho. */}
+        {bloqueioGanho && negocio.etapa !== 'VENDIDO' && negocio.etapa !== 'PERDIDO' && (
+          <p className="mt-3 text-xs font-medium text-amber-600">{bloqueioGanho}</p>
         )}
       </Card>
 
@@ -627,6 +656,18 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
           onConfirmar={(motivo, obs) => {
             setPerdendo(false)
             mover('PERDIDO', motivo, obs)
+          }}
+        />
+      )}
+
+      {ganhando && (
+        <ModalGanho
+          total={negocio.valorEstimado ?? 0}
+          pendente={pendente}
+          onFechar={() => setGanhando(false)}
+          onConfirmar={(forma, entrada) => {
+            setGanhando(false)
+            ganhar(forma, entrada)
           }}
         />
       )}
@@ -901,6 +942,89 @@ function ModalPerda({
         </Btn>
         <Btn type="button" variante="perigo" disabled={pendente} onClick={() => onConfirmar(motivo, obs.trim())}>
           Confirmar perda
+        </Btn>
+      </div>
+    </Modal>
+  )
+}
+
+// ── Modal de Ganho (forma de pagamento + entrada) ─────────────────────────────
+
+/**
+ * Rodrigo, 11/08/2026: "quando mover para a parte de Ganho vai pedir qual é a
+ * forma de pagamento, quanto que é o valor de entrada, e daí sim vai ficar em
+ * amarelo, vai passar pela aprovação... após aprovado vai entrar para o PCP."
+ *
+ * Forma de pagamento reaproveita `domain/forma-pagamento.ts` (Dinheiro/PIX/
+ * Cartão — já usada no registro de pagamento dos pedidos), não uma lista nova.
+ */
+function ModalGanho({
+  total,
+  pendente,
+  onFechar,
+  onConfirmar,
+}: {
+  total: number
+  pendente: boolean
+  onFechar: () => void
+  onConfirmar: (forma: FormaPagamento, entrada: number) => void
+}) {
+  const [forma, setForma] = useState<FormaPagamento | ''>('')
+  const [entradaTxt, setEntradaTxt] = useState('')
+  const entradaNum = entradaTxt.trim() === '' ? 0 : Number(entradaTxt.replace(',', '.'))
+  // Texto que não vira número não pode virar 0 silenciosamente — deixaria
+  // passar uma entrada inválida como se fosse "sem entrada".
+  const entradaEhNumero = Number.isFinite(entradaNum)
+  // Mesma regra do servidor (validarFechamento) — o botão só libera quando o
+  // SERVIDOR de fato aceitaria.
+  const validacao = validarFechamento({
+    forma_pagamento: forma || null,
+    entrada_valor: entradaEhNumero ? entradaNum : -1,
+    valor_total: total,
+  })
+
+  return (
+    <Modal onFechar={onFechar}>
+      <h3 className="text-base font-bold text-grafite">Marcar como Ganho</h3>
+      <p className="mt-1 text-sm text-gray-500">
+        Fica com a tarjinha amarela até a aprovação (Kaique, Jefferson ou financeiro) — depois entra para o PCP.
+      </p>
+      <label className="mt-4 block">
+        <Label>Forma de pagamento</Label>
+        <Select value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento | '')}>
+          <option value="">Escolha a forma…</option>
+          {FORMAS.map((f) => (
+            <option key={f.valor} value={f.valor}>
+              {f.rotulo}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <label className="mt-3 block">
+        <Label>Valor de entrada (opcional)</Label>
+        <Input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="0.01"
+          value={entradaTxt}
+          onChange={(e) => setEntradaTxt(e.target.value)}
+          placeholder="0,00"
+        />
+        <span className="mt-1 block text-[11px] text-gray-400">
+          Total do orçamento: {reais(total)} — a entrada não pode passar disso.
+        </span>
+      </label>
+      <div className="mt-4 flex justify-end gap-2">
+        <Btn type="button" variante="fantasma" onClick={onFechar}>
+          Voltar
+        </Btn>
+        <Btn
+          type="button"
+          disabled={pendente || forma === '' || !validacao.ok}
+          onClick={() => forma !== '' && onConfirmar(forma, entradaEhNumero ? entradaNum : 0)}
+        >
+          Confirmar Ganho
         </Btn>
       </div>
     </Modal>

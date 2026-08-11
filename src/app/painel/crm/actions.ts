@@ -20,6 +20,7 @@ import {
 import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from '@/domain/tabela-preco'
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
+import { validarFechamento } from '@/domain/fechamento-venda'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
@@ -175,11 +176,6 @@ export async function criarNegocio(payload: NovoNegocioPayload): Promise<Resulta
 export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCRM> {
   try {
     const perfil = await guard()
-    // VENDIDO nunca existe sem pedido: a venda é confirmada SÓ gerando o pedido
-    // (criarPedidoManual — duplo check + gate do PCP). Fecha o furo do KPI.
-    if (payload.para === 'VENDIDO') {
-      return { ok: false, msg: 'A venda só é confirmada gerando o pedido.' }
-    }
 
     const { data: neg } = await db()
       .from('toledo_negocios')
@@ -204,6 +200,41 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
 
     const patch: Record<string, unknown> = { etapa: payload.para, atualizado_em: new Date().toISOString() }
     let textoAtiv = `Movido para ${payload.para}.`
+
+    // 🔴 GANHO PEDE COMO O CLIENTE VAI PAGAR.
+    //
+    // Rodrigo, 11/08/2026: "quando mover para a parte de Ganho vai pedir qual é
+    // a forma de pagamento, quanto que é o valor de entrada, e daí sim vai
+    // ficar em amarelo, vai passar pela aprovação... após aprovado vai entrar
+    // para o PCP na produção."
+    //
+    // Antes esta ação BARRAVA o movimento ("a venda só é confirmada gerando o
+    // pedido"), porque naquela época o negócio chegava aqui sem documento. Hoje
+    // o orçamento nasce junto com o primeiro produto, então a venda já tem
+    // número quando é ganha — o que faltava era registrar o acordo.
+    //
+    // O pedido continua NÃO LIBERADO: é isso que deixa o card amarelo e põe a
+    // venda na fila de quem aprova. Quem manda para o PCP é a liberação.
+    if (payload.para === 'VENDIDO') {
+      if (!neg.pedido_id) {
+        return { ok: false, msg: 'Anexe os produtos e gere o orçamento antes de marcar Ganho.' }
+      }
+      const { data: doc } = await db().from('toledo_pedidos').select('valor_total').eq('id', neg.pedido_id).maybeSingle()
+      const v = validarFechamento({
+        forma_pagamento: payload.forma_pagamento,
+        entrada_valor: payload.entrada_valor,
+        valor_total: doc?.valor_total != null ? Number(doc.valor_total) : null,
+      })
+      if (!v.ok) return { ok: false, msg: v.motivo }
+
+      const agora = new Date().toISOString()
+      patch.ganho_em = agora
+      patch.orc_forma_pagamento = String(payload.forma_pagamento).trim()
+      patch.entrada_valor = Number(payload.entrada_valor ?? 0)
+      patch.fechado_em = agora
+      patch.fechado_por = perfil.user_id
+      textoAtiv = `Venda GANHA — ${patch.orc_forma_pagamento}, entrada R$ ${Number(patch.entrada_valor).toFixed(2)}. Aguardando aprovação para produzir.`
+    }
 
     if (payload.para === 'PERDIDO') {
       const motivo = payload.motivo_perda

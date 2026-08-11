@@ -34,6 +34,13 @@ export interface MoverEtapaPayload {
   /** obrigatório quando para = PERDIDO */
   motivo_perda?: MotivoPerda | null
   motivo_perda_obs?: string | null
+  /**
+   * Obrigatórios quando para = VENDIDO (Rodrigo, 11/08/2026): "quando mover
+   * para a parte de Ganho vai pedir qual é a forma de pagamento, quanto que é
+   * o valor de entrada". A venda fica AMARELA até alguém com permissão aprovar.
+   */
+  forma_pagamento?: string | null
+  entrada_valor?: number | null
 }
 
 /** Cadastro de vendedora (cria auth user + perfil). Admin-only. */
