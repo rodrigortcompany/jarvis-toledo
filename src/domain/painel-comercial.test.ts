@@ -120,17 +120,61 @@ describe('negócios por situação (o empilhado Aberto/Perdido/Ganho)', () => {
   })
 })
 
-describe('ciclo de venda', () => {
-  it('conta da criação do negócio até a LIBERAÇÃO do pedido', () => {
+describe('duração do negócio — até a etapa GANHO', () => {
+  /**
+   * 🔴 Pedido do Kaique (11/08/2026): "duração do negócio, em dias + horas, das
+   * vendas ETAPA Ganho". É o "Duração do negócio" do Pipedrive.
+   *
+   * Antes media até a LIBERAÇÃO do pedido pelo financeiro. São coisas
+   * diferentes: a vendedora fecha (Ganho) e o financeiro libera dias depois. O
+   * tempo DELA acaba no Ganho — cobrar dela a espera do financeiro mediria o
+   * trabalho de outra pessoa. E como só 1 pedido está liberado contra vários
+   * negócios ganhos, a amostra antiga era quase sempre vazia.
+   */
+  it('mede da criação até o ganho, não até a liberação do pedido', () => {
     const negs: NegocioBI[] = [
-      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00' },
-      { id: 'n2', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-10T10:00:00-03:00' },
+      {
+        id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100,
+        criado_em: '2026-07-01T10:00:00-03:00',
+        ganho_em: '2026-07-11T10:00:00-03:00', // 10 dias
+      },
     ]
-    const peds = new Map<string, PedidoBI>([
-      ['n1', { id: 'p1', valor_total: 100, liberado_em: '2026-07-11T10:00:00-03:00', vendedor_id: 'v1' }],
-      ['n2', { id: 'p2', valor_total: 100, liberado_em: '2026-07-12T10:00:00-03:00', vendedor_id: 'v1' }],
-    ])
-    const c = cicloDeVenda(negs, peds, INI, FIM)
+    const c = cicloDeVenda(negs, INI, FIM)
+    expect(c.mediaDias).toBe(10)
+    expect(c.amostra).toBe(1)
+  })
+
+  /** Negócio ganho conta mesmo SEM pedido — o Ganho é o marco, não o documento. */
+  it('negócio ganho sem pedido entra na conta', () => {
+    const negs: NegocioBI[] = [
+      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00', ganho_em: '2026-07-03T10:00:00-03:00' },
+    ]
+    expect(cicloDeVenda(negs, INI, FIM).amostra).toBe(1)
+  })
+
+  it('negócio ainda aberto não tem duração', () => {
+    const negs: NegocioBI[] = [
+      { id: 'n1', etapa: 'LEAD', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00' },
+    ]
+    expect(cicloDeVenda(negs, INI, FIM).amostra).toBe(0)
+  })
+
+  /** Fração de dia sobrevive — é dela que sai o "7 dias, 8 horas" da tela. */
+  it('guarda a fração de dia, para a tela poder mostrar as horas', () => {
+    const negs: NegocioBI[] = [
+      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T00:00:00-03:00', ganho_em: '2026-07-08T08:00:00-03:00' },
+    ]
+    expect(cicloDeVenda(negs, INI, FIM).mediaDias).toBe(7.33)
+  })
+})
+
+describe('duração do negócio — mediana e amostra', () => {
+  it('média de dois negócios ganhos', () => {
+    const negs: NegocioBI[] = [
+      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00', ganho_em: '2026-07-11T10:00:00-03:00' },
+      { id: 'n2', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-10T10:00:00-03:00', ganho_em: '2026-07-12T10:00:00-03:00' },
+    ]
+    const c = cicloDeVenda(negs, INI, FIM)
     expect(c.mediaDias).toBe(6) // (10 + 2) / 2
     expect(c.amostra).toBe(2)
   })
@@ -139,42 +183,23 @@ describe('ciclo de venda', () => {
     const negs: NegocioBI[] = [1, 2, 3, 180].map((d, i) => ({
       id: `n${i}`, etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100,
       criado_em: new Date(new Date('2026-07-20T10:00:00-03:00').getTime() - d * 86_400_000).toISOString(),
+      ganho_em: '2026-07-20T10:00:00-03:00',
     }))
-    const peds = new Map(negs.map((x) => [x.id, { id: 'p', valor_total: 100, liberado_em: '2026-07-20T10:00:00-03:00', vendedor_id: 'v1' }]))
-    const c = cicloDeVenda(negs, peds, INI, FIM)
+    const c = cicloDeVenda(negs, INI, FIM)
     expect(c.mediaDias).toBeGreaterThan(40)
     expect(c.medianaDias).toBeLessThan(5)
   })
 
   it('sem venda no período não inventa número', () => {
-    expect(cicloDeVenda([], new Map(), INI, FIM)).toEqual({ mediaDias: 0, medianaDias: 0, amostra: 0 })
+    expect(cicloDeVenda([], INI, FIM)).toEqual({ mediaDias: 0, medianaDias: 0, amostra: 0 })
   })
 
-  /**
-   * 🔴 A MESMA COMPETÊNCIA DO FATURAMENTO.
-   *
-   * `faturamentoDoPeriodo` e `desempenhoPorVendedora` usam `noPeriodo`
-   * (`vendido_em ?? liberado_em ?? criado_em`) desde a Task 1. Se o ciclo
-   * atribuísse o mês por `liberado_em` cru, um pedido vendido em 28/ago e
-   * liberado em 02/set apareceria no faturamento de AGOSTO e no ciclo de
-   * SETEMBRO — dois recortes, nenhum dos dois parecendo errado.
-   *
-   * Os dias decorridos continuam medidos até `liberado_em`: aquilo é o evento
-   * real da entrega da venda, não a competência contábil. Uma coisa é em que
-   * mês a venda cai; outra é quanto tempo ela levou.
-   */
-  it('atribui o mês pela competência, não pela liberação crua', () => {
+  /** Ganho fora do período não entra — o recorte é a data do GANHO. */
+  it('ganho em outro mês fica de fora', () => {
     const negs: NegocioBI[] = [
-      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00' },
+      { id: 'n1', etapa: 'VENDIDO', vendedor_id: 'v1', valor_estimado: 100, criado_em: '2026-07-01T10:00:00-03:00', ganho_em: '2026-08-20T10:00:00-03:00' },
     ]
-    // Vendido DENTRO do período; liberado depois que ele fechou.
-    const peds = new Map<string, PedidoBI>([
-      ['n1', { id: 'p1', valor_total: 100, vendido_em: '2026-07-20T10:00:00-03:00', liberado_em: '2026-08-02T10:00:00-03:00', vendedor_id: 'v1' }],
-    ])
-    const c = cicloDeVenda(negs, peds, INI, FIM)
-    expect(c.amostra).toBe(1)
-    // 01/07 → 02/08 = 32 dias corridos, medidos até a LIBERAÇÃO.
-    expect(c.mediaDias).toBe(32)
+    expect(cicloDeVenda(negs, INI, FIM).amostra).toBe(0)
   })
 })
 

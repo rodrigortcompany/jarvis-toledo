@@ -155,30 +155,34 @@ export function negociosPorSituacao(
 // ─── Ciclo de venda ─────────────────────────────────────────────────────────
 
 export interface CicloVenda {
-  /** Média de dias entre criar o negócio e o pedido ser liberado. */
+  /** Média de dias entre criar o negócio e ele ser marcado como GANHO. */
   mediaDias: number
   /** Mediana — resiste ao negócio que ficou seis meses parado e distorce a média. */
   medianaDias: number
   amostra: number
 }
 
-export function cicloDeVenda(
-  negocios: NegocioBI[],
-  pedidoPorNegocio: Map<string, PedidoBI>,
-  iniMs: number,
-  fimMs: number,
-): CicloVenda {
+/**
+ * DURAÇÃO DO NEGÓCIO — da criação até a etapa Ganho.
+ *
+ * 🔴 Pedido do Kaique (11/08/2026), no formato do "Duração do negócio" do
+ * Pipedrive. Antes media até a LIBERAÇÃO do pedido pelo financeiro, e são
+ * coisas diferentes: a vendedora fecha (Ganho) e o financeiro libera dias
+ * depois. O tempo DELA acaba no Ganho — cobrar dela a espera do financeiro
+ * mediria o trabalho de outra pessoa.
+ *
+ * De quebra resolve a amostra: há 1 pedido liberado contra vários negócios
+ * ganhos, então a versão antiga vivia dizendo "ainda sem histórico".
+ *
+ * A fração de dia sobrevive de propósito — é dela que a tela tira as horas
+ * ("7 dias, 8 horas").
+ */
+export function cicloDeVenda(negocios: NegocioBI[], iniMs: number, fimMs: number): CicloVenda {
   const dias: number[] = []
   for (const neg of negocios) {
-    const ped = pedidoPorNegocio.get(neg.id)
-    // 🔴 A MESMA COMPETÊNCIA DO FATURAMENTO (`noPeriodo`), não `liberado_em`
-    // cru. Um pedido vendido em 28/ago e liberado em 02/set apareceria no
-    // faturamento de AGOSTO e no ciclo de SETEMBRO — dois recortes na mesma
-    // tela, nenhum dos dois parecendo errado. `liberado_em != null` continua
-    // sendo o gate de "é venda"; quem decide o MÊS é a competência.
-    if (!ped?.liberado_em || !noPeriodo(ped, iniMs, fimMs)) continue
+    if (!noIntervalo(neg.ganho_em, iniMs, fimMs)) continue
     const ini = new Date(neg.criado_em).getTime()
-    const fim = new Date(ped.liberado_em).getTime()
+    const fim = new Date(String(neg.ganho_em)).getTime()
     if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim < ini) continue
     dias.push((fim - ini) / 86_400_000)
   }

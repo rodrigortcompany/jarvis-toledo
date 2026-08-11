@@ -125,15 +125,36 @@ export function BlocoPerdas({ linhas }: { linhas: MotivoPerdaBI[] }) {
   )
 }
 
-/** Atividades por tipo — empilhado, como o print com o tooltip por tipo. */
+/**
+ * Atividades CONCLUÍDAS e PLANEJADAS — duas barras lado a lado, como o print
+ * "Atividades concluídas e planejadas", com a quebra por tipo em cada uma.
+ *
+ * São duas barras e não uma empilhada de propósito: concluída e planejada não
+ * se somam num total que signifique algo — uma é trabalho feito, a outra é
+ * fila. Empilhar sugeriria "total de atividades", que ninguém pede.
+ */
 export function BlocoAtividades({ dados }: { dados: AtividadesBI }) {
-  const series: Ponto[] = dados.porTipo.map((l, i) => ({ rotulo: l.tipo, valor: l.concluidas, tom: tomPorIndice(i) }))
+  const feitas: Ponto[] = dados.porTipo.map((l, i) => ({ rotulo: l.tipo, valor: l.concluidas, tom: tomPorIndice(i) }))
+  const aFazer: Ponto[] = dados.porTipo.map((l, i) => ({ rotulo: l.tipo, valor: l.planejadas, tom: tomPorIndice(i) }))
   return (
     <Bloco
-      titulo="Atividades concluídas"
-      nota={`${dados.verificaveis} verificada(s) pela central de ligações · ${dados.concluidas} marcada(s) à mão · ${dados.planejadas} ainda planejada(s)`}
+      titulo="Atividades concluídas e planejadas"
+      nota={`${dados.verificaveis} verificada(s) pela central de ligações · ${dados.concluidas} marcada(s) à mão`}
     >
-      <BarrasEmpilhadas series={series} total={String(dados.concluidas)} />
+      {dados.porTipo.length === 0 ? (
+        <Vazio msg="Ainda sem histórico no período." />
+      ) : (
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <p className="mb-2 text-center text-[11px] font-bold uppercase tracking-wide text-gray-500">Concluídas</p>
+            <BarrasEmpilhadas series={feitas} total={String(dados.concluidas)} altura={140} />
+          </div>
+          <div>
+            <p className="mb-2 text-center text-[11px] font-bold uppercase tracking-wide text-gray-500">Planejadas</p>
+            <BarrasEmpilhadas series={aFazer} total={String(dados.planejadas)} altura={140} />
+          </div>
+        </div>
+      )}
     </Bloco>
   )
 }

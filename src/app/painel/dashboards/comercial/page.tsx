@@ -1,11 +1,22 @@
-// Dashboard da área COMERCIAL — só leitura/exibição (Server Component).
-// Números vêm de dashboardComercial(range); a página não consulta o banco direto.
-// Acesso: vendedor, pcp, financeiro (admin sempre passa) via guardArea.
+// PAINEL COMERCIAL — tela ÚNICA da área (fusão de 11/08/2026).
+//
+// Até ontem eram duas: esta (foto do funil, com pills de período e filtro de
+// vendedora) e `/painel/comercial/painel` (os 11 indicadores que o Kaique
+// pediu). Duas telas com "funil", "conversão" e "avanço" cada uma com a sua
+// conta é como o Kaique via dois números para a mesma pergunta. O Rodrigo
+// mandou unificar; esta sobreviveu porque é a que já está no menu, no histórico
+// deles e na família dos outros painéis. A outra virou redirecionamento.
+//
+// ⚠️ NENHUMA CONTA DE DINHEIRO AQUI. Todo número vem de `src/domain/*`.
+//
+// CARTEIRA: a vendedora vê o funil DELA. Os blocos que COMPARAM pessoas
+// (desempenho, atividades por usuário) só existem para gestão — expor ranking
+// entre as quatro é decisão que, uma vez tomada, não se desfaz bem.
 
 import Link from 'next/link'
 import { db, fmtNum } from '@/lib/data'
-import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
-import { BarrasH, FunilAvanco } from '@/components/graficos'
+import { Badge, Card, Kpi, PageHeader } from '@/components/ui'
+import { FunilAvanco, KpiDelta } from '@/components/graficos'
 import { guardArea } from '@/app/painel/dashboards/shared'
 import { avancoFunilComercial, dashboardComercial } from '@/app/painel/dashboards/metricas'
 import { FiltroPeriodoPills } from '@/components/filtro-periodo'
@@ -13,8 +24,38 @@ import { FiltroVendedora, type VendedoraOpcao } from '@/app/painel/dashboards/fi
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
 import { escopoCarteira } from '@/domain/carteira'
+import { carregarPainelComercial } from '@/app/painel/comercial/painel/dados'
+import {
+  BlocoAtividades,
+  BlocoAtividadesPorFunil,
+  BlocoDesempenho,
+  BlocoFunil,
+  BlocoPerdas,
+  BlocoProgressao,
+  BlocoSituacao,
+  BlocoStatusPorUsuario,
+} from '@/app/painel/comercial/painel/blocos'
+import { duracaoLegivel, periodoAnterior, periodoDoIntervalo, variacao } from '@/domain/periodo'
+import {
+  atividadesDoPeriodo,
+  atividadesPorUsuarioEFunil,
+  cicloDeVenda,
+  desempenhoPorVendedora,
+  faturamentoDoPeriodo,
+  negociosPorSituacao,
+  negociosQueAvancaram,
+  perdasPorMotivo,
+  progressaoDeNegocios,
+  recortarPorVendedora,
+  saudeDoFunil,
+  taxaConversao,
+  valorPorAtividadeGlobal,
+} from '@/domain/painel-comercial'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
+const reais2 = (v: number) => `R$ ${fmtNum(v)}`
+/** Sinal explícito no delta — "+R$ 1.807" e "−R$ 300" leem na hora. */
+const comSinal = (n: number, txt: string) => `${n >= 0 ? '+' : '−'}${txt}`
 
 /**
  * Quem aparece no filtro: as vendedoras ativas MAIS qualquer pessoa que já tenha
@@ -50,19 +91,58 @@ export default async function DashboardComercialPage({
   const vendedorId = forcado ?? (sp.vendedora?.trim() || null)
   const podeFiltrar = forcado == null
 
-  const [dash, avanco, vendedoras] = await Promise.all([
+  const [dash, avanco, vendedoras, bruto] = await Promise.all([
     dashboardComercial(range, vendedorId),
     avancoFunilComercial(range, vendedorId),
     podeFiltrar ? vendedorasDoFiltro() : Promise.resolve([] as VendedoraOpcao[]),
+    carregarPainelComercial(),
   ])
   const nomeFiltrada = vendedorId ? (vendedoras.find((v) => v.user_id === vendedorId)?.nome ?? null) : null
 
-  const totalFunil = dash.funil.reduce((s, e) => s + e.n, 0)
+  // ─── Indicadores do período ──────────────────────────────────────────────
+  // O recorte de carteira acontece UMA VEZ, nas listas. Filtrar dentro de cada
+  // indicador seriam 12 lugares para errar, e o dia em que alguém esquecesse um,
+  // a vendedora veria o número da empresa achando que era o dela.
+  const d = recortarPorVendedora(bruto, vendedorId)
+  const periodo = periodoDoIntervalo(range)
+  const antes = periodoAnterior(periodo)
+
+  const etapasAbertas = bruto.etapas.filter((e) => e.ativo && !e.sistema).map((e) => e.chave)
+  const rotuloEtapa = new Map(bruto.etapas.map((e) => [e.chave, e.rotulo]))
+  const ordemEtapas = [...bruto.etapas].sort((a, b) => a.ordem - b.ordem).map((e) => e.chave)
+
+  const fat = faturamentoDoPeriodo(d.pedidos, periodo.iniMs, periodo.fimMs)
+  const ativ = atividadesDoPeriodo(d.atividades, d.ligacoes, periodo.iniMs, periodo.fimMs)
+  const porAtividade = valorPorAtividadeGlobal(fat.total, ativ.totalRealizado)
+  const ciclo = cicloDeVenda(d.negocios, periodo.iniMs, periodo.fimMs)
+  // 🔴 Conversão pela DATA do ganho (decisão do Rodrigo, 11/08/2026). A conta
+  // antiga exigia que o negócio estivesse na etapa Ganho AGORA — negócio ganho e
+  // depois movido sumia do histórico. Data é fato; etapa atual é estado que muda.
+  const conversao = taxaConversao(d.negocios, periodo.iniMs, periodo.fimMs)
+  const funil = saudeDoFunil(d.negocios, etapasAbertas)
+  const situacao = negociosPorSituacao(d.negocios, etapasAbertas, periodo.iniMs, periodo.fimMs)
+
+  // Mesmo cálculo no período anterior — é o "vs." dos KPIs.
+  const fatAntes = faturamentoDoPeriodo(d.pedidos, antes.iniMs, antes.fimMs)
+  const ativAntes = atividadesDoPeriodo(d.atividades, d.ligacoes, antes.iniMs, antes.fimMs)
+  const porAtividadeAntes = valorPorAtividadeGlobal(fatAntes.total, ativAntes.totalRealizado)
+  const cicloAntes = cicloDeVenda(d.negocios, antes.iniMs, antes.fimMs)
+
+  const vFat = variacao(fat.total, fatAntes.total)
+  const vTicket = variacao(fat.ticketMedio, fatAntes.ticketMedio)
+  const vCiclo = variacao(ciclo.mediaDias, cicloAntes.mediaDias)
+  const vAtiv = variacao(porAtividade ?? 0, porAtividadeAntes ?? 0)
+
+  const desempenho = desempenhoPorVendedora(d.negocios, d.pedidos, d.atividades, periodo.iniMs, periodo.fimMs)
+  const perdas = perdasPorMotivo(d.negocios, periodo.iniMs, periodo.fimMs)
+  const progressao = progressaoDeNegocios(d.eventos, periodo.iniMs, periodo.fimMs)
+  const avancaram = negociosQueAvancaram(d.eventos, ordemEtapas, periodo.iniMs, periodo.fimMs)
+  const porFunil = atividadesPorUsuarioEFunil(d.atividades, d.negocios, periodo.iniMs, periodo.fimMs)
 
   return (
     <div>
       <PageHeader
-        titulo="Comercial"
+        titulo="Painel Comercial"
         sub={
           forcado
             ? 'Seu funil — leads, negociações e fechamento do período'
@@ -71,23 +151,12 @@ export default async function DashboardComercialPage({
               : 'Visão do funil de vendas — leads, negociações e fechamento do período'
         }
         acoes={
-          // Esta tela é a FOTO do funil de agora. Faturamento por competência,
-          // ciclo de venda, motivo de perda e atividades por pessoa vivem no
-          // relatório do período — o link evita procurar aqui o que não está.
-          <div className="flex items-center gap-2">
-            <Link
-              href="/painel/comercial/painel"
-              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-            >
-              Relatórios do período
-            </Link>
-            <Link
-              href="/painel/crm"
-              className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-            >
-              Ver funil
-            </Link>
-          </div>
+          <Link
+            href="/painel/crm"
+            className="inline-block rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+          >
+            Ver funil
+          </Link>
         }
       />
 
@@ -100,14 +169,64 @@ export default async function DashboardComercialPage({
         <p className="mt-3 text-xs text-gray-400">
           Período: {dash.periodoRotulo}
           {podeFiltrar ? ` · ${nomeFiltrada ? `Vendedora: ${nomeFiltrada}` : 'Todas as vendedoras'}` : ' · Sua carteira'}
+          {' · comparado com '}
+          {antes.de} a {antes.ate}
         </p>
       </Card>
 
-      {/* KPIs da área */}
+      {/* KPIs da foto do funil (leads abertos, valor, vendidos, conversão) */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {dash.kpis.map((k, i) => (
           <Kpi key={i} titulo={k.titulo} valor={k.valor} sub={k.sub} v={k.tom} />
         ))}
+      </div>
+
+      {/* KPIs do PERÍODO, com a variação contra o período anterior — formato dos
+          prints do Pipedrive que o Kaique mandou em 10/08/2026. */}
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="p-4">
+          <KpiDelta
+            titulo="Faturamento do período"
+            valor={reais2(fat.total)}
+            sub={`${fat.pedidos} pedido(s) liberado(s)`}
+            delta={comSinal(vFat.delta, reais2(Math.abs(vFat.delta)))}
+            pct={vFat.pct}
+            sentido={vFat.sentido}
+          />
+        </Card>
+        <Card className="p-4">
+          <KpiDelta
+            titulo="Ticket médio"
+            valor={fat.pedidos > 0 ? reais2(fat.ticketMedio) : '—'}
+            sub={fat.pedidos > 0 ? 'por pedido liberado' : 'ainda sem histórico'}
+            delta={fat.pedidos > 0 ? comSinal(vTicket.delta, reais2(Math.abs(vTicket.delta))) : null}
+            pct={vTicket.pct}
+            sentido={vTicket.sentido}
+          />
+        </Card>
+        <Card className="p-4">
+          {/* 🔴 Ciclo que AUMENTA é piora — `melhorQuando="desce"` faz a cor
+              dizer isso. Sem ele o painel pintaria de verde a demora. */}
+          <KpiDelta
+            titulo="Duração do negócio"
+            valor={ciclo.amostra > 0 ? duracaoLegivel(ciclo.medianaDias) : '—'}
+            sub={ciclo.amostra > 0 ? `mediana · média ${duracaoLegivel(ciclo.mediaDias)} · ${ciclo.amostra} venda(s)` : 'ainda sem histórico'}
+            delta={ciclo.amostra > 0 ? comSinal(vCiclo.delta, duracaoLegivel(Math.abs(vCiclo.delta))) : null}
+            pct={vCiclo.pct}
+            sentido={vCiclo.sentido}
+            melhorQuando="desce"
+          />
+        </Card>
+        <Card className="p-4">
+          <KpiDelta
+            titulo="R$ por atividade"
+            valor={porAtividade != null ? reais2(porAtividade) : '—'}
+            sub={porAtividade != null ? `${ativ.totalRealizado} atividade(s) realizadas` : 'sem atividade no período'}
+            delta={porAtividade != null && porAtividadeAntes != null ? comSinal(vAtiv.delta, reais2(Math.abs(vAtiv.delta))) : null}
+            pct={vAtiv.pct}
+            sentido={vAtiv.sentido}
+          />
+        </Card>
       </div>
 
       {/* RELATÓRIO DE AVANÇO — a safra que entrou no período.
@@ -131,44 +250,8 @@ export default async function DashboardComercialPage({
         </p>
       </Card>
 
-      {/* Gráfico: funil por etapa (foto de agora) */}
-      <Card className="mt-6 p-5">
-        <h2 className="mb-4 text-xs font-bold uppercase tracking-wide text-gray-500">Funil por etapa (negócios)</h2>
-        <BarrasH dados={dash.graficoFunil} formato={(n) => fmtNum(n, 0)} />
-      </Card>
-
       {/* Detalhe: funil + fechamento do período */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        {/* Funil por etapa (tabela) */}
-        <Card className="lg:col-span-2 p-5">
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="font-bold text-grafite">Funil por etapa</h2>
-            <span className="text-xs text-gray-400 tnum">{fmtNum(totalFunil, 0)} negócios</span>
-          </div>
-          {totalFunil === 0 ? (
-            <Vazio msg="Nenhum negócio no funil ainda." />
-          ) : (
-            <Tabela>
-              <thead>
-                <tr>
-                  <Th>Etapa</Th>
-                  <Th className="text-right">Nº</Th>
-                  <Th className="text-right">Valor</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {dash.funil.map((e) => (
-                  <tr key={e.etapa}>
-                    <Td className="font-medium text-grafite">{e.etapa}</Td>
-                    <Td className="text-right tnum">{fmtNum(e.n, 0)}</Td>
-                    <Td className="text-right tnum text-gray-600">{reais(e.valor)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Tabela>
-          )}
-        </Card>
-
         {/* Fechamento do período + tarefas */}
         <div className="grid gap-4 content-start">
           <Card className="p-5">
@@ -177,7 +260,7 @@ export default async function DashboardComercialPage({
 
             <div className="mt-4 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-verde-escuro tnum">
-                {fmtNum(dash.conversao, 0)}%
+                {fmtNum(conversao, 0)}%
               </span>
               <span className="text-sm text-gray-500">de conversão</span>
             </div>
@@ -185,11 +268,11 @@ export default async function DashboardComercialPage({
             <div className="mt-4 grid grid-cols-2 gap-3">
               <div className="rounded-lg bg-verde-claro px-3 py-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Vendidos</p>
-                <p className="text-xl font-extrabold text-verde-escuro tnum">{fmtNum(dash.vendidos, 0)}</p>
+                <p className="text-xl font-extrabold text-verde-escuro tnum">{fmtNum(situacao.ganhos, 0)}</p>
               </div>
               <div className="rounded-lg bg-gray-100 px-3 py-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Perdidos</p>
-                <p className="text-xl font-extrabold text-grafite tnum">{fmtNum(dash.perdidos, 0)}</p>
+                <p className="text-xl font-extrabold text-grafite tnum">{fmtNum(situacao.perdidos, 0)}</p>
               </div>
             </div>
 

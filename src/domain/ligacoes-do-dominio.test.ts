@@ -120,7 +120,9 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
 })
 
 describe('o Painel Comercial não faz conta na tela', () => {
-  const pagina = fonte('app/painel/comercial/painel/page.tsx')
+  // Fusão de 11/08/2026: a página passou a ser a de `dashboards/comercial`.
+  // `comercial/painel` virou redirecionamento e não tem mais indicador nenhum.
+  const pagina = fonte('app/painel/dashboards/comercial/page.tsx')
   const blocos = fonte('app/painel/comercial/painel/blocos.tsx')
 
   /**
@@ -131,7 +133,7 @@ describe('o Painel Comercial não faz conta na tela', () => {
     for (const f of [
       'faturamentoDoPeriodo(', 'cicloDeVenda(', 'saudeDoFunil(', 'desempenhoPorVendedora(',
       'perdasPorMotivo(', 'atividadesDoPeriodo(', 'progressaoDeNegocios(', 'negociosQueAvancaram(',
-      'atividadesPorUsuarioEFunil(', 'valorPorAtividadeGlobal(', 'periodoDoFiltro(',
+      'atividadesPorUsuarioEFunil(', 'valorPorAtividadeGlobal(', 'periodoDoIntervalo(',
     ]) {
       expect(pagina).toContain(f)
     }
@@ -169,7 +171,7 @@ describe('o Painel Comercial não faz conta na tela', () => {
    */
   it('a rota está no menu, e com nome que não colide com o painel antigo', () => {
     const nav = fonte('app/painel/nav.ts')
-    expect(nav).toContain("href: '/painel/comercial/painel'")
+    expect(nav).toContain("href: '/painel/dashboards/comercial'")
 
     // Dois itens com o mesmo label mandariam o usuário para a tela errada — foi
     // exatamente o que aconteceu.

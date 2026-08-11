@@ -30,6 +30,15 @@ function somaDias(iso: string, dias: number): string {
 /**
  * Lê o par `?de=&ate=`. Qualquer coisa fora de YYYY-MM-DD cai no padrão de 30
  * dias — relatório é leitura, e URL torta não pode virar erro na tela.
+ *
+ * ⚠️ SEM CONSUMIDOR DE PRODUÇÃO desde 11/08/2026: a fusão dos painéis
+ * comerciais deixou as pills (`intervaloPeriodo` + `periodoDoIntervalo`) como
+ * recorte único da tela. Ela continua aqui porque é o construtor natural de
+ * `Periodo` a partir de duas datas, e os testes de `periodoAnterior` a usam
+ * como tal. Se um dia alguém for ligar um filtro `?de=&ate=` de novo, o lugar
+ * é este — e vale lembrar por que ele saiu: dois jeitos de dizer "de quando até
+ * quando" é como dois blocos da mesma tela olham recortes diferentes sem
+ * ninguém perceber.
  */
 export function periodoDoFiltro(de: string | undefined, ate: string | undefined, hojeISO: string): Periodo {
   const hoje = ehData(String(hojeISO)) ? hojeISO : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
