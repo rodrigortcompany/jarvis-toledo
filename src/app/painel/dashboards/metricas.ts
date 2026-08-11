@@ -41,15 +41,20 @@ const ROTULO_ETAPA: Record<string, string> = Object.fromEntries(ETAPAS.map((e) =
 const TOM_ETAPA: Record<string, PontoGrafico['tom']> = Object.fromEntries(ETAPAS.map((e) => [e.rotulo, e.v]))
 
 /**
- * @param vendedorId Recorta o painel na carteira de UMA vendedora. `null` = time
- *   inteiro (só a gestão escolhe isso — ver dashboards/comercial/page.tsx).
+ * @param vendedorIds Recorta o painel na carteira de UM OU MAIS vendedoras
+ *   (seleção múltipla — Rodrigo, 11/08/2026). Lista vazia ou `null` = time
+ *   inteiro, que é o padrão (só a gestão escolhe recortar — ver
+ *   dashboards/comercial/page.tsx). Um único id dá o mesmo resultado de antes.
  */
-export async function dashboardComercial(range?: Intervalo, vendedorId?: string | null): Promise<DashComercial> {
+export async function dashboardComercial(range?: Intervalo, vendedorIds?: string[] | null): Promise<DashComercial> {
   const r = range ?? periodoPadrao()
   const hoje = hojeSP()
+  // Filtra ids vazios/duplicados de saída — `.in()` com lista vazia devolveria
+  // ZERO linhas (não "todas"), então o vazio precisa cair no ramo sem filtro.
+  const ids = [...new Set((vendedorIds ?? []).filter(Boolean))]
 
   let qNeg = db().from('toledo_negocios').select('id, etapa, valor_estimado, ganho_em, perdido_em').limit(3000)
-  if (vendedorId) qNeg = qNeg.eq('vendedor_id', vendedorId)
+  if (ids.length > 0) qNeg = qNeg.in('vendedor_id', ids)
 
   const [{ data: negs }, { data: tars }] = await Promise.all([
     qNeg,
@@ -84,7 +89,10 @@ export async function dashboardComercial(range?: Intervalo, vendedorId?: string 
 
   let atrasadas = 0
   let hojeT = 0
-  const idsDaCarteira = vendedorId ? new Set(negocios.map((n) => n.id as string)) : null
+  // Tarefa não tem vendedor_id próprio — o recorte dela vem de já estar (ou
+  // não) na `negocios` filtrada acima, então segue o `ids` automaticamente,
+  // com 1 vendedora ou com várias.
+  const idsDaCarteira = ids.length > 0 ? new Set(negocios.map((n) => n.id as string)) : null
   for (const t of tars ?? []) {
     if (idsDaCarteira && !idsDaCarteira.has(t.negocio_id as string)) continue
     const s = statusTarefa(t.data_tarefa, hoje)
@@ -256,11 +264,14 @@ export async function dashboardEstoque(): Promise<DashEstoque> {
  * O histórico vem de `toledo_eventos_status` — sem ele, quem PERDEU não teria
  * como dizer em que etapa a venda morreu (a etapa atual só diz "PERDIDO").
  */
-export async function avancoFunilComercial(range?: Intervalo, vendedorId?: string | null): Promise<AvancoFunil> {
+export async function avancoFunilComercial(range?: Intervalo, vendedorIds?: string[] | null): Promise<AvancoFunil> {
   const r = range ?? periodoPadrao()
   // `criado_em` é timestamp; o fim do intervalo é um dia, então compara com o
   // dia seguinte pra não perder quem entrou no último dia depois das 00:00.
   const fimExclusivo = `${r.fim}T23:59:59.999-03:00`
+  // Mesma regra de dashboardComercial: vazio precisa cair no ramo sem filtro,
+  // porque `.in()` com lista vazia devolveria ZERO linhas, não "todas".
+  const ids = [...new Set((vendedorIds ?? []).filter(Boolean))]
 
   let q = db()
     .from('toledo_negocios')
@@ -268,7 +279,7 @@ export async function avancoFunilComercial(range?: Intervalo, vendedorId?: strin
     .gte('criado_em', `${r.inicio}T00:00:00-03:00`)
     .lte('criado_em', fimExclusivo)
     .limit(5000)
-  if (vendedorId) q = q.eq('vendedor_id', vendedorId)
+  if (ids.length > 0) q = q.in('vendedor_id', ids)
 
   const { data: negs } = await q
 
