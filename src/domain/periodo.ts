@@ -92,6 +92,29 @@ export function periodoAnterior(p: Periodo): Periodo {
   return { iniMs, fimMs, de, ate, rotulo: `${de} a ${ate}` }
 }
 
+/**
+ * Ponte entre o `Intervalo` das pills de período (`intervaloPeriodo` em
+ * `@/domain/dashboard`, `fim` exclusivo em string) e o `Periodo` que os
+ * indicadores novos consomem (`fimMs` exclusivo em ms + `ate` como último
+ * dia INCLUÍDO). As duas convenções já tratam o fim como exclusivo — a
+ * conversão é só de formato (string → ms, exclusivo → último dia incluído),
+ * não de semântica. Sem essa ponte, o "vs. período anterior" dos KPIs não
+ * funciona com as pills da tela que sobrevive.
+ */
+export function periodoDoIntervalo(i: { inicio: string; fim: string; rotulo: string }): Periodo {
+  const iniMs = Date.parse(`${i.inicio}T00:00:00-03:00`)
+  const fimMs = Date.parse(`${i.fim}T00:00:00-03:00`)
+  return {
+    iniMs,
+    fimMs,
+    rotulo: i.rotulo,
+    de: i.inicio,
+    // `ate` é o último dia INCLUÍDO — um ms antes do fim exclusivo, mesma
+    // conta que `periodoAnterior` já faz logo abaixo.
+    ate: fmtDataFabrica(fimMs - 1),
+  }
+}
+
 /** Variação de um KPI contra o período anterior (Pipedrive Insights: "▲ +R$
  * 1.807 (13.22%)"). */
 export interface Variacao {

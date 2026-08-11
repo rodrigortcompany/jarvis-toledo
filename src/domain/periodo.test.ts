@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { periodoDoFiltro, diaDaFabrica, periodoAnterior, variacao, duracaoLegivel } from '@/domain/periodo'
+import { periodoDoFiltro, diaDaFabrica, periodoAnterior, periodoDoIntervalo, variacao, duracaoLegivel } from '@/domain/periodo'
 
 describe('recorte de período da URL', () => {
   const HOJE = '2026-08-10'
@@ -79,6 +79,39 @@ describe('período anterior — mesma duração, imediatamente antes', () => {
     const p = periodoDoFiltro('2026-08-01', '2026-08-31', HOJE)
     const ant = periodoAnterior(p)
     expect(ant.rotulo).toBe('2026-07-01 a 2026-07-31')
+  })
+})
+
+describe('ponte: Intervalo das pills (fim exclusivo) vira Periodo dos indicadores', () => {
+  it('mês cheio de agosto: fim exclusivo 01/09 vira ate 31/08', () => {
+    const p = periodoDoIntervalo({ inicio: '2026-08-01', fim: '2026-09-01', rotulo: 'Mês atual (agosto/2026)' })
+    expect(p.de).toBe('2026-08-01')
+    expect(p.ate).toBe('2026-08-31')
+    expect(p.fimMs - p.iniMs).toBe(31 * 86_400_000)
+  })
+
+  /** Mês curto é onde um "menos um dia" mal feito em cima da string apareceria. */
+  it('fevereiro: fim exclusivo 01/03 vira ate 28/02', () => {
+    const p = periodoDoIntervalo({ inicio: '2026-02-01', fim: '2026-03-01', rotulo: 'fevereiro/2026' })
+    expect(p.ate).toBe('2026-02-28')
+  })
+
+  it('um dia só: fim exclusivo 11/08 vira ate 10/08, duração de 1 dia', () => {
+    const p = periodoDoIntervalo({ inicio: '2026-08-10', fim: '2026-08-11', rotulo: '10/08' })
+    expect(p.ate).toBe('2026-08-10')
+    expect(p.fimMs - p.iniMs).toBe(86_400_000)
+  })
+
+  /**
+   * A razão de a ponte existir: se `ate` errar por um dia, o "vs. mês
+   * passado" dos KPIs mente. `periodoAnterior` do agosto convertido tem que
+   * dar julho inteiro, byte a byte.
+   */
+  it('casa com periodoAnterior: agosto convertido → anterior é julho inteiro', () => {
+    const p = periodoDoIntervalo({ inicio: '2026-08-01', fim: '2026-09-01', rotulo: 'Mês atual (agosto/2026)' })
+    const ant = periodoAnterior(p)
+    expect(ant.de).toBe('2026-07-01')
+    expect(ant.ate).toBe('2026-07-31')
   })
 })
 
