@@ -11,6 +11,7 @@ import {
   estiloSelo,
   filtrarPorLiberacao,
   normalizarTelefone,
+  etapaAoOrcar,
   podeMoverEtapa,
   rotuloEtapa,
   rotuloMotivo,
@@ -46,6 +47,35 @@ describe('funil — transições', () => {
 
   it('venda que já virou pedido não volta o funil', () => {
     expect(podeMoverEtapa('VENDIDO', 'NEGOCIACAO', true).ok).toBe(false)
+  })
+
+  /**
+   * 🔴 ORÇAMENTO NÃO É PEDIDO — E A TRAVA CONFUNDIA OS DOIS.
+   *
+   * Bug relatado pelo Rodrigo em 11/08/2026: "a gente não consegue mudar ele da
+   * etapa novo lead, e ele tá constando que é um novo pedido".
+   *
+   * Orçamento e pedido são a MESMA tabela: orçamento é o registro sem
+   * `liberado_em`. Anexar um produto com medida já cria o documento e grava
+   * `negocio.pedido_id` — e a trava lia só a EXISTÊNCIA do documento. Resultado:
+   * a vendedora anexava produto e o negócio congelava em "Novo lead", com a
+   * mensagem "Venda já virou pedido" numa venda que nem foi ganha.
+   *
+   * No banco, cinco negócios ficaram presos assim — um deles de R$ 5,76 milhões.
+   *
+   * Quem trava o funil é a LIBERAÇÃO do financeiro, não a existência do papel.
+   */
+  it('orçamento (documento não liberado) NÃO trava o funil', () => {
+    expect(podeMoverEtapa('LEAD', 'ORCAMENTO', false).ok).toBe(true)
+    expect(podeMoverEtapa('ORCAMENTO', 'NEGOCIACAO', false).ok).toBe(true)
+    // Recuar também: enquanto é orçamento, a venda ainda está sendo trabalhada.
+    expect(podeMoverEtapa('NEGOCIACAO', 'BRIEFING', false).ok).toBe(true)
+  })
+
+  it('pedido LIBERADO trava — aí a venda já foi para a produção', () => {
+    const r = podeMoverEtapa('VENDIDO', 'NEGOCIACAO', true)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.motivo).toContain('liberado')
   })
 
   it('avanço/recuo livre entre etapas ativas', () => {
@@ -325,5 +355,41 @@ describe('sinal de follow-up no card (Rodrigo, 07/08/2026 — print do Pipedrive
     expect(SINAL_ROTULO.HOJE).toBe('Ver atividade agendada para hoje')
     expect(SINAL_ROTULO.FUTURA).toBe('Ver próxima atividade')
     expect(SINAL_ROTULO.SEM_ATIVIDADE).toBe('Agendar uma atividade')
+  })
+})
+
+describe('anexar produto com valor leva o lead para "Em orçamento"', () => {
+  /**
+   * 🔴 Regra do Rodrigo (11/08/2026): "assim que é colocado algum valor atrelado
+   * a esse lead, algum produto, deveria pular para a etapa Em orçamento, gerar o
+   * número de orçamento — não é pedido".
+   *
+   * Até então a sincronização criava o documento numerado e NÃO tocava na etapa:
+   * o negócio ficava em "Novo lead" com orçamento de milhões anexado, e o funil
+   * mentia sobre onde a venda estava.
+   */
+  it('lead com orçamento vira "Em orçamento"', () => {
+    expect(etapaAoOrcar('LEAD')).toBe('ORCAMENTO')
+  })
+
+  it('quem ainda estava conversando também avança', () => {
+    expect(etapaAoOrcar('BRIEFING')).toBe('ORCAMENTO')
+    expect(etapaAoOrcar('PROSPECTANDO')).toBe('ORCAMENTO')
+  })
+
+  /**
+   * ⚠️ NUNCA PUXA PARA TRÁS. Quem já está negociando, ganhou ou perdeu não volta
+   * para "Em orçamento" só porque a vendedora corrigiu um item do orçamento —
+   * editar preço de uma venda em negociação a devolveria à etapa anterior, e o
+   * histórico de avanço do funil registraria um recuo que não aconteceu.
+   */
+  it('não puxa para trás quem já passou de orçamento', () => {
+    expect(etapaAoOrcar('NEGOCIACAO')).toBeNull()
+    expect(etapaAoOrcar('VENDIDO')).toBeNull()
+    expect(etapaAoOrcar('PERDIDO')).toBeNull()
+  })
+
+  it('quem já está em orçamento fica onde está', () => {
+    expect(etapaAoOrcar('ORCAMENTO')).toBeNull()
   })
 })

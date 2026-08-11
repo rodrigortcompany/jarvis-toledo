@@ -119,6 +119,42 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
   })
 })
 
+describe('o orçamento move o negócio, e só a liberação trava o funil', () => {
+  const sincroniza = fonte('app/painel/crm/sincronizar-orcamento.ts')
+  const actions = fonte('app/painel/crm/actions.ts')
+
+  /**
+   * 🔴 11/08/2026, relatado pelo Rodrigo: "a gente não consegue mudar ele da
+   * etapa novo lead, e ele tá constando que é um novo pedido".
+   *
+   * Orçamento e pedido são a MESMA tabela — orçamento é o registro sem
+   * `liberado_em`. Anexar produto com medida já cria o documento e grava
+   * `negocio.pedido_id`, e a trava do funil lia a mera EXISTÊNCIA dele. O
+   * negócio congelava em "Novo lead" com a mensagem "Venda já virou pedido".
+   * Cinco negócios ficaram presos assim no banco, um de R$ 5,76 milhões.
+   */
+  it('a trava do funil olha a LIBERAÇÃO, não a existência do documento', () => {
+    expect(actions).toContain('pedidoLiberado')
+    // O sintoma exato: passar `Boolean(neg.pedido_id)` como se fosse pedido.
+    expect(actions).not.toContain('podeMoverEtapa(neg.etapa as EtapaFunil, payload.para, Boolean(neg.pedido_id))')
+  })
+
+  /** O documento nasce e a etapa acompanha — senão o funil mente sobre a venda. */
+  it('anexar orçamento com valor move a etapa', () => {
+    expect(sincroniza).toContain('etapaAoOrcar(')
+  })
+
+  /**
+   * ⚠️ Sem o evento, a passagem some do Relatório de Avanço: o negócio aparece
+   * em "Em orçamento" sem nunca ter passado por lá, e a progressão do funil
+   * mostra uma etapa que ninguém andou.
+   */
+  it('a passagem automática entra no histórico do funil', () => {
+    const i = sincroniza.indexOf('etapaAoOrcar(')
+    expect(sincroniza.slice(i, i + 1400)).toContain('registrarEventoStatus(')
+  })
+})
+
 describe('quem retira na fábrica não vai para a fila do caminhão', () => {
   const auto = fonte('app/painel/logistica/auto.ts')
 

@@ -190,7 +190,16 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
     // Escopo de escrita: vendedora não mexe no funil de outra carteira.
     if (!ehDono(perfil, neg.vendedor_id)) return { ok: false, msg: 'Negócio não encontrado.' }
 
-    const regra = podeMoverEtapa(neg.etapa as EtapaFunil, payload.para, Boolean(neg.pedido_id))
+    // 🔴 O QUE TRAVA O FUNIL É A LIBERAÇÃO, NÃO O DOCUMENTO. `neg.pedido_id` já
+    // aponta para o ORÇAMENTO assim que a vendedora anexa um produto — usar isso
+    // como trava congelava o negócio em "Novo lead" (ver nota em `podeMoverEtapa`).
+    let pedidoLiberado = false
+    if (neg.pedido_id) {
+      const { data: doc } = await db().from('toledo_pedidos').select('liberado_em').eq('id', neg.pedido_id).maybeSingle()
+      pedidoLiberado = Boolean(doc?.liberado_em)
+    }
+
+    const regra = podeMoverEtapa(neg.etapa as EtapaFunil, payload.para, pedidoLiberado)
     if (!regra.ok) return { ok: false, msg: regra.motivo }
 
     const patch: Record<string, unknown> = { etapa: payload.para, atualizado_em: new Date().toISOString() }

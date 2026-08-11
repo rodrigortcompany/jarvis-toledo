@@ -89,16 +89,50 @@ export type ResultadoMover =
  * - Ir para VENDIDO exige confirmação (duplo check → gera pedido). Se já tem
  *   pedido vinculado, está travado (não remexe venda fechada).
  * - Ir para PERDIDO exige motivo.
- * - Sair de PERDIDO/VENDIDO (reabrir) é permitido só se ainda não gerou pedido.
+ * - Sair de PERDIDO/VENDIDO (reabrir) é permitido só se o pedido ainda não foi
+ *   LIBERADO pelo financeiro.
+ *
+ * 🔴 É `pedidoLiberado`, NÃO "tem documento". Orçamento e pedido são a mesma
+ * tabela — orçamento é o registro sem `liberado_em` — e anexar um produto com
+ * medida já cria o documento e grava `negocio.pedido_id`. Quando esta trava lia
+ * a mera EXISTÊNCIA do documento, a vendedora anexava produto e o negócio
+ * congelava em "Novo lead", com a mensagem "Venda já virou pedido" numa venda
+ * que nem tinha sido ganha (Rodrigo, 11/08/2026 — cinco negócios ficaram presos
+ * no banco, um deles de R$ 5,76 milhões).
+ *
+ * O que congela o funil é a venda ter ido para a PRODUÇÃO, e isso quem carimba
+ * é a liberação do financeiro.
  */
-export function podeMoverEtapa(de: EtapaFunil, para: EtapaFunil, temPedido: boolean): ResultadoMover {
+export function podeMoverEtapa(de: EtapaFunil, para: EtapaFunil, pedidoLiberado: boolean): ResultadoMover {
   if (de === para) return { ok: false, motivo: 'O negócio já está nesta etapa.' }
-  if (temPedido && para !== 'VENDIDO') {
-    return { ok: false, motivo: 'Venda já virou pedido — não pode voltar o funil.' }
+  if (pedidoLiberado && para !== 'VENDIDO') {
+    return { ok: false, motivo: 'Pedido já liberado para produção — não dá para voltar o funil.' }
   }
   if (para === 'VENDIDO') return { ok: true, exigeConfirmacao: true }
   if (para === 'PERDIDO') return { ok: true, exigeMotivo: true }
   return { ok: true }
+}
+
+/**
+ * A etapa para onde o negócio vai quando ganha ORÇAMENTO com valor — ou `null`
+ * quando ele não deve se mexer.
+ *
+ * 🔴 Regra do Rodrigo (11/08/2026): "assim que é colocado algum valor atrelado a
+ * esse lead, deveria pular para a etapa Em orçamento, gerar o número do
+ * orçamento — não é pedido".
+ *
+ * Até então a sincronização criava o documento numerado e não tocava na etapa: o
+ * funil mostrava "Novo lead" em negócio com orçamento de milhões anexado, e o
+ * relatório de avanço media uma esteira que ninguém andava.
+ *
+ * ⚠️ NUNCA PUXA PARA TRÁS. Quem já negocia, ganhou ou perdeu não volta para
+ * "Em orçamento" porque a vendedora corrigiu uma medida — o histórico de
+ * progressão registraria um recuo que não aconteceu, e o card sumiria da coluna
+ * onde a dona dele espera encontrá-lo.
+ */
+export function etapaAoOrcar(atual: EtapaFunil): EtapaFunil | null {
+  const antesDeOrcar: EtapaFunil[] = ['LEAD', 'PROSPECTANDO', 'BRIEFING']
+  return antesDeOrcar.includes(atual) ? 'ORCAMENTO' : null
 }
 
 // ─── Idade do lead / esfriamento ────────────────────────────────────────────

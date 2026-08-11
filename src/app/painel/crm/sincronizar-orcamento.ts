@@ -18,11 +18,11 @@
 // Deixar o funil sobrescrevê-lo faria a fábrica receber uma ordem diferente da
 // que começou a produzir.
 
-import { auditar, db } from '@/lib/data'
+import { auditar, db, registrarEventoStatus } from '@/lib/data'
 import { round2, comprimentoTotal, areaItem } from '@/domain/area'
 import { carregarCatalogo } from '@/lib/precificacao-insumos'
 import { chaveDaEspessuraNominal, composicaoDaTelha, tipoPorId } from '@/domain/composicao-telha'
-import { normalizarTelefone } from '@/domain/crm'
+import { etapaAoOrcar, normalizarTelefone, type EtapaFunil } from '@/domain/crm'
 import type { Perfil } from '@/lib/supabase/server'
 
 interface MedidaJson {
@@ -192,6 +192,41 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       if (!novo?.id) return
       pedidoId = novo.id as string
       await db().from('toledo_negocios').update({ pedido_id: pedidoId }).eq('id', negocioId)
+    }
+
+    // 🔴 O ORÇAMENTO MOVE O NEGÓCIO PARA "EM ORÇAMENTO".
+    //
+    // Rodrigo, 11/08/2026: "assim que é colocado algum valor atrelado a esse
+    // lead, deveria pular para a etapa Em orçamento, gerar o número do orçamento
+    // — não é pedido". Até aqui esta função criava o documento numerado e não
+    // encostava na etapa: o funil mostrava "Novo lead" em negócio com orçamento
+    // de milhões anexado.
+    //
+    // `etapaAoOrcar` nunca puxa para trás — quem já negocia, ganhou ou perdeu
+    // fica onde está, senão corrigir uma medida devolveria a venda à etapa
+    // anterior e o histórico registraria um recuo que não aconteceu.
+    const { data: negAtual } = await db().from('toledo_negocios').select('etapa').eq('id', negocioId).maybeSingle()
+    const destino = negAtual?.etapa ? etapaAoOrcar(negAtual.etapa as EtapaFunil) : null
+    if (destino) {
+      await db().from('toledo_negocios').update({ etapa: destino, atualizado_em: new Date().toISOString() }).eq('id', negocioId)
+      // O evento alimenta o Relatório de Avanço; sem ele a passagem some do
+      // histórico e o funil parece que ninguém andou.
+      await registrarEventoStatus({
+        entidade: 'negocio',
+        entidade_id: negocioId,
+        de: String(negAtual?.etapa),
+        para: destino,
+        usuario_id: perfil.user_id,
+        motivo: 'Orçamento anexado',
+      })
+      await db().from('toledo_atividades_crm').insert({
+        negocio_id: negocioId,
+        tipo: 'NOTA',
+        texto: 'Movido para Em orçamento — orçamento anexado com valor.',
+        usuario_id: perfil.user_id,
+        concluida: true,
+        concluida_em: new Date().toISOString(),
+      })
     }
 
     // ── Itens: apaga e regrava ──────────────────────────────────────────────
