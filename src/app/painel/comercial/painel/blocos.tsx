@@ -43,13 +43,15 @@ const tomPorIndice = (i: number) => TONS[i % TONS.length]
  * conversão o patamar de excelência. É o ÚNICO julgamento de qualidade da tela,
  * e está aqui porque ele pediu duas vezes — o resto continua número cru.
  */
-export function BlocoSituacao({ dados, conversao }: { dados: NegociosPorSituacao; conversao: number }) {
+export function BlocoSituacao({ dados, conversao }: { dados: NegociosPorSituacao; conversao: number | null }) {
   const series: Ponto[] = [
     { rotulo: 'Aberto', valor: dados.abertos, tom: 'azul' },
     { rotulo: 'Perdido', valor: dados.perdidos, tom: 'vermelho' },
     { rotulo: 'Ganho', valor: dados.ganhos, tom: 'verde' },
   ]
-  const excelente = conversao >= 10
+  // `null` = nada fechou no período. Não há taxa para julgar contra a régua —
+  // e um selo 'abaixo de 10%' aí acusaria o time por um mês que não mediu nada.
+  const excelente = conversao != null && conversao >= 10
   return (
     <Bloco
       titulo="Desempenho de negócio"
@@ -57,17 +59,20 @@ export function BlocoSituacao({ dados, conversao }: { dados: NegociosPorSituacao
     >
       <div className="mb-3 flex items-center gap-2">
         <span className="text-xs text-gray-500">Saúde do funil:</span>
-        <span className="tnum text-sm font-bold text-grafite">{fmtNum(conversao)}%</span>
-        <span
-          className={
-            excelente
-              ? 'rounded-full bg-verde-claro px-2 py-0.5 text-[10px] font-bold text-verde-escuro'
-              : 'rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500'
-          }
-          title="Patamar definido pelo Kaique: 10% de conversão é excelente."
-        >
-          {excelente ? 'excelente (≥ 10%)' : 'abaixo de 10%'}
-        </span>
+        <span className="tnum text-sm font-bold text-grafite">{conversao != null ? `${fmtNum(conversao)}%` : '—'}</span>
+        {conversao != null && (
+          <span
+            className={
+              excelente
+                ? 'rounded-full bg-verde-claro px-2 py-0.5 text-[10px] font-bold text-verde-escuro'
+                : 'rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500'
+            }
+            title="Patamar definido pelo Kaique: 10% de conversão é excelente."
+          >
+            {excelente ? 'excelente (≥ 10%)' : 'abaixo de 10%'}
+          </span>
+        )}
+        {conversao == null && <span className="text-xs text-gray-400">nada fechou no período</span>}
       </div>
       <BarrasEmpilhadas series={series} />
     </Bloco>

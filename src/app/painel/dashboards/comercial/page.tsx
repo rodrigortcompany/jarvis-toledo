@@ -268,6 +268,27 @@ export default async function DashboardComercialPage({
         </p>
       </Card>
 
+      {/* Blocos do período. Os que COMPARAM pessoas só existem para gestão. */}
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <BlocoSituacao dados={situacao} conversao={conversao} />
+        <BlocoProgressao linhas={progressao} avancaram={avancaram} etapas={rotuloEtapa} />
+        <BlocoFunil linhas={funil} etapas={rotuloEtapa} />
+        <BlocoPerdas linhas={perdas} />
+        <BlocoAtividades dados={ativ} />
+        {podeFiltrar && <BlocoStatusPorUsuario linhas={porFunil} nomes={bruto.nomePorUsuario} />}
+        {podeFiltrar && <BlocoDesempenho linhas={desempenho} nomes={bruto.nomePorUsuario} />}
+        {podeFiltrar && <BlocoAtividadesPorFunil linhas={porFunil} nomes={bruto.nomePorUsuario} />}
+      </div>
+
+      <Card className="mt-4 p-3 text-xs leading-relaxed text-gray-500">
+        <strong className="text-gray-700">Como ler:</strong> faturamento é <strong>pedido liberado</strong> — orçamento
+        ganho e ainda não liberado não conta, então ganhos e faturamento vão divergir, e isso está certo. Avanço conta
+        NEGÓCIO; progressão conta PASSAGEM — um negócio que percorreu quatro etapas aparece uma vez no avanço e quatro
+        na progressão. O valor por tarefa inclui tarefa marcada à mão ({ativ.concluidas}) além das ligações com duração
+        registrada ({ativ.verificaveis}); só a segunda o sistema consegue confirmar, e se alguém ligar pelo discador{' '}
+        <em>e também</em> abrir uma atividade do tipo Ligação, o mesmo telefonema conta nos dois lados.
+      </Card>
+
       {/* Detalhe: funil + fechamento do período */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         {/* Fechamento do período + tarefas */}
@@ -278,7 +299,7 @@ export default async function DashboardComercialPage({
 
             <div className="mt-4 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-verde-escuro tnum">
-                {fmtNum(conversao, 0)}%
+                {conversao != null ? `${fmtNum(conversao, 0)}%` : '—'}
               </span>
               <span className="text-sm text-gray-500">de conversão</span>
             </div>

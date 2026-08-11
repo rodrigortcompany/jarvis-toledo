@@ -222,13 +222,22 @@ export function saudeDoFunil(negocios: NegocioBI[], etapasAbertas: string[]): Et
   })
 }
 
-/** Ganhos ÷ (ganhos + perdidos) no período, em %. */
-export function taxaConversao(negocios: NegocioBI[], iniMs: number, fimMs: number): number {
+/**
+ * Ganhos ÷ (ganhos + perdidos) no período, em %.
+ *
+ * 🔴 `null` quando NADA fechou — não 0. Zero é um número e mente: lê como time
+ * que trabalhou e não vendeu, quando a verdade é que não houve o que medir. O
+ * comentário aqui já dizia isso desde 07/08 e o código devolvia 0 assim mesmo;
+ * corrigido em 11/08. Mesmo princípio de `valorPorAtividadeGlobal` — "não dá
+ * para dividir" é diferente de "deu zero".
+ *
+ * Perder todos continua sendo 0%, e está certo: aí houve o que medir.
+ */
+export function taxaConversao(negocios: NegocioBI[], iniMs: number, fimMs: number): number | null {
   const ganhos = negocios.filter((x) => noIntervalo(x.ganho_em, iniMs, fimMs)).length
   const perdidos = negocios.filter((x) => noIntervalo(x.perdido_em, iniMs, fimMs)).length
   const fechados = ganhos + perdidos
-  // Sem negócio fechado não há taxa — 0% mentiria dizendo que ninguém converteu.
-  return fechados > 0 ? r2((ganhos / fechados) * 100) : 0
+  return fechados > 0 ? r2((ganhos / fechados) * 100) : null
 }
 
 // ─── Desempenho por vendedora ───────────────────────────────────────────────
@@ -241,7 +250,8 @@ export interface DesempenhoVendedora {
   atividades: number
   /** Faturamento ÷ atividades: quanto vale cada toque que ela deu. */
   valorPorAtividade: number
-  conversao: number
+  /** `null` quando nada fechou no período — ver `taxaConversao`. */
+  conversao: number | null
 }
 
 export function desempenhoPorVendedora(
@@ -274,7 +284,7 @@ export function desempenhoPorVendedora(
       faturado,
       atividades: feitas,
       valorPorAtividade: feitas > 0 ? r2(faturado / feitas) : 0,
-      conversao: fechados > 0 ? r2((ganhos / fechados) * 100) : 0,
+      conversao: fechados > 0 ? r2((ganhos / fechados) * 100) : null,
     }
   }).sort((a, b) => b.faturado - a.faturado)
 }

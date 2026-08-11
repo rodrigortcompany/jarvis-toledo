@@ -170,6 +170,29 @@ describe('o Painel Comercial não faz conta na tela', () => {
    * ela. Deploy verde não prova que alguém consegue chegar na tela.
    */
   /**
+   * 🔴 CALCULAR NÃO É RENDERIZAR.
+   *
+   * 11/08/2026: um `python` meu, removendo a duplicação do funil, cortou o grid
+   * de blocos inteiro junto. A página continuou CHAMANDO as 11 funções de
+   * domínio — o teste acima seguiu verde —, importando os 8 blocos e calculando
+   * tudo. Só que nenhum deles ia para a tela. Foi para produção assim.
+   *
+   * Nenhum dos gates pegou: `tsc` não reclama de variável não usada, o build
+   * compila, e teste de domínio não renderiza. O import não usado também passa,
+   * porque o `noUnusedLocals` está desligado.
+   *
+   * É a família dos bugs de ligação solta de novo, um andar acima do outro
+   * teste: lá o número não era calculado; aqui era, e não aparecia.
+   */
+  it('todo bloco importado é renderizado', () => {
+    const importados = [...pagina.matchAll(/^\s{2}(Bloco\w+),$/gm)].map((m) => m[1])
+    expect(importados.length).toBeGreaterThan(0)
+    for (const nome of importados) {
+      expect(pagina, `\`${nome}\` é importado e calculado mas nunca vai para a tela`).toContain(`<${nome} `)
+    }
+  })
+
+  /**
    * 🔴 SERVIDOR NÃO CHAMA FUNÇÃO DE MÓDULO `'use client'`.
    *
    * 11/08/2026: `vendedorasDaUrl` foi exportada de `filtro-vendedora.tsx`, que

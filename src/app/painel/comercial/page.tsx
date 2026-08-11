@@ -16,8 +16,12 @@ export default async function ComercialPage() {
 
   const cards = [
     {
-      href: '/painel/comercial/painel',
-      titulo: 'Relatórios comerciais',
+      // Aponta para a tela REAL, não para a rota aposentada em
+      // `/painel/comercial/painel` — ela redireciona para cá desde a fusão de
+      // 11/08, e o card com outro nome faria a mesma tela ter dois nomes: o
+      // problema que a fusão veio matar.
+      href: '/painel/dashboards/comercial',
+      titulo: 'Painel Comercial',
       sub: 'Faturamento, funil, ciclo de venda, desempenho e atividades — com filtro de período',
     },
     {

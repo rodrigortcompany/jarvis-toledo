@@ -226,7 +226,38 @@ describe('saúde do funil é FOTO, não acumulado', () => {
     expect(taxaConversao(negs, INI, FIM)).toBe(100) // 1 ganho, 0 perdido
     const comPerda = [...negs, { id: '5', etapa: 'PERDIDO', vendedor_id: 'v1', valor_estimado: 0, criado_em: dentro, perdido_em: dentro }]
     expect(taxaConversao(comPerda, INI, FIM)).toBe(50)
-    expect(taxaConversao([], INI, FIM)).toBe(0)
+  })
+
+  /**
+   * 🔴 SEM NEGÓCIO FECHADO NÃO HÁ TAXA — devolve `null`, não 0.
+   *
+   * O comentário da função já dizia isso desde 07/08 ("0% mentiria dizendo que
+   * ninguém converteu") e o código devolvia 0 assim mesmo. Num mês em que nada
+   * fechou, a tela estampava "0% de conversão", que lê como time que trabalhou
+   * e não vendeu — quando a verdade é que não houve o que medir.
+   *
+   * Mesmo princípio de `valorPorAtividadeGlobal`: "não dá para dividir" é
+   * diferente de "deu zero".
+   */
+  it('sem negócio fechado devolve null, não 0', () => {
+    expect(taxaConversao([], INI, FIM)).toBeNull()
+    // Negócio ABERTO não é fechado — continua sem base para a taxa.
+    const soAberto: NegocioBI[] = [{ id: 'x', etapa: 'LEAD', vendedor_id: 'v1', valor_estimado: 10, criado_em: dentro }]
+    expect(taxaConversao(soAberto, INI, FIM)).toBeNull()
+  })
+
+  /** Zero de verdade continua zero: fechou e nenhum foi ganho. */
+  it('perdeu todos é 0%, não null — aí houve o que medir', () => {
+    const soPerda: NegocioBI[] = [
+      { id: 'p', etapa: 'PERDIDO', vendedor_id: 'v1', valor_estimado: 10, criado_em: dentro, perdido_em: dentro },
+    ]
+    expect(taxaConversao(soPerda, INI, FIM)).toBe(0)
+  })
+
+  it('a conversão da vendedora segue a mesma regra', () => {
+    // Vendedora sem nada fechado no período: null, não 0.
+    const semFecho: NegocioBI[] = [{ id: 'a', etapa: 'LEAD', vendedor_id: 'v9', valor_estimado: 10, criado_em: dentro }]
+    expect(desempenhoPorVendedora(semFecho, [], [], INI, FIM)[0].conversao).toBeNull()
   })
 })
 
