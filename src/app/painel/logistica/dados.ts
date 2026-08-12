@@ -3,6 +3,7 @@
 import 'server-only'
 import { db } from '@/lib/data'
 import { ehRetirada, pedidoProntoParaCarga } from '@/domain/carga'
+import { situacaoRetirada, type StatusRetirada } from '@/domain/retirada'
 import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
 
 /**
@@ -69,4 +70,79 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
     area_m2: Math.round((area.get(p.id as string) ?? 0) * 100) / 100,
     previsao_entrega: (p as { previsao_entrega: string | null }).previsao_entrega ?? null,
   }))
+}
+
+/** Um pedido de retirada esperando (ou não) o cliente aparecer. */
+export interface PedidoRetiradaFila {
+  id: string
+  numero: number
+  cliente: string
+  peso_kg: number
+  situacao: StatusRetirada
+  retirado_em: string | null
+  retirada_obs: string | null
+}
+
+/**
+ * A FILA DE QUEM BUSCA NA FÁBRICA.
+ *
+ * Mesmo critério de "pronto" da carga (todas as OPs finalizadas), mas o oposto
+ * do filtro: aqui só entra quem retira. É a outra metade de
+ * `listarPedidosProntos`, que agora exclui esses — juntos, os dois cobrem todo
+ * pedido produzido, sem sobra e sem duplicata.
+ *
+ * ⚠️ Mostra também quem já foi retirado no período recente: sumir na hora da
+ * confirmação tira da expedição a chance de conferir o que deu baixa hoje.
+ */
+export async function listarFilaDeRetirada(): Promise<PedidoRetiradaFila[]> {
+  const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id, status')
+  const statusPorPedido = new Map<string, string[]>()
+  for (const o of ops ?? []) {
+    const id = o.pedido_id as string
+    if (!id) continue
+    const lista = statusPorPedido.get(id) ?? []
+    lista.push(o.status as string)
+    statusPorPedido.set(id, lista)
+  }
+  const prontos = [...statusPorPedido.entries()].filter(([, st]) => pedidoProntoParaCarga(st)).map(([id]) => id)
+  if (prontos.length === 0) return []
+
+  const [{ data: peds }, { data: itens }] = await Promise.all([
+    db()
+      .from('toledo_pedidos')
+      .select('id, numero, cliente_retira, retirada_cliente, retirada_status, retirado_em, retirada_obs, cliente:cliente_id(nome)')
+      .in('id', prontos),
+    db().from('toledo_itens_pedido').select('pedido_id, peso_kg').in('pedido_id', prontos),
+  ])
+  const peso = new Map<string, number>()
+  for (const it of itens ?? []) {
+    peso.set(it.pedido_id as string, (peso.get(it.pedido_id as string) ?? 0) + Number(it.peso_kg ?? 0))
+  }
+
+  return (peds ?? [])
+    .filter((p) => ehRetirada(p as { cliente_retira?: boolean | null; retirada_cliente?: boolean | null }))
+    .map((p) => {
+      const row = p as unknown as {
+        id: string
+        numero: number
+        retirada_status: string | null
+        retirado_em: string | null
+        retirada_obs: string | null
+        cliente: { nome: string } | null
+      }
+      return {
+        id: row.id,
+        numero: row.numero,
+        cliente: row.cliente?.nome ?? '—',
+        peso_kg: Math.round((peso.get(row.id) ?? 0) * 100) / 100,
+        situacao: situacaoRetirada(row),
+        retirado_em: row.retirado_em,
+        retirada_obs: row.retirada_obs,
+      }
+    })
+    .sort((a, b) => {
+      // Quem ainda não saiu vem primeiro — é o trabalho do dia.
+      const peso = (s: StatusRetirada) => (s === 'RETIRADO' ? 2 : s === 'NAO_RETIRADO' ? 1 : 0)
+      return peso(a.situacao) - peso(b.situacao) || b.numero - a.numero
+    })
 }

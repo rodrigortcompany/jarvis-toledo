@@ -6,6 +6,9 @@ import Link from 'next/link'
 import { db, fmtData } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
 import { guardLogistica } from '@/app/painel/logistica/shared'
+import { listarFilaDeRetirada } from '@/app/painel/logistica/dados'
+import { rotuloRetirada } from '@/domain/retirada'
+import { confirmarRetirada } from '@/app/painel/logistica/romaneio-actions'
 import { agruparPorDataPrevista, statusInfo } from '@/domain/romaneio'
 import { dataPorExtenso } from '@/domain/entrega'
 import MapaEntregas from '@/app/painel/logistica/mapa-entregas'
@@ -46,6 +49,12 @@ export default async function RomaneiosPage({
       contagem.set(rid, (contagem.get(rid) ?? 0) + 1)
     }
   }
+
+  // CLIENTE RETIRA — a outra metade da expedição. Não entra em romaneio (não
+  // sai de caminhão), mas precisa de desfecho: até 11/08 ele ficava sem baixa
+  // nenhuma, e a fábrica não tinha como dizer que o cliente veio buscar.
+  const filaRetirada = await listarFilaDeRetirada()
+  const aguardandoRetirada = filaRetirada.filter((p) => p.situacao !== 'RETIRADO').length
 
   // Agrupamento por data prevista (mapa mental 7.2).
   const grupos = agruparPorDataPrevista(romaneios)
@@ -118,11 +127,92 @@ export default async function RomaneiosPage({
         <Card className="mb-4 border-verde/40 bg-verde-claro p-3 text-sm text-verde-escuro">{sp.ok}</Card>
       )}
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi titulo="Romaneios" valor={String(total)} sub="cargas registradas" />
         <Kpi titulo="Em rota" valor={String(emRota)} sub="a caminho do cliente" v="azul" />
         <Kpi titulo="Entregues" valor={String(entregues)} sub="cargas concluídas" v="verde" />
+        <Kpi
+          titulo="Cliente retira"
+          valor={String(aguardandoRetirada)}
+          sub={aguardandoRetirada === 1 ? 'esperando o cliente buscar' : 'esperando o cliente buscar'}
+          v={aguardandoRetirada > 0 ? 'amarelo' : 'cinza'}
+        />
       </div>
+
+      {/* CLIENTE RETIRA — fila própria, fora da régua do caminhão.
+          Pedido de retirada não tem endereço, não tem frete e não anda
+          MONTANDO → CARREGANDO → EM_ROTA → ENTREGUE. O desfecho dele é aqui. */}
+      {filaRetirada.length > 0 && (
+        <Card className="mb-6 p-5">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-grafite">Cliente retira na fábrica</h2>
+            <span className="text-xs text-gray-500">
+              Não sai de caminhão — a baixa é a confirmação de que o cliente veio buscar.
+            </span>
+          </div>
+          <Tabela>
+            <thead>
+              <tr>
+                <Th>Pedido</Th>
+                <Th>Cliente</Th>
+                <Th className="text-right">Peso</Th>
+                <Th>Situação</Th>
+                <Th className="text-right">Confirmar</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {filaRetirada.map((p) => (
+                <tr key={p.id} className="hover:bg-gray-50">
+                  <Td className="font-medium">
+                    <Link href={`/painel/pedidos/${p.id}`} className="text-verde-escuro hover:underline">
+                      Nº {p.numero}
+                    </Link>
+                  </Td>
+                  <Td>{p.cliente}</Td>
+                  <Td className="text-right tnum text-gray-600">{p.peso_kg > 0 ? `${p.peso_kg} kg` : '—'}</Td>
+                  <Td>
+                    <Badge v={p.situacao === 'RETIRADO' ? 'verde' : p.situacao === 'NAO_RETIRADO' ? 'laranja' : 'amarelo'}>
+                      {rotuloRetirada(p.situacao)}
+                    </Badge>
+                    {p.retirado_em && (
+                      <span className="ml-2 text-xs text-gray-400">{fmtData(p.retirado_em, true)}</span>
+                    )}
+                    {p.retirada_obs && <p className="mt-0.5 text-xs text-gray-500">{p.retirada_obs}</p>}
+                  </Td>
+                  <Td className="text-right">
+                    {p.situacao === 'RETIRADO' ? (
+                      <span className="text-xs text-gray-400">baixa dada</span>
+                    ) : (
+                      <div className="flex items-center justify-end gap-2">
+                        <form action={confirmarRetirada}>
+                          <input type="hidden" name="pedido_id" value={p.id} />
+                          <input type="hidden" name="retirou" value="sim" />
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-verde px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-verde-escuro"
+                          >
+                            Retirou
+                          </button>
+                        </form>
+                        <form action={confirmarRetirada}>
+                          <input type="hidden" name="pedido_id" value={p.id} />
+                          <input type="hidden" name="retirou" value="nao" />
+                          <button
+                            type="submit"
+                            className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
+                          >
+                            Não veio
+                          </button>
+                        </form>
+                      </div>
+                    )}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Tabela>
+        </Card>
+      )}
 
       {romaneios.length === 0 ? (
         <Card>

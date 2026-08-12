@@ -5,11 +5,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { AcessoNegado, auditar, db } from '@/lib/data'
+import { AcessoNegado, auditar, db, registrarEventoStatus } from '@/lib/data'
 import { guardLogistica } from '@/app/painel/logistica/shared'
 import { podeAvancarRomaneio, eventoNotifDoStatus, type StatusRomaneio, moverParada } from '@/domain/romaneio'
 import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
 import { tarefaPosEntrega } from '@/domain/cadencia'
+import { ehRetirada } from '@/domain/carga'
+import { podeConfirmarRetirada, situacaoRetirada } from '@/domain/retirada'
 import { hojeSP } from '@/domain/kanban'
 import type { RomaneioPayload, ResultadoLog } from '@/app/painel/logistica/tipos'
 
@@ -245,4 +247,77 @@ export async function reordenarParada(fd: FormData): Promise<void> {
   })
   revalidatePath(back)
   redirect(`${back}?ok=${encodeURIComponent('Ordem de entrega atualizada.')}`)
+}
+
+/**
+ * CONFIRMAR (ou não) A RETIRADA NA FÁBRICA.
+ *
+ * Rodrigo (12/08/2026): "deixa em Romaneio (Cliente Retira) e uma confirmação se
+ * retirou ou não".
+ *
+ * O pedido de retirada não anda a régua do caminhão — ele não sai de carro. Esta
+ * é a baixa dele: o cliente veio buscar, ou não veio (e continua pendente).
+ *
+ * ⚠️ RETIRADO é terminal. Confirmar de novo reescreveria a data e a pessoa da
+ * primeira baixa, apagando quem realmente entregou a mercadoria.
+ */
+export async function confirmarRetirada(formData: FormData): Promise<void> {
+  const pedido_id = String(formData.get('pedido_id') ?? '')
+  const retirou = String(formData.get('retirou') ?? '') === 'sim'
+  const obs = String(formData.get('observacoes') ?? '').trim()
+  if (!pedido_id) redirect(ROTA)
+
+  const { perfil } = await guardLogistica()
+
+  const { data: ped } = await db()
+    .from('toledo_pedidos')
+    .select('id, numero, cliente_retira, retirada_cliente, retirada_status, retirado_em')
+    .eq('id', pedido_id)
+    .maybeSingle()
+  if (!ped) redirect(`${ROTA}?erro=${encodeURIComponent('Pedido não encontrado.')}`)
+
+  // Confirmar retirada de um pedido que vai de caminhão daria baixa numa
+  // mercadoria que ainda tem que sair — e ela sumiria da fila de carga.
+  if (!ehRetirada(ped)) {
+    redirect(`${ROTA}?erro=${encodeURIComponent(`O Pedido Nº ${ped.numero} é entrega, não retirada. Ele sai por romaneio.`)}`)
+  }
+
+  const situacao = situacaoRetirada(ped)
+  const regra = podeConfirmarRetirada(perfil, situacao)
+  if (!regra.ok) redirect(`${ROTA}?erro=${encodeURIComponent(regra.motivo)}`)
+
+  const agora = new Date().toISOString()
+  const patch = retirou
+    ? { retirada_status: 'RETIRADO', retirado_em: agora, retirado_por: perfil.user_id, retirada_obs: obs || null }
+    : // Não retirou: registra a tentativa, mas NÃO grava data de saída — a
+      // mercadoria continua no galpão, e ele volta para a fila quando aparecer.
+      { retirada_status: 'NAO_RETIRADO', retirado_em: null, retirado_por: perfil.user_id, retirada_obs: obs || null }
+
+  const { error } = await db().from('toledo_pedidos').update(patch).eq('id', pedido_id)
+  if (error) redirect(`${ROTA}?erro=${encodeURIComponent(`Erro ao registrar: ${error.message}`)}`)
+
+  await registrarEventoStatus({
+    entidade: 'pedido',
+    entidade_id: pedido_id,
+    de: situacao,
+    para: retirou ? 'RETIRADO' : 'NAO_RETIRADO',
+    usuario_id: perfil.user_id,
+    motivo: obs || null,
+  })
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: retirou ? 'pedido.retirado' : 'pedido.nao_retirado',
+    entidade: 'pedido',
+    entidade_id: pedido_id,
+    antes: { retirada_status: ped.retirada_status },
+    depois: patch,
+  })
+
+  revalidatePath(ROTA)
+  revalidatePath(`/painel/pedidos/${pedido_id}`)
+  redirect(
+    `${ROTA}?ok=${encodeURIComponent(
+      retirou ? `Pedido Nº ${ped.numero} retirado pelo cliente.` : `Pedido Nº ${ped.numero} marcado como NÃO retirado — segue pendente.`,
+    )}`,
+  )
 }

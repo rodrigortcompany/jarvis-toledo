@@ -119,6 +119,52 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
   })
 })
 
+describe('o pedido de retirada tem fila e tem desfecho', () => {
+  const tela = fonte('app/painel/logistica/romaneios/page.tsx')
+  const dados = fonte('app/painel/logistica/dados.ts')
+  const acoes = fonte('app/painel/logistica/romaneio-actions.ts')
+
+  /**
+   * 🔴 O CICLO DA RETIRADA, FECHADO EM 12/08/2026.
+   *
+   * 11/08 de manhã: o pedido de retirada era jogado num romaneio automático e
+   * ficava preso lá para sempre — a régua do caminhão não tem atalho para quem
+   * não sai de carro.
+   * 11/08 à tarde: tirei ele da carga, e ele passou a não ter desfecho NENHUM —
+   * o outro extremo do mesmo problema, com a fábrica sem como registrar que o
+   * cliente veio buscar.
+   * 12/08: fila própria na tela de Romaneios, com a confirmação.
+   */
+  it('a fila de retirada aparece na tela de romaneios', () => {
+    expect(tela).toContain('listarFilaDeRetirada(')
+    expect(tela).toContain('confirmarRetirada')
+  })
+
+  /** As duas metades da expedição, sem sobra e sem duplicata. */
+  it('a leitura da fila usa o MESMO critério de pronto da carga, invertendo o filtro', () => {
+    expect(dados).toContain('listarFilaDeRetirada')
+    const i = dados.indexOf('export async function listarFilaDeRetirada')
+    const corpo = dados.slice(i)
+    expect(corpo).toContain('pedidoProntoParaCarga(')
+    expect(corpo).toContain('ehRetirada(')
+  })
+
+  /**
+   * ⚠️ Confirmar retirada de um pedido de ENTREGA daria baixa numa mercadoria
+   * que ainda tem que sair, e ela sumiria da fila de carga.
+   */
+  it('a confirmação recusa pedido que é entrega', () => {
+    const i = acoes.indexOf('export async function confirmarRetirada')
+    expect(acoes.slice(i)).toContain('ehRetirada(')
+  })
+
+  /** RETIRADO é terminal: a segunda baixa apagaria quem entregou na primeira. */
+  it('a confirmação passa pela regra de domínio', () => {
+    const i = acoes.indexOf('export async function confirmarRetirada')
+    expect(acoes.slice(i)).toContain('podeConfirmarRetirada(')
+  })
+})
+
 describe('o PCP empurra a produção, mas não fura o gate', () => {
   const pedidos = fonte('app/painel/pedidos/actions.ts')
 
