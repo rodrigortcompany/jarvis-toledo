@@ -422,7 +422,7 @@ describe('ESTEIRA COMPLETA — comercial → PCP → logística, ENTREGA e RETIR
     let atual: StatusRomaneio = 'MONTANDO'
     const trilha: string[] = [atual]
     while (proximoStatus(atual)) {
-      const prox = proximoStatus(atual)!
+      const prox: StatusRomaneio = proximoStatus(atual)!
       expect(podeAvancarRomaneio(atual, prox)).toBe(true)
       await patch('toledo_romaneios', `id=eq.${f.romaneioId}`, { status: prox })
       atual = prox

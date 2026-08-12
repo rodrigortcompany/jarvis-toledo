@@ -18,6 +18,7 @@ import {
 import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { podeLiberarProducao } from '@/domain/fechamento-venda'
+import { etapaAoOrcar, type EtapaFunil } from '@/domain/crm'
 import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
@@ -108,13 +109,22 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
     // e deixaria o primeiro órfão do funil. Leitura reaproveitada p/ o evento
     // de status + auditoria da transição VENDIDO ao final.
     let negocioEtapaAnterior: string | null = null
+    let negocioDestinoEtapa: EtapaFunil | null = null
     if (payload.negocio_id) {
       const { data: neg } = await db()
         .from('toledo_negocios')
-        .select('etapa, pedido_id')
+        .select('etapa, pedido_id, vendedor_id')
         .eq('id', payload.negocio_id)
         .maybeSingle()
       if (!neg) return { ok: false, erro: 'Negócio não encontrado.' }
+      // CARTEIRA: vendedora não cria documento no negócio de outra. Toda mutação
+      // de negócio em `crm/actions` já passa por esta checagem; este caminho
+      // ficou de fora e permitia contornar o isolamento por outra porta.
+      // A mensagem é a mesma de "não encontrado" de propósito — dizer "sem
+      // permissão" confirmaria que o negócio existe.
+      if (perfil.papel === 'vendedor' && neg.vendedor_id !== perfil.user_id) {
+        return { ok: false, erro: 'Negócio não encontrado.' }
+      }
       if (neg.pedido_id) {
         const { data: ped } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', neg.pedido_id).maybeSingle()
         return {
@@ -123,6 +133,7 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
         }
       }
       negocioEtapaAnterior = neg.etapa as string
+      negocioDestinoEtapa = etapaAoOrcar(neg.etapa as EtapaFunil) ?? (neg.etapa as EtapaFunil)
     }
 
     // Cliente: existente ou cadastro rápido
@@ -210,15 +221,26 @@ export async function criarPedidoManual(payload: NovoPedidoPayload): Promise<Res
           erro: 'Este negócio já tem orçamento. Marque Ganho no funil (informando pagamento e entrada) em vez de gerar um segundo documento.',
         }
       }
+      // 🔴 ESTE CAMINHO CRIA ORÇAMENTO, NÃO VENDA GANHA.
+      //
+      // Ele marcava `etapa: 'VENDIDO'` com `ganho_em`, pulando a forma de
+      // pagamento e a entrada que o Ganho passou a exigir (11/08/2026) — dois
+      // jeitos de ganhar uma venda, um deles sem registrar como o cliente paga.
+      // E o documento que nasce aqui tem `liberado_em` nulo: é orçamento por
+      // definição. Marcar a venda como ganha porque o papel foi emitido é
+      // adiantar um fato que ainda não aconteceu.
+      //
+      // Agora há UM caminho para ganhar: o Ganho no funil, com os dados.
+      const destinoEtapa = negocioDestinoEtapa ?? 'ORCAMENTO'
       await db()
         .from('toledo_negocios')
-        .update({ pedido_id: ins.id, etapa: 'VENDIDO', ganho_em: new Date().toISOString(), perdido_em: null, atualizado_em: new Date().toISOString() })
+        .update({ pedido_id: ins.id, etapa: destinoEtapa, atualizado_em: new Date().toISOString() })
         .eq('id', payload.negocio_id)
       await registrarEventoStatus({
         entidade: 'negocio',
         entidade_id: payload.negocio_id,
         de: negocioEtapaAnterior,
-        para: 'VENDIDO',
+        para: destinoEtapa,
         usuario_id: perfil.user_id,
       })
       await auditar({
@@ -477,6 +499,36 @@ export async function enviarParaProducao(formData: FormData): Promise<void> {
     perfil = (await exigirPapel('pcp', 'financeiro')).perfil
   } catch {
     irCom(pedido_id, 'erro', 'Sem permissão: só PCP/financeiro enviam para produção.')
+  }
+
+  // 🔴 OVERRIDE É LIBERAÇÃO, E LIBERAÇÃO NÃO É DO PCP.
+  //
+  // `gerarOrdensProducao` com `override` carimba `liberado_em`/`liberado_por`
+  // sozinha — ou seja, este botão LIBERA o pedido. O guard acima aceita `pcp`,
+  // então o PCP mandava produzir pedido não pago, e com desconto ainda pendente
+  // de aprovação, sem passar pelo financeiro. É o que o comentário da própria
+  // liberação diz que não pode: "seria o mesmo setor conferindo o próprio gate".
+  //
+  // Sem override o PCP continua podendo empurrar a produção de um pedido que já
+  // cumpriu os gates — isso é trabalho dele. Furar o gate, não.
+  if (override && !podeLiberarProducao(perfil)) {
+    irCom(pedido_id, 'erro', 'Só o financeiro (ou quem tem a liberação) pode mandar produzir sem o pedido estar liberado.')
+  }
+
+  // O desconto pendente barra aqui também. Antes só `liberarPedido` checava, e
+  // este caminho passava por fora — a aprovação de desconto seria decorativa
+  // para quem tivesse o botão de override na tela.
+  const { data: docDesc } = await db()
+    .from('toledo_pedidos')
+    .select('desconto_aprovacao, desconto_solicitado_pct')
+    .eq('id', pedido_id)
+    .maybeSingle()
+  if (override && docDesc && bloqueiaLiberacao(docDesc.desconto_aprovacao as Parameters<typeof bloqueiaLiberacao>[0])) {
+    irCom(
+      pedido_id,
+      'erro',
+      `Este pedido tem desconto de ${docDesc.desconto_solicitado_pct ?? '—'}% aguardando aprovação. Aprove antes de mandar produzir.`,
+    )
   }
 
   const r = await gerarOrdensProducao(pedido_id, perfil, { override, motivoOverride })

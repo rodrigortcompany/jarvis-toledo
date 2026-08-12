@@ -119,6 +119,36 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
   })
 })
 
+describe('o PCP empurra a produção, mas não fura o gate', () => {
+  const pedidos = fonte('app/painel/pedidos/actions.ts')
+
+  /**
+   * 🔴 OVERRIDE É LIBERAÇÃO DISFARÇADA.
+   *
+   * `gerarOrdensProducao` com `override` carimba `liberado_em`/`liberado_por`
+   * sozinha. Como `enviarParaProducao` era guardada só por
+   * `exigirPapel('pcp','financeiro')`, o PCP mandava produzir pedido não pago,
+   * com desconto ainda pendente de aprovação, sem o financeiro entrar. Era um
+   * botão normal na tela dele — não um contorno. O comentário da própria
+   * liberação diz o contrário: "PCP não libera, seria o mesmo setor conferindo
+   * o próprio gate".
+   *
+   * Sem override o PCP continua empurrando pedido que já cumpriu os gates —
+   * isso é trabalho dele. Furar o gate, não.
+   */
+  it('o override exige quem pode liberar', () => {
+    const i = pedidos.indexOf('export async function enviarParaProducao')
+    const corpo = pedidos.slice(i, i + 3000)
+    expect(corpo).toContain('podeLiberarProducao(')
+  })
+
+  /** Desconto pendente barra os DOIS caminhos, senão a aprovação é decorativa. */
+  it('desconto pendente barra o override também', () => {
+    const i = pedidos.indexOf('export async function enviarParaProducao')
+    expect(pedidos.slice(i, i + 3000)).toContain('bloqueiaLiberacao(')
+  })
+})
+
 describe('liberar produção é permissão própria, e ela chega até a decisão', () => {
   const perfilSrc = fonte('lib/supabase/server.ts')
   const pedidos = fonte('app/painel/pedidos/actions.ts')

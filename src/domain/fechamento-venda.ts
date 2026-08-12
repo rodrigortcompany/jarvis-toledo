@@ -78,6 +78,14 @@ export function podeLiberarProducao(quem: {
   papel: string
   libera_producao?: boolean | null
 }): boolean {
+  // 🔴 VENDEDORA NUNCA LIBERA, NEM COM A FLAG MARCADA.
+  //
+  // Liberar é dizer "o dinheiro entrou, pode produzir" sobre a venda que ela
+  // mesma fechou — é o vendedor conferindo o próprio caixa. Sem esta linha, a
+  // proteção seria só a flag estar desmarcada hoje: um clique bem-intencionado
+  // na tela de permissões abriria o buraco, e ninguém ligaria uma coisa à outra.
+  // Segurança por configuração ausente não é segurança.
+  if (quem.papel === 'vendedor') return false
   return quem.papel === 'admin' || quem.papel === 'financeiro' || Boolean(quem.libera_producao)
 }
 

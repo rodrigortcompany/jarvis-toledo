@@ -67,6 +67,15 @@ describe('quem libera para produção', () => {
   })
 
   /**
+   * 🔴 NEM COM A FLAG MARCADA. A proteção não pode ser "hoje ninguém marcou":
+   * um clique bem-intencionado na tela de permissões poria a vendedora
+   * liberando a própria venda, e ninguém ligaria uma coisa à outra.
+   */
+  it('vendedora com a flag marcada TAMBÉM não libera', () => {
+    expect(podeLiberarProducao({ papel: 'vendedor', libera_producao: true })).toBe(false)
+  })
+
+  /**
    * 🔴 APROVAR DESCONTO NÃO DÁ CARONA PARA LIBERAR PRODUÇÃO. São decisões
    * diferentes: uma é sobre margem, a outra é sobre o dinheiro ter entrado.
    */

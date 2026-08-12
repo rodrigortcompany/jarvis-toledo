@@ -2,7 +2,7 @@
 // CARGA (com OP finalizada e fora de romaneio ativo) para montar/editar romaneios.
 import 'server-only'
 import { db } from '@/lib/data'
-import { pedidoProntoParaCarga } from '@/domain/carga'
+import { ehRetirada, pedidoProntoParaCarga } from '@/domain/carga'
 import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
 
 /**
@@ -43,7 +43,13 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
   if (livres.length === 0) return []
 
   const [{ data: peds }, { data: itens }] = await Promise.all([
-    db().from('toledo_pedidos').select('id, numero, previsao_entrega, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade)').in('id', livres),
+    // 🔴 `cliente_retira` e `retirada_cliente` entram no select porque a lista
+    // MANUAL de montar romaneio precisa saber o que o automático já sabe: quem
+    // busca na fábrica não entra em caminhão. Sem isso o pedido de retirada
+    // aparecia aqui igual a uma entrega, alguém o punha numa carga por não ter
+    // como saber, e ele saía "em rota" para um endereço que não existe —
+    // exatamente o "fingir um frete" que a correção do automático evitou.
+    db().from('toledo_pedidos').select('id, numero, previsao_entrega, cliente_retira, retirada_cliente, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade)').in('id', livres),
     db().from('toledo_itens_pedido').select('pedido_id, peso_kg, area_m2').in('pedido_id', livres),
   ])
   const peso = new Map<string, number>()
@@ -52,7 +58,9 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
     peso.set(it.pedido_id as string, (peso.get(it.pedido_id as string) ?? 0) + Number(it.peso_kg ?? 0))
     area.set(it.pedido_id as string, (area.get(it.pedido_id as string) ?? 0) + Number(it.area_m2 ?? 0))
   }
-  return (peds ?? []).map((p) => ({
+  return (peds ?? [])
+    .filter((p) => !ehRetirada(p as { cliente_retira?: boolean | null; retirada_cliente?: boolean | null }))
+    .map((p) => ({
     id: p.id as string,
     numero: (p as { numero: number }).numero,
     cliente: (p as unknown as { cliente: { nome: string } | null }).cliente?.nome ?? '—',
