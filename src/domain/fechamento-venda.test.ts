@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { validarFechamento, podeAprovarFechamento } from '@/domain/fechamento-venda'
+import { validarFechamento, podeLiberarProducao } from '@/domain/fechamento-venda'
 
 describe('o que a vendedora precisa informar para marcar GANHO', () => {
   /**
@@ -44,34 +44,33 @@ describe('o que a vendedora precisa informar para marcar GANHO', () => {
   })
 })
 
-describe('quem aprova o fechamento', () => {
+describe('quem libera para produção', () => {
   /**
-   * 🔴 APROVAÇÃO É POR PERMISSÃO, NUNCA POR NOME DE PESSOA.
+   * 🔴 POR PERMISSÃO, NUNCA POR NOME DE PESSOA.
    *
    * O Rodrigo citou "Kaique ou Jefferson ou o financeiro" (11/08/2026). O
-   * Jefferson não existe como usuário ainda — e amarrar código a nome de gente
-   * significa mexer em código toda vez que alguém entra, sai ou troca de função.
-   * Quem aprova é quem TEM a permissão; cadastrar o Jefferson e marcar a flag
-   * resolve sem deploy.
-   *
-   * Reusa a mesma regra da aprovação de desconto, que já existia — duas regras
-   * de "quem manda" divergiriam no primeiro dia em que alguém mudasse uma.
+   * Jefferson não existe como usuário ainda — amarrar código a nome de gente
+   * obriga a mexer em código toda vez que alguém entra, sai ou muda de função.
    */
-  it('admin sempre aprova', () => {
-    expect(podeAprovarFechamento({ papel: 'admin', aprova_desconto: false })).toBe(true)
+  it('admin e financeiro liberam por papel', () => {
+    expect(podeLiberarProducao({ papel: 'admin' })).toBe(true)
+    expect(podeLiberarProducao({ papel: 'financeiro' })).toBe(true)
   })
 
-  it('quem tem a flag aprova, qualquer que seja o papel', () => {
-    expect(podeAprovarFechamento({ papel: 'financeiro', aprova_desconto: true })).toBe(true)
-    expect(podeAprovarFechamento({ papel: 'pcp', aprova_desconto: true })).toBe(true)
+  it('a flag libera quem não é nem admin nem financeiro — é assim que o Jefferson entra', () => {
+    expect(podeLiberarProducao({ papel: 'pcp', libera_producao: true })).toBe(true)
   })
 
-  it('vendedora não aprova a própria venda', () => {
-    expect(podeAprovarFechamento({ papel: 'vendedor', aprova_desconto: false })).toBe(false)
+  it('vendedora não libera a própria venda para produção', () => {
+    expect(podeLiberarProducao({ papel: 'vendedor' })).toBe(false)
+    expect(podeLiberarProducao({ papel: 'vendedor', libera_producao: false })).toBe(false)
   })
 
-  /** Flag ausente não vira permissão por omissão. */
-  it('sem a flag e sem ser admin, não aprova', () => {
-    expect(podeAprovarFechamento({ papel: 'financeiro' })).toBe(false)
+  /**
+   * 🔴 APROVAR DESCONTO NÃO DÁ CARONA PARA LIBERAR PRODUÇÃO. São decisões
+   * diferentes: uma é sobre margem, a outra é sobre o dinheiro ter entrado.
+   */
+  it('quem só aprova desconto NÃO libera produção', () => {
+    expect(podeLiberarProducao({ papel: 'pcp', libera_producao: false })).toBe(false)
   })
 })

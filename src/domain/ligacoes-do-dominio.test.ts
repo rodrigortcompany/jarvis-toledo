@@ -119,6 +119,42 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
   })
 })
 
+describe('liberar produção é permissão própria, e ela chega até a decisão', () => {
+  const perfilSrc = fonte('lib/supabase/server.ts')
+  const pedidos = fonte('app/painel/pedidos/actions.ts')
+
+  /**
+   * 🔴 A FLAG PRECISA VIR NO SELECT DO PERFIL.
+   *
+   * `libera_producao` nasceu em 11/08/2026 e o select de `usuarioAtual` não a
+   * trazia. Campo ausente em JavaScript não dá erro: vira `undefined`, que vira
+   * `false` no booleano — a permissão existiria no banco, a pessoa estaria
+   * marcada, e o sistema diria "sem permissão" sem explicar por quê. É a mesma
+   * família de "campo que o código lê e a query não traz" que já custou duas
+   * vezes neste projeto.
+   */
+  it('o select do perfil traz a permissão', () => {
+    expect(perfilSrc).toContain('libera_producao')
+    const i = perfilSrc.indexOf('.select(')
+    expect(perfilSrc.slice(i, perfilSrc.indexOf(')', i))).toContain('libera_producao')
+  })
+
+  /**
+   * ⚠️ APROVAR DESCONTO NÃO DÁ CARONA PARA LIBERAR PRODUÇÃO.
+   *
+   * A primeira versão da liberação reusava `aprova_desconto` "porque as duas são
+   * aprovação". São decisões diferentes: uma é comercial, sobre margem; a outra
+   * é financeira, sobre o dinheiro ter entrado. Marcar alguém para aprovar preço
+   * lhe daria, sem ninguém decidir, o poder de mandar a fábrica produzir.
+   */
+  it('a liberação usa a flag própria, não a do desconto', () => {
+    expect(pedidos).toContain('podeLiberarProducao(')
+    const i = pedidos.indexOf('podeLiberarProducao(')
+    const perto = pedidos.slice(i - 400, i + 200)
+    expect(perto).not.toContain('aprova_desconto')
+  })
+})
+
 describe('o orçamento move o negócio, e só a liberação trava o funil', () => {
   const sincroniza = fonte('app/painel/crm/sincronizar-orcamento.ts')
   const actions = fonte('app/painel/crm/actions.ts')

@@ -17,7 +17,7 @@ import {
 } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
 import { rotuloDocumento } from '@/domain/numeracao'
-import { podeAprovarFechamento } from '@/domain/fechamento-venda'
+import { podeLiberarProducao } from '@/domain/fechamento-venda'
 import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
@@ -631,15 +631,17 @@ export async function liberarPedido(formData: FormData): Promise<void> {
   // O Rodrigo (11/08/2026) descreveu a aprovação como "do Kaique ou do Jefferson
   // ou do financeiro". O Jefferson não existe como usuário — e escrever nome de
   // gente em código obriga a mexer em código toda vez que alguém entra, sai ou
-  // muda de função. Agora vale o papel `financeiro`, OU admin, OU a flag
-  // `aprova_desconto` do perfil: cadastrar a pessoa e marcar a flag basta.
+  // muda de função. Vale admin, papel `financeiro`, OU a flag `libera_producao`
+  // do perfil: cadastrar a pessoa e marcar a flag basta.
   //
-  // `podeAprovarFechamento` é a MESMA regra da aprovação de desconto — duas
-  // regras de "quem manda" divergiriam no primeiro dia em que alguém mudasse uma.
+  // ⚠️ FLAG PRÓPRIA (`libera_producao`), não a do desconto. Aprovar desconto é
+  // decisão comercial sobre margem; liberar é dizer que o dinheiro entrou.
+  // Reusar a flag do desconto daria a quem aprova preço, de carona, o poder de
+  // mandar a fábrica produzir antes do pagamento cair.
   const sessao = await usuarioAtual()
   const eu = sessao?.perfil
-  if (!eu || !(eu.papel === 'financeiro' || podeAprovarFechamento(eu))) {
-    irCom(pedido_id, 'erro', 'Sem permissão para liberar. Fale com o Kaique, o financeiro, ou com quem tem a aprovação.')
+  if (!eu || !podeLiberarProducao(eu)) {
+    irCom(pedido_id, 'erro', 'Sem permissão para liberar. Fale com o Kaique, com o financeiro, ou com quem tem a liberação.')
   }
   const perfil: Perfil = eu
 

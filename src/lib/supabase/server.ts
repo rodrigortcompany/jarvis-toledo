@@ -67,6 +67,8 @@ export interface Perfil {
   origem_permissao: OrigemPermissao
   /** Pode aprovar desconto acima da alçada (Kaique, Jefferson). Admin sempre. */
   aprova_desconto: boolean
+  /** Pode liberar pedido para a produção. Separada de `aprova_desconto`: margem × caixa. */
+  libera_producao: boolean
 }
 
 /**
@@ -88,7 +90,7 @@ export async function usuarioAtual(): Promise<{ email: string; perfil: Perfil } 
   const svc = supabaseService()
   const { data } = await svc
     .from('toledo_profiles')
-    .select('user_id, nome, papel, ativo, telas, cargo_id, aprova_desconto, cargo:cargo_id(nome, telas, ativo)')
+    .select('user_id, nome, papel, ativo, telas, cargo_id, aprova_desconto, libera_producao, cargo:cargo_id(nome, telas, ativo)')
     .eq('user_id', user.id)
     .maybeSingle()
 
@@ -101,6 +103,7 @@ export async function usuarioAtual(): Promise<{ email: string; perfil: Perfil } 
     telas: unknown
     cargo_id: string | null
     aprova_desconto: boolean | null
+    libera_producao: boolean | null
     cargo: { nome: string; telas: unknown; ativo: boolean } | null
   }
 
@@ -126,6 +129,7 @@ export async function usuarioAtual(): Promise<{ email: string; perfil: Perfil } 
     telas: telasPermitidas(fontes, TODAS_AS_TELAS),
     origem_permissao: origemDaPermissao(fontes),
     aprova_desconto: Boolean(row.aprova_desconto),
+    libera_producao: Boolean(row.libera_producao),
   }
   return { email: user.email ?? '', perfil }
 }

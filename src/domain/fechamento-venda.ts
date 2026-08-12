@@ -16,7 +16,6 @@
  * SEM I/O: recebe valores e devolve decisão.
  */
 
-import { podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 
 export type ResultadoFechamento = { ok: true } | { ok: false; motivo: string }
 
@@ -62,18 +61,24 @@ export function validarFechamento(d: DadosDoFechamento): ResultadoFechamento {
 }
 
 /**
- * 🔴 QUEM APROVA É QUEM TEM A PERMISSÃO, NUNCA UM NOME NO CÓDIGO.
+ * 🔴 QUEM LIBERA PARA PRODUÇÃO É QUEM TEM A PERMISSÃO, NUNCA UM NOME NO CÓDIGO.
  *
- * O Rodrigo citou "Kaique ou Jefferson ou o financeiro". O Jefferson não existe
- * como usuário — e amarrar código a nome de gente obriga a mexer em código toda
- * vez que alguém entra, sai ou muda de função. Cadastrar a pessoa e marcar a
- * flag `aprova_desconto` no perfil dela resolve sem deploy.
+ * O Rodrigo citou "Kaique ou Jefferson ou o financeiro" (11/08/2026). O
+ * Jefferson não existe como usuário — e amarrar código a nome de gente obriga a
+ * mexer em código toda vez que alguém entra, sai ou muda de função. Cadastrar a
+ * pessoa e marcar `libera_producao` resolve sem deploy.
  *
- * Reusa a regra da aprovação de desconto, que já existia. Duas regras de "quem
- * manda" divergiriam no primeiro dia em que alguém mudasse uma só.
+ * ⚠️ FLAG PRÓPRIA, e não `aprova_desconto`. A primeira versão disto reusava a
+ * flag do desconto "porque as duas são aprovação" — e não são: aprovar desconto
+ * é decisão COMERCIAL sobre margem; liberar produção é decisão FINANCEIRA sobre
+ * caixa. Marcar alguém para aprovar preço lhe daria, de carona, o poder de
+ * mandar a fábrica produzir antes de o dinheiro cair. Ninguém decidiu isso.
  */
-export function podeAprovarFechamento(quem: { papel: string; aprova_desconto?: boolean | null }): boolean {
-  return podeAprovarDesconto(quem)
+export function podeLiberarProducao(quem: {
+  papel: string
+  libera_producao?: boolean | null
+}): boolean {
+  return quem.papel === 'admin' || quem.papel === 'financeiro' || Boolean(quem.libera_producao)
 }
 
 // `situacaoDoFechamento` foi removida antes de nascer morta: ela devolvia
