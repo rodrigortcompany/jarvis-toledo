@@ -4,7 +4,7 @@
 
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { db, exigirTelaDaRota, fmtNum } from '@/lib/data'
+import { db, exigirTelaDaRota, fmtNum, fmtData } from '@/lib/data'
 import { Btn, Card, Input, Kpi, PageHeader, Select } from '@/components/ui'
 import {
   agruparKanban,
@@ -16,8 +16,7 @@ import {
   type ItemCard,
   type RegraDestaque,
   type StatusMaquina,
-  type TipoProduto,
-} from '@/domain/kanban'
+  type TipoProduto, pedidosSemProducao } from '@/domain/kanban'
 import type { StatusOP } from '@/domain/status'
 import { BoardKanban, type MaquinaKanban, type VeiculoKanban } from '@/app/painel/pcp/board'
 
@@ -134,7 +133,7 @@ export default async function PcpPage({
   const sp = await searchParams
   const hoje = hojeSP()
 
-  const [rOps, rMaquinas, rVeiculos] = await Promise.all([
+  const [rOps, rMaquinas, rVeiculos, rLiberados] = await Promise.all([
     db()
       .from('toledo_ordens_producao')
       .select(
@@ -154,11 +153,35 @@ export default async function PcpPage({
       .order('nome'),
     // Frota para a programação do PCP (mapa mental 5.4: "qual caminhão vai carregar").
     db().from('toledo_veiculos').select('id, identificacao, placa').eq('ativo', true).order('identificacao'),
+    // 🔴 OS PEDIDOS QUE O FINANCEIRO LIBEROU E A FÁBRICA NÃO RECEBEU.
+    // O Kanban lê ordens de produção — pedido sem OP é invisível por
+    // construção. Em 13/08 o 10043 foi liberado e ninguém viu (ver
+    // `pedidosSemProducao`).
+    db()
+      .from('toledo_pedidos')
+      .select('id, numero, liberado_em, producao_gerada_em, cliente:toledo_clientes(nome)')
+      .not('liberado_em', 'is', null)
+      .limit(500),
   ])
   if (rOps.error) throw new Error(`Erro ao carregar ordens de produção: ${rOps.error.message}`)
   if (rMaquinas.error) throw new Error(`Erro ao carregar máquinas: ${rMaquinas.error.message}`)
 
   const cards = ((rOps.data ?? []) as unknown as OpRow[]).map(paraCard)
+
+  // Quais liberados já têm OP — o cruzamento que expõe o buraco.
+  const comOp = new Set(((rOps.data ?? []) as unknown as OpRow[]).map((o) => o.pedido_id))
+  const travados = pedidosSemProducao(
+    ((rLiberados.data ?? []) as unknown as {
+      id: string
+      numero: number
+      liberado_em: string | null
+      producao_gerada_em: string | null
+      cliente: { nome: string } | null
+    }[]).map((p) => ({ ...p, temOp: comOp.has(p.id) })),
+  ).map((p) => {
+    const row = p as typeof p & { cliente?: { nome: string } | null }
+    return { ...p, cliente: row.cliente?.nome ?? '—' }
+  })
   const maquinas: MaquinaKanban[] = ((rMaquinas.data ?? []) as unknown as MaquinaRow[]).map((m) => ({
     id: m.id,
     nome: m.nome,
@@ -195,6 +218,35 @@ export default async function PcpPage({
           </Link>
         }
       />
+
+      {/* 🔴 LIBERADO E SEM ORDEM DE PRODUÇÃO.
+          O Kanban abaixo lê ordens de produção — pedido sem OP não aparece em
+          coluna nenhuma. Em 13/08/2026 o pedido 10043 foi liberado pelo
+          financeiro e ficou invisível: o comercial achava que tinha mandado
+          produzir, a fábrica não sabia que existia. Quando a corrente arrebenta,
+          ela arrebenta aqui, à vista. */}
+      {travados.length > 0 && (
+        <Card className="mb-6 border-l-4 border-l-red-500 p-4">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-red-700">
+            {travados.length} pedido(s) liberado(s) sem ordem de produção
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">
+            O financeiro liberou e a ordem não nasceu — normalmente porque o produto está sem receita cadastrada.
+            Estes pedidos <b>não aparecem no Kanban abaixo</b> e ninguém está produzindo.
+          </p>
+          <ul className="mt-3 space-y-1.5">
+            {travados.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-baseline gap-2 text-sm">
+                <Link href={`/painel/pedidos/${p.id}`} className="font-semibold text-red-700 hover:underline">
+                  Nº {p.numero}
+                </Link>
+                <span className="text-gray-600">{p.cliente}</span>
+                <span className="text-xs text-gray-400">liberado {fmtData(p.liberado_em, true)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {/* KPIs — cruzam colunas; não mudam com filtro (spec §8.1) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

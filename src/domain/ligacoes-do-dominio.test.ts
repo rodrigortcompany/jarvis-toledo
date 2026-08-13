@@ -482,3 +482,27 @@ describe('o Painel Comercial não faz conta na tela', () => {
     expect(new Set(rotulos).size).toBe(rotulos.length)
   })
 })
+
+describe('pedido liberado sem produção aparece no PCP', () => {
+  const pcp = fonte('app/painel/pcp/page.tsx')
+
+  /**
+   * 🔴 13/08/2026: o pedido 10043 foi liberado pelo financeiro e não caiu no
+   * PCP. O Kanban lê `toledo_ordens_producao` — pedido sem OP é invisível por
+   * construção. O comercial achava que tinha mandado produzir; a fábrica não
+   * sabia que existia venda.
+   *
+   * Rodrigo: "nenhuma etapa não pode falhar na lógica". Quando a corrente
+   * arrebenta, ela tem que arrebentar À VISTA.
+   */
+  it('o PCP cruza liberados com ordens e mostra o que ficou de fora', () => {
+    expect(pcp).toContain('pedidosSemProducao(')
+    expect(pcp).toContain('sem ordem de produção')
+  })
+
+  /** Sem ler os liberados não há o que cruzar — o alerta seria sempre vazio. */
+  it('a página lê os pedidos liberados, não só as OPs', () => {
+    expect(pcp).toContain("from('toledo_pedidos')")
+    expect(pcp).toContain("not('liberado_em', 'is', null)")
+  })
+})

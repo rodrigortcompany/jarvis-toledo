@@ -503,3 +503,37 @@ export function escolherMaquina(tipo: string, maquinas: MaquinaCapaz[]): Maquina
   )
   return capazes[0] ?? null
 }
+
+export interface PedidoParaProduzir {
+  id: string
+  numero: number
+  liberado_em: string | null
+  producao_gerada_em: string | null
+  /** Já existe ordem de produção para ele? */
+  temOp: boolean
+}
+
+/**
+ * OS PEDIDOS QUE O FINANCEIRO LIBEROU E A FÁBRICA NÃO RECEBEU.
+ *
+ * 🔴 13/08/2026: o Rodrigo liberou o pedido 10043 e ele não caiu no PCP —
+ * `liberado_em` preenchido, zero OPs, e nenhuma tela mostrando isso. O Kanban lê
+ * `toledo_ordens_producao`: pedido sem OP é invisível por construção. O
+ * comercial acha que mandou para a fábrica; a fábrica não sabe que existe venda;
+ * ninguém está errado, e o pedido não anda.
+ *
+ * A causa daquele caso era falta de receita cadastrada, mas a rede vale para
+ * qualquer motivo — gate futuro, falha de escrita, corrida. Rodrigo: "nenhuma
+ * etapa não pode falhar na lógica". Quando a corrente arrebenta, ela tem que
+ * arrebentar À VISTA.
+ *
+ * ⚠️ `producao_gerada_em` carimbado SEM OP é o caso mais traiçoeiro e entra
+ * aqui do mesmo jeito: o sistema acha que já gerou e não tenta de novo, e a
+ * fábrica continua sem ordem. Sumiria do radar dos dois lados.
+ */
+export function pedidosSemProducao(pedidos: PedidoParaProduzir[]): PedidoParaProduzir[] {
+  return pedidos
+    .filter((p) => p.liberado_em != null && !p.temOp)
+    // Mais antigo primeiro: é quem está esperando há mais tempo.
+    .sort((a, b) => String(a.liberado_em).localeCompare(String(b.liberado_em)))
+}

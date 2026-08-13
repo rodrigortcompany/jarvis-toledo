@@ -27,6 +27,7 @@ import {
   type CardOP,
   type ItemCard,
   type MaquinaCapaz,
+  pedidosSemProducao,
 } from './kanban'
 
 function item(sobre: Partial<ItemCard> = {}): ItemCard {
@@ -325,5 +326,61 @@ describe('a OP vai para a perfiladeira que a venda escolheu', () => {
   it('sem perfil no item, quem responde é o tipo (pedido antigo e item livre)', () => {
     expect(maquinaDoPerfil(null, FROTA)).toBeNull()
     expect(maquinaDoPerfil('', FROTA)).toBeNull()
+  })
+})
+
+describe('pedido liberado que não virou produção não pode sumir', () => {
+  /**
+   * 🔴 13/08/2026: o Rodrigo liberou o pedido 10043 e ele NÃO caiu no PCP.
+   * `liberado_em` preenchido, `producao_gerada_em` nulo, zero OPs — e nenhuma
+   * tela mostrava isso. O Kanban lê `toledo_ordens_producao`: pedido sem OP é
+   * invisível por construção.
+   *
+   * O comercial acha que mandou para a fábrica. A fábrica não sabe que existe
+   * venda. Ninguém está errado, e o pedido não anda.
+   *
+   * Rodrigo: "nenhuma etapa não pode falhar na lógica". Quando a corrente
+   * arrebenta, ela tem que arrebentar À VISTA.
+   */
+  it('liberado e sem OP é pendência', () => {
+    const r = pedidosSemProducao([
+      { id: 'a', numero: 10043, liberado_em: '2026-08-13T12:17:00Z', producao_gerada_em: null, temOp: false },
+    ])
+    expect(r.map((p) => p.numero)).toEqual([10043])
+  })
+
+  it('liberado COM OP está no fluxo — não é pendência', () => {
+    const r = pedidosSemProducao([
+      { id: 'a', numero: 10001, liberado_em: '2026-08-04T18:50:00Z', producao_gerada_em: '2026-08-04T18:51:00Z', temOp: true },
+    ])
+    expect(r).toEqual([])
+  })
+
+  /** Orçamento não liberado ainda não deveria estar produzindo. */
+  it('não liberado não é pendência', () => {
+    const r = pedidosSemProducao([
+      { id: 'a', numero: 10044, liberado_em: null, producao_gerada_em: null, temOp: false },
+    ])
+    expect(r).toEqual([])
+  })
+
+  /**
+   * ⚠️ `producao_gerada_em` carimbado mas SEM OP é o caso mais traiçoeiro: o
+   * sistema acha que já gerou e não tenta de novo, e a fábrica continua sem
+   * ordem. Some do radar dos dois lados.
+   */
+  it('marcado como gerado mas sem OP nenhuma continua sendo pendência', () => {
+    const r = pedidosSemProducao([
+      { id: 'a', numero: 10045, liberado_em: '2026-08-13T10:00:00Z', producao_gerada_em: '2026-08-13T10:00:01Z', temOp: false },
+    ])
+    expect(r.map((p) => p.numero)).toEqual([10045])
+  })
+
+  it('mais antigo primeiro — é quem está esperando há mais tempo', () => {
+    const r = pedidosSemProducao([
+      { id: 'b', numero: 10050, liberado_em: '2026-08-13T12:00:00Z', producao_gerada_em: null, temOp: false },
+      { id: 'a', numero: 10043, liberado_em: '2026-08-13T09:00:00Z', producao_gerada_em: null, temOp: false },
+    ])
+    expect(r.map((p) => p.numero)).toEqual([10043, 10050])
   })
 })
