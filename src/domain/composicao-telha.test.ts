@@ -15,6 +15,7 @@ import {
   TIPOS_TELHA,
   type ContextoComposicao,
   type InsumoCadastrado,
+  perfisDeTrapezio,
 } from './composicao-telha'
 
 // Insumos exatamente como na calculadora do Kaique (07/08/2026).
@@ -421,10 +422,21 @@ describe('a ponte entre a espessura nominal e a real', () => {
     expect(espessuraNominalDaChave('')).toBeNull()
   })
 
-  it('o BOTÃO oferece o nominal, e o rótulo mostra a medida real', () => {
+  /**
+   * 🔴 MUDOU EM 13/08/2026, por decisão do Rodrigo: "em Espessura do EPS tem
+   * que aparecer para as VENDEDORAS 30mm ou 50mm, não puxar exatamente o do
+   * cadastro de insumos".
+   *
+   * A placa mede 28 e 48 mm de verdade, e é assim que ela é comprada e
+   * cadastrada. Mas receita, matriz e estoque falam NOMINAL — e a vendedora e o
+   * cliente também: ninguém pede "telha de 28". A medida de compra não tem por
+   * que aparecer na boca da venda. O rótulo antigo vinha de `i.nome`, que é o
+   * nome do insumo no cadastro.
+   */
+  it('o botão mostra e grava a espessura NOMINAL', () => {
     const esp = opcoesDaVenda({ tipo: 'TELHA TERMO' }, INSUMOS, ['TM40/980']).espessuras
     expect(esp.map((e) => e.valor)).toEqual(['30', '50'])
-    expect(esp.map((e) => e.rotulo)).toEqual(['28 mm', '48 mm'])
+    expect(esp.map((e) => e.rotulo)).toEqual(['30 mm', '50 mm'])
   })
 })
 
@@ -469,5 +481,36 @@ describe('o peso da telha, para a carga não sair errada', () => {
       { ...CTX, insumos: INSUMOS.map((i) => (i.grupo === 'ISOLANTE' ? { ...i, peso_unitario_kg: 0.4 } : i)) },
     ))
     expect(Math.round(c.pesoPorMetroKg * 300)).toBe(2865)
+  })
+})
+
+describe('o Modelo/máquina da venda é o PERFIL da telha', () => {
+  /**
+   * 🔴 Rodrigo (13/08/2026): "nessa tela do orçamento não era pra ter esse
+   * modelo LINHA SANDUÍCHE/FORRO. Aqui é somente o MODELO DO TRAPÉZIO da telha."
+   *
+   * `Linha Sanduíche/Forro` é a linha de COLAGEM — ela monta o sanduíche depois
+   * que as chapas já foram perfiladas. Ela não define perfil nenhum, então não
+   * é resposta para "qual o modelo da telha".
+   *
+   * Ela aparecia porque `maquinasDoTipo` devolve TODAS as máquinas ativas quando
+   * o tipo não declara as suas — e quase nenhum tipo declara, porque o perfil é
+   * escolha da venda, não do cadastro.
+   */
+  it('só entram máquinas que perfilam trapézio', () => {
+    const todas = [
+      { nome: 'TM40/1020', tipos_produto: ['TRAPEZIO_40'] },
+      { nome: 'TM100/952', tipos_produto: ['TRAPEZIO_100'] },
+      { nome: 'Linha Sanduíche/Forro', tipos_produto: ['SANDUICHE', 'FORRO'] },
+    ]
+    expect(perfisDeTrapezio(todas)).toEqual(['TM40/1020', 'TM100/952'])
+  })
+
+  it('máquina sem tipo declarado não entra — não dá para saber o que ela perfila', () => {
+    expect(perfisDeTrapezio([{ nome: 'Genérica', tipos_produto: null }])).toEqual([])
+  })
+
+  it('lista vazia não quebra', () => {
+    expect(perfisDeTrapezio([])).toEqual([])
   })
 })

@@ -102,6 +102,26 @@ export function tipoPorId(id: string | null | undefined): TipoTelha | null {
 }
 
 /** Máquinas que o tipo aceita, respeitando o que existe cadastrado. */
+/**
+ * As máquinas que PERFILAM TRAPÉZIO — as únicas que respondem "qual o modelo da
+ * telha" na venda.
+ *
+ * 🔴 Rodrigo (13/08/2026): "não era pra ter esse modelo LINHA SANDUÍCHE/FORRO.
+ * Aqui é somente o MODELO DO TRAPÉZIO da telha."
+ *
+ * A `Linha Sanduíche/Forro` é a linha de COLAGEM: ela monta o sanduíche depois
+ * que as chapas já foram perfiladas, e não define perfil nenhum. Ela aparecia no
+ * seletor porque `maquinasDoTipo` devolve TODAS as máquinas ativas quando o tipo
+ * não declara as suas — e quase nenhum tipo declara, porque o perfil é escolha
+ * da venda, não do cadastro.
+ *
+ * ⚠️ Máquina sem `tipos_produto` fica de fora: não dá para afirmar que ela
+ * perfila trapézio, e chutar traz de volta o problema pela outra ponta.
+ */
+export function perfisDeTrapezio(maquinas: { nome: string; tipos_produto: string[] | null }[]): string[] {
+  return maquinas.filter((m) => (m.tipos_produto ?? []).some((t) => t.startsWith('TRAPEZIO'))).map((m) => m.nome)
+}
+
 export function maquinasDoTipo(tipo: TipoTelha | null, todas: string[]): string[] {
   if (!tipo) return todas
   if (!tipo.maquinas) return todas
@@ -242,10 +262,21 @@ export function opcoesDaVenda(
         // O EPS trapezoidal do TM100 é uma TROCA automática, não uma escolha.
         // Oferecê-lo faria a vendedora decidir uma coisa que a máquina decide.
         .filter((i) => i.chave !== CHAVE_EPS_TRAPEZOIDAL_TM100)
-        // ⚠️ `valor` é a espessura NOMINAL (30/50) porque é o que o item grava e
-        // o que receita, matriz e estoque entendem. O rótulo mostra a medida
-        // real do insumo (28/48 mm) — ver `espessuraNominalDaChave`.
-        .map((i) => ({ valor: String(espessuraNominalDaChave(i.chave) ?? i.chave), rotulo: i.nome }))
+        // ⚠️ VALOR E RÓTULO SÃO A ESPESSURA NOMINAL (30/50 mm).
+        //
+        // O `valor` sempre foi nominal, porque é o que o item grava e o que
+        // receita, matriz e estoque entendem. O RÓTULO mostrava o nome do
+        // insumo — a medida real da placa, 28/48 mm — e isso confundia:
+        // Rodrigo (13/08/2026) "tem que aparecer para as VENDEDORAS 30mm ou
+        // 50mm, não puxar exatamente o do cadastro de insumos". A vendedora e o
+        // cliente falam 30 e 50; 28 e 48 é conversa de quem compra a placa.
+        .map((i) => {
+          const nominal = espessuraNominalDaChave(i.chave)
+          return {
+            valor: String(nominal ?? i.chave),
+            rotulo: nominal != null ? `${nominal} mm` : i.nome,
+          }
+        })
         .sort((a, b) => Number(a.valor) - Number(b.valor) || a.valor.localeCompare(b.valor))
     : []
 

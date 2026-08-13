@@ -14,8 +14,7 @@ import {
   composicaoDaTelha,
   tipoPorId,
   type CoresPintura,
-  type InsumoCadastrado,
-} from '@/domain/composicao-telha'
+  type InsumoCadastrado, perfisDeTrapezio } from '@/domain/composicao-telha'
 import {
   compararComMatriz,
   MARGENS_DA_CALCULADORA,
@@ -342,8 +341,19 @@ export async function compararComMatrizInteira(cat: CatalogoInsumos): Promise<Co
   }
 }
 
-/** Máquinas ativas, na ordem em que a fábrica fala delas. */
+/**
+ * Os PERFIS que a venda pode escolher — máquinas ativas que perfilam trapézio.
+ *
+ * 🔴 Traz `tipos_produto` porque a `Linha Sanduíche/Forro` é linha de COLAGEM,
+ * não perfiladeira: ela monta o sanduíche depois que as chapas já saíram
+ * perfiladas, e não responde "qual o modelo da telha". Ela aparecia no seletor
+ * do orçamento até 13/08/2026 (Rodrigo: "aqui é somente o MODELO DO TRAPÉZIO").
+ */
 export async function maquinasAtivas(): Promise<string[]> {
-  const { data } = await db().from('toledo_maquinas').select('nome, ativo').eq('ativo', true).order('nome')
-  return ((data ?? []) as { nome: string }[]).map((m) => m.nome)
+  const { data } = await db()
+    .from('toledo_maquinas')
+    .select('nome, ativo, tipos_produto')
+    .eq('ativo', true)
+    .order('nome')
+  return perfisDeTrapezio((data ?? []) as { nome: string; tipos_produto: string[] | null }[])
 }
