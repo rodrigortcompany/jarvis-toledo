@@ -58,7 +58,13 @@ export default async function TesourariaPage({
       </div>
 
       <Card className="mb-6 p-4">
-        <details>
+        {/* 🔴 SEM NENHUMA CONTA, O FORMULÁRIO ABRE SOZINHO.
+            Fechado por padrão, a tela vazia mostrava só um "＋ Nova conta"
+            colapsado sobre uma tabela sem linhas — e parecia que o sistema não
+            tinha cadastro de banco. O Rodrigo pediu "precisamos conseguir
+            cadastrar bancos" com a tela pronta e funcionando (13/08/2026).
+            Esconder a única ação possível de uma tela vazia é esconder a tela. */}
+        <details open={contas.length === 0}>
           <summary className="cursor-pointer select-none font-bold text-grafite">＋ Nova conta</summary>
           <form action={criarConta} className="mt-4 grid gap-3 border-t border-gray-100 pt-4 sm:grid-cols-2">
             <div>
@@ -108,6 +114,14 @@ export default async function TesourariaPage({
             </tr>
           </thead>
           <tbody>
+            {contas.length === 0 && (
+              <tr>
+                <Td className="text-center text-sm text-gray-400" colSpan={5}>
+                  Nenhuma conta cadastrada ainda. Cadastre a primeira acima — sem ela, o financeiro não consegue
+                  registrar em qual banco o PIX ou a transferência caiu.
+                </Td>
+              </tr>
+            )}
             {contas.map((c) => {
               const saldo = saldoDe(c)
               return (

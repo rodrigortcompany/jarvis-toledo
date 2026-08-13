@@ -102,8 +102,12 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
   return <th className={cls('text-left font-semibold text-gray-500 text-xs uppercase tracking-wide px-3 py-2.5 bg-gray-50/80 border-b border-gray-200', className)}>{children}</th>
 }
 
-export function Td({ children, className }: { children?: ReactNode; className?: string }) {
-  return <td className={cls('px-3 py-2.5 border-b border-gray-100 align-top', className)}>{children}</td>
+export function Td({ children, className, colSpan }: { children?: ReactNode; className?: string; colSpan?: number }) {
+  return (
+    <td colSpan={colSpan} className={cls('px-3 py-2.5 border-b border-gray-100 align-top', className)}>
+      {children}
+    </td>
+  )
 }
 
 export function Vazio({ msg }: { msg: string }) {

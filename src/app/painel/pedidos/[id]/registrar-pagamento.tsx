@@ -58,6 +58,17 @@ export default function RegistrarPagamento({
               </option>
             ))}
           </Select>
+          {/* Sem conta cadastrada o PIX é recusado pela action — e a pessoa
+              ficava travada sem saber onde resolver. O caminho fica aqui, na
+              hora em que ela tropeça. */}
+          {contas.length === 0 && (
+            <p className="mt-1 text-xs text-gray-500">
+              Nenhum banco cadastrado — o PIX vai ser recusado sem a conta que recebeu.{' '}
+              <a href="/painel/financeiro/contas" className="font-semibold text-verde-escuro underline">
+                Cadastrar banco
+              </a>
+            </p>
+          )}
         </label>
         {/* Conta sempre visível (form sem JS): a action recusa PIX sem banco, e
             o próprio banco tem constraint. Nas outras formas ela é opcional e
@@ -72,6 +83,17 @@ export default function RegistrarPagamento({
               </option>
             ))}
           </Select>
+          {/* Sem conta cadastrada o PIX é recusado pela action — e a pessoa
+              ficava travada sem saber onde resolver. O caminho fica aqui, na
+              hora em que ela tropeça. */}
+          {contas.length === 0 && (
+            <p className="mt-1 text-xs text-gray-500">
+              Nenhum banco cadastrado — o PIX vai ser recusado sem a conta que recebeu.{' '}
+              <a href="/painel/financeiro/contas" className="font-semibold text-verde-escuro underline">
+                Cadastrar banco
+              </a>
+            </p>
+          )}
         </label>
         <label className="block col-span-2">
           <Label>Obs (opcional)</Label>
