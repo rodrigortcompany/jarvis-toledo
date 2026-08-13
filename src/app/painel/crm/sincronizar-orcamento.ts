@@ -147,17 +147,32 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       }
 
       if (!clienteId) {
-        const { data: novo } = await db()
+        // 🔴 `cidade` NÃO EXISTE em `toledo_clientes` — e gravá-la fazia o insert
+        // inteiro falhar (13/08/2026). A cidade do atendimento vive no NEGÓCIO,
+        // que é onde ela foi perguntada; o cliente tem endereço próprio, em
+        // `toledo_enderecos`.
+        //
+        // O estrago era invisível: o client do Supabase não lança, devolve
+        // `{data: null, error}`. Com `if (!novo) return` sem olhar o `error`, a
+        // função saía calada — sem número de orçamento, sem mover a etapa e sem
+        // registro nenhum de que algo falhou. A vendedora anexava o produto,
+        // imprimia a proposta SEM NÚMERO e o card ficava em "Novo lead".
+        // Só acontecia com contato avulso: quem já tinha `cliente_id` nunca
+        // passava por aqui, e foi por isso que os outros orçamentos saíram.
+        const { data: novo, error: erroCliente } = await db()
           .from('toledo_clientes')
           .insert({
             nome,
             telefones: neg.contato_telefone ? [neg.contato_telefone] : [],
-            cidade: neg.cidade ?? null,
             vendedor_dono_id: neg.vendedor_id ?? null,
           })
           .select('id')
           .maybeSingle()
-        if (!novo) return
+        // Falhar aqui é falhar o orçamento inteiro. Lança para cair no catch,
+        // que grava auditoria consultável — nunca mais em silêncio.
+        if (erroCliente || !novo) {
+          throw new Error(`não deu para abrir a ficha do cliente "${nome}": ${erroCliente?.message ?? 'sem retorno'}`)
+        }
         clienteId = novo.id as string
       }
 

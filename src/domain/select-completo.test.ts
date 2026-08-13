@@ -187,3 +187,48 @@ describe('o painel comercial pede tudo que ele lê', () => {
     expect(selectComAncora(codigo, 'toledo_ligacoes', 'usuario_id')).toContain('duracao_seg')
   })
 })
+
+/**
+ * 🔴 CAMPO QUE O CÓDIGO GRAVA E A TABELA NÃO TEM.
+ *
+ * A irmã do bug que este arquivo já cobre — só que na ESCRITA, e mais cruel:
+ * no `select`, campo a mais é ignorado; no `insert`, ele derruba a operação
+ * inteira.
+ *
+ * 13/08/2026: `sincronizarOrcamentoDoNegocio` gravava `cidade` em
+ * `toledo_clientes`, que não tem essa coluna. O client do Supabase não lança —
+ * devolve `{data: null, error}` — e o código fazia `if (!novo) return` sem olhar
+ * o erro. A função saía calada: sem número de orçamento, sem mover a etapa, sem
+ * registro nenhum. A vendedora anexava o produto, imprimia a proposta SEM NÚMERO
+ * e o card ficava parado em "Novo lead".
+ *
+ * Só acontecia com contato avulso — quem já tinha `cliente_id` nunca passava por
+ * ali. Por isso os outros orçamentos saíram e este não, e por isso ninguém viu.
+ */
+describe('o que se grava em toledo_clientes existe na tabela', () => {
+  // Colunas reais de `toledo_clientes` (migration 001 + posteriores).
+  const COLUNAS = ['id', 'tipo', 'nome', 'cpf_cnpj', 'telefones', 'email', 'vendedor_dono_id', 'created_at']
+
+  const inserts = (codigo: string): string[] => {
+    const alvo = "from('toledo_clientes')"
+    const achados: string[] = []
+    let i = codigo.indexOf(alvo)
+    while (i >= 0) {
+      const j = codigo.indexOf('.insert(', i)
+      // Só o insert que pertence a ESTE `from` — o próximo `from` encerra o bloco.
+      const fim = codigo.indexOf(alvo, i + alvo.length)
+      if (j >= 0 && (fim < 0 || j < fim)) achados.push(codigo.slice(j, codigo.indexOf('})', j) + 2))
+      i = fim
+    }
+    return achados
+  }
+
+  it('o espelho do orçamento só grava coluna que existe', () => {
+    for (const bloco of inserts(fonte('app/painel/crm/sincronizar-orcamento.ts'))) {
+      // Cada `nome:` no corpo do insert tem que ser uma coluna de verdade.
+      for (const [, campo] of bloco.matchAll(/^\s{6,}(\w+):/gm)) {
+        expect(COLUNAS, `\`${campo}\` não é coluna de toledo_clientes — o insert inteiro falha`).toContain(campo)
+      }
+    }
+  })
+})
