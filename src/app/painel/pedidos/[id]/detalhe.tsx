@@ -39,7 +39,7 @@ import {
 import { PainelNegocio, type AtividadeView } from '@/app/painel/crm/[id]/painel-negocio'
 import { hojeSP } from '@/domain/kanban'
 import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE } from '@/app/painel/pedidos/shared'
-import { somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
+import { conferirEntrada, somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
 import RegistrarPagamento from '@/app/painel/pedidos/[id]/registrar-pagamento'
 import NotaFiscal from '@/app/painel/pedidos/[id]/nota-fiscal'
@@ -189,6 +189,7 @@ export async function DetalheDocumento({
     .select(
       `id, etapa, origem, cidade, contato_nome, contato_telefone, valor_estimado, previsao_fechamento, com_nf,
        orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
+       fechamento_forma_pagamento, entrada_valor,
        cliente:cliente_id(nome, telefones)`,
     )
     .eq('pedido_id', id)
@@ -203,8 +204,12 @@ export async function DetalheDocumento({
     valor_estimado: number | string | null
     previsao_fechamento: string | null
     com_nf: boolean | null
+    /** O acordo do fechamento — o que a VENDEDORA combinou ao marcar Ganho. */
+    fechamento_forma_pagamento: string | null
+    entrada_valor: number | string | null
     cliente: { nome: string | null; telefones: string[] | null } | null
   } | null
+
 
   // Ligações do negócio + ramal de quem está olhando (API4COM). Depois de
   // `neg` de propósito: sem o id do negócio não há histórico a buscar.
@@ -311,6 +316,20 @@ export async function DetalheDocumento({
   const saldo = saldoAReceber(totalPago, totalPed)
   // Status que o EXTRATO sustenta — comparado ao rótulo gravado logo abaixo.
   const statusDoExtrato = statusPagamento(totalPago, totalPed)
+
+  // 🔴 O COMBINADO NA VENDA × O RECEBIDO NO CAIXA.
+  //
+  // Liberar manda cortar bobina — é irreversível. Até 13/08/2026 o financeiro
+  // clicava "Liberar mesmo assim" sem ver o que a vendedora tinha vendido: a
+  // entrada acordada (que a vendedora registra ao marcar Ganho) e a recebida
+  // (que ele mesmo lança, com comprovante) eram dois números que não se falavam.
+  //
+  // ⚠️ NÃO TRAVA a liberação: às vezes o cliente é bom e o dinheiro cai amanhã,
+  // e a decisão continua dele. Ele só não decide sem saber.
+  const entrada = conferirEntrada({
+    combinada: neg?.entrada_valor != null ? Number(neg.entrada_valor) : null,
+    recebida: totalPago,
+  })
 
   const enderecoTxt = endereco
     ? [endereco.logradouro, endereco.numero && `Nº ${endereco.numero}`, endereco.bairro && `Bairro: ${endereco.bairro}`, [endereco.cep, endereco.cidade].filter(Boolean).join(' - '), endereco.uf].filter(Boolean).join(', ')
@@ -665,6 +684,29 @@ export async function DetalheDocumento({
                 ⏳ Aguardando liberação. O pedido só entra na fila do PCP depois que o financeiro
                 confirmar que o dinheiro entrou.
               </p>
+
+              {/* O QUE FOI COMBINADO NA VENDA, na frente de quem vai liberar.
+                  Liberar manda cortar bobina; o financeiro decide, mas com o
+                  acordo à vista — não de memória. */}
+              {entrada.situacao === 'ABAIXO' && (
+                <div className="mb-3 rounded-lg border border-amber-300 bg-amber-100/60 p-3 text-sm">
+                  <p className="font-semibold text-amber-900">
+                    Combinado na venda: {neg?.fechamento_forma_pagamento ?? '—'}, entrada de R$ {fmtNum(Number(neg?.entrada_valor ?? 0))}
+                  </p>
+                  <p className="mt-0.5 text-amber-800">
+                    Recebido até agora: <b>R$ {fmtNum(totalPago)}</b> — faltam R$ {fmtNum(entrada.falta)}.
+                  </p>
+                  <p className="mt-1 text-xs text-amber-700">
+                    Liberar assim manda produzir com entrada menor que a acordada.
+                  </p>
+                </div>
+              )}
+              {entrada.situacao === 'OK' && (
+                <p className="mb-3 rounded-lg border border-verde/30 bg-verde-claro p-3 text-sm text-verde-escuro">
+                  ✓ Entrada acordada recebida — R$ {fmtNum(totalPago)} de R$ {fmtNum(Number(neg?.entrada_valor ?? 0))}
+                  {neg?.fechamento_forma_pagamento ? ` (${neg.fechamento_forma_pagamento})` : ''}.
+                </p>
+              )}
               {bloqueiaLiberacao(pedido.desconto_aprovacao) ? (
                 <p className="text-sm font-semibold text-amber-800">
                   🔒 Travado: o desconto acima da alçada precisa ser aprovado primeiro.
@@ -701,6 +743,11 @@ export async function DetalheDocumento({
               <input type="hidden" name="pedido_id" value={pedido.id} />
               <input type="hidden" name="override" value="1" />
               <p className="text-sm text-amber-700 mb-2">Pagamento ainda não é <b>PAGO</b>. Para liberar mesmo assim, registre o motivo:</p>
+              {entrada.situacao === 'ABAIXO' && (
+                <p className="mb-2 text-sm font-semibold text-amber-900">
+                  A venda foi fechada com entrada de R$ {fmtNum(Number(neg?.entrada_valor ?? 0))} e entraram R$ {fmtNum(totalPago)} — faltam R$ {fmtNum(entrada.falta)}.
+                </p>
+              )}
               <Textarea name="motivo" required placeholder="Ex.: cliente pagou por PIX, comprovante conferido pelo financeiro" className="mb-3" />
               <BtnSubmit variante="perigo" pendingText="Liberando…">Liberar para produção sem pagamento</BtnSubmit>
             </form>

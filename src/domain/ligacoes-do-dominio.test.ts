@@ -119,6 +119,38 @@ describe('a OP nasce na perfiladeira que foi vendida', () => {
   })
 })
 
+describe('quem libera vê o que foi combinado na venda', () => {
+  const detalhe = fonte('app/painel/pedidos/[id]/detalhe.tsx')
+
+  /**
+   * 🔴 A entrada tem DOIS donos, de propósito: a vendedora registra o COMBINADO
+   * ao marcar Ganho; o financeiro registra o RECEBIDO, com comprovante. Promessa
+   * e fato.
+   *
+   * Até 13/08/2026 os dois números não se falavam — o financeiro clicava
+   * "Liberar mesmo assim" sem ver o que tinha sido vendido. Liberar manda cortar
+   * bobina: é irreversível, e o dado tem que estar na cara de quem decide.
+   */
+  it('a tela confere o combinado contra o recebido', () => {
+    expect(detalhe).toContain('conferirEntrada(')
+  })
+
+  /** O select tem que trazer o combinado, senão a conferência compara com nada. */
+  it('o combinado vem do banco', () => {
+    expect(detalhe).toContain('entrada_valor')
+    expect(detalhe).toContain('fechamento_forma_pagamento')
+  })
+
+  /**
+   * ⚠️ São DOIS caminhos que liberam: o botão do financeiro e o override do
+   * envio para produção. Avisar só num deixa o outro decidindo às cegas.
+   */
+  it('o aviso aparece nos dois caminhos que liberam', () => {
+    const ocorrencias = detalhe.split("entrada.situacao === 'ABAIXO'").length - 1
+    expect(ocorrencias).toBeGreaterThanOrEqual(2)
+  })
+})
+
 describe('o pedido de retirada tem fila e tem desfecho', () => {
   const tela = fonte('app/painel/logistica/romaneios/page.tsx')
   const dados = fonte('app/painel/logistica/dados.ts')

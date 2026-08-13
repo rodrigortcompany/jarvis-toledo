@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { somaPagamentos, statusPagamento, percentualPago, saldoAReceber } from './pagamento'
+import { somaPagamentos, statusPagamento, percentualPago, saldoAReceber, conferirEntrada } from './pagamento'
 
 describe('pagamento do pedido', () => {
   it('soma pagamentos com 2 casas', () => {
@@ -66,5 +66,53 @@ describe('bordas do dinheiro', () => {
     expect(somaPagamentos(cem)).toBe(7)
     expect(statusPagamento(somaPagamentos(cem), 7)).toBe('PAGO')
     expect(saldoAReceber(somaPagamentos(cem), 7)).toBe(0)
+  })
+})
+
+describe('a entrada COMBINADA na venda × a RECEBIDA no caixa', () => {
+  /**
+   * 🔴 Rodrigo (13/08/2026): "quem deve colocar o valor de entrada? o financeiro
+   * apenas né?"
+   *
+   * Os dois colocam, coisas diferentes. A vendedora registra o COMBINADO
+   * ("fechei PIX com R$ 5.000 de entrada") — é a condição da venda, e ela é quem
+   * estava na conversa. O financeiro registra o RECEBIDO — tem comprovante e
+   * conta bancária. Promessa e fato.
+   *
+   * Até aqui os dois números não se falavam: o financeiro clicava "Liberar mesmo
+   * assim" sem ver o que tinha sido vendido. Liberar manda cortar bobina — é
+   * decisão irreversível, e o dado tem que estar na cara de quem decide.
+   *
+   * ⚠️ Isto NÃO trava a liberação. Às vezes o cliente é bom e o dinheiro cai
+   * amanhã; quem decide é o financeiro. Ele só não decide sem saber.
+   */
+  it('recebeu menos que o combinado: avisa e diz quanto falta', () => {
+    const r = conferirEntrada({ combinada: 5000, recebida: 4000 })
+    expect(r.situacao).toBe('ABAIXO')
+    expect(r.falta).toBe(1000)
+  })
+
+  it('recebeu o combinado: confirma, para o financeiro não ficar em dúvida', () => {
+    expect(conferirEntrada({ combinada: 5000, recebida: 5000 }).situacao).toBe('OK')
+  })
+
+  it('recebeu mais que o combinado também é OK — cliente adiantou', () => {
+    const r = conferirEntrada({ combinada: 5000, recebida: 6000 })
+    expect(r.situacao).toBe('OK')
+    expect(r.falta).toBe(0)
+  })
+
+  /**
+   * ⚠️ Venda sem entrada combinada não tem o que conferir. Tratar como "faltam
+   * R$ 0" encheria a tela de confirmação verde sobre um acordo que não existe.
+   */
+  it('sem entrada combinada não há conferência', () => {
+    expect(conferirEntrada({ combinada: 0, recebida: 0 }).situacao).toBe('SEM_ACORDO')
+    expect(conferirEntrada({ combinada: null, recebida: 3000 }).situacao).toBe('SEM_ACORDO')
+  })
+
+  /** Centavo de diferença é arredondamento de PIX, não inadimplência. */
+  it('meio centavo de diferença conta como pago', () => {
+    expect(conferirEntrada({ combinada: 5000, recebida: 4999.997 }).situacao).toBe('OK')
   })
 })
