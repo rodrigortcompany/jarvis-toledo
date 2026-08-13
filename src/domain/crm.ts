@@ -248,6 +248,34 @@ export function situacaoLiberacao(args: {
   return args.liberadoEm ? 'LIBERADO' : 'AGUARDANDO'
 }
 
+export interface CandidatoLiberacao {
+  pedido_id: string
+  /** Etapa do NEGÓCIO, não do pedido. */
+  etapa: string
+  liberado_em: string | null
+}
+
+/**
+ * Quem está de fato aguardando a liberação do financeiro.
+ *
+ * 🔴 A REGRA VIVIA NUM TESTE. `situacaoLiberacao` sempre soube responder isto
+ * para UM card; faltava a versão de lista, e cada tela montava a sua consulta.
+ * O cockpit montava `.is('liberado_em', null)` — e orçamento, por definição,
+ * tem `liberado_em` nulo. Em 13/08/2026 ele anunciava 5 pendências e só uma era
+ * venda; as outras quatro eram orçamento que ninguém fechou, incluindo um de
+ * R$ 5,76 milhões.
+ *
+ * ⚠️ Com 2 mil orçamentos por mês seriam 2 mil avisos. Quem olha a pilha para
+ * de olhar, e a venda que está DE FATO travada some no meio.
+ *
+ * Reusa `situacaoLiberacao` de propósito: uma regra, um lugar.
+ */
+export function aguardandoLiberacao(candidatos: CandidatoLiberacao[]): string[] {
+  return candidatos
+    .filter((c) => situacaoLiberacao({ etapa: c.etapa as EtapaFunil, temPedido: true, liberadoEm: c.liberado_em }) === 'AGUARDANDO')
+    .map((c) => c.pedido_id)
+}
+
 /** Aparência do card por situação — amarelo aguardando, verde liberado. */
 export function estiloLiberacao(s: SituacaoLiberacao): { tag: string; v: VarianteCor } | null {
   // REGRA (Rodrigo, 30/07/2026): "a vendedora pode mover o lead para VENDIDO,

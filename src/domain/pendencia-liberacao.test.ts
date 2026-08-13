@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { situacaoLiberacao, estiloSelo, seloDocumento } from './crm'
+import { situacaoLiberacao, estiloSelo, seloDocumento, aguardandoLiberacao } from './crm'
 
 /**
  * "PENDENTE DE LIBERAÇÃO" SÓ VALE PARA VENDA FECHADA.
@@ -46,5 +46,34 @@ describe('pendência de liberação exige etapa GANHO', () => {
     expect(bloco).toContain("eq('etapa', 'VENDIDO')")
     // E continua exigindo que ainda não tenha sido liberado.
     expect(bloco).toContain("is('liberado_em', null)")
+  })
+})
+
+describe('a lista de quem aguarda liberação', () => {
+  /**
+   * 🔴 A regra existia como TEXTO NESTE ARQUIVO e a consulta do cockpit era
+   * montada inline, sem passar por ela. Resultado em 13/08/2026: o cockpit
+   * anunciava "5 orçamentos aguardando sua liberação" e só UM tinha sido ganho
+   * — inclusive um de R$ 5,76 milhões que ninguém fechou.
+   *
+   * Regra que não é código vale onde alguém lembrou.
+   */
+  it('só entra quem foi GANHO e ainda não foi liberado', () => {
+    const r = aguardandoLiberacao([
+      { pedido_id: 'p1', etapa: 'VENDIDO', liberado_em: null },
+      { pedido_id: 'p2', etapa: 'ORCAMENTO', liberado_em: null },
+      { pedido_id: 'p3', etapa: 'NEGOCIACAO', liberado_em: null },
+      { pedido_id: 'p4', etapa: 'VENDIDO', liberado_em: '2026-08-04T18:50:00Z' },
+    ])
+    expect(r).toEqual(['p1'])
+  })
+
+  it('lista vazia não quebra', () => {
+    expect(aguardandoLiberacao([])).toEqual([])
+  })
+
+  /** Perdido não aguarda nada — a venda não aconteceu. */
+  it('perdido fica de fora', () => {
+    expect(aguardandoLiberacao([{ pedido_id: 'p1', etapa: 'PERDIDO', liberado_em: null }])).toEqual([])
   })
 })
