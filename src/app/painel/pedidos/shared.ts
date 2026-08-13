@@ -14,6 +14,7 @@ import type { Decisao, EstouroPreco } from '@/domain/aprovacao-desconto'
 import { escolherMaquina, maquinaDoPerfil, type MaquinaCapaz } from '@/domain/kanban'
 import {
   ErroReceita,
+  type MaterialExplodido,
   type PesoPorFace,
   consumoTeorico,
   explodirReceita,
@@ -23,6 +24,13 @@ import {
   type TipoPintura,
 } from '@/domain/receita'
 import { ErroPeso, pesoItemKg } from '@/domain/peso'
+import {
+  chaveDaEspessuraNominal,
+  composicaoDaTelha,
+  consumoDaComposicao,
+  type SelecaoTelha,
+} from '@/domain/composicao-telha'
+import { carregarCatalogo, type CatalogoInsumos } from '@/lib/precificacao-insumos'
 import type { BadgeVariante } from '@/components/ui'
 import type { ItemPayload, PesoProdutoInfo } from '@/app/painel/pedidos/tipos'
 
@@ -744,6 +752,83 @@ export type ResultadoOP =
   | { ok: true; opIds: string[]; overrideUsado: boolean }
   | { ok: false; motivo: string; permiteOverride: boolean; jaExiste?: boolean; tipo: 'gate' | 'erro' }
 
+interface ItemParaConsumo {
+  produto_id: string
+  cor: string | null
+  cor_superior: string | null
+  cor_inferior: string | null
+  maquina?: string | null
+  isolante_tipo: string | null
+  isolante_espessura_mm: number | null
+  pintura_face: string | null
+  pintura_cor: string | null
+  com_filme: boolean
+}
+
+interface ProdutoParaComposicao {
+  matriz_tipo: string | null
+  matriz_maquina: string | null
+}
+
+/**
+ * CONSUMO DE 1 METRO DO ITEM — pela RECEITA (BOM) quando ela existe; quando não
+ * existe, pela COMPOSIÇÃO do produto (mesma fonte que já calcula o preço e o
+ * peso — `domain/composicao-telha`).
+ *
+ * A receita da Termoforro prova que as duas descrevem a MESMA telha: base
+ * (cola + 2× bobina, uma por face) mais a variante do EPS por espessura — é
+ * exatamente o que `composicaoDaTelha` monta a partir dos insumos cadastrados.
+ * Por isso um produto SEM receita deixa de travar a produção inteira: o
+ * consumo sai por onde der, e só falha (ver `consumoDaComposicao`) quando NEM
+ * a composição resolve — bobina sem a ponte `material_id` da migration 050
+ * (Grafite, Amadeirado hoje).
+ *
+ * Usada nos DOIS lugares que precisam da mesma resposta: o gate
+ * (`podeEntrarFilaPCP`, via `receita_existe`) e o cálculo real do
+ * `consumo_calculado` da OP — de propósito a MESMA função, para o gate nunca
+ * deixar passar um item que o cálculo depois não consegue fechar.
+ */
+function consumoUnitarioDoItem(
+  cat: CatalogoReceitas,
+  catInsumos: CatalogoInsumos | null,
+  produto: ProdutoParaComposicao | undefined,
+  item: ItemParaConsumo,
+): { ok: true; explodido: MaterialExplodido[] } | { ok: false; motivo: string } {
+  const receita = cat.receitas.get(item.produto_id)
+  if (receita) {
+    try {
+      const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme, pesoFacesDoItem(cat, item))
+      return { ok: true, explodido }
+    } catch (e) {
+      return { ok: false, motivo: e instanceof Error ? e.message : 'Erro ao explodir a receita.' }
+    }
+  }
+
+  // SEM RECEITA: deriva da composição. Sem catálogo de insumos carregado (nenhum
+  // item do pedido precisava dele) ou sem o tipo reconhecido, não tem como.
+  if (!catInsumos || !produto?.matriz_tipo) {
+    return { ok: false, motivo: 'Produto sem receita cadastrada e sem tipo de composição reconhecido.' }
+  }
+  const sel: SelecaoTelha = {
+    tipo: produto.matriz_tipo,
+    // Perfil vendido manda; sem ele (item livre), cai no perfil padrão do produto.
+    maquina: item.maquina ?? produto.matriz_maquina ?? '',
+    // O item grava a espessura NOMINAL (30/50); a composição indexa pela chave
+    // real do insumo (28/48) — mesma tradução que o orçamento já faz.
+    espessura: chaveDaEspessuraNominal(item.isolante_espessura_mm),
+    cor_unica: item.cor,
+    // "Superior"/"inferior" (receita, DB) = "externa"/"interna" (composição) —
+    // ver crm/sincronizar-orcamento.ts: cor_superior nasce de cor_externa.
+    cor_interna: item.cor_inferior,
+    cor_externa: item.cor_superior ?? item.cor,
+  }
+  const r = composicaoDaTelha(sel, { insumos: catInsumos.insumos, pinturas: catInsumos.pinturas, adicionalLimpeza: catInsumos.margens.adicional_limpeza })
+  if (!r.ok) return { ok: false, motivo: `Composição incompleta: ${r.faltando.join(', ')}` }
+  const consumo = consumoDaComposicao(r.custo)
+  if (!consumo.ok) return { ok: false, motivo: `Sem material de estoque cadastrado para: ${consumo.faltando.join(', ')}` }
+  return { ok: true, explodido: consumo.consumo }
+}
+
 /**
  * Cria as ordens de produção de um pedido (uma por grupo de tipo de produto —
  * PLANO 3.2), com gate podeEntrarFilaPCP (pagamento PAGO + receita existe) e
@@ -794,9 +879,24 @@ export async function gerarOrdensProducao(
   const semReceita = itens.filter(
     (i) => !receitaCobreItem(cat, i.produto_id, i.isolante_tipo && i.isolante_espessura_mm != null ? { tipo: i.isolante_tipo, espessura_mm: Number(i.isolante_espessura_mm) } : null),
   )
+
+  // `matriz_tipo`/`matriz_maquina` só importam para quem caiu em `semReceita`
+  // (a composição precisa do tipo da telha), mas o mapa serve o agrupamento por
+  // máquina logo abaixo também — por isso busca sempre os produtos do pedido.
+  const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
+  const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo, matriz_tipo, matriz_maquina').in('id', produtoIds)
+  const produtos = new Map((produtosData ?? []).map((p) => [p.id as string, p as { id: string; tipo: string; matriz_tipo: string | null; matriz_maquina: string | null }]))
+  const tipoPorProduto = new Map([...produtos.entries()].map(([id, p]) => [id, p.tipo]))
+
+  // Sem receita não trava mais sozinho: tenta a COMPOSIÇÃO antes (mesma fonte
+  // que já calcula preço e peso). Só busca o catálogo de insumos quando precisa
+  // — pedido 100% coberto por receita (o caso comum hoje) não paga essa consulta.
+  const catInsumos = semReceita.length > 0 ? await carregarCatalogo() : null
+  const semConsumo = semReceita.filter((i) => !consumoUnitarioDoItem(cat, catInsumos, produtos.get(i.produto_id), i).ok)
+
   const gate = podeEntrarFilaPCP({
     status_pagamento: pedido.status_pagamento as 'PENDENTE' | 'PARCIAL' | 'PAGO',
-    receita_existe: semReceita.length === 0,
+    receita_existe: semConsumo.length === 0,
     liberado: pedido.liberado_em != null, // gate da liberação financeira (mapa mental 1.2)
   })
   if (!gate.ok) {
@@ -828,9 +928,6 @@ export async function gerarOrdensProducao(
       .is('liberado_em', null)
   }
 
-  const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
-  const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo').in('id', produtoIds)
-  const tipoPorProduto = new Map((produtosData ?? []).map((p) => [p.id as string, p.tipo as string]))
   // Máquina automática (PLANO 3.2): cada OP nasce já com a máquina que fabrica o
   // tipo do produto (mapa máquina→tipo editável em Cadastros › Máquinas).
   // ORDER BY de propósito: `escolherMaquina` devolve a PRIMEIRA capaz, e
@@ -872,13 +969,15 @@ export async function gerarOrdensProducao(
       const consumo = new Map<string, number>()
       let consumoCompleto = true
       for (const item of grupo) {
-        const receita = cat.receitas.get(item.produto_id)
-        if (!receita) {
+        // Receita quando existe; composição quando não — MESMA função do gate,
+        // para nunca passar aqui um item que o gate deixou entrar por engano.
+        const r = consumoUnitarioDoItem(cat, catInsumos, produtos.get(item.produto_id), item)
+        if (!r.ok) {
           consumoCompleto = false
           continue
         }
         try {
-          const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme, pesoFacesDoItem(cat, item))
+          const explodido = r.explodido
           // METROS LINEARES, não área: a chapa entra plana com largura fixa, então
           // o consumo por metro de telha independe do perfil (Rodrigo, 27/07/2026).
           // A pingadeira consome chapa de verdade — entra no metro consumido,

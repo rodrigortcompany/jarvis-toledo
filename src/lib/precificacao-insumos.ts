@@ -54,8 +54,8 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
   const svc = db()
 
   const [coresRes, matsRes, cfgRes] = await Promise.all([
-    svc.from('toledo_cores').select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, preco_adicional_m2, codigo_bobina, ordem, ativo'),
-    svc.from('toledo_materiais').select('nome, unidade, custo_referencia, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, peso_kg_por_unidade, grupo_preco, chave_preco, rotulo_preco, usa_no_preco, ativo').eq('usa_no_preco', true),
+    svc.from('toledo_cores').select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, preco_adicional_m2, codigo_bobina, ordem, ativo, material_id'),
+    svc.from('toledo_materiais').select('id, nome, unidade, custo_referencia, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, peso_kg_por_unidade, grupo_preco, chave_preco, rotulo_preco, usa_no_preco, ativo').eq('usa_no_preco', true),
     svc.from('toledo_precificacao_config').select('*').eq('id', 1).maybeSingle(),
   ])
 
@@ -63,6 +63,8 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
     nome: string; tipo: string; custo_bruto: unknown; icms_pct: unknown; ipi_pct: unknown
     pis_cofins_pct: unknown; frete: unknown; peso_kg_por_metro: unknown; preco_adicional_m2: unknown
     codigo_bobina: string | null; ordem: number | null; ativo: boolean | null
+    /** A ponte para o estoque (migration 050) — nulo em Grafite/Amadeirado, de propósito. */
+    material_id: string | null
   }
   const cores = (coresRes.data ?? []) as unknown as LinhaCor[]
 
@@ -87,10 +89,13 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
       peso_kg_por_metro: n(c.peso_kg_por_metro),
       // Bobina: o peso por metro serve para o custo E para a carga.
       peso_unitario_kg: n(c.peso_kg_por_metro),
+      // A ponte para o estoque (migration 050): `toledo_cores.material_id` →
+      // `toledo_materiais.id`. Nula em cor sem material correspondente.
+      material_id: c.material_id,
     }))
 
   type LinhaMat = {
-    nome: string; unidade: string; custo_referencia: unknown; icms_pct: unknown; ipi_pct: unknown
+    id: string; nome: string; unidade: string; custo_referencia: unknown; icms_pct: unknown; ipi_pct: unknown
     pis_cofins_pct: unknown; frete: unknown; peso_kg_por_metro: unknown; peso_kg_por_unidade: unknown
     grupo_preco: string | null; chave_preco: string | null; rotulo_preco: string | null; ativo: boolean | null
   }
@@ -114,6 +119,9 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
       peso_kg_por_metro: n(m.peso_kg_por_metro),
       // EPS é por peça: o que pesa é a peça, e entra uma por metro de telha.
       peso_unitario_kg: n(m.peso_kg_por_unidade) || n(m.peso_kg_por_metro),
+      // Cola/EPS NÃO precisam de ponte: este insumo já É a linha de
+      // `toledo_materiais` que a receita referencia por `material_id`.
+      material_id: m.id,
     }))
 
   const pinturas = cores

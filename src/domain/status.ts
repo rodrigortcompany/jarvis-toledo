@@ -17,7 +17,7 @@ export type ResultadoTransicao =
 
 /**
  * Pedido pode entrar na fila do PCP?
- * Gates, na ordem: receita cadastrada → PAGO → LIBERADO PELO FINANCEIRO.
+ * Gates, na ordem: consumo calculável → PAGO → LIBERADO PELO FINANCEIRO.
  *
  * A liberação (mapa mental 1.2) é o passo humano que o Kaique pediu entre o VENDIDO
  * e o PCP: "às vezes o cara manda o PDF fake; cliente que compra e paga depois, ou
@@ -28,11 +28,26 @@ export type ResultadoTransicao =
  */
 export function podeEntrarFilaPCP(args: {
   status_pagamento: StatusPagamento
+  /**
+   * Existe COMO calcular o consumo deste pedido — por RECEITA cadastrada ou,
+   * quando ela falta, pela COMPOSIÇÃO do produto (mesma fonte que já faz o
+   * preço e o peso; ver `domain/composicao-telha.consumoDaComposicao`).
+   *
+   * O nome ficou `receita_existe` por compatibilidade com quem já chama esta
+   * função — o que o gate protege não é a existência de uma linha na tabela de
+   * receita, é saber QUANTO consome. Falso quer dizer que NENHUM dos dois
+   * caminhos fechou: aí sim não dá para fabricar sem saber o que baixa do
+   * estoque.
+   */
   receita_existe: boolean
   liberado?: boolean
 }): ResultadoTransicao {
   if (!args.receita_existe) {
-    return { ok: false, motivo: 'Produto sem receita cadastrada para a variante', permite_override: false }
+    return {
+      ok: false,
+      motivo: 'Produto sem receita cadastrada e sem composição que calcule o consumo',
+      permite_override: false,
+    }
   }
   if (args.status_pagamento !== 'PAGO') {
     return {

@@ -6,6 +6,7 @@ import {
   chaveIsolanteEfetiva,
   cobraAdicionalLimpeza,
   composicaoDaTelha,
+  consumoDaComposicao,
   facesPintaveisDoTipo,
   maquinasDoTipo,
   nomeDoProduto,
@@ -17,6 +18,7 @@ import {
   type InsumoCadastrado,
   perfisDeTrapezio,
 } from './composicao-telha'
+import { consumoTeorico } from './receita'
 
 // Insumos exatamente como na calculadora do Kaique (07/08/2026).
 const bob = (nome: string, custo_bruto: number, icms: number, frete: number, peso: number, natural: boolean): InsumoCadastrado => ({
@@ -512,5 +514,81 @@ describe('o Modelo/máquina da venda é o PERFIL da telha', () => {
 
   it('lista vazia não quebra', () => {
     expect(perfisDeTrapezio([])).toEqual([])
+  })
+})
+
+// ─── Consumo derivado da composição — para produto sem receita cadastrada ────
+
+describe('consumoDaComposicao — a mesma bobina, pela porta do material_id', () => {
+  // Mesmos insumos do resto do arquivo, com a ponte (migration 050) preenchida
+  // só onde ela existiria de verdade: Natural 0,50 tem material; Natural 0,40
+  // fica SEM (mesma situação real do Grafite/Amadeirado) para provar a falha dura.
+  const CTX_COM_MATERIAL: ContextoComposicao = {
+    ...CTX,
+    insumos: INSUMOS.map((i) => {
+      if (i.codigo === 'BOB-Natural 0,50') return { ...i, material_id: 'MAT-GALVALUME' }
+      if (i.codigo === 'COL-FLEXX') return { ...i, material_id: 'MAT-COLA' }
+      if (i.codigo === 'EPS-28') return { ...i, material_id: 'MAT-EPS-28', peso_unitario_kg: 0.4 }
+      return i
+    }),
+  }
+
+  it('duas faces da MESMA bobina consolidam num material só — igual a receita da Termoforro faz', () => {
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' },
+      CTX_COM_MATERIAL,
+    ))
+    const r = consumoDaComposicao(c)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.consumo).toHaveLength(3)
+    expect(r.consumo).toEqual(expect.arrayContaining([
+      { material_id: 'MAT-GALVALUME', qtd_por_metro: 9 }, // 4,5 (face externa) + 4,5 (face interna)
+      { material_id: 'MAT-COLA', qtd_por_metro: 0.15 },
+      // EPS é comprado por PEÇA: consome 1 peça por metro, não os 0,4 kg que ela
+      // pesa — mesma distinção que domain/peso.ts já faz entre qtd e peso.
+      { material_id: 'MAT-EPS-28', qtd_por_metro: 1 },
+    ]))
+  })
+
+  it('MESMO FORMATO que explodirReceita devolve — alimenta consumoTeorico sem adaptação', () => {
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA TERMO', maquina: 'TM40/980', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' },
+      CTX_COM_MATERIAL,
+    ))
+    const r = consumoDaComposicao(c)
+    if (!r.ok) throw new Error('composição não fechou')
+    // A mesma função que escala o consumo da receita por metros lineares
+    // vendidos escala o consumo derivado da composição — é o mesmo formato.
+    const total = consumoTeorico(r.consumo, 300)
+    expect(total.find((m) => m.material_id === 'MAT-GALVALUME')?.qtd_por_metro).toBe(2700)
+  })
+
+  it('pintura e limpeza NÃO entram — são valor agregado, não insumo de estoque', () => {
+    const simples: ContextoComposicao = {
+      ...CTX_COM_MATERIAL,
+      insumos: CTX_COM_MATERIAL.insumos.map((i) => (i.codigo === 'BOB-Natural 0,40' ? { ...i, material_id: 'MAT-GALVALUME' } : i)),
+    }
+    const c = ok(composicaoDaTelha(
+      { tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40', pintura_superior: 'Amarelo', pintura_inferior: 'Branco' },
+      simples,
+    ))
+    expect(c.itens.map((i) => i.codigo)).toEqual(['BOB-Natural 0,40', 'PINTURA', 'PINTURA', 'LIMPEZA'])
+    const r = consumoDaComposicao(c)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    // só a bobina — pintura/limpeza ficaram de fora, de propósito.
+    expect(r.consumo).toEqual([{ material_id: 'MAT-GALVALUME', qtd_por_metro: 3.65 }])
+  })
+
+  it('insumo sem material_id FALHA em vez de sumir do total calado — vira estoque que não baixa', () => {
+    // Natural 0,40 não recebeu material_id em CTX_COM_MATERIAL: é o caso real do
+    // Grafite/Amadeirado (migration 050) — cor que vende e precifica mas não tem
+    // material de estoque correspondente ainda.
+    const c = ok(composicaoDaTelha({ tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }, CTX_COM_MATERIAL))
+    const r = consumoDaComposicao(c)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.faltando).toContain('Bobina — Natural 0,40')
   })
 })

@@ -23,6 +23,7 @@ import {
   type Insumo,
   type ItemComposicao,
 } from '@/domain/custo-insumo'
+import type { MaterialExplodido } from '@/domain/receita'
 
 // ─── Os tipos ───────────────────────────────────────────────────────────────
 
@@ -152,6 +153,13 @@ export interface InsumoCadastrado extends Insumo {
   chave: string
   /** Só bobina: chapa nua aceita pintura eletrostática. */
   natural?: boolean
+  /**
+   * A PONTE PARA O ESTOQUE (migration 050). Bobina: `toledo_cores.material_id`
+   * (nulo quando a cor não tem material correspondente — Grafite, Amadeirado).
+   * Cola/EPS: o próprio `toledo_materiais.id`, porque esse insumo JÁ É a linha
+   * que a receita referencia — não existe segunda tabela para ele.
+   */
+  material_id?: string | null
 }
 
 // ─── A troca silenciosa do TM100 ────────────────────────────────────────────
@@ -460,6 +468,14 @@ function linha(nome: string, insumo: InsumoCadastrado): ItemComposicao {
     liquido: c.porMetroLiquido,
     bruto: c.porMetroBruto,
     pesoKg: peso,
+    // NA UNIDADE DE ESTOQUE do insumo: kg pro que é comprado a quilo (mesmo
+    // número do peso), 1 peça por metro pro que é comprado por peça — igual a
+    // receita grava `qtd_por_metro: 1` nos itens de EPS (nunca o peso dele).
+    qtdPorMetro: insumo.unidade === 'kg' ? peso : 1,
+    // `?? undefined` (não `?? null`): mantém os testes existentes que comparam
+    // ItemComposicao por igualdade — campo ausente e `undefined` são a mesma
+    // coisa para `toEqual`, `null` explícito não seria.
+    material_id: insumo.material_id ?? undefined,
   }
 }
 
@@ -599,4 +615,57 @@ export function nomeDoProduto(sel: SelecaoTelha, ctx: ContextoComposicao): strin
   if (sel.pintura_inferior) partes.push(`PINT.INF. ${sel.pintura_inferior.toUpperCase()}`)
 
   return partes.filter(Boolean).join(' ')
+}
+
+// ─── Consumo derivado da composição ─────────────────────────────────────────
+
+export type ResultadoConsumoComposicao =
+  | { ok: true; consumo: MaterialExplodido[] }
+  | { ok: false; faltando: string[] }
+
+/**
+ * DERIVA O CONSUMO A PARTIR DA COMPOSIÇÃO — para o produto que ainda não tem
+ * RECEITA (BOM) cadastrada, mas já tem preço e peso pela composição dos insumos.
+ *
+ * O sistema descreve a telha duas vezes: a COMPOSIÇÃO (`composicaoDaTelha`),
+ * que faz o preço e o peso, e a RECEITA (`domain/receita.ts`), que faz o
+ * consumo. As duas falam do MESMO metro de telha — `ItemComposicao.pesoKg` já
+ * é "quantos quilos deste insumo entram em um metro" (ver custo-insumo.ts), que
+ * é exatamente o que `MaterialExplodido.qtd_por_metro` representa do lado da
+ * receita. Só faltava a ponte `codigo → material_id` (migration 050,
+ * `InsumoCadastrado.material_id`) para os dois formatos virarem um só.
+ *
+ * Por isso o retorno é o MESMO formato que `explodirReceita` devolve: quem
+ * chama passa direto para `consumoTeorico` para escalar pelos metros vendidos,
+ * sem nenhum adaptador no meio. A quantidade somada é `qtdPorMetro` — a
+ * unidade de ESTOQUE do insumo (kg ou peça) — nunca `pesoKg`: os dois só
+ * coincidem quando o insumo é comprado a quilo (bobina, cola). No EPS,
+ * comprado por peça, `pesoKg` é o peso da peça e `qtdPorMetro` é 1 (a peça em
+ * si) — é a mesma distinção que `domain/peso.ts` já faz entre quantidade e
+ * peso. Usar `pesoKg` aqui daria um EPS "consumindo" 0,4 quando a baixa de
+ * estoque devia ser 1 peça.
+ *
+ * DUAS REGRAS DE EXCLUSÃO/FALHA, nenhuma delas calada:
+ *
+ * 1. Item sem `qtdPorMetro` (PINTURA, LIMPEZA — ver `itensDePintura`) não é
+ *    insumo de estoque, é valor agregado. Fica de fora de propósito — mesma
+ *    regra que `explodirReceita` usa para ignorar ELETROSTATICA.
+ * 2. Item COM `qtdPorMetro` mas SEM `material_id` (bobina sem a ponte da
+ *    migration 050 — Grafite, Amadeirado) FALHA a função inteira em vez de
+ *    somar sem ele. Consumo que finge que aquele insumo não existe é estoque
+ *    que não baixa e ninguém percebe — pior que não calcular consumo nenhum.
+ */
+export function consumoDaComposicao(custo: CustoComposicao): ResultadoConsumoComposicao {
+  const faltando: string[] = []
+  const mapa = new Map<string, number>()
+  for (const item of custo.itens) {
+    if (item.qtdPorMetro == null) continue // PINTURA/LIMPEZA: valor agregado, não insumo de estoque.
+    if (!item.material_id) {
+      faltando.push(item.descricao)
+      continue
+    }
+    mapa.set(item.material_id, (mapa.get(item.material_id) ?? 0) + item.qtdPorMetro)
+  }
+  if (faltando.length > 0) return { ok: false, faltando }
+  return { ok: true, consumo: [...mapa.entries()].map(([material_id, qtd_por_metro]) => ({ material_id, qtd_por_metro })) }
 }

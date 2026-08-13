@@ -156,6 +156,24 @@ export interface ItemComposicao {
    * porque `sugerirVeiculo` procura o menor que comporta o peso.
    */
   pesoKg?: number
+  /**
+   * Quanto UM metro de telha consome deste insumo, na UNIDADE DE ESTOQUE dele
+   * — não necessariamente quilos. Bobina/cola são comprados a quilo: aqui vale
+   * o mesmo número que `pesoKg`. EPS é comprado por PEÇA: aqui vale 1 (uma peça
+   * por metro), não o peso da peça — é a mesma distinção que `domain/peso.ts`
+   * já faz (`qtd_por_metro × peso_kg_por_unidade` = peso; os dois números não
+   * são o mesmo). Confundir os dois faz o EPS "consumir" 0,4 quando a baixa de
+   * estoque devia ser 1 peça — off por um fator de 2,5×, calado.
+   */
+  qtdPorMetro?: number
+  /**
+   * O MESMO material que a receita (`domain/receita.ts`) referencia por
+   * `material_id` — a ponte entre "o que precificou" e "o que dá baixa no
+   * estoque". `null`/ausente = este insumo ainda não tem essa ponte (bobina sem
+   * `toledo_cores.material_id`, migration 050) e NÃO pode virar consumo calado;
+   * ver `consumoDaComposicao` em `domain/composicao-telha.ts`.
+   */
+  material_id?: string | null
 }
 
 export interface CustoComposicao {
