@@ -138,3 +138,35 @@ describe('cadência por etapa × banco real', () => {
     expect(lixo.filter((l) => l.id !== negocioId)).toEqual([])
   })
 })
+
+/**
+ * 🔴 UMA TAREFA POR VEZ — E NADA PODE TRAZER A FILA DE VOLTA.
+ *
+ * A "Follow-up padrão" criava as 4 tarefas de uma vez na ENTRADA do lead. Ela
+ * foi desligada em 13/08/2026, mas continua no banco (histórico). Reativá-la
+ * como `padrao` faria o lead nascer com quatro tarefas empilhadas outra vez —
+ * o paredão vermelho que o Thiago descreveu, e que a régua por etapa existe
+ * para acabar.
+ */
+describe('nenhuma régua empilha tarefa', () => {
+  it('não há cadência ativa que crie a fila inteira na entrada', async () => {
+    const cads = await sel<{ id: string; nome: string; ativo: boolean; padrao: boolean }>(
+      'toledo_cadencias', 'select=id,nome,ativo,padrao',
+    )
+    const passosTodos = await sel<{ cadencia_id: string; etapa: string | null }>(
+      'toledo_cadencia_passos', 'select=cadencia_id,etapa',
+    )
+    const empilha = cads
+      .filter((c) => c.ativo && c.padrao)
+      .filter((c) => passosTodos.some((p) => p.cadencia_id === c.id && p.etapa === null))
+      .map((c) => c.nome)
+    expect(empilha, 'cadência de ENTRADA ativa+padrão: o lead volta a nascer com fila').toEqual([])
+  })
+
+  it('a régua que vale é a por etapa, e ela está ativa', async () => {
+    const [cad] = await sel<{ ativo: boolean }>(
+      'toledo_cadencias', 'select=ativo&nome=eq.Cadência%20Toledo%20(do%20Pipedrive)',
+    )
+    expect(cad?.ativo, 'a régua do Pipedrive foi desligada — o CRM ficou sem cadência').toBe(true)
+  })
+})

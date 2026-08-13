@@ -253,11 +253,19 @@ export async function criarNegocio(payload: NovoNegocioPayload): Promise<Resulta
       texto: 'Lead criado no funil.',
       usuario_id: perfil.user_id,
     })
-    // Dispara a sequência de tarefas automáticas (cadência de entrada). Best-effort.
+    // A régua da etapa em que o lead NASCE. Best-effort: cadência é opcional e
+    // nunca derruba a criação do lead.
+    //
+    // ⚠️ `aplicarCadenciaEntrada` (a régua antiga, que criava as 4 tarefas de uma
+    // vez) continua no arquivo mas NÃO é chamada: a cadência "Follow-up padrão"
+    // foi desligada em 13/08 justamente porque empilhava. Se um dia alguém
+    // reativar uma cadência `padrao` com passos de entrada, o lead volta a
+    // nascer com fila — é o que a guarda de `qa/cadencia-por-etapa.test.ts`
+    // vigia.
     try {
-      await aplicarCadenciaEntrada(data.id, base.tipo_funil as 'NOVO' | 'RECORRENCIA', vendedorId, perfil.user_id)
+      await aplicarCadenciaDaEtapa(data.id, String(base.etapa), vendedorId, perfil.user_id)
     } catch {
-      // cadência é opcional — nunca derruba a criação do lead
+      // ignorado de propósito
     }
     await auditar({ usuario_id: perfil.user_id, acao: 'negocio.criar', entidade: 'negocio', entidade_id: data.id, depois: insert })
     revalidatePath(ROTA)
