@@ -5,7 +5,7 @@
 // Recebe os setores JÁ filtrados por papel (o layout server faz o filtro). Só usa
 // pathname (client) + estado local de aberto/fechado — nada de dado sensível aqui.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cls } from '@/components/ui'
@@ -48,6 +48,8 @@ function Conteudo({
   aberto,
   toggle,
   onNavegar,
+  recolhido = false,
+  onRecolher,
 }: {
   setores: SetorNav[]
   ativo: string
@@ -56,14 +58,35 @@ function Conteudo({
   aberto: Record<string, boolean>
   toggle: (k: string) => void
   onNavegar: () => void
+  /** Só ícones. Vale no desktop; o drawer do mobile é sempre inteiro. */
+  recolhido?: boolean
+  onRecolher?: () => void
 }) {
   return (
     <div className="flex h-full flex-col">
-      {/* Marca */}
-      <div className="flex items-center gap-2 px-4 py-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/toledo-logo-branca.png" alt="Toledo Metais" className="h-7 w-auto" />
-        <span className="rounded bg-ouro px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-grafite">OS</span>
+      {/* Marca + botão de recolher */}
+      <div className={cls('flex items-center py-4', recolhido ? 'justify-center px-2' : 'gap-2 px-4')}>
+        {!recolhido && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/toledo-logo-branca.png" alt="Toledo Metais" className="h-7 w-auto" />
+            <span className="rounded bg-ouro px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-grafite">OS</span>
+          </>
+        )}
+        {onRecolher && (
+          <button
+            type="button"
+            onClick={onRecolher}
+            title={recolhido ? 'Expandir menu' : 'Recolher menu'}
+            aria-label={recolhido ? 'Expandir menu' : 'Recolher menu'}
+            className={cls(
+              'rounded-md p-1.5 text-white/50 transition hover:bg-white/10 hover:text-white',
+              !recolhido && 'ml-auto',
+            )}
+          >
+            <Icone d={recolhido ? 'M9 18l6-6-6-6' : 'M15 18l-6-6 6-6'} className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Navegação */}
@@ -82,13 +105,15 @@ function Conteudo({
                 key={s.key}
                 href={i.href}
                 onClick={onNavegar}
+                title={recolhido ? s.label : undefined}
                 className={cls(
-                  'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition',
+                  'flex items-center rounded-lg py-2 text-sm transition',
+                  recolhido ? 'justify-center px-0' : 'gap-2.5 px-3',
                   on ? 'bg-white/12 font-semibold text-white' : 'text-white/70 hover:bg-white/5 hover:text-white',
                 )}
               >
                 <Icone d={s.icon} className={on ? 'text-verde-claro' : 'text-white/60'} />
-                {s.label}
+                {!recolhido && s.label}
               </Link>
             )
           }
@@ -97,22 +122,35 @@ function Conteudo({
             <div key={s.key}>
               <button
                 type="button"
-                onClick={() => toggle(s.key)}
-                aria-expanded={expandido}
+                // Recolhido, clicar no ícone ABRE a sidebar já naquele setor.
+                // Expandir uma cascata dentro de uma faixa de 64px mostraria
+                // uma coluna de ícones sem rótulo — a pessoa teria que adivinhar.
+                onClick={() => {
+                  if (recolhido) onRecolher?.()
+                  if (!expandido || !recolhido) toggle(s.key)
+                }}
+                aria-expanded={recolhido ? false : expandido}
+                title={recolhido ? s.label : undefined}
                 className={cls(
-                  'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition',
+                  'flex w-full items-center rounded-lg py-2 text-sm transition',
+                  recolhido ? 'justify-center px-0' : 'gap-2.5 px-3',
                   temAtivo ? 'text-white' : 'text-white/75 hover:bg-white/5 hover:text-white',
+                  recolhido && temAtivo && 'bg-white/12',
                 )}
               >
                 <Icone d={s.icon} className={temAtivo ? 'text-verde-claro' : 'text-white/60'} />
-                <span className="font-semibold">{s.label}</span>
-                <Icone
-                  d="M6 9l6 6 6-6"
-                  className={cls('ml-auto h-4 w-4 text-white/50 transition-transform', expandido && 'rotate-180')}
-                />
+                {!recolhido && (
+                  <>
+                    <span className="font-semibold">{s.label}</span>
+                    <Icone
+                      d="M6 9l6 6 6-6"
+                      className={cls('ml-auto h-4 w-4 text-white/50 transition-transform', expandido && 'rotate-180')}
+                    />
+                  </>
+                )}
               </button>
 
-              {expandido && (
+              {expandido && !recolhido && (
                 <div className="mt-0.5 ml-[22px] space-y-0.5 border-l border-white/10 pl-2.5">
                   {s.itens.map((i) => {
                     const on = i.href === ativo
@@ -142,17 +180,34 @@ function Conteudo({
       </nav>
 
       {/* Rodapé: usuário + sair */}
-      <div className="border-t border-white/10 p-3">
-        <div className="mb-2 px-1 text-sm">
-          <div className="truncate font-semibold text-white">{nome.split(' ')[0]}</div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ouro/80">{papel}</div>
-        </div>
-        <form action="/api/auth/sair" method="post">
-          <button className="w-full rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/80 transition hover:bg-white/10">
-            Sair
-          </button>
-        </form>
-        <p className="mt-2 text-center text-[10px] font-medium tracking-wide text-white/30">Toledo OS {VERSAO}</p>
+      <div className={cls('border-t border-white/10', recolhido ? 'px-2 py-3' : 'p-3')}>
+        {recolhido ? (
+          // A inicial no lugar do nome: some o "Kaique / ADMIN" e some a versão,
+          // mas continua dizendo QUEM está logado — trocar de usuário sem
+          // perceber é o tipo de erro que só aparece depois, no log de quem fez.
+          <form action="/api/auth/sair" method="post">
+            <button
+              title={`${nome} · ${papel} — sair`}
+              aria-label={`${nome}, ${papel}. Sair`}
+              className="flex w-full items-center justify-center rounded-lg border border-white/15 py-2 text-sm font-bold text-white/80 transition hover:bg-white/10"
+            >
+              {nome.trim().charAt(0).toUpperCase() || '?'}
+            </button>
+          </form>
+        ) : (
+          <>
+            <div className="mb-2 px-1 text-sm">
+              <div className="truncate font-semibold text-white">{nome.split(' ')[0]}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-ouro/80">{papel}</div>
+            </div>
+            <form action="/api/auth/sair" method="post">
+              <button className="w-full rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/80 transition hover:bg-white/10">
+                Sair
+              </button>
+            </form>
+            <p className="mt-2 text-center text-[10px] font-medium tracking-wide text-white/30">Toledo OS {VERSAO}</p>
+          </>
+        )}
       </div>
     </div>
   )
@@ -165,13 +220,43 @@ export function Sidebar({ setores, nome, papel }: { setores: SetorNav[]; nome: s
   const ativo = useMemo(() => acharAtivo(setores, pathname), [setores, pathname])
   const [aberto, setAberto] = useState<Record<string, boolean>>({})
   const [mobile, setMobile] = useState(false)
+  const [recolhido, setRecolhido] = useState(false)
   const toggle = (k: string) => setAberto((a) => ({ ...a, [k]: !(a[k] ?? false) }))
+
+  // A escolha PERSISTE. Recolher e ver o menu voltar inteiro na próxima tela
+  // faria a pessoa recolher de novo a cada clique — aí o botão vira estorvo.
+  // Lido no efeito (não no useState) porque localStorage não existe no
+  // servidor: ler direto daria erro de hidratação.
+  useEffect(() => {
+    setRecolhido(window.localStorage.getItem('toledo:menu-recolhido') === '1')
+  }, [])
+  const alternarRecolhido = () =>
+    setRecolhido((r) => {
+      window.localStorage.setItem('toledo:menu-recolhido', r ? '0' : '1')
+      return !r
+    })
 
   return (
     <>
       {/* Desktop */}
-      <aside className={cls('hidden w-64 shrink-0 border-r border-white/10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen', GRAD)}>
-        <Conteudo setores={setores} ativo={ativo} nome={nome} papel={papel} aberto={aberto} toggle={toggle} onNavegar={() => {}} />
+      <aside
+        className={cls(
+          'hidden shrink-0 border-r border-white/10 text-white transition-[width] duration-200 lg:sticky lg:top-0 lg:flex lg:h-screen',
+          recolhido ? 'w-16' : 'w-64',
+          GRAD,
+        )}
+      >
+        <Conteudo
+          setores={setores}
+          ativo={ativo}
+          nome={nome}
+          papel={papel}
+          aberto={aberto}
+          toggle={toggle}
+          onNavegar={() => {}}
+          recolhido={recolhido}
+          onRecolher={alternarRecolhido}
+        />
       </aside>
 
       {/* Barra mobile (fixa no topo — some no desktop) */}
