@@ -7,6 +7,7 @@ import { db, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { guardComercial } from '@/app/painel/comercial/shared'
 import type { CadenciaRow, VendedorConfigRow } from '@/app/painel/comercial/tipos'
+import { semRamal } from '@/domain/ligacao'
 
 interface ProfileVendedora {
   user_id: string
@@ -75,6 +76,14 @@ export default async function VendedorasPage({
     return c?.meta_mensal_valor != null || c?.meta_mensal_m2 != null
   }).length
 
+  // Quem não consegue ligar. A regra é do domínio (`semRamal`) para a tela e a
+  // action não discordarem sobre o que é "sem ramal" — string com espaço em
+  // branco conta como vazia nos dois lados.
+  const faltamRamal = semRamal(
+    vendedoras.map((v) => ({ user_id: v.user_id, ramal_api4com: configPorId.get(v.user_id)?.ramal_api4com })),
+  )
+  const faltaRamal = new Set(faltamRamal)
+
   return (
     <div>
       <PageHeader titulo="Vendedoras" sub="Metas, alçada de desconto, carteira e cadência de follow-up de cada vendedora" />
@@ -82,9 +91,31 @@ export default async function VendedorasPage({
       {sp.erro && <Card className="mb-4 border-red-300 bg-red-50 p-3 text-sm text-red-800">{sp.erro}</Card>}
       {sp.ok && <Card className="mb-4 border-verde/40 bg-verde-claro p-3 text-sm text-verde-escuro">{sp.ok}</Card>}
 
+      {/* 🔴 Quem está sem ramal NÃO consegue ligar — e descobria isso clicando
+          em "Ligar" com o cliente na linha. A tela passa a cobrar o cadastro.
+          O ramal é individual de propósito: a central toca NELE antes de discar,
+          então ramal compartilhado faria tocar o telefone da pessoa errada. */}
+      {faltamRamal.length > 0 && (
+        <Card className="mb-4 border-l-4 border-l-red-500 p-3 text-sm">
+          <span className="font-semibold text-red-700">
+            {faltamRamal.length} {faltamRamal.length === 1 ? 'vendedora está' : 'vendedoras estão'} sem ramal
+          </span>
+          <span className="text-gray-700">
+            {' '}— {faltamRamal.length === 1 ? 'ela não consegue' : 'elas não conseguem'} ligar pelo sistema. Crie o
+            ramal na API4COM e preencha em Configurar.
+          </span>
+        </Card>
+      )}
+
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
         <Kpi titulo="Vendedoras" valor={String(vendedoras.length)} sub="com papel Vendedor" />
         <Kpi titulo="Com meta definida" valor={String(comMeta)} sub="meta mensal cadastrada" v="verde" />
+        <Kpi
+          titulo="Podem ligar"
+          valor={`${vendedoras.length - faltamRamal.length}/${vendedoras.length}`}
+          sub="com ramal na central"
+          v={faltamRamal.length > 0 ? 'vermelho' : 'verde'}
+        />
       </div>
 
       {vendedoras.length === 0 ? (
@@ -98,6 +129,7 @@ export default async function VendedorasPage({
               <Th>Vendedora</Th>
               <Th>Meta (R$)</Th>
               <Th>Alçada</Th>
+              <Th>Ramal</Th>
               <Th>Carteira</Th>
               <Th>Funil</Th>
               <Th>Cadência</Th>
@@ -125,6 +157,17 @@ export default async function VendedorasPage({
                   </Td>
                   <Td className="tnum">{metaValor != null ? `R$ ${fmtNum(metaValor, 0)}` : <span className="text-gray-400">—</span>}</Td>
                   <Td className="tnum">{alcadaPct > 0 ? `${fmtNum(alcadaPct, 0)}%` : <span className="text-gray-400">0%</span>}</Td>
+                  <Td className="tnum">
+                    {faltaRamal.has(v.user_id) ? (
+                      // Vermelho, não "—": traço lê-se como "não se aplica", e
+                      // aqui se aplica muito — é a pessoa que não liga.
+                      <span className="font-semibold text-red-700" title="Sem ramal na central: não consegue ligar pelo sistema.">
+                        sem ramal
+                      </span>
+                    ) : (
+                      <span className="text-grafite">{cfg?.ramal_api4com}</span>
+                    )}
+                  </Td>
                   <Td className="tnum">{clientes} {clientes === 1 ? 'cliente' : 'clientes'}</Td>
                   <Td>
                     <div className="flex flex-wrap items-center gap-1.5">

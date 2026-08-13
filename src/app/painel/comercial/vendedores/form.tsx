@@ -5,6 +5,7 @@
 import { Btn, Card, Input, Label, Select } from '@/components/ui'
 import type { CadenciaRow, VendedorConfigRow } from '@/app/painel/comercial/tipos'
 import { salvarConfigVendedor } from '@/app/painel/comercial/vendedores/actions'
+import { semRamal } from '@/domain/ligacao'
 
 function val(v: number | string | null | undefined): string {
   return v == null ? '' : String(v)
@@ -21,6 +22,9 @@ export function FormVendedor({
   config: VendedorConfigRow | null
   cadencias: CadenciaRow[]
 }) {
+  // Mesma regra da lista (`semRamal`, domain/ligacao): as duas telas não podem
+  // discordar sobre o que conta como "sem ramal".
+  const faltaRamal = semRamal([{ user_id: userId, ramal_api4com: config?.ramal_api4com }]).length > 0
   return (
     <Card className="p-5">
       <form action={salvarConfigVendedor} className="grid grid-cols-1 md:grid-cols-6 gap-4">
@@ -62,9 +66,20 @@ export function FormVendedor({
         <label className="md:col-span-3 block">
           <Label>Ramal API4COM</Label>
           <Input name="ramal_api4com" defaultValue={val(config?.ramal_api4com)} placeholder="ex.: 1000" inputMode="numeric" />
-          <span className="mt-1 block text-[11px] text-gray-400">
-            Sem ramal ela não consegue ligar pelo sistema: a central toca no ramal dela antes de discar para o cliente.
-          </span>
+          {/* Vazio é o estado que QUEBRA a ligação, então ele grita. Em cinza
+              claro o campo em branco passava por "opcional" — e a pessoa só
+              descobria clicando em Ligar, com o cliente na linha. */}
+          {faltaRamal ? (
+            <span className="mt-1 block text-[11px] font-semibold text-red-700">
+              Sem ramal ela NÃO consegue ligar pelo sistema. Crie o ramal na API4COM e preencha aqui — a central toca
+              no ramal dela antes de discar para o cliente.
+            </span>
+          ) : (
+            <span className="mt-1 block text-[11px] text-gray-400">
+              A central toca neste ramal antes de discar para o cliente. É individual: compartilhar faria tocar o
+              telefone da pessoa errada.
+            </span>
+          )}
         </label>
 
         <label className="block">

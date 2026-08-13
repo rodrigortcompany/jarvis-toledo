@@ -11,7 +11,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { AcessoNegado, auditar, db, exigirPapel } from '@/lib/data'
-import { podeLigar, telefoneParaDiscagem, traduzirErroCentral } from '@/domain/ligacao'
+import { podeLigar, telefoneParaDiscagem, traduzirErroCentral, traduzirFalhaDeRede } from '@/domain/ligacao'
 import { credenciaisApi4com } from '@/lib/integracoes'
 import type { Perfil } from '@/lib/supabase/server'
 
@@ -123,8 +123,11 @@ export async function ligarParaLead(payload: {
     if (payload.negocio_id) revalidatePath(`/painel/crm/${payload.negocio_id}`)
     return { ok: true, id: lig.id }
   } catch (e) {
+    // O texto cru vai para o BANCO (é o que permite diagnosticar depois), mas
+    // não para a tela: "The operation was aborted due to timeout" manda a
+    // vendedora procurar defeito no sistema no meio do atendimento.
     const motivo = e instanceof Error ? e.message : 'falha de rede'
     await db().from('toledo_ligacoes').update({ status: 'FALHOU', erro: motivo }).eq('id', lig.id)
-    return { ok: false, erro: `Não consegui falar com a central (${motivo}).` }
+    return { ok: false, erro: traduzirFalhaDeRede(motivo) }
   }
 }

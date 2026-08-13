@@ -8,9 +8,11 @@ import {
   motivoDoFim,
   podeLigar,
   quandoFoi,
+  semRamal,
   telefoneBonito,
   telefoneParaDiscagem,
   traduzirErroCentral,
+  traduzirFalhaDeRede,
 } from './ligacao'
 
 describe('telefone para discagem', () => {
@@ -212,5 +214,52 @@ describe('histórico no estilo que o Rodrigo pediu (print do Pipedrive, 07/08)',
   it('22h em SP continua no MESMO dia — não vira "Ontem" pelo fuso', () => {
     // 08/08 01:30 UTC = 07/08 22:30 em São Paulo.
     expect(quandoFoi('2026-08-08T01:30:00Z', HOJE)).toBe('Hoje às 22:30')
+  })
+})
+
+/**
+ * 🔴 QUEM NÃO TEM RAMAL NÃO LIGA — E A TELA TEM QUE DIZER ISSO.
+ *
+ * 13/08/2026: dos 5 vendedores cadastrados, 2 estavam com o ramal em branco e
+ * nada na tela indicava. Eles só descobriam ao clicar em "Ligar" e levar
+ * "Seu ramal ainda não foi cadastrado" — no meio do atendimento, com o cliente
+ * na linha. Campo vazio calado é a mesma família do aviso que não avisa.
+ */
+describe('quem está sem ramal', () => {
+  it('lista só quem tem o campo em branco', () => {
+    expect(
+      semRamal([
+        { user_id: 'a', ramal_api4com: '1000' },
+        { user_id: 'b', ramal_api4com: null },
+        { user_id: 'c', ramal_api4com: '   ' },
+        { user_id: 'd', ramal_api4com: '1004' },
+      ]),
+    ).toEqual(['b', 'c'])
+  })
+
+  it('lista vazia não quebra', () => {
+    expect(semRamal([])).toEqual([])
+  })
+})
+
+/**
+ * 🔴 TIMEOUT NÃO É MENSAGEM PARA VENDEDORA LER.
+ *
+ * 13/08/2026, print do Rodrigo: "Não consegui falar com a central (The
+ * operation was aborted due to timeout)". A central toca no ramal ANTES de
+ * discar; com o discador fechado ela fica pendurada e estoura o tempo em vez
+ * de recusar. O texto em inglês manda procurar defeito no sistema quando o que
+ * resolve é olhar a bolinha do discador.
+ */
+describe('falha de rede com a central', () => {
+  it('timeout vira instrução, não jargão', () => {
+    const m = traduzirFalhaDeRede('The operation was aborted due to timeout')
+    expect(m).toContain('discador')
+    expect(m).not.toContain('timeout')
+    expect(m).not.toContain('aborted')
+  })
+
+  it('qualquer outra falha de rede diz que é a central, sem enfeitar', () => {
+    expect(traduzirFalhaDeRede('fetch failed')).toContain('central')
   })
 })

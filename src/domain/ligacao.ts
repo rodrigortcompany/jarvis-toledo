@@ -57,6 +57,38 @@ export function podeLigar(telefone: string | null | undefined, ramal: string | n
   return telefoneParaDiscagem(telefone) != null && Boolean(String(ramal ?? '').trim())
 }
 
+/**
+ * Quem está sem ramal — e portanto NÃO consegue ligar pelo sistema.
+ *
+ * ⚠️ Campo em branco não é estado neutro aqui: é uma pessoa que vai descobrir
+ * o problema no meio do atendimento, com o cliente na linha. A tela de
+ * Vendedoras usa isto para cobrar o cadastro em vez de deixar a coluna vazia.
+ */
+export function semRamal(pessoas: { user_id: string; ramal_api4com: string | null | undefined }[]): string[] {
+  return pessoas.filter((p) => !String(p.ramal_api4com ?? '').trim()).map((p) => p.user_id)
+}
+
+/**
+ * A central não RESPONDEU (rede, timeout) — diferente de ter recusado.
+ *
+ * 🔴 Rodrigo, 13/08/2026: a tela mostrou "Não consegui falar com a central (The
+ * operation was aborted due to timeout)". Quem lê isso procura defeito no
+ * sistema. O que costuma estar acontecendo é outra coisa: a central toca no
+ * ramal ANTES de discar para o cliente e, com o discador fechado, ela fica
+ * pendurada esperando um telefone que nunca vai tocar — até estourar o tempo.
+ *
+ * Por isso a mensagem do timeout aponta para o discador, e não para a rede:
+ * é a causa provável e é a única que a pessoa na tela consegue resolver
+ * sozinha. `traduzirErroCentral` cuida do caso em que a central RESPONDE.
+ */
+export function traduzirFalhaDeRede(motivo: string | null | undefined): string {
+  const m = String(motivo ?? '').toLowerCase()
+  if (m.includes('abort') || m.includes('timeout')) {
+    return 'A central não respondeu a tempo. Quase sempre é o discador fechado: olhe a bolinha no canto inferior esquerdo — ela precisa estar VERDE ("Pronto para ligar"). Se estiver vermelha, recarregue a página e tente de novo.'
+  }
+  return 'Não consegui falar com a central da API4COM. Tente de novo em alguns segundos; se insistir, avise o Kaique.'
+}
+
 // ─── Fim da chamada ─────────────────────────────────────────────────────────
 
 /**
