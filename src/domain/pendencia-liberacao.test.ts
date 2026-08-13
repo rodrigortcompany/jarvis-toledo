@@ -147,3 +147,51 @@ describe('a fila mostra o que hoje obriga a abrir o pedido', () => {
     expect(bloco).not.toContain('.reduce(')
   })
 })
+
+describe('a liberação sai do detalhe do pedido — só o cockpit decide', () => {
+  /**
+   * 🔴 UM ENDEREÇO PARA A DECISÃO.
+   *
+   * Liberar manda cortar bobina. Dois botões em duas telas é o padrão de caminho
+   * paralelo que custou quatro correções na semana de 11 a 13/08 — um deles
+   * sempre acaba com uma regra a menos.
+   *
+   * O detalhe continua sendo onde se CONFERE; o cockpit é onde se DECIDE.
+   */
+  it('o detalhe do pedido não libera — só o cockpit', () => {
+    const src = readFileSync(join(__dirname, '..', 'app/painel/pedidos/[id]/detalhe.tsx'), 'utf8')
+    // Mais forte que o mínimo do plano (`not.toContain('action={liberarPedido}')`):
+    // o identificador inteiro não pode sobrar. Se o import ficar, alguém religa
+    // o botão em segundos.
+    expect(src).not.toContain('liberarPedido')
+  })
+
+  /** ⚠️ O override de produção é OUTRA ação e continua onde está. */
+  it('o override de produção continua no detalhe', () => {
+    const src = readFileSync(join(__dirname, '..', 'app/painel/pedidos/[id]/detalhe.tsx'), 'utf8')
+    expect(src).toContain('enviarParaProducao')
+  })
+})
+
+describe('contas a receber usa a regra de domínio para a tarja de liberação', () => {
+  /**
+   * Mesma família das guardas acima: a tarja pode até repetir a CONSULTA da
+   * fila do cockpit (decisão do controlador — três lugares, mesma regra, sem
+   * helper novo agora), mas a decisão de quem aguarda tem que passar por
+   * `aguardandoLiberacao`. Um `filter` com a regra reescrita à mão é o bug que
+   * esta spec inteira existe para matar.
+   *
+   * Recorte ancorado em comentários escritos no próprio bloco — não em
+   * `className`, que é a parte mais frágil das guardas que já existem.
+   */
+  it('a tarja usa aguardandoLiberacao, não uma consulta com regra própria', () => {
+    const src = readFileSync(join(__dirname, '..', 'app/painel/financeiro/a-receber/page.tsx'), 'utf8')
+    const ini = src.indexOf('Tarja: aguardando liberação')
+    const fim = src.indexOf('fim da tarja')
+    expect(ini, 'o bloco da tarja sumiu de contas a receber').toBeGreaterThan(-1)
+    expect(fim).toBeGreaterThan(ini)
+    const bloco = src.slice(ini, fim)
+    expect(bloco).toContain("eq('etapa', 'VENDIDO')")
+    expect(bloco).toContain('aguardandoLiberacao(')
+  })
+})

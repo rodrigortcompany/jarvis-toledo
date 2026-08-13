@@ -22,7 +22,6 @@ import {
   decidirDescontoPedido,
   definirPrecoItem,
   enviarParaProducao,
-  liberarPedido,
   marcarPagamento,
   registrarPagamento,
 } from '@/app/painel/pedidos/actions'
@@ -712,10 +711,15 @@ export async function DetalheDocumento({
                   🔒 Travado: o desconto acima da alçada precisa ser aprovado primeiro.
                 </p>
               ) : podeLiberarPedido ? (
-                <form action={liberarPedido}>
-                  <input type="hidden" name="pedido_id" value={pedido.id} />
-                  <BtnSubmit variante="primario">Liberar para produção</BtnSubmit>
-                </form>
+                // A ação de liberar mora no cockpit do financeiro agora — aqui
+                // só o link. Dois botões em duas telas foi o padrão de caminho
+                // paralelo que custou correções demais na semana de 11 a 13/08.
+                <Link
+                  href="/painel/financeiro"
+                  className="inline-flex items-center rounded-lg border border-amber-400 bg-white px-3.5 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-50"
+                >
+                  Liberar no cockpit do financeiro →
+                </Link>
               ) : (
                 <p className="text-sm text-gray-400">Somente o financeiro (ou um administrador) libera.</p>
               )}

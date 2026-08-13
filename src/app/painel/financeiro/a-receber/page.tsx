@@ -8,6 +8,7 @@ import { Badge, Btn, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio, type 
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
 import { saldoAReceber } from '@/domain/pagamento'
+import { aguardandoLiberacao } from '@/domain/crm'
 import { agingPedidos, faixaAging, AGING_ORDEM, ROTULO_AGING, totalVencido, dso, CONDICOES, type FaixaAging } from '@/domain/recebivel'
 import { gerarCobranca } from './actions'
 
@@ -108,9 +109,53 @@ export default async function ContasAReceberPage({
   for (const l of carteira) porCliente.set(l.cliente, (porCliente.get(l.cliente) ?? 0) + l.saldo)
   const devedores = [...porCliente.entries()].map(([nome, valor]) => ({ nome, valor: Math.round(valor * 100) / 100 })).sort((a, b) => b.valor - a.valor).slice(0, 5)
 
+  // ── Tarja: aguardando liberação ──
+  // Mesmo caminho da fila do cockpit (financeiro/page.tsx): só negócio GANHO
+  // entra, e o domínio decide quem de fato aguarda — não uma consulta com a
+  // regra reescrita à mão. Aqui não precisamos da lista, só do tamanho, mas o
+  // caminho até o número é o mesmo. Terceira consulta repetida de propósito:
+  // extrair um helper agora mexeria no cockpit recém-reescrito na Task 3.
+  const { data: ganhosTarjaRaw } = await db()
+    .from('toledo_negocios')
+    .select('pedido_id, etapa')
+    .eq('etapa', 'VENDIDO')
+    .not('pedido_id', 'is', null)
+    .limit(200)
+  const ganhosTarja = (ganhosTarjaRaw ?? []) as unknown as { pedido_id: string; etapa: string }[]
+
+  const { data: pendentesTarjaRaw } = ganhosTarja.length
+    ? await db()
+        .from('toledo_pedidos')
+        .select('id, liberado_em')
+        .in('id', ganhosTarja.map((g) => g.pedido_id))
+        .limit(200)
+    : { data: [] }
+  const pendentesTarja = (pendentesTarjaRaw ?? []) as unknown as { id: string; liberado_em: string | null }[]
+
+  const etapaTarjaPorPedido = new Map(ganhosTarja.map((g) => [g.pedido_id, g.etapa]))
+  const nAguardando = aguardandoLiberacao(
+    pendentesTarja.map((p) => ({ pedido_id: p.id, etapa: etapaTarjaPorPedido.get(p.id) ?? '', liberado_em: p.liberado_em })),
+  ).length
+  // ── fim da tarja ──
+
   return (
     <div>
       <PageHeader titulo="Contas a receber" sub="Carteira, aging e prazo médio — o que a fábrica tem pra receber" />
+
+      {/* Liberar é AUTORIZAR, não receber — por isso aqui é só a tarja, e o botão
+          vive no cockpit. Esta tela é carteira, aging e DSO: dinheiro de pedido JÁ
+          liberado. */}
+      {nAguardando > 0 && (
+        <Card className="mb-4 border-amber-300 bg-amber-50/60 p-3 text-sm">
+          <span className="font-semibold text-amber-900">
+            {nAguardando} venda(s) aguardando liberação
+          </span>
+          <span className="text-amber-800"> — elas ainda não são carteira.{' '}</span>
+          <Link href="/painel/financeiro" className="font-semibold text-verde-escuro underline">
+            Liberar no cockpit
+          </Link>
+        </Card>
+      )}
 
       {sp.erro && <Card className="mb-4 border-red-300 bg-red-50 p-3 text-sm text-red-800">{sp.erro}</Card>}
       {sp.ok && <Card className="mb-4 border-verde/40 bg-verde-claro p-3 text-sm text-verde-escuro">{sp.ok}</Card>}
