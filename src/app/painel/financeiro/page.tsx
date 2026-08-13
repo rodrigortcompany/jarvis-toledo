@@ -2,13 +2,14 @@
 // a pagar, resultado do mês e alertas — consolidando os módulos da Onda 1.
 
 import Link from 'next/link'
-import { db, fmtNum } from '@/lib/data'
+import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader } from '@/components/ui'
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { liberarPedido } from '@/app/painel/pedidos/actions'
 import { diaSP, custoEfetivo } from '@/app/painel/estoque/apoio'
 import { saldoConta, saldoConsolidado, type MovimentoCaixa } from '@/domain/tesouraria'
-import { saldoAReceber, somaPagamentos } from '@/domain/pagamento'
+import { conferirEntrada, saldoAReceber, somaPagamentos } from '@/domain/pagamento'
+import { bloqueiaLiberacao, type EstadoAprovacao } from '@/domain/aprovacao-desconto'
 import { aguardandoLiberacao } from '@/domain/crm'
 import { saldoAPagar, resumoAgenda, totalEmAberto, type TituloResumo } from '@/domain/conta-pagar'
 import { agingPedidos, totalVencido } from '@/domain/recebivel'
@@ -147,7 +148,7 @@ export default async function CockpitFinanceiro() {
   //
   // Mesmo caminho de `avisos.tsx`: os negócios GANHOS dizem quais documentos
   // entram; o domínio decide quem de fato aguarda.
-  const { data: ganhosRaw } = await db()
+  const { data: ganhosRaw, error: erroGanhos } = await db()
     .from('toledo_negocios')
     .select('pedido_id, etapa, fechamento_forma_pagamento, entrada_valor')
     .eq('etapa', 'VENDIDO')
@@ -160,23 +161,27 @@ export default async function CockpitFinanceiro() {
     entrada_valor: number | string | null
   }[])
 
-  const { data: docsRaw } = ganhos.length
+  const { data: docsRaw, error: erroDocs } = ganhos.length
     ? await db()
         .from('toledo_pedidos')
         .select('id, numero, criado_em, valor_total, liberado_em, desconto_aprovacao, desconto_solicitado_pct, cliente:cliente_id(nome)')
         .in('id', ganhos.map((g) => g.pedido_id))
         .limit(200)
-    : { data: [] }
+    : { data: [], error: null }
   const docs = ((docsRaw ?? []) as unknown as {
     id: string
     numero: number
     criado_em: string
     valor_total: number | string | null
     liberado_em: string | null
-    desconto_aprovacao: string | null
+    desconto_aprovacao: EstadoAprovacao | null
     desconto_solicitado_pct: number | string | null
     cliente: { nome: string } | null
   }[])
+
+  // A fila cai sozinha quando a consulta falha, mas diz que caiu — zero e "não
+  // consegui ler" são coisas diferentes. As duas leituras acima é que podem falhar.
+  const filaFalhou = Boolean(erroGanhos || erroDocs)
 
   const etapaPorPedido = new Map(ganhos.map((g) => [g.pedido_id, g.etapa]))
   const idsAguardando = new Set(
@@ -199,9 +204,37 @@ export default async function CockpitFinanceiro() {
     .map((p) => {
       const total = Number(p.valor_total ?? 0)
       const pago = somaPagamentos(pagamentosPorPedido.get(p.id) ?? [])
-      return { id: p.id, numero: p.numero, criado_em: p.criado_em, cliente: p.cliente?.nome ?? '—', total, pago, saldo: saldoAReceber(pago, total) }
+      return {
+        id: p.id,
+        numero: p.numero,
+        criado_em: p.criado_em,
+        cliente: p.cliente?.nome ?? '—',
+        total,
+        pago,
+        saldo: saldoAReceber(pago, total),
+        desconto_aprovacao: p.desconto_aprovacao,
+        desconto_solicitado_pct: p.desconto_solicitado_pct,
+      }
     })
     .sort((a, b) => a.saldo - b.saldo || a.numero - b.numero)
+
+  // O que a pessoa precisa para decidir sem abrir o pedido.
+  const acordoPorPedido = new Map(ganhos.map((g) => [g.pedido_id, g]))
+  const linhasFila = filaLiberacao.map((p) => {
+    const acordo = acordoPorPedido.get(p.id)
+    const combinada = acordo?.entrada_valor != null ? Number(acordo.entrada_valor) : null
+    return {
+      ...p,
+      forma: acordo?.fechamento_forma_pagamento ?? null,
+      entrada: conferirEntrada({ combinada, recebida: p.pago }),
+      combinada,
+      // Desconto acima da alçada TRAVA a liberação no servidor. Mostrar o botão
+      // verde e deixar clicar para tomar erro é fazer a pessoa descobrir a
+      // regra pelo tropeço.
+      travado: bloqueiaLiberacao(p.desconto_aprovacao),
+      desconto: p.desconto_solicitado_pct != null ? Number(p.desconto_solicitado_pct) : null,
+    }
+  })
 
   // ── Semáforo ──
   const alertas: { txt: string; sev: 'alta' | 'media' }[] = []
@@ -252,11 +285,18 @@ export default async function CockpitFinanceiro() {
           primeiro bloco da tela que o financeiro abre. Não aparece em Contas a
           receber de propósito: lá é dinheiro que falta entrar; aqui é dinheiro
           que já entrou e falta alguém confirmar. */}
-      {filaLiberacao.length > 0 && (
+      {filaFalhou && (
+        <Card className="mb-6 border-l-4 border-l-red-500 p-3 text-sm text-red-700">
+          Não deu para carregar a fila de liberação. O que aparece abaixo pode estar incompleto — recarregue antes de
+          concluir que não há nada a liberar.
+        </Card>
+      )}
+
+      {linhasFila.length > 0 && (
         <Card className="mb-6 border-amber-300 bg-amber-50/60 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wide text-amber-900">
-              ⏳ Orçamentos aguardando sua liberação · {filaLiberacao.length}
+              ⏳ Orçamentos aguardando sua liberação · {linhasFila.length}
             </h2>
             <span className="text-xs text-amber-800">
               Liberar é o que transforma o orçamento em PEDIDO e o joga na fila do PCP.
@@ -271,11 +311,12 @@ export default async function CockpitFinanceiro() {
                   <th className="pb-1 pr-3 text-right font-bold">Total</th>
                   <th className="pb-1 pr-3 text-right font-bold">Pago</th>
                   <th className="pb-1 pr-3 text-right font-bold">Saldo</th>
+                  <th className="pb-1 pr-3 font-bold">Acordo</th>
                   <th className="pb-1" />
                 </tr>
               </thead>
               <tbody>
-                {filaLiberacao.map((p) => (
+                {linhasFila.map((p) => (
                   <tr key={p.id} className="border-t border-amber-200/70">
                     <td className="py-2 pr-3 font-bold text-grafite">
                       <Link href={`/painel/pedidos/${p.id}`} className="hover:underline">
@@ -288,23 +329,42 @@ export default async function CockpitFinanceiro() {
                     <td className={`py-2 pr-3 text-right font-semibold ${p.saldo > 0 ? 'text-red-700' : 'text-gray-400'}`}>
                       {p.saldo > 0 ? reais(p.saldo) : '—'}
                     </td>
+                    <td className="py-2 pr-3 text-xs">
+                      {/* O combinado na venda, ao lado do que entrou. */}
+                      {p.entrada.situacao === 'ABAIXO' && (
+                        <span className="text-amber-900">
+                          {p.forma ?? '—'}, entrada R$ {fmtNum(p.combinada ?? 0)} — faltam R$ {fmtNum(p.entrada.falta)}
+                        </span>
+                      )}
+                      {p.entrada.situacao === 'OK' && <span className="text-verde-escuro">entrada acordada recebida</span>}
+                      {p.entrada.situacao === 'SEM_ACORDO' && <span className="text-gray-400">sem entrada acordada</span>}
+                      <span className="ml-2 text-gray-400">· espera desde {fmtData(p.criado_em)}</span>
+                    </td>
                     <td className="py-2 text-right">
-                      <form action={liberarPedido}>
-                        <input type="hidden" name="pedido_id" value={p.id} />
-                        <button
-                          type="submit"
-                          className="rounded-lg bg-verde px-3 py-1.5 text-xs font-bold text-white transition hover:bg-verde-escuro"
-                        >
-                          {p.saldo > 0 ? 'Liberar mesmo assim' : 'Liberar'}
-                        </button>
-                      </form>
+                      {p.travado ? (
+                        <span className="text-xs font-semibold text-amber-800" title="A aprovação do desconto vem antes da liberação.">
+                          🔒 Travado: desconto de {p.desconto ?? '—'}% aguardando aprovação
+                        </span>
+                      ) : (
+                        <form action={liberarPedido}>
+                          <input type="hidden" name="pedido_id" value={p.id} />
+                          <button
+                            type="submit"
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold text-white transition ${
+                              p.saldo > 0 || p.entrada.situacao === 'ABAIXO' ? 'bg-red-600 hover:bg-red-700' : 'bg-verde hover:bg-verde-escuro'
+                            }`}
+                          >
+                            {p.saldo > 0 || p.entrada.situacao === 'ABAIXO' ? 'Liberar mesmo assim' : 'Liberar'}
+                          </button>
+                        </form>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {filaLiberacao.some((p) => p.saldo > 0) && (
+          {linhasFila.some((p) => p.saldo > 0) && (
             <p className="mt-2 text-xs text-amber-900">
               Os que ainda têm saldo aparecem em vermelho — liberar antes de receber é decisão sua, e fica registrada no log.
             </p>

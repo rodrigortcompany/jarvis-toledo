@@ -95,3 +95,55 @@ describe('a lista de quem aguarda liberação', () => {
     expect(bloco).toContain('aguardandoLiberacao(')
   })
 })
+
+describe('a fila mostra o que hoje obriga a abrir o pedido', () => {
+  /**
+   * ⚠️ A montagem (`linhasFila`) e o RENDER da fila ficam em METADES DIFERENTES
+   * do arquivo agora. `blocoMontagem` reaproveita o mesmo recorte do teste
+   * acima (`Fila de liberação` .. `Semáforo`) — é onde `conferirEntrada` e
+   * `bloqueiaLiberacao` são de fato CHAMADAS. `blocoRenderFila` é outro
+   * recorte, depois do Semáforo, cobrindo só a tabela — é onde o resultado
+   * dessas chamadas é EXIBIDO. Testar a coisa errada no recorte errado passa
+   * por acidente (a asserção nunca olha pro texto que deveria vigiar).
+   */
+  const blocoMontagem = () => {
+    const src = readFileSync(join(__dirname, '..', 'app/painel/financeiro/page.tsx'), 'utf8')
+    const ini = src.indexOf('Fila de liberação')
+    const fim = src.indexOf('Semáforo')
+    expect(ini, 'o bloco "Fila de liberação" sumiu do cockpit').toBeGreaterThan(-1)
+    expect(fim).toBeGreaterThan(ini)
+    return src.slice(ini, fim)
+  }
+
+  const blocoRenderFila = () => {
+    const src = readFileSync(join(__dirname, '..', 'app/painel/financeiro/page.tsx'), 'utf8')
+    const ini = src.indexOf('LIBERAR PEDIDO')
+    const fim = src.indexOf('mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4')
+    expect(ini, 'o bloco "LIBERAR PEDIDO" sumiu do cockpit').toBeGreaterThan(-1)
+    expect(fim).toBeGreaterThan(ini)
+    return src.slice(ini, fim)
+  }
+
+  /**
+   * Se alguém reescrever a montagem e voltar a decidir "trava" ou "situação da
+   * entrada" com um `if` improvisado em vez de chamar o domínio, a guarda acusa.
+   */
+  it('a montagem chama conferirEntrada e bloqueiaLiberacao — não decide sozinha', () => {
+    const bloco = blocoMontagem()
+    expect(bloco).toContain('conferirEntrada(')
+    expect(bloco).toContain('bloqueiaLiberacao(')
+  })
+
+  /**
+   * ⚠️ Frágil por natureza (procura padrões de texto, não AST), mas barata: as
+   * três strings abaixo são o jeito mais comum de alguém recalcular saldo/pago
+   * direto no JSX em vez de usar o que o domínio já devolveu. Se um dia isso
+   * gerar falso positivo legítimo, ajuste o padrão — não apague a guarda.
+   */
+  it('o render da fila não soma nem subtrai dinheiro por conta própria', () => {
+    const bloco = blocoRenderFila()
+    expect(bloco).not.toContain('Math.max(0,')
+    expect(bloco).not.toContain(' - pago')
+    expect(bloco).not.toContain('.reduce(')
+  })
+})
