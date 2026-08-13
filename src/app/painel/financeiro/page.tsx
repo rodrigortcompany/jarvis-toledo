@@ -199,7 +199,7 @@ export default async function CockpitFinanceiro() {
     .map((p) => {
       const total = Number(p.valor_total ?? 0)
       const pago = somaPagamentos(pagamentosPorPedido.get(p.id) ?? [])
-      return { id: p.id, numero: p.numero, criado_em: p.criado_em, cliente: p.cliente?.nome ?? '—', total, pago, saldo: Math.max(0, total - pago) }
+      return { id: p.id, numero: p.numero, criado_em: p.criado_em, cliente: p.cliente?.nome ?? '—', total, pago, saldo: saldoAReceber(pago, total) }
     })
     .sort((a, b) => a.saldo - b.saldo || a.numero - b.numero)
 

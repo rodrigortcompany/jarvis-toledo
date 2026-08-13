@@ -84,9 +84,14 @@ describe('a lista de quem aguarda liberação', () => {
    */
   it('o COCKPIT usa a regra de domínio, não uma consulta própria', () => {
     const src = readFileSync(join(__dirname, '..', 'app/painel/financeiro/page.tsx'), 'utf8')
-    expect(src).toContain('aguardandoLiberacao(')
-    // O sintoma exato: filtrar só por liberação, sem olhar a etapa.
-    const bloco = src.slice(src.indexOf('Fila de liberação'), src.indexOf('Semáforo'))
+    // Recorta pelos marcadores; se algum sumir, a guarda acusa em vez de passar vazia.
+    const ini = src.indexOf('Fila de liberação')
+    const fim = src.indexOf('Semáforo')
+    expect(ini, 'o bloco "Fila de liberação" sumiu do cockpit').toBeGreaterThan(-1)
+    expect(fim).toBeGreaterThan(ini)
+    const bloco = src.slice(ini, fim)
+    // As duas metades da regra, DENTRO do bloco: só negócio ganho, e a decisão é do domínio.
     expect(bloco).toContain("eq('etapa', 'VENDIDO')")
+    expect(bloco).toContain('aguardandoLiberacao(')
   })
 })
