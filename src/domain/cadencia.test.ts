@@ -1,9 +1,14 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   somarDias,
   tarefaPosEntrega,
   gerarTarefasCadencia,
   escolherCadencia,
+  primeiroDaEtapa,
+  proximoDaEtapa,
+  tarefaDoPasso,
   validarPassos,
   reindexar,
   canalValido,
@@ -132,5 +137,116 @@ describe('tarefaPosEntrega — follow-up D+3 (mapa mental 1.6)', () => {
 
   it('pede a avaliação, que é o pedido do mapa', () => {
     expect(tarefaPosEntrega('2026-07-27').texto).toContain('avaliação')
+  })
+})
+
+
+/**
+ * 🔴 UMA TAREFA POR VEZ — O MOTOR QUE A MIGRATION 046 DEIXOU ESPERANDO.
+ *
+ * A estrutura (`toledo_cadencia_passos.etapa/mensagem/looping`) existe desde
+ * 07/08/2026, mas nada a usava: `gerarTarefasCadencia` continuava criando a fila
+ * inteira na entrada do lead. Thiago, assessor comercial:
+ *
+ *   "Se o vendedor vê seis atividades atrasadas, ele vai pro próximo dia. Se ele
+ *    vê só uma, ele faz — 'só uma, vou resolver' — e aí já vem a próxima."
+ *
+ * Entrou na etapa → nasce a PRIMEIRA. Concluiu → nasce a PRÓXIMA. Nunca há fila.
+ * Os passos e os scripts vieram do Pipedrive (docs/CADENCIA-PIPEDRIVE.md).
+ */
+describe('motor da cadência por realização', () => {
+  const passos = [
+    { ordem: 1, etapa: 'PROSPECTANDO', offset_dias: 0, canal: 'LIGACAO', titulo: '1º toque', mensagem: 'oi', looping: false },
+    { ordem: 2, etapa: 'PROSPECTANDO', offset_dias: 3, canal: 'LIGACAO', titulo: '2º toque', mensagem: '[Nome]?', looping: false },
+    { ordem: 3, etapa: 'PROSPECTANDO', offset_dias: 3, canal: 'WHATSAPP', titulo: '3º toque', mensagem: null, looping: false },
+    { ordem: 1, etapa: 'NEGOCIACAO', offset_dias: 0, canal: 'LIGACAO', titulo: 'cobrar o combinado', mensagem: null, looping: false },
+    { ordem: 1, etapa: 'ORCAMENTO', offset_dias: 1, canal: 'ORCAMENTO', titulo: 'montar e combinar retorno', mensagem: null, looping: true },
+  ]
+
+  it('entrar na etapa nasce SÓ o primeiro passo dela', () => {
+    const p = primeiroDaEtapa(passos, 'PROSPECTANDO')
+    expect(p?.ordem).toBe(1)
+    expect(p?.titulo).toBe('1º toque')
+  })
+
+  it('cada etapa começa na SUA régua, não na do funil inteiro', () => {
+    expect(primeiroDaEtapa(passos, 'NEGOCIACAO')?.titulo).toBe('cobrar o combinado')
+  })
+
+  it('etapa sem passo não inventa tarefa', () => {
+    expect(primeiroDaEtapa(passos, 'FECHAMENTO')).toBeNull()
+  })
+
+  it('concluir o 1º traz o 2º da MESMA etapa', () => {
+    expect(proximoDaEtapa(passos, 'PROSPECTANDO', 1)?.titulo).toBe('2º toque')
+    expect(proximoDaEtapa(passos, 'PROSPECTANDO', 2)?.titulo).toBe('3º toque')
+  })
+
+  it('depois do último não vem nada — a régua acabou', () => {
+    // É este null que marca `cadencia_terminou_em` e inicia a contagem do lead
+    // perdido. Se ele voltasse ao primeiro, o lead ficaria em loop para sempre.
+    expect(proximoDaEtapa(passos, 'PROSPECTANDO', 3)).toBeNull()
+  })
+
+  it('o passo em LOOPING se renova em vez de acabar', () => {
+    // "Em orçamento" acumula: a tarefa se renova até o lead sair da etapa.
+    const p = proximoDaEtapa(passos, 'ORCAMENTO', 1)
+    expect(p?.titulo).toBe('montar e combinar retorno')
+    expect(p?.looping).toBe(true)
+  })
+
+  it('a tarefa carrega o script pronto, não só o título', () => {
+    // "O cara não precisa ser o Einstein, ele precisa ser um bom executor."
+    const t = tarefaDoPasso(passos[1], '2026-08-13')
+    expect(t.data_tarefa).toBe('2026-08-16')
+    expect(t.texto).toContain('2º toque')
+    expect(t.texto).toContain('[Nome]?')
+  })
+
+  it('passo sem script não deixa sobra de formatação no texto', () => {
+    const t = tarefaDoPasso(passos[2], '2026-08-13')
+    expect(t.texto.trim().endsWith('3º toque')).toBe(true)
+  })
+})
+
+/**
+ * 🔴 O MOTOR TEM QUE ESTAR NO CAMINHO, NÃO SÓ EXISTIR.
+ *
+ * A migration 046 abriu as colunas em 07/08/2026 e o motor nunca foi escrito:
+ * a estrutura existia, os testes de `gerarTarefasCadencia` passavam, e a
+ * cadência por etapa simplesmente não acontecia. É o modo de falha da casa —
+ * função certa, testada, e o caminho real não passa por ela.
+ *
+ * Estas guardas quebram se alguém desligar os dois gatilhos.
+ */
+describe('a cadência por etapa está LIGADA no CRM', () => {
+  const fonte = () => readFileSync(join(__dirname, '..', 'app/painel/crm/actions.ts'), 'utf8')
+
+  it('mover de etapa cria a tarefa da etapa nova', () => {
+    const src = fonte()
+    const i = src.indexOf('export async function moverEtapa')
+    const fim = src.indexOf('export async function', i + 10)
+    expect(i, 'moverEtapa sumiu do CRM').toBeGreaterThan(-1)
+    expect(src.slice(i, fim)).toContain('aplicarCadenciaDaEtapa(')
+  })
+
+  it('concluir a tarefa faz a próxima nascer', () => {
+    const src = fonte()
+    const i = src.indexOf('export async function alternarTarefa')
+    const fim = src.indexOf('export async function', i + 10)
+    expect(i, 'alternarTarefa sumiu do CRM').toBeGreaterThan(-1)
+    expect(src.slice(i, fim)).toContain('nascerProximaDaCadencia(')
+  })
+
+  it('PERDIDO não ganha régua — mas VENDIDO ganha, que é a carteira', () => {
+    // Cobrar retorno de quem já disse não ensina a vendedora a ignorar a lista.
+    // Já quem COMPROU entra na régua de 7 em 7 dias: no Pipedrive é a atividade
+    // mais usada de todas, e é o que mantém o cliente sendo tocado DEPOIS da
+    // venda. Excluir VENDIDO aqui mataria a carteira inteira.
+    const src = fonte()
+    const i = src.indexOf('export async function moverEtapa')
+    const bloco = src.slice(i, src.indexOf('export async function', i + 10))
+    expect(bloco).toContain("!== 'PERDIDO'")
+    expect(bloco).not.toContain("!== 'VENDIDO'")
   })
 })

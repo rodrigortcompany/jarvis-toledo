@@ -92,6 +92,76 @@ export function escolherCadencia(
   return (exata ?? candidatas[0]).id
 }
 
+// ─── Motor por realização (migration 046) ───────────────────────────────────
+//
+// 🔴 UMA TAREFA POR VEZ. Thiago, assessor comercial, 07/08/2026:
+//
+//   "Se o vendedor vê seis atividades atrasadas, ele vai pro próximo dia. Se ele
+//    vê só uma, ele faz — 'só uma, vou resolver' — e aí já vem a próxima."
+//
+// `gerarTarefasCadencia` (acima) cria a fila inteira na entrada do lead e é o
+// que existia antes. Aqui a régua é por ETAPA e por REALIZAÇÃO: entrou na etapa
+// nasce a primeira, concluiu nasce a próxima. Uma tarefa perdida não derruba as
+// sete seguintes, porque as sete seguintes ainda não existem.
+//
+// Os passos e os scripts foram copiados do Pipedrive da Toledo em 13/08/2026 —
+// ver `docs/CADENCIA-PIPEDRIVE.md`.
+
+export interface PassoEtapa {
+  ordem: number
+  etapa: string | null
+  offset_dias: number
+  canal: string
+  titulo: string
+  /** Script pronto para a vendedora copiar — o "mastigado" do Thiago. */
+  mensagem?: string | null
+  /** Renova todo dia até o lead sair da etapa (caso "Em orçamento"). */
+  looping?: boolean | null
+}
+
+const daEtapa = (passos: PassoEtapa[], etapa: string) =>
+  passos.filter((p) => p.etapa === etapa && String(p.titulo ?? '').trim()).sort((a, b) => a.ordem - b.ordem)
+
+/** O passo que nasce quando o negócio ENTRA na etapa. null = etapa sem régua. */
+export function primeiroDaEtapa(passos: PassoEtapa[], etapa: string): PassoEtapa | null {
+  return daEtapa(passos, etapa)[0] ?? null
+}
+
+/**
+ * O passo que nasce ao CONCLUIR o de ordem `ordemAtual`.
+ *
+ * `null` quando a régua daquela etapa acabou — é esse null que carimba
+ * `cadencia_terminou_em` e começa a contagem do lead perdido. Passo em
+ * `looping` devolve a si mesmo: "Em orçamento" se renova até o lead sair da
+ * etapa, em vez de terminar.
+ */
+export function proximoDaEtapa(passos: PassoEtapa[], etapa: string, ordemAtual: number): PassoEtapa | null {
+  const lista = daEtapa(passos, etapa)
+  const atual = lista.find((p) => p.ordem === ordemAtual)
+  if (atual?.looping) return atual
+  return lista.find((p) => p.ordem > ordemAtual) ?? null
+}
+
+/**
+ * Monta a tarefa de um passo a partir da data-base (entrada na etapa, ou a
+ * conclusão da tarefa anterior).
+ *
+ * O script vai junto no texto de propósito: a vendedora abre a tarefa e já tem
+ * o que falar, sem procurar em outro lugar.
+ */
+export function tarefaDoPasso(passo: PassoEtapa, dataBaseISO: string): TarefaGerada {
+  const canal = (canalValido(passo.canal) ? passo.canal : 'OUTRO') as CanalTarefa
+  const offset = Number.isFinite(passo.offset_dias) ? Math.max(0, Math.trunc(passo.offset_dias)) : 0
+  const script = String(passo.mensagem ?? '').trim()
+  return {
+    ordem: passo.ordem,
+    canal,
+    data_tarefa: somarDias(dataBaseISO.slice(0, 10), offset),
+    // Sem script, nada de separador solto pendurado no fim do texto.
+    texto: `${emojiCanal(canal)} ${String(passo.titulo).trim()}${script ? `\n\n${script}` : ''}`,
+  }
+}
+
 // ─── Validação do editor de passos ───────────────────────────────────────────
 
 export interface ErroPasso {

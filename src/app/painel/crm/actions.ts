@@ -25,7 +25,7 @@ import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type 
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
 import { comprimentoTotal } from '@/domain/area'
-import { gerarTarefasCadencia, escolherCadencia } from '@/domain/cadencia'
+import { gerarTarefasCadencia, escolherCadencia, primeiroDaEtapa, proximoDaEtapa, tarefaDoPasso, type PassoEtapa } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
 import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
 import type { Perfil } from '@/lib/supabase/server'
@@ -67,6 +67,102 @@ async function tocar(negocioId: string) {
  * de funil. Best-effort — nunca derruba a criação do lead. As tarefas caem como
  * atividades tipo='TAREFA' (mesma fila "PARA HOJE" do restante do CRM).
  */
+/**
+ * Cadência POR ETAPA e POR REALIZAÇÃO (migration 046 + docs/CADENCIA-PIPEDRIVE.md).
+ *
+ * Entrou na etapa → nasce UMA tarefa, a primeira daquela régua. Concluiu →
+ * `nascerProximaDaCadencia` cria a próxima. Nunca existe fila: Thiago, 07/08 —
+ * "se o vendedor vê seis atividades atrasadas, ele vai pro próximo dia".
+ *
+ * ⚠️ Não confundir com `aplicarCadenciaEntrada`, que roda no nascimento do lead
+ * e cria a régua inteira de uma vez. As duas convivem: a de entrada usa passos
+ * com `etapa` nula; esta, os passos com etapa preenchida.
+ */
+async function aplicarCadenciaDaEtapa(
+  negocioId: string,
+  etapa: string,
+  vendedorId: string | null,
+  usuarioId: string,
+): Promise<void> {
+  const { data: passos } = await db()
+    .from('toledo_cadencia_passos')
+    .select('ordem, etapa, offset_dias, canal, titulo, mensagem, looping, cadencia_id')
+    .eq('etapa', etapa)
+    .order('ordem')
+  const lista = (passos ?? []) as unknown as (PassoEtapa & { cadencia_id: string })[]
+  const passo = primeiroDaEtapa(lista, etapa)
+  if (!passo) return
+
+  // Já existe tarefa aberta desta etapa? Então o negócio voltou para cá (ou
+  // alguém clicou duas vezes) e criar outra faria a régua duplicar.
+  const { data: jaTem } = await db()
+    .from('toledo_atividades_crm')
+    .select('id')
+    .eq('negocio_id', negocioId)
+    .eq('cadencia_etapa', etapa)
+    .eq('concluida', false)
+    .limit(1)
+  if ((jaTem ?? []).length > 0) return
+
+  const t = tarefaDoPasso(passo, hojeSP())
+  await db().from('toledo_atividades_crm').insert({
+    negocio_id: negocioId,
+    tipo: 'TAREFA',
+    texto: t.texto,
+    data_tarefa: t.data_tarefa,
+    usuario_id: vendedorId ?? usuarioId,
+    cadencia_id: (passo as PassoEtapa & { cadencia_id?: string }).cadencia_id ?? null,
+    cadencia_ordem: passo.ordem,
+    cadencia_etapa: etapa,
+    cadencia_ultima: proximoDaEtapa(lista, etapa, passo.ordem) === null,
+  })
+}
+
+/**
+ * Concluiu uma tarefa de cadência → nasce a próxima da mesma etapa.
+ *
+ * A data-base é HOJE, não o vencimento da anterior: se a vendedora atrasou três
+ * dias para ligar, a próxima é o intervalo cheio depois da ligação de verdade.
+ * Ancorar no vencimento acumularia atraso até duas tarefas caírem no mesmo dia.
+ */
+async function nascerProximaDaCadencia(
+  negocioId: string,
+  etapa: string,
+  ordemAtual: number,
+  usuarioId: string,
+): Promise<void> {
+  const { data: passos } = await db()
+    .from('toledo_cadencia_passos')
+    .select('ordem, etapa, offset_dias, canal, titulo, mensagem, looping, cadencia_id')
+    .eq('etapa', etapa)
+    .order('ordem')
+  const lista = (passos ?? []) as unknown as (PassoEtapa & { cadencia_id: string })[]
+  const prox = proximoDaEtapa(lista, etapa, ordemAtual)
+  if (!prox) {
+    // Régua acabada carimba a data — é o gancho do lead perdido automático.
+    await db().from('toledo_negocios').update({ cadencia_terminou_em: new Date().toISOString() }).eq('id', negocioId)
+    return
+  }
+  // O negócio pode ter saído da etapa entre a criação e a conclusão (o caso do
+  // passo em looping de "Em orçamento"). Renovar aqui traria de volta uma régua
+  // que a etapa nova já substituiu.
+  const { data: neg } = await db().from('toledo_negocios').select('etapa, vendedor_id').eq('id', negocioId).maybeSingle()
+  if (!neg || neg.etapa !== etapa) return
+
+  const t = tarefaDoPasso(prox, hojeSP())
+  await db().from('toledo_atividades_crm').insert({
+    negocio_id: negocioId,
+    tipo: 'TAREFA',
+    texto: t.texto,
+    data_tarefa: t.data_tarefa,
+    usuario_id: (neg.vendedor_id as string | null) ?? usuarioId,
+    cadencia_id: (prox as PassoEtapa & { cadencia_id?: string }).cadencia_id ?? null,
+    cadencia_ordem: prox.ordem,
+    cadencia_etapa: etapa,
+    cadencia_ultima: proximoDaEtapa(lista, etapa, prox.ordem) === null,
+  })
+}
+
 async function aplicarCadenciaEntrada(
   negocioId: string,
   tipoFunil: 'NOVO' | 'RECORRENCIA',
@@ -267,6 +363,21 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
     if (error) return { ok: false, msg: `Erro ao mover: ${error.message}` }
 
     await db().from('toledo_atividades_crm').insert({ negocio_id: payload.negocio_id, tipo: 'NOTA', texto: textoAtiv, usuario_id: perfil.user_id })
+    // 🔴 A RÉGUA DA ETAPA NOVA COMEÇA AQUI. Copiado do Pipedrive: entrou em
+    // Prospectando, nasce o 1º toque de Prospectando; entrou em Negociação,
+    // nasce o de Negociação. Uma tarefa de cada vez.
+    //
+    // VENDIDO ENTRA: é a régua da CARTEIRA, de 7 em 7 dias, em looping. No
+    // Pipedrive ela é a atividade mais usada de todas — 372 ocorrências contra
+    // 62 do 1° Dia Prospectando — e é o que mantém o cliente sendo tocado
+    // depois da venda, não só até ela.
+    //
+    // PERDIDO fica de fora: cobrar retorno de quem já disse não é o tipo de
+    // tarefa que ensina a vendedora a ignorar a lista — e junto com ela, as que
+    // importam. Cliente perdido volta pelo funil, não por régua automática.
+    if (payload.para !== 'PERDIDO') {
+      await aplicarCadenciaDaEtapa(payload.negocio_id, payload.para, neg.vendedor_id as string | null, perfil.user_id)
+    }
     await registrarEventoStatus({ entidade: 'negocio', entidade_id: payload.negocio_id, de: neg.etapa, para: payload.para, usuario_id: perfil.user_id, motivo: payload.para === 'PERDIDO' ? String(patch.motivo_perda) : null })
     await auditar({ usuario_id: perfil.user_id, acao: 'negocio.mover_etapa', entidade: 'negocio', entidade_id: payload.negocio_id, antes: { etapa: neg.etapa }, depois: { etapa: payload.para } })
     revalidatePath(ROTA)
@@ -402,7 +513,7 @@ export async function alternarTarefa(atividadeId: string): Promise<RespostaCRM> 
     const perfil = await guard()
     const { data: t } = await db()
       .from('toledo_atividades_crm')
-      .select('id, negocio_id, concluida, tipo, negocio:negocio_id(vendedor_id)')
+      .select('id, negocio_id, concluida, tipo, cadencia_etapa, cadencia_ordem, negocio:negocio_id(vendedor_id)')
       .eq('id', atividadeId)
       .maybeSingle()
     if (!t || t.tipo !== 'TAREFA') return { ok: false, msg: 'Tarefa não encontrada.' }
@@ -426,6 +537,20 @@ export async function alternarTarefa(atividadeId: string): Promise<RespostaCRM> 
     // temperatura acusava abandono de um lead que estava sendo trabalhado.
     // Agora que a DATA aparece no card, o furo viraria mentira à vista.
     await tocar(t.negocio_id as string)
+    // 🔴 CONCLUIR É O QUE FAZ A PRÓXIMA NASCER. É o motor inteiro da cadência
+    // por realização: sem isto, a régua trava no primeiro toque e o resto dos
+    // passos nunca vira tarefa.
+    //
+    // Só na conclusão, nunca ao reabrir — reabrir para corrigir um clique errado
+    // não pode deixar duas tarefas da mesma régua abertas.
+    if (nova && t.cadencia_etapa) {
+      await nascerProximaDaCadencia(
+        t.negocio_id as string,
+        t.cadencia_etapa as string,
+        Number(t.cadencia_ordem ?? 0),
+        perfil.user_id,
+      )
+    }
     await auditar({ usuario_id: perfil.user_id, acao: 'crm.tarefa_toggle', entidade: 'atividade', entidade_id: atividadeId, depois: { concluida: nova } })
     revalidatePath(`${ROTA}/${t.negocio_id}`)
     revalidatePath('/painel/crm/tarefas')
