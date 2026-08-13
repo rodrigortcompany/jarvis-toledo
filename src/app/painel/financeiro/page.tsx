@@ -8,7 +8,8 @@ import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { liberarPedido } from '@/app/painel/pedidos/actions'
 import { diaSP, custoEfetivo } from '@/app/painel/estoque/apoio'
 import { saldoConta, saldoConsolidado, type MovimentoCaixa } from '@/domain/tesouraria'
-import { saldoAReceber } from '@/domain/pagamento'
+import { saldoAReceber, somaPagamentos } from '@/domain/pagamento'
+import { aguardandoLiberacao } from '@/domain/crm'
 import { saldoAPagar, resumoAgenda, totalEmAberto, type TituloResumo } from '@/domain/conta-pagar'
 import { agingPedidos, totalVencido } from '@/domain/recebivel'
 import { resumoMensal, queimaMedia, runwayMeses, mesesSequencia, shiftMes, type Lancamento } from '@/domain/fluxo-caixa'
@@ -139,41 +140,75 @@ export default async function CockpitFinanceiro() {
   const dre = montarDRE({ receitaProdutos: receitaProdutosMes, receitaFrete: receitaFreteMes, deducoes: 0, cmv: cmvMes, despOperacional: despOp, despFinanceira: despFin })
 
   // ── Fila de liberação ──
-  // Query própria (a de cima não traz liberado_em nem o nome do cliente). Mesma
-  // regra do aviso do canto: não liberado = está na fila. Ordena pelos que já
-  // têm dinheiro na mão — são os acionáveis; o resto é só contexto.
-  const { data: liberacaoRaw } = await db()
-    .from('toledo_pedidos')
-    .select('id, numero, criado_em, valor_total, cliente:cliente_id(nome)')
-    .is('liberado_em', null)
-    .order('criado_em', { ascending: true })
-    .limit(30)
+  // 🔴 SÓ VENDA GANHA. A consulta antiga era `.is('liberado_em', null)` — e
+  // orçamento, por definição, tem `liberado_em` nulo, então todo orçamento do
+  // funil virava pendência do financeiro (13/08/2026: 5 anunciados, 1 real,
+  // incluindo um de R$ 5,76 milhões que ninguém fechou).
+  //
+  // Mesmo caminho de `avisos.tsx`: os negócios GANHOS dizem quais documentos
+  // entram; o domínio decide quem de fato aguarda.
+  const { data: ganhosRaw } = await db()
+    .from('toledo_negocios')
+    .select('pedido_id, etapa, fechamento_forma_pagamento, entrada_valor')
+    .eq('etapa', 'VENDIDO')
+    .not('pedido_id', 'is', null)
+    .limit(200)
+  const ganhos = ((ganhosRaw ?? []) as unknown as {
+    pedido_id: string
+    etapa: string
+    fechamento_forma_pagamento: string | null
+    entrada_valor: number | string | null
+  }[])
 
-  const pagoPorPedido = new Map<string, number>()
-  for (const p of (pagRes.data ?? []) as { pedido_id: string; valor: number }[]) {
-    pagoPorPedido.set(p.pedido_id, (pagoPorPedido.get(p.pedido_id) ?? 0) + Number(p.valor ?? 0))
-  }
-
-  const aguardandoLiberacao = ((liberacaoRaw ?? []) as unknown as {
+  const { data: docsRaw } = ganhos.length
+    ? await db()
+        .from('toledo_pedidos')
+        .select('id, numero, criado_em, valor_total, liberado_em, desconto_aprovacao, desconto_solicitado_pct, cliente:cliente_id(nome)')
+        .in('id', ganhos.map((g) => g.pedido_id))
+        .limit(200)
+    : { data: [] }
+  const docs = ((docsRaw ?? []) as unknown as {
     id: string
     numero: number
     criado_em: string
-    valor_total: number | null
+    valor_total: number | string | null
+    liberado_em: string | null
+    desconto_aprovacao: string | null
+    desconto_solicitado_pct: number | string | null
     cliente: { nome: string } | null
   }[])
+
+  const etapaPorPedido = new Map(ganhos.map((g) => [g.pedido_id, g.etapa]))
+  const idsAguardando = new Set(
+    aguardandoLiberacao(
+      docs.map((d) => ({ pedido_id: d.id, etapa: etapaPorPedido.get(d.id) ?? '', liberado_em: d.liberado_em })),
+    ),
+  )
+
+  // Agrupa os pagamentos por pedido sem somar aqui — a soma é conta de
+  // dinheiro e mora em `somaPagamentos` (domain/pagamento), não no .tsx.
+  const pagamentosPorPedido = new Map<string, { valor: number }[]>()
+  for (const p of pagamentos) {
+    const lista = pagamentosPorPedido.get(p.pedido_id) ?? []
+    lista.push({ valor: Number(p.valor) })
+    pagamentosPorPedido.set(p.pedido_id, lista)
+  }
+
+  const filaLiberacao = docs
+    .filter((d) => idsAguardando.has(d.id))
     .map((p) => {
       const total = Number(p.valor_total ?? 0)
-      const pago = pagoPorPedido.get(p.id) ?? 0
+      const pago = somaPagamentos(pagamentosPorPedido.get(p.id) ?? [])
       return { id: p.id, numero: p.numero, criado_em: p.criado_em, cliente: p.cliente?.nome ?? '—', total, pago, saldo: Math.max(0, total - pago) }
     })
     .sort((a, b) => a.saldo - b.saldo || a.numero - b.numero)
 
   // ── Semáforo ──
   const alertas: { txt: string; sev: 'alta' | 'media' }[] = []
-  if (aguardandoLiberacao.length > 0) {
-    const prontos = aguardandoLiberacao.filter((p) => p.saldo === 0).length
+  if (filaLiberacao.length > 0) {
+    const prontos = filaLiberacao.filter((p) => p.saldo === 0).length
     alertas.push({
-      txt: `${aguardandoLiberacao.length} orçamento(s) aguardando liberação${prontos > 0 ? ` — ${prontos} já com pagamento completo` : ''}`,
+      txt: `${filaLiberacao.length} orçamento(s) aguardando liberação${prontos > 0 ? ` — ${prontos} já com pagamento completo` : ''}`,
       sev: 'media',
     })
   }
@@ -217,11 +252,11 @@ export default async function CockpitFinanceiro() {
           primeiro bloco da tela que o financeiro abre. Não aparece em Contas a
           receber de propósito: lá é dinheiro que falta entrar; aqui é dinheiro
           que já entrou e falta alguém confirmar. */}
-      {aguardandoLiberacao.length > 0 && (
+      {filaLiberacao.length > 0 && (
         <Card className="mb-6 border-amber-300 bg-amber-50/60 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wide text-amber-900">
-              ⏳ Orçamentos aguardando sua liberação · {aguardandoLiberacao.length}
+              ⏳ Orçamentos aguardando sua liberação · {filaLiberacao.length}
             </h2>
             <span className="text-xs text-amber-800">
               Liberar é o que transforma o orçamento em PEDIDO e o joga na fila do PCP.
@@ -240,7 +275,7 @@ export default async function CockpitFinanceiro() {
                 </tr>
               </thead>
               <tbody>
-                {aguardandoLiberacao.map((p) => (
+                {filaLiberacao.map((p) => (
                   <tr key={p.id} className="border-t border-amber-200/70">
                     <td className="py-2 pr-3 font-bold text-grafite">
                       <Link href={`/painel/pedidos/${p.id}`} className="hover:underline">
@@ -269,7 +304,7 @@ export default async function CockpitFinanceiro() {
               </tbody>
             </table>
           </div>
-          {aguardandoLiberacao.some((p) => p.saldo > 0) && (
+          {filaLiberacao.some((p) => p.saldo > 0) && (
             <p className="mt-2 text-xs text-amber-900">
               Os que ainda têm saldo aparecem em vermelho — liberar antes de receber é decisão sua, e fica registrada no log.
             </p>

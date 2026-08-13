@@ -76,4 +76,17 @@ describe('a lista de quem aguarda liberação', () => {
   it('perdido fica de fora', () => {
     expect(aguardandoLiberacao([{ pedido_id: 'p1', etapa: 'PERDIDO', liberado_em: null }])).toEqual([])
   })
+
+  /**
+   * ⚠️ A guarda de `avisos.tsx` (acima neste arquivo) existe desde 05/08 e não
+   * cobria o cockpit — que é exatamente por onde o bug voltou. Toda tela que
+   * monta a fila passa a ser conferida aqui.
+   */
+  it('o COCKPIT usa a regra de domínio, não uma consulta própria', () => {
+    const src = readFileSync(join(__dirname, '..', 'app/painel/financeiro/page.tsx'), 'utf8')
+    expect(src).toContain('aguardandoLiberacao(')
+    // O sintoma exato: filtrar só por liberação, sem olhar a etapa.
+    const bloco = src.slice(src.indexOf('Fila de liberação'), src.indexOf('Semáforo'))
+    expect(bloco).toContain("eq('etapa', 'VENDIDO')")
+  })
 })
