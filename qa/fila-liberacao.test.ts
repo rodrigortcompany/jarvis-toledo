@@ -55,7 +55,15 @@ beforeAll(async () => {
   pedidos = await selTudo<PedidoRow>('toledo_pedidos', 'select=id,numero,liberado_em&order=numero')
 })
 
-/** O mesmo caminho que o cockpit faz: negócio ganho manda, o domínio decide. */
+/**
+ * A REGRA aplicada ao dado bruto, sem atalho: lê tudo (paginado, sem corte) e
+ * deixa o domínio decidir.
+ *
+ * ⚠️ Isto NÃO é a consulta da tela — é a referência contra a qual a consulta da
+ * tela é conferida no último teste. Chamar isto de "o mesmo caminho do cockpit"
+ * seria a mentira mais cara possível aqui: um teste que confere a si mesmo
+ * passa sempre.
+ */
 function montarFila(): string[] {
   const etapaPorPedido = new Map(negocios.map((n) => [String(n.pedido_id), n.etapa]))
   return aguardandoLiberacao(
@@ -110,5 +118,26 @@ describe('fila de liberação × banco real', () => {
     for (const p of pedidos.filter((x) => x.liberado_em != null)) {
       expect(fila.has(p.id)).toBe(false)
     }
+  })
+
+  /**
+   * 🔴 O TESTE QUE FECHA O CICLO.
+   *
+   * Os três acima conferem a REGRA. Este confere a CONSULTA QUE A TELA FAZ —
+   * sem ele, a varredura poderia ficar verde para sempre enquanto a tela mostra
+   * outro número, que é exatamente a forma do bug de 13/08: regra certa, tela
+   * perguntando outra coisa.
+   *
+   * O `!inner` + `pedido.liberado_em=is.null` é a interseção feita pelo banco,
+   * copiada letra por letra de `financeiro/page.tsx` e `a-receber/page.tsx`. Se
+   * alguém mudar a consulta de lá e não mudar aqui, os conjuntos divergem e
+   * este teste fica vermelho.
+   */
+  it('a consulta das telas devolve exatamente a fila da regra', async () => {
+    const daTela = await selTudo<{ pedido_id: string }>(
+      'toledo_negocios',
+      'select=pedido_id,etapa,pedido:pedido_id!inner(id,liberado_em)&etapa=eq.VENDIDO&pedido.liberado_em=is.null&order=pedido_id',
+    )
+    expect([...daTela.map((n) => n.pedido_id)].sort()).toEqual([...montarFila()].sort())
   })
 })

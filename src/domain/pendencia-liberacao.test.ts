@@ -44,8 +44,14 @@ describe('pendência de liberação exige etapa GANHO', () => {
     const src = readFileSync(join(__dirname, '..', 'app/painel/avisos.tsx'), 'utf8')
     const bloco = src.slice(src.indexOf('async function pendentesDeLiberacao'), src.indexOf('async function pedidosSaindoComSaldo'))
     expect(bloco).toContain("eq('etapa', 'VENDIDO')")
-    // E continua exigindo que ainda não tenha sido liberado.
-    expect(bloco).toContain("is('liberado_em', null)")
+    // E continua exigindo que ainda não tenha sido liberado. Em 13/08 a
+    // interseção passou a ser feita pelo banco (`!inner`), então o campo é
+    // qualificado pelo embed — a exigência é a mesma, a escrita é que mudou.
+    expect(bloco).toContain("is('pedido.liberado_em', null)")
+    // 🔴 E, desde 13/08, quem DECIDE é o domínio. Esta é a asserção que faltava
+    // em 05/08: a regra estava escrita neste arquivo de teste e as telas a
+    // reimplementavam em SQL, cada uma do seu jeito. Foi por aí que o bug voltou.
+    expect(bloco).toContain('aguardandoLiberacao(')
   })
 })
 
@@ -118,9 +124,13 @@ describe('a fila mostra o que hoje obriga a abrir o pedido', () => {
   const blocoRenderFila = () => {
     const src = readFileSync(join(__dirname, '..', 'app/painel/financeiro/page.tsx'), 'utf8')
     const ini = src.indexOf('LIBERAR PEDIDO')
-    const fim = src.indexOf('mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4')
+    // ⚠️ Âncora de COMENTÁRIO, não de className. O recorte anterior terminava
+    // num `mb-4 grid grid-cols-2…`: trocar o grid dos KPIs de 4 para 3 colunas
+    // — refatoração inocente — derrubava esta guarda com "-1 não é maior que
+    // 278", e guarda que quebra por motivo cosmético ensina a apagar guarda.
+    const fim = src.indexOf('── KPIs ──')
     expect(ini, 'o bloco "LIBERAR PEDIDO" sumiu do cockpit').toBeGreaterThan(-1)
-    expect(fim).toBeGreaterThan(ini)
+    expect(fim, 'a âncora de fim ("── KPIs ──") sumiu do cockpit').toBeGreaterThan(ini)
     return src.slice(ini, fim)
   }
 
@@ -143,8 +153,15 @@ describe('a fila mostra o que hoje obriga a abrir o pedido', () => {
   it('o render da fila não soma nem subtrai dinheiro por conta própria', () => {
     const bloco = blocoRenderFila()
     expect(bloco).not.toContain('Math.max(0,')
-    expect(bloco).not.toContain(' - pago')
     expect(bloco).not.toContain('.reduce(')
+    // ⚠️ `' - pago'` NÃO servia: o render usa `p.pago`, então a reescrita
+    // natural — `reais(p.total - p.pago)` — contém `' - p.pago'` e passava
+    // ilesa. A asserção só pegaria uma variável nua que não existe naquele
+    // escopo: uma guarda incapaz de ficar vermelha. Estes casam com os campos
+    // que a fila de fato tem em mãos.
+    for (const conta of ['p.total -', '- p.pago', 'p.pago -', '- p.total', 'p.total +', 'p.pago +']) {
+      expect(bloco, `conta de dinheiro no render da fila: "${conta}"`).not.toContain(conta)
+    }
   })
 })
 

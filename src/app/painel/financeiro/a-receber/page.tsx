@@ -110,32 +110,34 @@ export default async function ContasAReceberPage({
   const devedores = [...porCliente.entries()].map(([nome, valor]) => ({ nome, valor: Math.round(valor * 100) / 100 })).sort((a, b) => b.valor - a.valor).slice(0, 5)
 
   // ── Tarja: aguardando liberação ──
-  // Mesmo caminho da fila do cockpit (financeiro/page.tsx): só negócio GANHO
-  // entra, e o domínio decide quem de fato aguarda — não uma consulta com a
-  // regra reescrita à mão. Aqui não precisamos da lista, só do tamanho, mas o
-  // caminho até o número é o mesmo. Terceira consulta repetida de propósito:
-  // extrair um helper agora mexeria no cockpit recém-reescrito na Task 3.
-  const { data: ganhosTarjaRaw } = await db()
+  // Mesma consulta da fila do cockpit (financeiro/page.tsx), letra por letra:
+  // negócio GANHO cujo documento ainda não foi liberado, com a interseção feita
+  // pelo BANCO via `!inner`, e o domínio decidindo quem de fato aguarda.
+  //
+  // ⚠️ As duas telas TÊM que contar igual. Se uma filtrar diferente da outra, o
+  // financeiro vê dois números para a mesma pergunta e nenhum dos dois parece
+  // errado — o pior defeito que esta spec cita. Aqui só o tamanho importa, mas
+  // o caminho até ele é idêntico.
+  const { data: tarjaRaw, error: erroTarja } = await db()
     .from('toledo_negocios')
-    .select('pedido_id, etapa')
+    .select('pedido_id, etapa, pedido:pedido_id!inner(id, liberado_em)')
     .eq('etapa', 'VENDIDO')
-    .not('pedido_id', 'is', null)
+    .is('pedido.liberado_em', null)
     .limit(200)
-  const ganhosTarja = (ganhosTarjaRaw ?? []) as unknown as { pedido_id: string; etapa: string }[]
-
-  const { data: pendentesTarjaRaw } = ganhosTarja.length
-    ? await db()
-        .from('toledo_pedidos')
-        .select('id, liberado_em')
-        .in('id', ganhosTarja.map((g) => g.pedido_id))
-        .limit(200)
-    : { data: [] }
-  const pendentesTarja = (pendentesTarjaRaw ?? []) as unknown as { id: string; liberado_em: string | null }[]
+  const ganhosTarja = (tarjaRaw ?? []) as unknown as {
+    pedido_id: string
+    etapa: string
+    pedido: { id: string; liberado_em: string | null }
+  }[]
 
   const etapaTarjaPorPedido = new Map(ganhosTarja.map((g) => [g.pedido_id, g.etapa]))
   const nAguardando = aguardandoLiberacao(
-    pendentesTarja.map((p) => ({ pedido_id: p.id, etapa: etapaTarjaPorPedido.get(p.id) ?? '', liberado_em: p.liberado_em })),
+    ganhosTarja.map((g) => ({ pedido_id: g.pedido.id, etapa: etapaTarjaPorPedido.get(g.pedido.id) ?? '', liberado_em: g.pedido.liberado_em })),
   ).length
+  // A tarja é um AVISO: se a leitura falhar e ela sumir calada, o financeiro lê
+  // a ausência como "não há venda esperando". Zero e "não consegui ler" são
+  // coisas diferentes — mesma regra que o cockpit segue na fila.
+  const tarjaFalhou = Boolean(erroTarja)
   // ── fim da tarja ──
 
   return (
@@ -145,6 +147,11 @@ export default async function ContasAReceberPage({
       {/* Liberar é AUTORIZAR, não receber — por isso aqui é só a tarja, e o botão
           vive no cockpit. Esta tela é carteira, aging e DSO: dinheiro de pedido JÁ
           liberado. */}
+      {tarjaFalhou && (
+        <Card className="mb-4 border-l-4 border-l-red-500 p-3 text-sm text-red-700">
+          Não deu para conferir se há venda aguardando liberação. Recarregue antes de concluir que não há.
+        </Card>
+      )}
       {nAguardando > 0 && (
         <Card className="mb-4 border-amber-300 bg-amber-50/60 p-3 text-sm">
           <span className="font-semibold text-amber-900">

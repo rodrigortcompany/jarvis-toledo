@@ -146,43 +146,46 @@ export default async function CockpitFinanceiro() {
   // funil virava pendência do financeiro (13/08/2026: 5 anunciados, 1 real,
   // incluindo um de R$ 5,76 milhões que ninguém fechou).
   //
-  // Mesmo caminho de `avisos.tsx`: os negócios GANHOS dizem quais documentos
-  // entram; o domínio decide quem de fato aguarda.
-  const { data: ganhosRaw, error: erroGanhos } = await db()
+  // O negócio GANHO diz qual documento entra; o `!inner` já descarta no BANCO
+  // o que foi liberado, e o domínio confirma quem de fato aguarda.
+  //
+  // ⚠️ A interseção é feita pelo banco de propósito. Ler "todo negócio VENDIDO"
+  // e filtrar depois seria capar (`.limit`) um conjunto que cresce com cada
+  // venda da história, para no fim mostrar meia dúzia — e um corte sem `order`
+  // devolve linhas arbitrárias, calado. Duas telas fazendo isso dariam dois
+  // números para a mesma pergunta.
+  const { data: filaRaw, error: erroFila } = await db()
     .from('toledo_negocios')
-    .select('pedido_id, etapa, fechamento_forma_pagamento, entrada_valor')
+    .select(
+      'pedido_id, etapa, fechamento_forma_pagamento, entrada_valor, pedido:pedido_id!inner(id, numero, criado_em, valor_total, liberado_em, desconto_aprovacao, desconto_solicitado_pct, cliente:cliente_id(nome))',
+    )
     .eq('etapa', 'VENDIDO')
-    .not('pedido_id', 'is', null)
+    .is('pedido.liberado_em', null)
     .limit(200)
-  const ganhos = ((ganhosRaw ?? []) as unknown as {
+  const ganhos = ((filaRaw ?? []) as unknown as {
     pedido_id: string
     etapa: string
     fechamento_forma_pagamento: string | null
     entrada_valor: number | string | null
+    pedido: {
+      id: string
+      numero: number
+      criado_em: string
+      valor_total: number | string | null
+      liberado_em: string | null
+      desconto_aprovacao: EstadoAprovacao | null
+      desconto_solicitado_pct: number | string | null
+      cliente: { nome: string } | null
+    }
   }[])
-
-  const { data: docsRaw, error: erroDocs } = ganhos.length
-    ? await db()
-        .from('toledo_pedidos')
-        .select('id, numero, criado_em, valor_total, liberado_em, desconto_aprovacao, desconto_solicitado_pct, cliente:cliente_id(nome)')
-        .in('id', ganhos.map((g) => g.pedido_id))
-        .limit(200)
-    : { data: [], error: null }
-  const docs = ((docsRaw ?? []) as unknown as {
-    id: string
-    numero: number
-    criado_em: string
-    valor_total: number | string | null
-    liberado_em: string | null
-    desconto_aprovacao: EstadoAprovacao | null
-    desconto_solicitado_pct: number | string | null
-    cliente: { nome: string } | null
-  }[])
+  const docs = ganhos.map((g) => g.pedido)
 
   // A fila cai sozinha quando a consulta falha, mas diz que caiu — zero e "não
-  // consegui ler" são coisas diferentes. As duas leituras acima é que podem falhar.
-  const filaFalhou = Boolean(erroGanhos || erroDocs)
+  // consegui ler" são coisas diferentes.
+  const filaFalhou = Boolean(erroFila)
 
+  // O `!inner` já reduziu, mas quem DECIDE continua sendo o domínio: a regra
+  // mora em um lugar só, e um filtro de banco reescrito à mão não a substitui.
   const etapaPorPedido = new Map(ganhos.map((g) => [g.pedido_id, g.etapa]))
   const idsAguardando = new Set(
     aguardandoLiberacao(
@@ -241,7 +244,10 @@ export default async function CockpitFinanceiro() {
   if (filaLiberacao.length > 0) {
     const prontos = filaLiberacao.filter((p) => p.saldo === 0).length
     alertas.push({
-      txt: `${filaLiberacao.length} orçamento(s) aguardando liberação${prontos > 0 ? ` — ${prontos} já com pagamento completo` : ''}`,
+      // "Venda", não "orçamento": este branch inteiro existe para dizer que
+      // quem está aqui já foi FECHADO. Chamar de orçamento devolveria à tela a
+      // palavra do bug.
+      txt: `${filaLiberacao.length} venda(s) aguardando liberação${prontos > 0 ? ` — ${prontos} já com pagamento completo` : ''}`,
       sev: 'media',
     })
   }
@@ -282,9 +288,9 @@ export default async function CockpitFinanceiro() {
           Estava certo: liberar só existia dentro do pedido e num aviso que some
           quando a pessoa fecha. Liberar É trabalho do financeiro e o pedido
           NÃO entra na fila do PCP sem isso — então a fila mora aqui, no
-          primeiro bloco da tela que o financeiro abre. Não aparece em Contas a
-          receber de propósito: lá é dinheiro que falta entrar; aqui é dinheiro
-          que já entrou e falta alguém confirmar. */}
+          primeiro bloco da tela que o financeiro abre. Em Contas a receber há
+          só a tarja com o número: liberar é AUTORIZAR, e aquela tela é carteira
+          de pedido JÁ liberado. O botão existe num endereço só. */}
       {filaFalhou && (
         <Card className="mb-6 border-l-4 border-l-red-500 p-3 text-sm text-red-700">
           Não deu para carregar a fila de liberação. O que aparece abaixo pode estar incompleto — recarregue antes de
@@ -296,7 +302,7 @@ export default async function CockpitFinanceiro() {
         <Card className="mb-6 border-amber-300 bg-amber-50/60 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wide text-amber-900">
-              ⏳ Orçamentos aguardando sua liberação · {linhasFila.length}
+              ⏳ Vendas aguardando sua liberação · {linhasFila.length}
             </h2>
             <span className="text-xs text-amber-800">
               Liberar é o que transforma o orçamento em PEDIDO e o joga na fila do PCP.
@@ -372,6 +378,7 @@ export default async function CockpitFinanceiro() {
         </Card>
       )}
 
+      {/* ── KPIs ── */}
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi titulo="Caixa hoje" valor={reais(saldoCaixa)} sub="tesouraria consolidada" v={saldoCaixa >= 0 ? 'verde' : 'vermelho'} />
         <Kpi titulo="Runway" valor={runway != null ? `${runway} ${runway === 1 ? 'mês' : 'meses'}` : '∞'} sub={runway != null ? 'no ritmo atual' : 'não queima caixa'} v={runway != null && runway <= 2 ? 'vermelho' : 'azul'} />

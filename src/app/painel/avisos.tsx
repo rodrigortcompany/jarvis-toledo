@@ -16,6 +16,7 @@ import type { Perfil } from '@/lib/supabase/server'
 import { saldoAReceber } from '@/domain/pagamento'
 import { STATUS_EM_LOGISTICA, avisoFinanceiro, avisoVendedor, type PedidoSaindo } from '@/domain/aviso-saldo'
 import { podeAprovarDesconto } from '@/domain/aprovacao-desconto'
+import { aguardandoLiberacao } from '@/domain/crm'
 import { AvisoDispensavel } from './aviso-dispensavel'
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -68,24 +69,36 @@ async function descontosPendentes() {
  * "por via das dúvidas" traria de volta exatamente o ruído que se está cortando.
  */
 async function pendentesDeLiberacao() {
-  // Negócios já GANHOS (VENDIDO) que têm documento amarrado.
-  const { data: ganhos } = await db()
-    .from('toledo_negocios')
-    .select('pedido_id')
-    .eq('etapa', 'VENDIDO')
-    .not('pedido_id', 'is', null)
-    .limit(200)
-  const ids = (ganhos ?? []).map((n) => n.pedido_id as string).filter(Boolean)
-  if (ids.length === 0) return []
-
+  // Negócio GANHO cujo documento ainda não foi liberado. A interseção é feita
+  // pelo BANCO (`!inner` + `liberado_em is null`) — mesma consulta, letra por
+  // letra, do cockpit e da tarja de Contas a receber. Três telas contando a
+  // mesma coisa de jeitos diferentes é como o financeiro acaba com dois números
+  // para a mesma pergunta, e nenhum dos dois parece errado.
   const { data } = await db()
-    .from('toledo_pedidos')
-    .select('id, numero, criado_em')
-    .is('liberado_em', null)
-    .in('id', ids)
-    .order('criado_em', { ascending: true })
-    .limit(20)
-  return (data ?? []) as { id: string; numero: number; criado_em: string }[]
+    .from('toledo_negocios')
+    .select('pedido_id, etapa, pedido:pedido_id!inner(id, numero, criado_em, liberado_em)')
+    .eq('etapa', 'VENDIDO')
+    .is('pedido.liberado_em', null)
+    .limit(200)
+  const ganhos = (data ?? []) as unknown as {
+    pedido_id: string
+    etapa: string
+    pedido: { id: string; numero: number; criado_em: string; liberado_em: string | null }
+  }[]
+
+  // E quem DECIDE é o domínio, não o filtro. A regra mora em um lugar só.
+  const etapaPorPedido = new Map(ganhos.map((g) => [g.pedido.id, g.etapa]))
+  const aguardando = new Set(
+    aguardandoLiberacao(
+      ganhos.map((g) => ({ pedido_id: g.pedido.id, etapa: etapaPorPedido.get(g.pedido.id) ?? '', liberado_em: g.pedido.liberado_em })),
+    ),
+  )
+  return ganhos
+    .map((g) => g.pedido)
+    .filter((p) => aguardando.has(p.id))
+    .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
+    .slice(0, 20)
+    .map(({ id, numero, criado_em }) => ({ id, numero, criado_em }))
 }
 
 /**
@@ -212,10 +225,12 @@ export default async function Avisos({ perfil }: { perfil: Perfil }) {
     cartoes.push(
       <AvisoDispensavel key="liberacao" id={`liberacao:${liberacao.length}:${liberacao[0].numero}`}>
         <Cartao
-          // Aguardando liberação = ainda é ORÇAMENTO, e é na aba de orçamentos
-          // que ele está. Mandar para /painel/pedidos levava a uma lista onde
-          // justamente estes não aparecem mais.
-          href="/painel/orcamentos"
+          // 🔴 Leva ONDE SE LIBERA, não onde o documento mora. Este card é do
+          // financeiro e anuncia uma decisão; desde 13/08 essa decisão tem um
+          // endereço só — a fila do cockpit. Apontar para a lista de orçamentos
+          // custava quatro cliques (lista → abrir o ORC → link → cockpit) para
+          // chegar no mesmo botão. Aviso que não leva à ação é só barulho.
+          href="/painel/financeiro"
           emoji="⏳"
           tom="ambar"
           titulo={liberacao.length === 1 ? 'Pendente de liberação' : `${liberacao.length} pendentes de liberação`}
