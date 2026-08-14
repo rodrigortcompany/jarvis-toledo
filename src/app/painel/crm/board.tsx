@@ -11,8 +11,9 @@
 //  não há mais pedido novo pra gerar aqui — só falta registrar o acordo. O
 //  card fica AMARELO até o financeiro liberar. Perder abre o mini-form.
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { usarPanHorizontal } from './usar-pan'
 import { Badge, Btn, Card, Input, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
 import {
   COLUNAS_FUNIL,
@@ -112,6 +113,9 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
   const [ganhando, setGanhando] = useState<CardNegocio | null>(null)
   const [arrastando, setArrastando] = useState<CardNegocio | null>(null)
   const [sobre, setSobre] = useState<EtapaFunil | null>(null)
+  // Navegar entre as etapas puxando o board com o mouse. O hook ignora cards e
+  // controles, para não roubar o arraste que MOVE o negócio de coluna.
+  const pan = usarPanHorizontal()
   const hoje = hojeLocalSP()
 
   function avisar(ok: boolean, texto: string) {
@@ -224,8 +228,19 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
         </span>
       </div>
 
-      {/* Colunas do funil (scroll horizontal, estilo Pipedrive) */}
-      <div className="flex gap-4 overflow-x-auto pb-3">
+      {/* Colunas do funil (scroll horizontal, estilo Pipedrive).
+          PAN POR ARRASTE — Rodrigo, 14/08/2026: "quero poder navegar, quando
+          CLICO e arrasto pro lado (entre etapas)". Ver `usePanHorizontal`. */}
+      <div
+        ref={pan.ref}
+        onPointerDown={pan.onPointerDown}
+        // `select-none` SÓ enquanto arrasta: fixo, impediria copiar o nome do
+        // cliente de dentro do card, que é coisa que se faz todo dia.
+        className={cls(
+          'flex gap-4 overflow-x-auto pb-3',
+          pan.arrastando ? 'cursor-grabbing select-none' : 'cursor-grab',
+        )}
+      >
         {colunas.map((col) => (
           <ColunaFunilBoard
             key={col.etapa}
