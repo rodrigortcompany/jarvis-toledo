@@ -117,7 +117,12 @@ export default async function TarefasPage({
     vendedoras = (vs ?? []) as { user_id: string; nome: string }[]
   }
 
-  const total = atrasadas.length + deHoje.length + proximas.length
+  // O que a vendedora tem PARA FAZER agora — as agendadas à frente não contam,
+  // porque a lista delas não aparece mais nesta tela.
+  const paraFazer = atrasadas.length + deHoje.length
+  const proximaData = proximas
+    .map((t) => t.data_tarefa!.slice(0, 10))
+    .sort()[0] ?? null
 
   return (
     <div>
@@ -138,7 +143,9 @@ export default async function TarefasPage({
       <div className="mb-6 grid grid-cols-3 gap-4">
         <Kpi titulo="Atrasadas" valor={String(atrasadas.length)} sub="passaram do prazo" v="vermelho" />
         <Kpi titulo="Para hoje" valor={String(deHoje.length)} sub="vencem hoje" v="amarelo" />
-        <Kpi titulo="Próximas" valor={String(proximas.length)} sub={`próximos ${janela} dias`} v="azul" />
+        {/* Só o NÚMERO das agendadas à frente — a lista delas sai de propósito
+            (ver o bloco das seções, abaixo). */}
+        <Kpi titulo="Agendadas" valor={String(proximas.length)} sub={`próximos ${janela} dias`} v="azul" />
       </div>
 
       {/* Filtros: DATA para todos; vendedora só para a gestão. */}
@@ -197,9 +204,20 @@ export default async function TarefasPage({
         </form>
       </Card>
 
-      {total === 0 ? (
+      {paraFazer === 0 ? (
         <Card className="p-4">
-          <Vazio msg="Nenhuma tarefa em aberto por aqui. Tudo em dia! 👏" />
+          {/* "Tudo em dia" conta só o que é PARA HOJE. Antes contava também as
+              agendadas à frente: com a lista delas fora da tela, a vendedora sem
+              nada a fazer via dois blocos vazios em vez desta mensagem.
+              E dizer QUANDO é a próxima responde a pergunta seguinte sem
+              devolver a lista. */}
+          <Vazio
+            msg={
+              proximas.length === 0
+                ? 'Nenhuma tarefa em aberto por aqui. Tudo em dia! 👏'
+                : `Nada para hoje. Tudo em dia! 👏 A próxima é ${dataCurta(proximaData)}.`
+            }
+          />
         </Card>
       ) : (
         <div className="space-y-6">
@@ -221,15 +239,18 @@ export default async function TarefasPage({
             gestao={gestao}
             vazio="Nada marcado para hoje."
           />
-          <Secao
-            titulo="Próximas (7 dias)"
-            icone={ICONE.calendario}
-            cor="azul"
-            tarefas={proximas}
-            hoje={hoje}
-            gestao={gestao}
-            vazio="Sem tarefas para os próximos dias."
-          />
+          {/* 🔴 NÃO EXISTE LISTA DE "PRÓXIMAS". Rodrigo, 13/08/2026: "só aparece
+              a PRÓXIMA tarefa".
+
+              Cada negócio tem UMA tarefa aberta por vez (cadência por
+              realização, migration 055): concluiu, nasce a seguinte. Listar as
+              dos próximos dias devolveria à tela justamente a pilha que a régua
+              veio acabar — e a vendedora que abre a agenda para saber o que
+              fazer AGORA passaria a rolar por trabalho que ainda não é dela
+              hoje.
+
+              O número continua no KPI acima: saber que existem N agendadas é
+              informação; listar as N é a fila de volta. */}
         </div>
       )}
     </div>
