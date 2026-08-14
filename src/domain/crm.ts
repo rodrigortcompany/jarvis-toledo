@@ -52,6 +52,70 @@ export const COLUNAS_FUNIL: EtapaFunil[] = [
   'VENDIDO',
 ]
 
+// ─── Funil de conversão (acumulado) ─────────────────────────────────────────
+
+export interface LinhaFunil {
+  etapa: EtapaFunil
+  rotulo: string
+  v: VarianteCor
+  /** Quantos CHEGARAM até aqui — inclui quem já passou e avançou. */
+  chegaram: number
+  valor: number
+  /** % em relação à etapa anterior. `null` na primeira (não há de onde cair). */
+  conversaoPct: number | null
+}
+
+/**
+ * Funil ACUMULADO — quantos chegaram até cada etapa.
+ *
+ * 🔴 A diferença entre isto e contar quem está PARADO em cada coluna é a razão
+ * de o funil existir. Na FOTO, o negócio sai de "Em orçamento" quando avança,
+ * então dividir foto por foto dá coisas como 467% de conversão — e funil que
+ * sobe não é funil. No acumulado, quem está em Negociação também passou por
+ * Orçamento, e a curva só desce.
+ *
+ * ⚠️ PERDIDO fica FORA da cadeia: é desfecho terminal, não etapa por onde se
+ * passa. Dentro dela, derrubaria a conversão por gente que nem chegou a avançar.
+ * A tela mostra os perdidos numa linha separada, embaixo.
+ *
+ * `numeric` do Postgres chega como string — daí o `Number()` antes de somar.
+ */
+export function funilAcumulado(
+  negocios: { etapa: string; valor: number | string | null }[],
+): LinhaFunil[] {
+  const rotulos = new Map(ETAPAS.map((e) => [e.valor, e]))
+  const linhas: LinhaFunil[] = []
+
+  // De trás para frente: quem está em VENDIDO passou por todas as anteriores.
+  let acumQtd = 0
+  let acumValor = 0
+  for (let i = COLUNAS_FUNIL.length - 1; i >= 0; i--) {
+    const etapa = COLUNAS_FUNIL[i]
+    const doEstagio = negocios.filter((n) => n.etapa === etapa)
+    acumQtd += doEstagio.length
+    acumValor += doEstagio.reduce((s, n) => s + Number(n.valor ?? 0), 0)
+    const meta = rotulos.get(etapa)
+    linhas.unshift({
+      etapa,
+      rotulo: meta?.rotulo ?? etapa,
+      v: meta?.v ?? 'cinza',
+      chegaram: acumQtd,
+      valor: Math.round(acumValor * 100) / 100,
+      conversaoPct: null,
+    })
+  }
+
+  // Conversão sobre a etapa anterior. Sem ninguém antes fica `null`, não 0% —
+  // 0% diria "todo mundo caiu aqui", que é uma afirmação diferente de "não há
+  // de onde cair".
+  for (let i = 1; i < linhas.length; i++) {
+    const anterior = linhas[i - 1].chegaram
+    linhas[i].conversaoPct = anterior > 0 ? (linhas[i].chegaram / anterior) * 100 : null
+  }
+
+  return linhas
+}
+
 export const TIPOS_FUNIL: { valor: TipoFunil; rotulo: string }[] = [
   { valor: 'NOVO', rotulo: 'Lead novo' },
   { valor: 'RECORRENCIA', rotulo: 'Cliente recorrente' },

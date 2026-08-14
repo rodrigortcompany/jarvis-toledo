@@ -20,6 +20,7 @@ import {
   nomeNegocio,
   COLUNAS_FUNIL,
   TIPOS_FUNIL,
+  funilAcumulado,
   type CardNegocio,
   type EtapaFunil,
 } from '@/domain/crm'
@@ -28,6 +29,7 @@ import { guardCRM, escopoVendedor, podeGerirFunil, type VendedoraRow } from './s
 import { casaBusca } from '@/domain/busca-cliente'
 import { FunilBoard } from './board'
 import { FiltrosFunil } from './filtros-funil'
+import { FunilConversao } from './funil-conversao'
 
 // ── Linhas do PostgREST (embeds por FK) ─────────────────────────────────────
 
@@ -145,6 +147,23 @@ export default async function CrmPage({
   }
   if (filtroFunil) qBoard = qBoard.eq('tipo_funil', filtroFunil)
 
+  // PERDIDOS DO MESMO RECORTE — só para a linha de rodapé do funil de conversão.
+  //
+  // ⚠️ NÃO reaproveita o `perdidosMes` do KPI: aquele conta o MÊS inteiro e
+  // ignora busca, origem e valor mínimo. Usar um lá e outro aqui colocaria dois
+  // números com o mesmo nome na mesma tela — e nenhum dos dois pareceria errado.
+  let qPerdidosFunil = db()
+    .from('toledo_negocios')
+    .select('id, etapa, contato_nome, contato_telefone, origem, valor_estimado, cliente:cliente_id(nome, telefones)')
+    .eq('etapa', 'PERDIDO')
+  if (filtroVendedor) qPerdidosFunil = qPerdidosFunil.eq('vendedor_id', filtroVendedor)
+  if (rangeCrm.tipo !== 'tudo') {
+    qPerdidosFunil = qPerdidosFunil
+      .gte('criado_em', `${rangeCrm.inicio}T00:00:00-03:00`)
+      .lt('criado_em', `${rangeCrm.fim}T00:00:00-03:00`)
+  }
+  if (filtroFunil) qPerdidosFunil = qPerdidosFunil.eq('tipo_funil', filtroFunil)
+
   // ── Resultado do mês (contagens leves) ──
   let qVendidos = db()
     .from('toledo_negocios')
@@ -208,7 +227,7 @@ export default async function CrmPage({
     .gte('ganho_em', mesInicioISO)
   if (filtroVendedor) qGanhos = qGanhos.eq('vendedor_id', filtroVendedor)
 
-  const [rBoard, rVendidos, rPerdidos, rTarefas, rTarefasCard, rVendedoras, rClientes, rMetas, rGanhos, rMetaEmpresa] = await Promise.all([
+  const [rBoard, rVendidos, rPerdidos, rTarefas, rTarefasCard, rVendedoras, rClientes, rMetas, rGanhos, rMetaEmpresa, rPerdidosFunil] = await Promise.all([
     qBoard,
     qVendidos,
     qPerdidos,
@@ -220,6 +239,7 @@ export default async function CrmPage({
     qGanhos,
     // Meta da EMPRESA do mês: é ela que manda na barra do time quando existe.
     db().from('toledo_metas_empresa').select('valor').eq('mes', hoje.slice(0, 7)).maybeSingle(),
+    qPerdidosFunil,
   ])
   if (rBoard.error) throw new Error(`Erro ao carregar o funil: ${rBoard.error.message}`)
 
@@ -310,11 +330,30 @@ export default async function CrmPage({
   // Filtro da tag de liberação (mapa mental 1.2): "o vendedor quer ver os que
   // estão aguardando liberação pra cobrar o financeiro pra liberar logo".
   const filtroLiberacao = sp.liberacao === 'AGUARDANDO' || sp.liberacao === 'LIBERADO' ? sp.liberacao : null
+  // O MESMO conjunto alimenta o kanban e o funil de conversão. Se o gráfico
+  // usasse outro recorte, ele contradiria as colunas logo abaixo dele na mesma
+  // tela — e quem confere passaria a achar que o sistema erra.
+  const cardsNoBoard = filtrarPorLiberacao(cardsFiltrados, filtroLiberacao)
   const colunas = agruparFunil(
-    filtrarPorLiberacao(cardsFiltrados, filtroLiberacao),
+    cardsNoBoard,
     hoje,
     colunasCfg.map((c) => ({ chave: c.chave, rotulo: c.rotulo, cor: c.cor })),
   )
+
+  // ── Funil de conversão (bloco colapsável abaixo dos KPIs) ────────────────
+  const linhasFunil = funilAcumulado(
+    cardsNoBoard.map((c) => ({ etapa: c.etapa, valor: c.valorEstimado })),
+  )
+  // Os perdidos passam pelos MESMOS filtros de texto/origem/valor que os cards.
+  const perdidosFunil = ((rPerdidosFunil.data ?? []) as unknown as NegocioBoardRow[])
+    .map(paraCard)
+    .filter((c) => {
+      if (busca && !casaBusca(c.cliente, c.telefone, busca)) return false
+      if (filtroOrigem && c.origem !== filtroOrigem) return false
+      if (filtroValorMin != null && (c.valorEstimado ?? 0) < filtroValorMin) return false
+      return true
+    })
+  const valorPerdidoFunil = perdidosFunil.reduce((s, c) => s + (c.valorEstimado ?? 0), 0)
 
   const vendedoras: VendedoraRow[] = ((rVendedoras.data ?? []) as unknown as VendedoraRow[]).map((v) => ({
     user_id: v.user_id,
@@ -465,6 +504,11 @@ export default async function CrmPage({
         <Kpi titulo="Vendidos no mês" valor={String(vendidosMes)} v="verde" />
         <Kpi titulo="Perdidos no mês" valor={String(perdidosMes)} v="vermelho" />
       </div>
+
+      {/* Funil de conversão — fechado por padrão (Rodrigo, 14/08): a tela é
+          operação diária, e o gráfico aberto empurraria o kanban para baixo da
+          dobra todo dia. */}
+      <FunilConversao linhas={linhasFunil} perdidos={perdidosFunil.length} valorPerdido={valorPerdidoFunil} />
 
       {/* Filtros que aplicam SOZINHOS — ver filtros-funil.tsx. A busca/origem/
           valor é pra todos; o filtro por vendedora só aparece pra gestão

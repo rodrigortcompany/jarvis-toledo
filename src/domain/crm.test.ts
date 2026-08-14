@@ -20,6 +20,7 @@ import {
   situacaoLiberacao,
   statusTarefa,
   temperatura,
+  funilAcumulado,
   textoDiasParado,
   type CardNegocio,
 } from './crm'
@@ -391,5 +392,113 @@ describe('anexar produto com valor leva o lead para "Em orçamento"', () => {
 
   it('quem já está em orçamento fica onde está', () => {
     expect(etapaAoOrcar('ORCAMENTO')).toBeNull()
+  })
+})
+
+/**
+ * 🔴 FUNIL É ACUMULADO, NÃO FOTO.
+ *
+ * Rodrigo, 14/08/2026, pedindo o bloco na tela do funil de vendas.
+ *
+ * O erro clássico: contar quem está PARADO em cada coluna e dividir um pelo
+ * outro. O negócio SAI de "Em orçamento" quando avança, então a foto dá coisas
+ * como 467% de conversão — e funil que sobe não é funil.
+ *
+ * No acumulado, quem está em Negociação também passou por Orçamento. A curva só
+ * desce, que é a única forma de a porcentagem significar alguma coisa.
+ *
+ * PERDIDO fica FORA da cadeia: é desfecho terminal, não etapa por onde se passa.
+ * Dentro dela, derrubaria a conversão por gente que nem chegou a avançar.
+ */
+describe('funil acumulado do CRM', () => {
+  const negs = [
+    { etapa: 'LEAD', valor: 1000 },
+    { etapa: 'LEAD', valor: 1000 },
+    { etapa: 'PROSPECTANDO', valor: 2000 },
+    { etapa: 'ORCAMENTO', valor: 5000 },
+    { etapa: 'NEGOCIACAO', valor: 3000 },
+    { etapa: 'VENDIDO', valor: 4000 },
+    { etapa: 'PERDIDO', valor: 9999 },
+  ]
+
+  it('quem está adiante conta nas etapas anteriores', () => {
+    const f = funilAcumulado(negs)
+    const q = (e: string) => f.find((l) => l.etapa === e)?.chegaram
+    // 6 negócios na cadeia (o perdido fica fora): todos passaram por LEAD.
+    expect(q('LEAD')).toBe(6)
+    expect(q('PROSPECTANDO')).toBe(4)
+    expect(q('BRIEFING')).toBe(3)
+    expect(q('ORCAMENTO')).toBe(3)
+    expect(q('NEGOCIACAO')).toBe(2)
+    expect(q('VENDIDO')).toBe(1)
+  })
+
+  it('a curva NUNCA sobe', () => {
+    const f = funilAcumulado(negs)
+    for (let i = 1; i < f.length; i++) {
+      expect(f[i].chegaram, `${f[i].etapa} tem mais que ${f[i - 1].etapa}`).toBeLessThanOrEqual(f[i - 1].chegaram)
+    }
+  })
+
+  it('o perdido fica fora da cadeia, e o valor dele não vaza', () => {
+    const f = funilAcumulado(negs)
+    expect(f.some((l) => l.etapa === 'PERDIDO')).toBe(false)
+    expect(f[0].valor).toBe(1000 + 1000 + 2000 + 5000 + 3000 + 4000)
+  })
+
+  it('conversão é sobre a etapa anterior', () => {
+    const f = funilAcumulado(negs)
+    // PROSPECTANDO: 4 de 6 = 66,7%
+    expect(Math.round(f[1].conversaoPct! * 10) / 10).toBe(66.7)
+    // A primeira não tem anterior: null, não 0% — 0% diria "todo mundo caiu".
+    expect(f[0].conversaoPct).toBeNull()
+  })
+
+  it('sem ninguém antes, não divide por zero', () => {
+    const f = funilAcumulado([{ etapa: 'VENDIDO', valor: 100 }])
+    expect(f.every((l) => l.conversaoPct === null || Number.isFinite(l.conversaoPct))).toBe(true)
+    expect(f[0].conversaoPct).toBeNull()
+  })
+
+  it('funil vazio não quebra a tela', () => {
+    const f = funilAcumulado([])
+    expect(f).toHaveLength(7)
+    expect(f.every((l) => l.chegaram === 0 && l.valor === 0)).toBe(true)
+  })
+
+  it('valor em string do Postgres não vira concatenação', () => {
+    // `numeric` chega como string: '1000' + '2000' daria '10002000'.
+    const f = funilAcumulado([{ etapa: 'VENDIDO', valor: '1000' }, { etapa: 'LEAD', valor: '2000' }])
+    expect(f[0].valor).toBe(3000)
+  })
+})
+
+/**
+ * 🔴 O GRÁFICO E O KANBAN CONTAM O MESMO.
+ *
+ * O funil de conversão fica LOGO ACIMA das colunas. Se ele usasse outro recorte
+ * — o `perdidosMes` do KPI, por exemplo, que conta o mês inteiro e ignora busca,
+ * origem e valor mínimo — a tela mostraria dois números para a mesma pergunta, e
+ * nenhum dos dois pareceria errado. É o defeito que já custou caro aqui.
+ */
+describe('o funil de conversão usa o conjunto do board', () => {
+  const fonte = () => readFileSync(join(__dirname, '..', 'app/painel/crm/page.tsx'), 'utf8')
+
+  it('gráfico e colunas partem da MESMA lista filtrada', () => {
+    const src = fonte()
+    expect(src).toContain('const cardsNoBoard = filtrarPorLiberacao(cardsFiltrados, filtroLiberacao)')
+    expect(src).toContain('funilAcumulado(\n    cardsNoBoard.map(')
+    // E o board recebe a mesma variável, não uma segunda chamada do filtro.
+    expect(src).toContain('agruparFunil(\n    cardsNoBoard,')
+  })
+
+  it('os perdidos do rodapé NÃO vêm do contador do mês', () => {
+    // `perdidosMes` é do mês e sem filtros; o rodapé do funil precisa do mesmo
+    // recorte do resto da tela.
+    const src = fonte()
+    const i = src.indexOf('valorPerdidoFunil')
+    const bloco = src.slice(src.indexOf('perdidosFunil'), i + 200)
+    expect(bloco).not.toContain('perdidosMes')
+    expect(bloco).toContain('casaBusca(')
   })
 })
