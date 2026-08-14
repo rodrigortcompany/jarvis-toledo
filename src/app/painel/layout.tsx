@@ -49,7 +49,13 @@ export default async function PainelLayout({ children }: { children: React.React
       <div className="flex min-h-screen bg-gray-50/60">
         <Sidebar setores={setores} nome={perfil.nome} papel={perfil.cargo_nome ?? perfil.papel} />
         <Avisos perfil={perfil} />
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-6 pt-16 lg:px-8 lg:pt-6">{children}</main>
+        {/* 🔴 `min-w-0` NÃO É ENFEITE. Item de flex nasce com `min-width: auto`,
+            que o impede de encolher abaixo do conteúdo. O kanban do funil tem
+            colunas largas com `overflow-x-auto`: sem isto, ele empurra a largura
+            do <main> além da tela e leva TUDO junto — os KPIs e os filtros
+            saíam cortados na direita (Rodrigo, 14/08/2026, print da tela).
+            A rolagem tem que ficar no board, não na página. */}
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pb-6 pt-16 lg:px-8 lg:pt-6">{children}</main>
 
         {LUIS_PAPEIS.includes(perfil.papel) && <LuisWidget nome={perfil.nome.split(' ')[0]} />}
       </div>

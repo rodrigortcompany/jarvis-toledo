@@ -121,9 +121,13 @@ export function Kpi({ titulo, valor, sub, v = 'cinza' }: { titulo: string; valor
   return (
     <Card className="relative overflow-hidden p-4 pl-5">
       <span className={cls('absolute left-0 top-0 h-full w-1', acento)} />
-      <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">{titulo}</p>
-      <p className={cls('text-2xl font-extrabold mt-1 tnum', cor)}>{valor}</p>
-      {sub && <p className="text-xs text-gray-400 mt-0.5 tnum">{sub}</p>}
+      <p className="text-[11px] font-bold uppercase leading-tight tracking-wide text-gray-500">{titulo}</p>
+      {/* O valor ENCOLHE com a tela. Fixo em text-2xl, "R$ 5.832.863,75" não
+          cabe num card de meia largura no celular — e como o Card é
+          `overflow-hidden`, o número aparecia CORTADO, que é pior que pequeno:
+          um valor truncado se lê como outro valor. */}
+      <p className={cls('mt-1 break-words text-lg font-extrabold tnum sm:text-xl lg:text-2xl', cor)}>{valor}</p>
+      {sub && <p className="mt-0.5 text-xs leading-tight text-gray-400 tnum">{sub}</p>}
     </Card>
   )
 }
