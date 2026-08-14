@@ -25,16 +25,18 @@ import type { LinhaFunil } from '@/domain/crm'
 const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const UMA_CASA = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
-/** Fundo/borda/texto por variante — mesma paleta dos Kpi e Badge do kit. */
-const TOM: Record<string, { barra: string; borda: string; texto: string }> = {
-  cinza: { barra: 'bg-gray-100', borda: 'border-gray-200', texto: 'text-gray-500' },
-  azul: { barra: 'bg-blue-50', borda: 'border-blue-200', texto: 'text-blue-700' },
-  roxo: { barra: 'bg-purple-50', borda: 'border-purple-200', texto: 'text-purple-700' },
-  amarelo: { barra: 'bg-amber-50', borda: 'border-amber-200', texto: 'text-amber-700' },
-  laranja: { barra: 'bg-orange-50', borda: 'border-orange-200', texto: 'text-orange-600' },
-  ouro: { barra: 'bg-amber-50', borda: 'border-amber-300', texto: 'text-amber-800' },
-  verde: { barra: 'bg-verde-claro', borda: 'border-verde/30', texto: 'text-verde-escuro' },
-  vermelho: { barra: 'bg-red-50', borda: 'border-red-200', texto: 'text-red-700' },
+/** Fundo/borda/texto por variante — mesma paleta dos Kpi e Badge do kit.
+ *  `neon` é a cor do brilho no hover: a da PRÓPRIA barra, nunca uma fixa —
+ *  verde por cima de barra laranja mentiria sobre a etapa. */
+const TOM: Record<string, { barra: string; borda: string; texto: string; neon: string }> = {
+  cinza: { barra: 'bg-gray-100', borda: 'border-gray-200', texto: 'text-gray-500', neon: '#6B7280' },
+  azul: { barra: 'bg-blue-50', borda: 'border-blue-200', texto: 'text-blue-700', neon: '#3B82F6' },
+  roxo: { barra: 'bg-purple-50', borda: 'border-purple-200', texto: 'text-purple-700', neon: '#A855F7' },
+  amarelo: { barra: 'bg-amber-50', borda: 'border-amber-200', texto: 'text-amber-700', neon: '#F59E0B' },
+  laranja: { barra: 'bg-orange-50', borda: 'border-orange-200', texto: 'text-orange-600', neon: '#F97316' },
+  ouro: { barra: 'bg-amber-50', borda: 'border-amber-300', texto: 'text-amber-800', neon: '#E0A92E' },
+  verde: { barra: 'bg-verde-claro', borda: 'border-verde/30', texto: 'text-verde-escuro', neon: '#23803E' },
+  vermelho: { barra: 'bg-red-50', borda: 'border-red-200', texto: 'text-red-700', neon: '#EF4444' },
 }
 
 /** Verde/laranja/vermelho pela taxa — o mesmo semáforo do resto do sistema. */
@@ -95,7 +97,7 @@ export function FunilConversao({
 
       {aberto && (
         <div className="border-t border-gray-100 p-4">
-          <div className="space-y-1">
+          <div className="grafico-neon space-y-1">
             {linhas.map((l, i) => (
               <div key={l.etapa}>
                 {i > 0 && l.conversaoPct !== null && (
@@ -108,15 +110,31 @@ export function FunilConversao({
                 )}
 
                 <div className="flex items-center gap-3">
-                  <span className={cls('w-28 flex-shrink-0 text-right text-[10.5px] font-semibold uppercase tracking-wider', TOM[l.v]?.texto)}>
+                  {/* w-40, não w-28: em 28 o rótulo saía cortado como
+                      "CONVERSANDO/BRIEF" — nome de etapa pela metade parece bug
+                      da tela, não escolha de layout. */}
+                  <span
+                    className={cls(
+                      'w-40 flex-shrink-0 text-right text-[10.5px] font-semibold uppercase leading-tight tracking-wider',
+                      TOM[l.v]?.texto,
+                    )}
+                  >
                     {l.rotulo}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div
-                      className={cls('flex h-9 items-center justify-between rounded-lg border px-3', TOM[l.v]?.barra, TOM[l.v]?.borda)}
+                      className={cls(
+                        'barra-neon-halo flex h-9 items-center justify-between rounded-lg border px-3',
+                        TOM[l.v]?.barra,
+                        TOM[l.v]?.borda,
+                      )}
                       // Piso de 8%: etapa com zero ainda precisa de barra
                       // visível, senão o rótulo fica solto no branco e parece bug.
-                      style={{ width: `${Math.max(8, (l.chegaram / topo) * 100)}%`, minWidth: 92 }}
+                      style={{
+                        width: `${Math.max(8, (l.chegaram / topo) * 100)}%`,
+                        minWidth: 92,
+                        '--neon': TOM[l.v]?.neon,
+                      } as React.CSSProperties}
                     >
                       <span className={cls('text-[13px] font-bold tabular-nums', TOM[l.v]?.texto)}>{l.chegaram}</span>
                       {l.valor > 0 && (

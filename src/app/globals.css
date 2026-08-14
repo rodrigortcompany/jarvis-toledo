@@ -186,3 +186,52 @@ table,
 .doc-md th { background: #f9fafb; text-align: left; font-weight: 700; color: #4b5563; padding: .5rem .6rem; border-bottom: 2px solid #e5e7eb; white-space: nowrap; }
 .doc-md td { padding: .5rem .6rem; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
 .doc-md tr:hover td { background: #fafafa; }
+
+/* ── Neon nas barras do funil de conversão ────────────────────────────────
+   Rodrigo, 14/08/2026: "quero efeito de neon quando passar mouse em cima".
+
+   Portado do CRM da agência (apps/rastreia), com as decisões que já foram
+   testadas lá:
+
+   `.grafico-neon` no container que agrupa as barras, `.barra-neon-halo` em cada
+   barra, e a cor DELA em `--neon`. A cor do brilho é sempre a da própria barra,
+   nunca uma fixa: verde por cima de barra laranja mentiria sobre a etapa.
+
+   Halo por `box-shadow`, não `drop-shadow`: as barras do funil têm fundo claro
+   (bg-blue-50 e afins) e `drop-shadow` usa o alpha do elemento como máscara —
+   num fundo quase transparente o brilho sumiria junto.
+
+   `hover: hover` deixa o efeito fora do touch: no celular o hover gruda depois
+   do toque e a barra fica acesa até tocar em outra. */
+@media (hover: hover) {
+  .grafico-neon .barra-neon-halo {
+    transition: opacity 160ms ease, filter 160ms ease, box-shadow 160ms ease;
+  }
+
+  /* Com uma barra sob o cursor, as outras recuam.
+     O gatilho é `:has(.barra-neon-halo:hover)`, não `.grafico-neon:hover`: as
+     barras têm vão entre elas, e pelo hover do container o mouse parado no vão
+     apagaria o gráfico inteiro sem acender nada — pior que não ter efeito. */
+  .grafico-neon:has(.barra-neon-halo:hover) .barra-neon-halo {
+    opacity: 0.45;
+    filter: saturate(0.7);
+  }
+
+  /* …menos a barra sob o cursor. Precisa casar o `:has` do seletor acima, senão
+     a regra de cima é mais específica e apaga justamente a barra acesa.
+     Brilho NENHUM no filter: o contraste vem das vizinhas recuando, e a barra
+     acesa continua exatamente da cor dela. */
+  .grafico-neon:has(.barra-neon-halo:hover) .barra-neon-halo:hover {
+    opacity: 1;
+    filter: saturate(1.2);
+    box-shadow:
+      0 0 0 1.5px color-mix(in srgb, var(--neon, var(--color-verde)) 70%, transparent),
+      0 0 10px color-mix(in srgb, var(--neon, var(--color-verde)) 50%, transparent),
+      0 0 20px color-mix(in srgb, var(--neon, var(--color-verde)) 26%, transparent);
+  }
+}
+
+/* Impressão não tem cursor: o recuo do hover não pode sobrar no PDF. */
+@media print {
+  .grafico-neon .barra-neon-halo { opacity: 1 !important; filter: none !important; box-shadow: none !important; }
+}
