@@ -19,9 +19,11 @@ import {
   compararComMatriz,
   MARGENS_DA_CALCULADORA,
   origemDe,
+  margensDoTipo,
   precoCalculado,
   precosNaFaixa,
   type Margens,
+  type MargensDoTipo,
   type OrigemPreco,
 } from '@/domain/margem'
 import type { PrecoItem } from '@/domain/precificacao'
@@ -30,7 +32,14 @@ import type { TabelaPreco } from '@/domain/tabela-preco'
 export interface CatalogoInsumos {
   insumos: InsumoCadastrado[]
   pinturas: CoresPintura[]
+  /** O PADRÃO. Vale para tipo que não tem margem própria em `margensPorTipo`. */
   margens: Margens
+  /**
+   * Margem por TIPO de telha (migration 058) — a planilha "Precificação 2026"
+   * sempre teve, e o sistema tinha uma só. Use sempre via `margensDoTipo`,
+   * nunca leia direto: é ela que garante o fallback para o padrão.
+   */
+  margensPorTipo: Record<string, MargensDoTipo>
   origem: OrigemPreco
   /** Cores de bobina com o `tipo` do cadastro — alimenta a regra da eletrostática. */
   coresBobina: { nome: string; tipo: string }[]
@@ -53,9 +62,12 @@ function n(v: unknown): number {
 export async function carregarCatalogo(): Promise<CatalogoInsumos> {
   const svc = db()
 
-  const [coresRes, matsRes, cfgRes] = await Promise.all([
+  const [coresRes, matsRes, margensTipoRes, cfgRes] = await Promise.all([
     svc.from('toledo_cores').select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, preco_adicional_m2, codigo_bobina, ordem, ativo, material_id, codigo_bobina_sem_nf, custo_bruto_sem_nf, icms_pct_sem_nf, ipi_pct_sem_nf, pis_cofins_pct_sem_nf, frete_sem_nf'),
     svc.from('toledo_materiais').select('id, nome, unidade, custo_referencia, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, peso_kg_por_unidade, grupo_preco, chave_preco, rotulo_preco, usa_no_preco, ativo').eq('usa_no_preco', true),
+    // Margem POR TIPO de telha (migration 058) — a planilha sempre teve, o
+    // sistema tinha uma só. Tipo sem linha aqui cai no padrão da config.
+    svc.from('toledo_margens_tipo').select('*'),
     svc.from('toledo_precificacao_config').select('*').eq('id', 1).maybeSingle(),
   ])
 
@@ -147,10 +159,30 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
 
   const cfg = cfgRes.data as Record<string, unknown> | null
 
+  // Margem por TIPO, indexada pelo nome do tipo como o cadastro escreve.
+  const margensPorTipo: Record<string, MargensDoTipo> = {}
+  for (const l of (margensTipoRes.data ?? []) as Record<string, unknown>[]) {
+    const t = String(l.tipo ?? '').trim()
+    if (!t) continue
+    margensPorTipo[t] = {
+      com_papel: {
+        ACIMA_100: n(l.markup_com_papel_acima_100),
+        ACIMA_50: n(l.markup_com_papel_acima_50),
+        ABAIXO_50: n(l.markup_com_papel_abaixo_50),
+      },
+      sem_papel: {
+        ACIMA_100: n(l.markup_sem_papel_acima_100),
+        ACIMA_50: n(l.markup_sem_papel_acima_50),
+        ABAIXO_50: n(l.markup_sem_papel_abaixo_50),
+      },
+    }
+  }
+
   return {
     insumos: [...bobinas, ...mats],
     pinturas,
     margens: cfg ? margensDaLinha(cfg) : MARGENS_DA_CALCULADORA,
+    margensPorTipo,
     origem: origemDe(cfg?.origem_preco),
     coresBobina: cores.filter((c) => c.tipo === 'NATURAL' || c.tipo === 'PP').map((c) => ({ nome: c.nome, tipo: c.tipo })),
   }
@@ -232,7 +264,10 @@ export function precoPorInsumos(
     { insumos: cat.insumos, pinturas: cat.pinturas, adicionalLimpeza: cat.margens.adicional_limpeza },
   )
   if (!r.ok) return null
-  return precoCalculado(r.custo, cat.margens, metros, tabela)
+  // 🔴 A MARGEM É DO TIPO. Passar `cat.margens` aqui faria toda telha sair pelo
+  // markup da Termo — que é exatamente o defeito que a conferência de 17/08
+  // mediu: a Simples saía 7,4% abaixo da tabela da fábrica, R$ 4,32 por metro.
+  return precoCalculado(r.custo, margensDoTipo(cat.margens, cat.margensPorTipo, tipo.id), metros, tabela)
 }
 
 // ─── Comparação com a matriz ────────────────────────────────────────────────

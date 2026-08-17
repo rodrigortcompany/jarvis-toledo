@@ -54,6 +54,37 @@ export const MARGENS_DA_CALCULADORA: Margens = {
   adicional_limpeza: 12,
 }
 
+/** Markup de um tipo específico de telha — só as duas tabelas, sem o adicional. */
+export type MargensDoTipo = Pick<Margens, 'com_papel' | 'sem_papel'>
+
+/**
+ * A margem que vale para ESTE tipo de telha.
+ *
+ * 🔴 A planilha "Precificação 2026" sempre usou multiplicador POR TIPO — 1,80 na
+ * Termo, 1,90 no Termoforro, 1,95 na Simples, 2,00 no Semi Termo. O sistema
+ * tinha um só, calibrado no da Termo, e por isso a Termo batia 99,5% enquanto a
+ * Telha Simples vendia 7,4% abaixo da tabela da fábrica em todas as faixas —
+ * R$ 4,32 por metro, sem nada na tela avisar a vendedora.
+ *
+ * ⚠️ Tipo sem margem própria CAI NO PADRÃO, nunca em zero. Zero passaria em
+ * qualquer validação e venderia a telha pelo custo. E é o que permite um tipo
+ * novo nascer com preço — sai pelo padrão até alguém configurá-lo, em vez de
+ * não sair.
+ *
+ * O `adicional_limpeza` vem sempre do padrão: ele não é margem de produto, é o
+ * custo de limpar a chapa pintada dos dois lados. Por tipo, viraria quatro
+ * lugares guardando o mesmo número.
+ */
+export function margensDoTipo(
+  padrao: Margens,
+  porTipo: Record<string, MargensDoTipo> | null | undefined,
+  tipo: string | null | undefined,
+): Margens {
+  const dele = porTipo?.[String(tipo ?? '')]
+  if (!dele) return padrao
+  return { com_papel: dele.com_papel, sem_papel: dele.sem_papel, adicional_limpeza: padrao.adicional_limpeza }
+}
+
 // ─── A conta ────────────────────────────────────────────────────────────────
 
 function markup(base: number, pct: number): number {

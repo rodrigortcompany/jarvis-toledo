@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   compararComMatriz,
   espacoDeNegociacaoPct,
@@ -6,6 +8,7 @@ import {
   origemDe,
   precoCalculado,
   precosNaFaixa,
+  margensDoTipo,
   ROTULO_ORIGEM,
   tabelaDeFaixas,
   type Margens,
@@ -283,3 +286,99 @@ describe('sem papel × com papel — o que a planilha manda, e o que falta', () 
   })
 })
 
+
+/**
+ * 🔴 CADA TIPO DE TELHA TEM A SUA MARGEM — como a planilha sempre teve.
+ *
+ * Rodrigo, 17/08/2026, depois da conferência: "precisa aplicar igual".
+ *
+ * A conferência mediu: a planilha usa multiplicador POR TIPO (1,80 Termo · 1,90
+ * Termoforro · 1,95 Simples · 2,00 Semi Termo) e o sistema tinha um só,
+ * calibrado no da Termo. A Termo batia 99,5%; a Telha Simples vendia 7,4%
+ * abaixo da tabela da fábrica em todas as faixas, e nada na tela avisava.
+ *
+ * ⚠️ Tipo sem margem própria CAI NO PADRÃO. Não é conveniência: é o que impede
+ * um tipo novo de nascer sem preço nenhum — melhor sair pelo padrão e alguém
+ * corrigir do que não sair.
+ */
+describe('margem por tipo de telha', () => {
+  const PADRAO: Margens = {
+    com_papel: { ACIMA_100: 89, ACIMA_50: 117.35, ABAIXO_50: 145.7 },
+    sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
+    adicional_limpeza: 12,
+  }
+  const POR_TIPO = {
+    'TELHA SIMPLES': {
+      com_papel: { ACIMA_100: 104.75, ACIMA_50: 135.463, ABAIXO_50: 166.175 },
+      sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
+    },
+    'TELHA SEMI TERMO': {
+      com_papel: { ACIMA_100: 110, ACIMA_50: 141.5, ABAIXO_50: 173 },
+      sem_papel: { ACIMA_100: 50, ACIMA_50: 72.5, ABAIXO_50: 95 },
+    },
+  }
+
+  it('o tipo com margem própria usa a dele', () => {
+    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA SIMPLES')
+    expect(m.com_papel.ACIMA_100).toBe(104.75)
+  })
+
+  it('o Semi Termo tem margem própria ATÉ sem nota — é o único assim', () => {
+    // Os outros três tipos usam 1,40 sem nota; o Semi Termo usa 1,50. Passar
+    // batido aqui faria o produto de maior margem vender pelo piso dos outros.
+    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA SEMI TERMO')
+    expect(m.sem_papel.ACIMA_100).toBe(50)
+  })
+
+  it('tipo SEM margem própria cai no padrão, não em zero', () => {
+    // Zero passaria em qualquer validação e venderia a telha pelo custo.
+    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA TERMOFORRO')
+    expect(m.com_papel.ACIMA_100).toBe(89)
+    expect(m.sem_papel.ACIMA_100).toBe(40)
+  })
+
+  it('tipo desconhecido não quebra a tela', () => {
+    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA QUE NAO EXISTE')
+    expect(m.com_papel.ACIMA_100).toBe(89)
+  })
+
+  it('o adicional de limpeza vem sempre do padrão', () => {
+    // Ele não é margem de produto: é o custo de limpar a chapa pintada dos dois
+    // lados. Duplicar por tipo criaria quatro lugares para o mesmo número.
+    expect(margensDoTipo(PADRAO, POR_TIPO, 'TELHA SIMPLES').adicional_limpeza).toBe(12)
+  })
+
+  it('a Telha Simples passa a bater com a planilha', () => {
+    // O caso que o Rodrigo conferiu: TM25/1020 Branco, custo 25,9433.
+    // Planilha: 25,9433 × 1,95 × 1,05 = R$ 53,12. Antes o sistema dava 49,03.
+    const custo: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 25.9433, totalBruto: 29.4692 }
+    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA SIMPLES')
+    expect(precosNaFaixa(custo, m, 'ACIMA_100').comPapel).toBe(53.12)
+  })
+})
+
+/**
+ * 🔴 A MARGEM POR TIPO TEM QUE ESTAR NO CAMINHO, NÃO SÓ EXISTIR.
+ *
+ * O modo de falha da casa: função certa, testada, e o caminho real não passa
+ * por ela. Foi assim com a cadência (estrutura pronta em 07/08, motor escrito
+ * só em 13/08) e com a bobina sem nota (campo criado, e o QA medindo sem ele).
+ *
+ * `precoDoItemPorInsumos` é por onde TODO preço do sistema sai. Se ele voltar a
+ * passar `cat.margens` direto, toda telha volta a sair pelo markup da Termo — e
+ * a Simples volta a vender 7,4% abaixo da tabela da fábrica, calada.
+ */
+describe('a margem por tipo está LIGADA no cálculo', () => {
+  it('o preço do item sai pela margem DO TIPO, não pela global', () => {
+    const src = readFileSync(join(__dirname, '..', 'lib/precificacao-insumos.ts'), 'utf8')
+    const i = src.indexOf('export function precoPorInsumos')
+    expect(i, 'precoPorInsumos sumiu de precificacao-insumos').toBeGreaterThan(-1)
+    const bloco = src.slice(i, src.indexOf('\n}', i))
+    expect(bloco).toContain('margensDoTipo(cat.margens, cat.margensPorTipo')
+  })
+
+  it('o catálogo carrega a tabela de margem por tipo', () => {
+    const src = readFileSync(join(__dirname, '..', 'lib/precificacao-insumos.ts'), 'utf8')
+    expect(src).toContain("from('toledo_margens_tipo')")
+  })
+})

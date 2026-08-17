@@ -33,7 +33,7 @@ import {
   type CoresPintura,
   type SelecaoTelha,
 } from '@/domain/composicao-telha'
-import { precoCalculado, type Margens } from '@/domain/margem'
+import { margensDoTipo, precoCalculado, type Margens, type MargensDoTipo } from '@/domain/margem'
 import { faixaDeMetragem, type FaixaMetragem } from '@/domain/precificacao'
 import type { TabelaPreco } from '@/domain/tabela-preco'
 
@@ -61,12 +61,23 @@ const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 let insumos: InsumoCadastrado[] = []
 let pinturas: CoresPintura[] = []
 let margens: Margens
+/**
+ * ⚠️ A MESMA ARMADILHA DO `sem_nf`, DE NOVO — e ela pegou.
+ *
+ * Este comparador monta o catálogo à mão e, quando a margem por tipo entrou
+ * (migration 058), ele continuou usando só a global: mediu um motor que já não
+ * era o de produção e imprimiu os números velhos como se nada tivesse mudado.
+ * Toda vez que o cálculo ganhar uma fonte de dado nova, ela precisa entrar AQUI
+ * também, senão a conferência mente com cara de rigor.
+ */
+let margensPorTipo: Record<string, MargensDoTipo> = {}
 
 beforeAll(async () => {
-  const [cores, mats, cfg] = await Promise.all([
+  const [cores, mats, cfg, margensTipo] = await Promise.all([
     sel('toledo_cores', 'select=*'),
     sel('toledo_materiais', 'select=*&usa_no_preco=eq.true'),
     sel('toledo_precificacao_config', 'select=*&id=eq.1'),
+    sel('toledo_margens_tipo', 'select=*'),
   ])
 
   insumos = [
@@ -132,6 +143,25 @@ beforeAll(async () => {
       ABAIXO_50: n(k.markup_sem_papel_abaixo_50),
     },
     adicional_limpeza: n(k.adicional_limpeza),
+  }
+
+  // Margem por TIPO (migration 058), do mesmo jeito que `carregarCatalogo` monta.
+  margensPorTipo = {}
+  for (const l of margensTipo) {
+    const t = String(l.tipo ?? '').trim()
+    if (!t) continue
+    margensPorTipo[t] = {
+      com_papel: {
+        ACIMA_100: n(l.markup_com_papel_acima_100),
+        ACIMA_50: n(l.markup_com_papel_acima_50),
+        ABAIXO_50: n(l.markup_com_papel_abaixo_50),
+      },
+      sem_papel: {
+        ACIMA_100: n(l.markup_sem_papel_acima_100),
+        ACIMA_50: n(l.markup_sem_papel_acima_50),
+        ABAIXO_50: n(l.markup_sem_papel_abaixo_50),
+      },
+    }
   }
 })
 
@@ -393,7 +423,9 @@ describe('preço calculado × preço da planilha "Precificação 2026"', () => {
           const esperado = item[campo] as number | null
           if (esperado == null) continue // sem par sem NF nesta faixa — já filtrado acima, defensivo
 
-          const p = precoCalculado(r.custo, margens, metros, tabela)
+          // A margem É DO TIPO, como em produção (`precoPorInsumos`). Usar a
+          // global aqui mediria um motor que não existe mais.
+          const p = precoCalculado(r.custo, margensDoTipo(margens, margensPorTipo, String(item.tipo)), metros, tabela)
           precoComparacoes++
           agregado.comparacoes++
 
