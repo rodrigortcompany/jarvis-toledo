@@ -20,6 +20,16 @@ import type { CustoComposicao } from '@/domain/custo-insumo'
 const TERMO: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 70.13, totalBruto: 81.3 }
 /** A mesma telha no TM100/952, que leva o EPS trapezoidal mais caro. */
 const TERMO_TM100: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 72.06, totalBruto: 83.86 }
+/**
+ * O CASO DO PRINT (Rodrigo, 17/08/2026) — TM25/1020, EPS 30, faixa acima de
+ * 100 m: saía R$ 83,42 com papel e R$ 92,09 sem.
+ *
+ * ⚠️ Este custo entra no teste de propósito: nos dois de cima o bruto é só ~16%
+ * maior que o líquido, e o sem papel já saía abaixo por acidente — a guarda
+ * passava sem provar nada. Aqui o bruto é 32% maior, que é onde a conta antiga
+ * invertia de verdade.
+ */
+const TERMO_DO_PRINT: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 55.61, totalBruto: 73.67 }
 
 const M = MARGENS_DA_CALCULADORA
 
@@ -27,19 +37,19 @@ describe('markup vira preço', () => {
   it('acima de 100 m: 50% com papel, 25% sem papel', () => {
     const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
     expect(p.comPapel).toBe(105.2)
-    expect(p.semPapel).toBe(101.63)
+    expect(p.semPapel).toBe(87.66) // 70,13 × 1,25 — mesma base do com papel (17/08/2026)
   })
 
   it('de 50 a 100 m: 60% e 32%', () => {
     const p = precosNaFaixa(TERMO, M, 'ACIMA_50')
     expect(p.comPapel).toBe(112.21)
-    expect(p.semPapel).toBe(107.32)
+    expect(p.semPapel).toBe(92.57) // 70,13 × 1,32
   })
 
   it('abaixo de 50 m: 70% e 40%', () => {
     const p = precosNaFaixa(TERMO, M, 'ABAIXO_50')
     expect(p.comPapel).toBe(119.22)
-    expect(p.semPapel).toBe(113.82)
+    expect(p.semPapel).toBe(98.18) // 70,13 × 1,40
   })
 
   it('quem compra menos paga mais por metro', () => {
@@ -82,13 +92,19 @@ describe('com papel × sem papel — o mínimo continua sendo o preço sem papel
   it('com papel: teto é o preço com papel, chão é o sem papel', () => {
     const p = precoCalculado(TERMO, M, 150, 'COM_NF')
     expect(p.cheio).toBe(105.2)
-    expect(p.piso).toBe(101.63)
+    // ⚠️ O PISO DESCEU JUNTO COM O SEM PAPEL (17/08/2026). Era 101,63 e virou
+    // 87,66, porque o mínimo do com papel É o preço sem papel. Efeito colateral
+    // REAL da correção: o espaço de desconto da vendedora foi de 3,4% para
+    // 16,7%. Está aqui escrito para o Kaique decidir se é isso que ele quer —
+    // se não for, o caminho é subir o markup do sem papel na tela de Margens,
+    // não voltar a inverter a base.
+    expect(p.piso).toBe(87.66)
   })
 
   it('sem papel já parte do menor preço — não há segundo degrau abaixo', () => {
     const p = precoCalculado(TERMO, M, 150, 'SEM_NF')
-    expect(p.cheio).toBe(101.63)
-    expect(p.piso).toBe(101.63)
+    expect(p.cheio).toBe(87.66)
+    expect(p.piso).toBe(87.66)
     expect(p.descontoMaximoPct).toBe(0)
   })
 
@@ -123,14 +139,19 @@ describe('⚠️ o que muda ao virar a chave — os números que o Kaique precis
     )
     expect(c.depoisCheio).toBe(108.09)
     expect(c.variacaoCheioPct).toBe(-24.32)
-    expect(c.depoisPiso).toBe(104.83)
-    expect(c.variacaoPisoPct).toBe(-13.9)
+    // O piso caiu mais que antes: ele agora sai do MESMO custo do cheio, com o
+    // markup menor. Era 104,83 (-13,9%).
+    expect(c.depoisPiso).toBe(90.08)
+    expect(c.variacaoPisoPct).toBe(-26.01)
   })
 
-  it('o espaço de negociação encolhe de ~22% para ~3%', () => {
-    // Com as margens da calculadora sobra quase nada entre tabela e mínimo.
-    expect(espacoDeNegociacaoPct(TERMO, M, 'ACIMA_100')).toBe(3.39)
-    expect(espacoDeNegociacaoPct(TERMO, M, 'ABAIXO_50')).toBe(4.53)
+  it('o espaço de negociação é a diferença dos dois markups', () => {
+    // Era 3,39% enquanto o sem papel saía do custo bruto: a diferença de base
+    // comia quase todos os 25 pontos de markup a menos. Agora que as duas
+    // tabelas partem do mesmo custo, sobra o que a tela de Margens promete.
+    expect(espacoDeNegociacaoPct(TERMO, M, 'ACIMA_100')).toBe(16.67)
+    // Abaixo de 50 m: 70% contra 40% sobre a mesma base. Era 4,53%.
+    expect(espacoDeNegociacaoPct(TERMO, M, 'ABAIXO_50')).toBe(17.65)
   })
 
   it('margens maiores devolvem o espaço — a alavanca está na tela', () => {
@@ -193,5 +214,62 @@ describe('a chave da origem do preço', () => {
   it('tem rótulo para as duas', () => {
     expect(ROTULO_ORIGEM.MATRIZ).toBe('Tabela da planilha')
     expect(ROTULO_ORIGEM.INSUMOS).toBe('Calculado pelos insumos')
+  })
+})
+
+/**
+ * 🔴 SEM PAPEL É SEM NOTA, E SEM NOTA É MAIS BARATO.
+ *
+ * Rodrigo, 17/08/2026, com print das duas tabelas: "COM PAPEL está mais barato
+ * que SEM PAPEL. Sendo que SEM PAPEL é SEM NF = MAIS BARATO."
+ *
+ * A conta antiga aplicava o markup do sem papel sobre o custo BRUTO (sem
+ * crédito de imposto) e o do com papel sobre o LÍQUIDO. Fiscalmente a leitura
+ * tinha lógica — sem saída documentada a empresa não compensa o crédito da
+ * entrada — mas o efeito na ponta era o oposto do que a Toledo pratica: a telha
+ * do print saía a R$ 83,42 com nota e R$ 92,09 sem.
+ *
+ * As duas tabelas passam a sair do MESMO custo, e quem as separa é o markup —
+ * que o Kaique controla na tela de Margens. Assim a regra fica visível: sem
+ * papel é mais barato porque a margem é menor, e não por uma conta fiscal
+ * embutida que ninguém enxerga na tela.
+ */
+describe('sem papel nunca pode custar mais que com papel', () => {
+  it('em TODAS as faixas, o sem papel sai abaixo', () => {
+    for (const faixa of ['ACIMA_100', 'ACIMA_50', 'ABAIXO_50'] as const) {
+      const p = precosNaFaixa(TERMO, M, faixa)
+      expect(p.semPapel, `${faixa}: sem papel ficou >= com papel`).toBeLessThan(p.comPapel)
+    }
+  })
+
+  it('vale para outra composição também — não é sorte de um produto', () => {
+    for (const custo of [TERMO_TM100, TERMO_DO_PRINT]) {
+      for (const faixa of ['ACIMA_100', 'ACIMA_50', 'ABAIXO_50'] as const) {
+        const p = precosNaFaixa(custo, M, faixa)
+        expect(p.semPapel, `${faixa}: sem papel ficou >= com papel`).toBeLessThan(p.comPapel)
+      }
+    }
+  })
+
+  it('o caso EXATO do print deixa de sair invertido', () => {
+    // Antes: 83,42 com papel e 92,09 sem — o sem nota custava R$ 8,67 a mais
+    // por metro, que num pedido de 300 m vira R$ 2.601 cobrados a mais de quem
+    // pediu justamente a opção mais barata.
+    const p = precosNaFaixa(TERMO_DO_PRINT, M, 'ACIMA_100')
+    expect(p.comPapel).toBe(83.42)
+    expect(p.semPapel).toBe(69.51)
+  })
+
+  it('o preço COM papel não muda — quem cai é o sem papel', () => {
+    // A correção não podia reprecificar o que já está sendo vendido com nota.
+    const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
+    expect(p.comPapel).toBe(105.2)
+    expect(p.semPapel).toBe(87.66)
+  })
+
+  it('a diferença é exatamente a diferença dos markups', () => {
+    // 50% contra 25% sobre a MESMA base: é isso que a tela de Margens promete.
+    const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
+    expect(Math.round((p.comPapel / p.semPapel) * 1000) / 1000).toBe(1.2)
   })
 })

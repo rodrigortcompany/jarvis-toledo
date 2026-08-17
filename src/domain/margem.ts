@@ -67,12 +67,34 @@ export interface PrecosDaFaixa {
   semPapel: number
 }
 
-/** Os dois preços da faixa, direto do custo. */
+/**
+ * Os dois preços da faixa, direto do custo.
+ *
+ * 🔴 AS DUAS TABELAS SAEM DO MESMO CUSTO. Quem as separa é o MARKUP.
+ *
+ * Rodrigo, 17/08/2026, com print: "COM PAPEL está mais barato que SEM PAPEL.
+ * Sendo que SEM PAPEL é SEM NF = MAIS BARATO."
+ *
+ * Antes o sem papel era calculado sobre `totalBruto` (custo sem crédito de
+ * imposto) e o com papel sobre `totalLiquido`. A leitura fiscal tinha lógica —
+ * sem saída documentada a empresa não compensa o crédito da entrada — mas o
+ * efeito na ponta era o oposto do que a Toledo pratica: onde o bruto era ~32%
+ * maior que o líquido, a diferença comia os 25 pontos de markup a menos e o sem
+ * nota saía MAIS CARO. No print: R$ 83,42 com papel contra R$ 92,09 sem.
+ *
+ * ⚠️ O preço COM papel não mudou nada com esta correção: ele já saía do
+ * líquido. Quem desce é o sem papel — de propósito, para não reprecificar o que
+ * já está sendo vendido com nota.
+ *
+ * A diferença entre as tabelas passa a ser exatamente a diferença dos markups,
+ * que o Kaique vê e controla na tela de Margens. Regra que mora numa conta
+ * fiscal embutida é regra que ninguém confere.
+ */
 export function precosNaFaixa(custo: CustoComposicao, m: Margens, faixa: FaixaMetragem): PrecosDaFaixa {
   return {
     faixa,
     comPapel: arredondar(markup(custo.totalLiquido, m.com_papel[faixa])),
-    semPapel: arredondar(markup(custo.totalBruto, m.sem_papel[faixa])),
+    semPapel: arredondar(markup(custo.totalLiquido, m.sem_papel[faixa])),
   }
 }
 
