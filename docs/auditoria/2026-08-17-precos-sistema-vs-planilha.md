@@ -4,10 +4,11 @@
 **Pergunta que originou:** *"analise se os preços da planilha vão ser o MESMO do
 sistema, analise 100 variações de teste. Pra não haver ERRO ALGUM!"* (Rodrigo)
 **Escopo:** Toledo OS × planilha **"Precificação 2026"** (a planilha do Kaique).
-**Amostra:** **437 produtos** da planilha, copiados célula a célula, sem
-recálculo — 4,4 vezes as 100 variações pedidas. De cada produto saem vários
-números, então no total foram **2.824 comparações** (706 de custo + 2.118 de
-preço).
+**Amostra:** **437 produtos** na planilha; **353 efetivamente comparados** — 3,5
+vezes as 100 variações pedidas (os outros 84 são TELHA TERMOPIR, descontinuada
+— ver seção 1). Copiados célula a célula, sem recálculo. De cada produto
+comparado saem vários números, então no total foram **2.824 comparações** (706
+de custo + 2.118 de preço).
 **Método:** o sistema foi obrigado a calcular cada produto usando o motor de
 verdade, o mesmo que roda quando a vendedora monta um orçamento, com os custos
 de insumo e as margens lidos do banco de produção. Depois cada número foi
@@ -15,6 +16,9 @@ comparado com o número correspondente da planilha.
 **Comando:** `npx vitest run --config vitest.e2e.config.ts qa/precos-vs-planilha.test.ts`
 **Nada foi alterado.** Esta auditoria só mede. Nenhum preço, margem, custo ou
 cadastro foi tocado — nem no sistema, nem na planilha.
+**Escopo de preço:** esta auditoria comparou apenas o preço **cheio** (o
+"preço de tabela"). O **piso** (o mínimo permitido no desconto) não tem coluna
+correspondente na planilha, então não foi comparado.
 
 ---
 
@@ -58,6 +62,12 @@ Total: **706 comparações de custo + 2.118 de preço**.
 > sistema nem tenta calcular. Se a Toledo voltar a fabricar PIR, essa parte da
 > planilha precisa voltar ao sistema junto — hoje ela não está coberta por
 > nada.
+
+> **Sobre a coluna "Preço Revenda":** a aba ITENS tem, além das duas tabelas
+> conferidas, a coluna 17 "Multiplicador" (1,3) e a coluna 18 "Preço Revenda"
+> (R$ 35,72 na primeira linha) — e o workbook tem uma aba separada "TABELA
+> VENDEDORES". Essa terceira tabela de preço **não foi conferida** nesta
+> auditoria e não tem contraparte no sistema, que só tem `COM_NF` e `SEM_NF`.
 
 **Nenhum produto ficou de fora por falta de cadastro.** Os 353 tinham todos os
 insumos cadastrados e composição completa. Isso é um resultado por si só: o
@@ -220,7 +230,13 @@ pedidos grandes):
 > SIMPLES com nota aparece como −7,44% aqui e −7,69% lá porque 2 dos 45 batem.
 
 Nas faixas menores a diferença cresce, porque a mesma porcentagem incide sobre um
-preço maior:
+preço maior. **Esta tabela usa a mesma base da seção 3 — média só dos SKUs que
+divergem** (diferente da tabela da seção anterior, que é média de TODOS os
+SKUs do tipo). É por isso que SIMPLES · com NF aparece aqui como −R$ 4,52/m e
+não os −R$ 4,32/m de lá: 43 dos 45 SKUs do tipo divergem, então a média muda de
+base (4,32 × 45/43 = 4,52). Nas outras três linhas os números batem com a
+tabela anterior porque ali 100% dos SKUs divergem — não há base "todos" versus
+"só divergentes" para distinguir.
 
 | Tipo · tabela | Acima de 100 m | De 50 a 100 m | Abaixo de 50 m |
 |---|---|---|---|
@@ -242,6 +258,9 @@ com nota, abaixo de 50 m).
 
 ## 6. Os pontos isolados da planilha (coisa diferente da anterior)
 
+As linhas citadas nesta seção (e em todo o documento) são números de linha da
+aba **ITENS** da planilha — o workbook tem 6 abas ao todo.
+
 Além da divergência estrutural, a varredura encontrou **6 linhas da planilha que
 fogem do padrão da própria planilha**: 5 com multiplicador diferente do resto do
 tipo delas, e 1 com o insumo trocado. São de outra natureza: não é desenho de
@@ -258,10 +277,17 @@ outras 3 não geram divergência nova, mas viram pergunta do mesmo jeito.
 | **58** | TELHA TERMOFORRO TM40/980 30 mm – Branco Interno / Natural Externo | Multiplicador **com nota 1,95**, enquanto os outros 71 usam 1,9 | encoberto pela divergência estrutural do tipo |
 | **2 e 13** | TELHA SIMPLES TM25/1020 e TM40/980 – Natural 0,40 | Multiplicador **com nota 1,8**, enquanto as outras 43 Telha Simples usam 1,95 | são justamente as **2 únicas** Telha Simples com nota que batem com o sistema |
 
-**As linhas 83 e 222 são a primeira linha do bloco daquele tipo na planilha** —
-tem cara de resquício de um multiplicador anterior, que ficou para trás quando o
-resto do catálogo foi padronizado. Mas isso é leitura, não medição: só o Kaique
-pode confirmar.
+**A linha 83 é, de fato, a primeira linha do bloco TELHA TERMO na planilha** (o
+bloco começa exatamente ali) — tem cara de resquício de um multiplicador
+anterior, que ficou para trás quando o resto do catálogo foi padronizado.
+
+**A linha 222 não tem essa mesma explicação.** TELHA TERMOFORRO ocupa as
+linhas 47 a 245 da planilha, e o bloco de 50 mm dentro dela começa na linha
+210 — a 222 está no meio desse bloco, não na abertura. A leitura posicional
+que vale para a 83 não se sustenta para a 222; por que ela é diferente das
+outras 71 TERMOFORRO segue sem explicação estrutural.
+
+De qualquer forma, isso é leitura, não medição: só o Kaique pode confirmar.
 
 **As linhas 2 e 13 merecem atenção especial:** não são só "fora do padrão do
 tipo" — elas usam multiplicador de bobina Natural 0,40, e existem outras 3 Telha
@@ -354,12 +380,27 @@ cd apps/toledo
 npx vitest run --config vitest.e2e.config.ts qa/precos-vs-planilha.test.ts
 ```
 
-- **`qa/gabarito-planilha.json`** — os 437 produtos extraídos da planilha, célula
-  a célula, sem recálculo. É a fotografia da planilha.
+- **`qa/gabarito-planilha.json`** — os 437 produtos extraídos da planilha,
+  célula a célula, sem recálculo. É a fotografia da planilha, e é uma
+  fotografia **CONGELADA de 17/08/2026**: quem gerou foi
+  `scripts/extrair-gabarito.mjs`, lendo a planilha original de
+  `.superpowers/sdd/2026-08-17-conferencia-precos-planilha/planilha-referencia.xlsx`
+  — e `.superpowers/` é git-ignored, então esse `.xlsx` **não está no
+  repositório** (a planilha veio de `~/Downloads`, fora de controle de
+  versão). Um clone limpo reproduz o COMPARADOR (o teste, contra o JSON já
+  commitado) sem problema nenhum; reproduzir a EXTRAÇÃO em si exigiria
+  colocar a planilha original nesse caminho primeiro.
 - **`qa/precos-vs-planilha.test.ts`** — o comparador. Roda o motor real do
   sistema contra o gabarito e imprime a distribuição.
-- **Só leitura no banco.** O comparador não cria, não altera e não apaga nada.
-  Roda contra o Supabase de produção lendo custos de insumo, cores e margens.
+- **Só leitura no banco, neste arquivo.** O comparador
+  (`precos-vs-planilha.test.ts`) não cria, não altera e não apaga nada — lê
+  custos de insumo, cores e margens do Supabase de produção. **Ressalva de
+  escopo:** `vitest.e2e.config.ts` (a config sob a qual o comando acima roda)
+  liga um `globalSetup` (`qa/_numeracao.ts`) que, ao FIM de toda a rodada
+  nessa config, chama um RPC (`restaurar_numeracao_pedidos`, um `setval`) —
+  pré-existente, inofensivo, e não pertence a este teste, mas roda no mesmo
+  comando. Numa auditoria cujo crédito é "nada foi alterado", vale deixar
+  isso explícito.
 - O comparador **mede, não julga**: ele não falha por divergência de preço. Só
   falha se o motor quebrar ou se a amostra encolher abaixo de 100 produtos. Um
   teste que passa escondendo diferença seria pior que teste nenhum.
