@@ -53,6 +53,26 @@ export interface Insumo {
   unidade: UnidadeInsumo
   /** Quantos kg deste insumo entram em UM metro de telha. Só faz sentido em `kg`. */
   peso_kg_por_metro?: number | null
+  /**
+   * A BOBINA QUE VALE SEM NOTA, quando é outra.
+   *
+   * 🔴 Achado na planilha "Precificação 2026" (17/08/2026): nas cores Natural, a
+   * aba sem NF usa material de OUTRA ORIGEM — a importada (BOB-IMP) no lugar da
+   * nacional (BOB-GAL). São 103 linhas na 0,40 e 3 na 0,50, sem exceção: é
+   * regra, não erro de digitação. Nas demais cores a bobina é a mesma nas duas
+   * tabelas e só o imposto separa.
+   *
+   * ⚠️ Só afeta `porMetroBruto`. O preço COM nota nunca olha para cá — se
+   * olhasse, passaria a cobrar sobre material que não usa, e o erro apareceria
+   * como preço baixo demais, que é o tipo de defeito que ninguém reclama.
+   */
+  sem_nf?: {
+    custo_bruto: number
+    icms_pct: number
+    ipi_pct: number
+    pis_cofins_pct: number
+    frete: number
+  } | null
 }
 
 export interface CustoInsumo {
@@ -94,7 +114,14 @@ export function custoDoInsumo(m: Insumo): CustoInsumo {
 
   const custoLiquido = bruto * (1 - icms / 100) * (1 - pis / 100) + bruto * (ipi / 100)
   const custoLiquidoFrete = custoLiquido + frete
-  const brutoComIpiEFrete = bruto + bruto * (ipi / 100) + frete
+
+  // O bruto sai da bobina SEM NOTA quando ela existe (Natural), senão do mesmo
+  // insumo. Fórmula da planilha: `(Custo_Bruto + Custo_Bruto×IPI + Frete) × peso`.
+  const alt = m.sem_nf
+  const brutoSemNf = alt ? num(alt.custo_bruto) : bruto
+  const ipiSemNf = alt ? num(alt.ipi_pct) : ipi
+  const freteSemNf = alt ? num(alt.frete) : frete
+  const brutoComIpiEFrete = brutoSemNf + brutoSemNf * (ipiSemNf / 100) + freteSemNf
 
   if (m.unidade === 'kg') {
     const peso = num(m.peso_kg_por_metro)

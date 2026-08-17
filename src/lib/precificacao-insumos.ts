@@ -54,7 +54,7 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
   const svc = db()
 
   const [coresRes, matsRes, cfgRes] = await Promise.all([
-    svc.from('toledo_cores').select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, preco_adicional_m2, codigo_bobina, ordem, ativo, material_id'),
+    svc.from('toledo_cores').select('nome, tipo, custo_bruto, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, preco_adicional_m2, codigo_bobina, ordem, ativo, material_id, codigo_bobina_sem_nf, custo_bruto_sem_nf, icms_pct_sem_nf, ipi_pct_sem_nf, pis_cofins_pct_sem_nf, frete_sem_nf'),
     svc.from('toledo_materiais').select('id, nome, unidade, custo_referencia, icms_pct, ipi_pct, pis_cofins_pct, frete, peso_kg_por_metro, peso_kg_por_unidade, grupo_preco, chave_preco, rotulo_preco, usa_no_preco, ativo').eq('usa_no_preco', true),
     svc.from('toledo_precificacao_config').select('*').eq('id', 1).maybeSingle(),
   ])
@@ -65,6 +65,9 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
     codigo_bobina: string | null; ordem: number | null; ativo: boolean | null
     /** A ponte para o estoque (migration 050) — nulo em Grafite/Amadeirado, de propósito. */
     material_id: string | null
+    /** A bobina que vale SEM NOTA (migration 057) — nula em tudo que não troca. */
+    codigo_bobina_sem_nf: string | null; custo_bruto_sem_nf: unknown; icms_pct_sem_nf: unknown
+    ipi_pct_sem_nf: unknown; pis_cofins_pct_sem_nf: unknown; frete_sem_nf: unknown
   }
   const cores = (coresRes.data ?? []) as unknown as LinhaCor[]
 
@@ -92,6 +95,19 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
       // A ponte para o estoque (migration 050): `toledo_cores.material_id` →
       // `toledo_materiais.id`. Nula em cor sem material correspondente.
       material_id: c.material_id,
+      // A bobina que vale SEM NOTA, quando é outra (migration 057). Só as
+      // Natural trocam: sem nota a Toledo usa a importada. `undefined` em tudo
+      // que não troca — aí o bruto sai do mesmo insumo, como sempre.
+      sem_nf:
+        n(c.custo_bruto_sem_nf) > 0
+          ? {
+              custo_bruto: n(c.custo_bruto_sem_nf),
+              icms_pct: n(c.icms_pct_sem_nf),
+              ipi_pct: n(c.ipi_pct_sem_nf),
+              pis_cofins_pct: n(c.pis_cofins_pct_sem_nf),
+              frete: n(c.frete_sem_nf),
+            }
+          : undefined,
     }))
 
   type LinhaMat = {

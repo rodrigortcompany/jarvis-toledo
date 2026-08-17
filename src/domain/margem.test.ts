@@ -37,19 +37,19 @@ describe('markup vira preço', () => {
   it('acima de 100 m: 50% com papel, 25% sem papel', () => {
     const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
     expect(p.comPapel).toBe(105.2)
-    expect(p.semPapel).toBe(87.66) // 70,13 × 1,25 — mesma base do com papel (17/08/2026)
+    expect(p.semPapel).toBe(101.63)
   })
 
   it('de 50 a 100 m: 60% e 32%', () => {
     const p = precosNaFaixa(TERMO, M, 'ACIMA_50')
     expect(p.comPapel).toBe(112.21)
-    expect(p.semPapel).toBe(92.57) // 70,13 × 1,32
+    expect(p.semPapel).toBe(107.32)
   })
 
   it('abaixo de 50 m: 70% e 40%', () => {
     const p = precosNaFaixa(TERMO, M, 'ABAIXO_50')
     expect(p.comPapel).toBe(119.22)
-    expect(p.semPapel).toBe(98.18) // 70,13 × 1,40
+    expect(p.semPapel).toBe(113.82)
   })
 
   it('quem compra menos paga mais por metro', () => {
@@ -92,19 +92,13 @@ describe('com papel × sem papel — o mínimo continua sendo o preço sem papel
   it('com papel: teto é o preço com papel, chão é o sem papel', () => {
     const p = precoCalculado(TERMO, M, 150, 'COM_NF')
     expect(p.cheio).toBe(105.2)
-    // ⚠️ O PISO DESCEU JUNTO COM O SEM PAPEL (17/08/2026). Era 101,63 e virou
-    // 87,66, porque o mínimo do com papel É o preço sem papel. Efeito colateral
-    // REAL da correção: o espaço de desconto da vendedora foi de 3,4% para
-    // 16,7%. Está aqui escrito para o Kaique decidir se é isso que ele quer —
-    // se não for, o caminho é subir o markup do sem papel na tela de Margens,
-    // não voltar a inverter a base.
-    expect(p.piso).toBe(87.66)
+    expect(p.piso).toBe(101.63)
   })
 
   it('sem papel já parte do menor preço — não há segundo degrau abaixo', () => {
     const p = precoCalculado(TERMO, M, 150, 'SEM_NF')
-    expect(p.cheio).toBe(87.66)
-    expect(p.piso).toBe(87.66)
+    expect(p.cheio).toBe(101.63)
+    expect(p.piso).toBe(101.63)
     expect(p.descontoMaximoPct).toBe(0)
   })
 
@@ -139,19 +133,14 @@ describe('⚠️ o que muda ao virar a chave — os números que o Kaique precis
     )
     expect(c.depoisCheio).toBe(108.09)
     expect(c.variacaoCheioPct).toBe(-24.32)
-    // O piso caiu mais que antes: ele agora sai do MESMO custo do cheio, com o
-    // markup menor. Era 104,83 (-13,9%).
-    expect(c.depoisPiso).toBe(90.08)
-    expect(c.variacaoPisoPct).toBe(-26.01)
+    expect(c.depoisPiso).toBe(104.83)
+    expect(c.variacaoPisoPct).toBe(-13.9)
   })
 
-  it('o espaço de negociação é a diferença dos dois markups', () => {
-    // Era 3,39% enquanto o sem papel saía do custo bruto: a diferença de base
-    // comia quase todos os 25 pontos de markup a menos. Agora que as duas
-    // tabelas partem do mesmo custo, sobra o que a tela de Margens promete.
-    expect(espacoDeNegociacaoPct(TERMO, M, 'ACIMA_100')).toBe(16.67)
-    // Abaixo de 50 m: 70% contra 40% sobre a mesma base. Era 4,53%.
-    expect(espacoDeNegociacaoPct(TERMO, M, 'ABAIXO_50')).toBe(17.65)
+  it('o espaço de negociação encolhe de ~22% para ~3%', () => {
+    // Com as margens da calculadora sobra quase nada entre tabela e mínimo.
+    expect(espacoDeNegociacaoPct(TERMO, M, 'ACIMA_100')).toBe(3.39)
+    expect(espacoDeNegociacaoPct(TERMO, M, 'ABAIXO_50')).toBe(4.53)
   })
 
   it('margens maiores devolvem o espaço — a alavanca está na tela', () => {
@@ -234,42 +223,63 @@ describe('a chave da origem do preço', () => {
  * papel é mais barato porque a margem é menor, e não por uma conta fiscal
  * embutida que ninguém enxerga na tela.
  */
-describe('sem papel nunca pode custar mais que com papel', () => {
-  it('em TODAS as faixas, o sem papel sai abaixo', () => {
-    for (const faixa of ['ACIMA_100', 'ACIMA_50', 'ABAIXO_50'] as const) {
-      const p = precosNaFaixa(TERMO, M, faixa)
-      expect(p.semPapel, `${faixa}: sem papel ficou >= com papel`).toBeLessThan(p.comPapel)
-    }
+describe('sem papel × com papel — o que a planilha manda, e o que falta', () => {
+  /**
+   * O produto do print do Rodrigo com a bobina CERTA. O custo bruto caiu de
+   * 73,67 (bobina nacional, ICMS 18% — o que o cadastro tinha por engano) para
+   * 67,57 (importada, ICMS 4% — o que a planilha usa sem nota).
+   */
+  const PRINT_CORRIGIDO: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 55.61, totalBruto: 67.57 }
+
+  /** Os multiplicadores que a planilha usa de verdade: 1,8 com nota, 1,4 sem. */
+  const M_PLANILHA: Margens = {
+    com_papel: { ACIMA_100: 80, ACIMA_50: 90, ABAIXO_50: 100 },
+    sem_papel: { ACIMA_100: 40, ACIMA_50: 40, ABAIXO_50: 40 },
+    adicional_limpeza: 12,
+  }
+
+  it('com os markups da PLANILHA, o sem papel sai abaixo', () => {
+    const p = precosNaFaixa(PRINT_CORRIGIDO, M_PLANILHA, 'ACIMA_100')
+    expect(p.comPapel).toBe(100.1) // 55,61 × 1,80
+    expect(p.semPapel).toBe(94.6) // 67,57 × 1,40
+    expect(p.semPapel).toBeLessThan(p.comPapel)
   })
 
-  it('vale para outra composição também — não é sorte de um produto', () => {
-    for (const custo of [TERMO_TM100, TERMO_DO_PRINT]) {
-      for (const faixa of ['ACIMA_100', 'ACIMA_50', 'ABAIXO_50'] as const) {
-        const p = precosNaFaixa(custo, M, faixa)
-        expect(p.semPapel, `${faixa}: sem papel ficou >= com papel`).toBeLessThan(p.comPapel)
-      }
-    }
-  })
-
-  it('o caso EXATO do print deixa de sair invertido', () => {
-    // Antes: 83,42 com papel e 92,09 sem — o sem nota custava R$ 8,67 a mais
-    // por metro, que num pedido de 300 m vira R$ 2.601 cobrados a mais de quem
-    // pediu justamente a opção mais barata.
-    const p = precosNaFaixa(TERMO_DO_PRINT, M, 'ACIMA_100')
+  /**
+   * 🔴 O ACHADO QUE FALTA RESOLVER (17/08/2026).
+   *
+   * Corrigir a bobina baixou o custo bruto de 73,67 para 67,57 — mas NÃO basta.
+   * Com os markups que estão configurados hoje (50% com papel, 25% sem), o sem
+   * papel ainda sai 1,2% ACIMA na faixa acima de 100 m.
+   *
+   * A razão está escrita em `precoCalculado`, desde a varredura de 08/08: o par
+   * 50%/25% só funciona enquanto bruto/líquido fica abaixo de 1,20. Aqui a razão
+   * é 1,215 — mesmo com a bobina certa.
+   *
+   * A planilha resolve com folga maior: 1,80 contra 1,40 (razão 1,286). Enquanto
+   * os markups do sistema não subirem, o grampo de `precoCalculado`
+   * (`Math.min`) segura o piso, mas o PREÇO DE TABELA sem papel continua
+   * aparecendo acima em parte do catálogo.
+   */
+  it('com os markups de HOJE, a bobina certa ainda não basta', () => {
+    const p = precosNaFaixa(PRINT_CORRIGIDO, M, 'ACIMA_100')
     expect(p.comPapel).toBe(83.42)
-    expect(p.semPapel).toBe(69.51)
+    expect(p.semPapel).toBe(84.46)
+    expect(p.semPapel).toBeGreaterThan(p.comPapel)
+    // A folga de markup precisa superar a razão bruto/líquido:
+    const razaoCusto = PRINT_CORRIGIDO.totalBruto / PRINT_CORRIGIDO.totalLiquido
+    const folgaHoje = 1.5 / 1.25
+    const folgaPlanilha = 1.8 / 1.4
+    expect(folgaHoje).toBeLessThan(razaoCusto) // 1,200 < 1,215 → inverte
+    expect(folgaPlanilha).toBeGreaterThan(razaoCusto) // 1,286 > 1,215 → não inverte
   })
 
-  it('o preço COM papel não muda — quem cai é o sem papel', () => {
-    // A correção não podia reprecificar o que já está sendo vendido com nota.
-    const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
-    expect(p.comPapel).toBe(105.2)
-    expect(p.semPapel).toBe(87.66)
-  })
-
-  it('a diferença é exatamente a diferença dos markups', () => {
-    // 50% contra 25% sobre a MESMA base: é isso que a tela de Margens promete.
-    const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
-    expect(Math.round((p.comPapel / p.semPapel) * 1000) / 1000).toBe(1.2)
+  it('o grampo do piso segura, mesmo com o preço de tabela invertido', () => {
+    // `precoCalculado` faz `Math.min(semPapel, cheio)`: o mínimo nunca fica
+    // acima do ideal, senão a trava barra a vendedora de vender pelo próprio
+    // preço de tabela.
+    const p = precoCalculado(PRINT_CORRIGIDO, M, 150, 'COM_NF')
+    expect(p.piso).toBeLessThanOrEqual(p.cheio)
   })
 })
+

@@ -191,3 +191,62 @@ describe('composição de uma telha termo inteira', () => {
     expect(r.itens).toHaveLength(4)
   })
 })
+
+/**
+ * 🔴 SEM NOTA, A NATURAL É OUTRA BOBINA — NÃO É SÓ OUTRO IMPOSTO.
+ *
+ * Achado ao ler a planilha "Precificação 2026" (17/08/2026), a pedido do
+ * Rodrigo. As duas abas de precificação usam o MESMO VLOOKUP e mudam só a
+ * coluna de custo (líquido na aba com NF, bruto na sem NF) — MENOS onde a cor é
+ * Natural. Ali o código da bobina está digitado à mão:
+ *
+ *   Natural 0,40 → BOB-GAL-040 (nacional, R$ 8,10, ICMS 18%) com nota
+ *                  BOB-IMP-040 (importada, R$ 7,00, ICMS 4%, frete 0,30) sem
+ *   Natural 0,50 → BOB-GAL-050 com nota · BOB-IMP-050 sem
+ *
+ * Não é erro de digitação: são 103 linhas na 0,40 e 3 na 0,50, sem exceção.
+ * Vendendo sem nota a Toledo usa material de outra origem. Nas demais cores a
+ * bobina é a mesma nas duas abas, e só o imposto separa.
+ *
+ * ⚠️ O cadastro do sistema estava com o CÓDIGO da importada e o CUSTO/ICMS da
+ * nacional — a mistura que fazia a Natural 0,40 dar 33% de diferença em vez dos
+ * ~20% da planilha.
+ */
+describe('bobina alternativa sem nota', () => {
+  /** Natural 0,40 como a planilha cadastra: nacional com nota, importada sem. */
+  const NATURAL_040 = {
+    unidade: 'kg' as const,
+    peso_kg_por_metro: 3.65,
+    // Nacional — o que vale COM nota.
+    custo_bruto: 8.1, icms_pct: 18, ipi_pct: 3.25, pis_cofins_pct: 9.25, frete: 0,
+    // Importada — o que vale SEM nota.
+    sem_nf: { custo_bruto: 7, icms_pct: 4, ipi_pct: 3.25, pis_cofins_pct: 9.25, frete: 0.3 },
+  }
+
+  it('com nota usa a NACIONAL, no líquido — igual à planilha', () => {
+    const c = custoDoInsumo(NATURAL_040)
+    // 8,10×(1−0,18)×(1−0,0925) + 8,10×0,0325 = 6,290865/kg × 3,65 m
+    expect(Math.round(c.porMetroLiquido * 10000) / 10000).toBe(22.9617)
+  })
+
+  it('sem nota usa a IMPORTADA, no bruto — igual à planilha', () => {
+    const c = custoDoInsumo(NATURAL_040)
+    // (7,00 + 7,00×0,0325 + 0,30) × 3,65 = 27,475375
+    expect(Math.round(c.porMetroBruto * 10000) / 10000).toBe(27.4754)
+  })
+
+  it('sem bobina alternativa, o bruto sai do MESMO insumo', () => {
+    // As cores pintadas não trocam de bobina: só o imposto separa as tabelas.
+    const branco = { unidade: 'kg' as const, peso_kg_por_metro: 3.65, custo_bruto: 7.5, icms_pct: 4, ipi_pct: 3.25, pis_cofins_pct: 9.25, frete: 0.33 }
+    const c = custoDoInsumo(branco)
+    expect(Math.round(c.porMetroLiquido * 10000) / 10000).toBe(25.9433)
+    expect(Math.round(c.porMetroBruto * 10000) / 10000).toBe(29.4692)
+  })
+
+  it('a alternativa NÃO vaza para o preço com nota', () => {
+    // Se vazasse, a tabela com nota passaria a cobrar sobre material que ela não
+    // usa — e o erro apareceria como preço baixo demais, que ninguém reclama.
+    const semAlt = { ...NATURAL_040, sem_nf: undefined }
+    expect(custoDoInsumo(semAlt).porMetroLiquido).toBe(custoDoInsumo(NATURAL_040).porMetroLiquido)
+  })
+})
