@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-08-17T15:38:10.697Z",
+  "gerado_em": "2026-08-17T15:55:42.385Z",
   "fonte": ".superpowers/sdd/2026-08-17-conferencia-precos-planilha/planilha-referencia.xlsx",
   "aba": "ITENS",
   "script": "scripts/extrair-gabarito.mjs",
@@ -446,6 +446,10 @@
       "linhas": []
     },
     "faixa_ate_50_e_130x_sem_nf": {
+      "falhas": 0,
+      "linhas": []
+    },
+    "invariante_sem_nf_tudo_ou_nada": {
       "falhas": 0,
       "linhas": []
     }
