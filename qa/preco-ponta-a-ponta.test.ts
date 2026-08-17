@@ -57,6 +57,7 @@ beforeAll(async () => {
   matriz = mtz
 
   insumos = [
+    // TODO: este objeto não monta o campo `sem_nf` (migration 057) — ver qa/precos-vs-planilha.test.ts, que monta.
     ...cores
       .filter((c) => (c.tipo === 'NATURAL' || c.tipo === 'PP') && c.ativo !== false && n(c.custo_bruto) > 0)
       .map<InsumoCadastrado>((c) => ({

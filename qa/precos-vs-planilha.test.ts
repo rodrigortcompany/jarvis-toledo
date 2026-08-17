@@ -9,10 +9,9 @@
  * reconstrói os insumos à mão e NÃO monta o campo `sem_nf` (migration 057) — a
  * bobina Natural troca para a importada (BOB-IMP) na conta SEM NOTA. Sem isso,
  * este comparador mediria um motor diferente do de produção e erraria o preço
- * sem nota em ~8% sem avisar ninguém (ver achado do controlador, `progress.md`
- * desta pasta). Por isso a montagem de insumos aqui espelha
- * `carregarCatalogo` (`src/lib/precificacao-insumos.ts`) — a função que a
- * aplicação de verdade usa — e não `preco-ponta-a-ponta.test.ts`.
+ * sem nota em ~8% sem avisar ninguém. Por isso a montagem de insumos aqui
+ * espelha `carregarCatalogo` (`src/lib/precificacao-insumos.ts`) — a função
+ * que a aplicação de verdade usa — e não `preco-ponta-a-ponta.test.ts`.
  *
  * Não é teste de unidade: fala com o Supabase de PRODUÇÃO, só leitura (nenhum
  * `insert`/`update`/`delete` neste arquivo). Vive fora de `src/domain` e roda
@@ -159,8 +158,29 @@ interface ItemGabarito {
   preco_sem_nf_ate_50m: number | null
 }
 
+interface RegraSanidade {
+  falhas: number
+}
+
+interface SanidadeGabarito {
+  tem_os_6_precos: RegraSanidade
+  faixa_50_100_e_115x_com_nf: RegraSanidade
+  faixa_ate_50_e_130x_com_nf: RegraSanidade
+  faixa_50_100_e_115x_sem_nf: RegraSanidade
+  faixa_ate_50_e_130x_sem_nf: RegraSanidade
+  invariante_sem_nf_tudo_ou_nada: RegraSanidade
+}
+
 const gabaritoPath = new URL('./gabarito-planilha.json', import.meta.url)
-const gabarito = JSON.parse(readFileSync(gabaritoPath, 'utf8')) as { itens: ItemGabarito[] }
+const gabarito = JSON.parse(readFileSync(gabaritoPath, 'utf8')) as {
+  itens: ItemGabarito[]
+  sanidade: SanidadeGabarito
+}
+
+// Quantas linhas da planilha são TELHA TERMOPIR (descontinuada, sem par sem
+// NF) — a única razão esperada para `tem_os_6_precos` falhar. Contado do
+// próprio gabarito, não hardcoded, para não mentir se o catálogo mudar.
+const QTD_TERMOPIR = gabarito.itens.filter((i) => i.produto.includes('TERMOPIR')).length
 
 // Amostra mínima exigida pelo Step 4 do brief — a task falha se o gabarito
 // encolher abaixo disto, não por divergência de preço.
@@ -233,9 +253,10 @@ function toleranciaPreco(tabela: TabelaPreco, faixa: FaixaMetragem): number {
 // Limite para separar "diverge por centavos" (arredondamento residual, algum
 // caminho de conta que a fórmula acima não previu) de "diverge de verdade"
 // no resumo impresso — folgado o bastante para nunca disputar espaço com a
-// tolerância calculada acima (teto ~R$ 0,022 nas margens de hoje) e apertado
-// o bastante para nunca confundir com divergência estrutural (o review
-// mediu a distribuição real como bimodal: nada entre R$ 0,02 e R$ 0,50).
+// tolerância calculada acima (teto 0,005 + 0,005 × 2,457 = R$ 0,0173 nas
+// margens de hoje) e apertado o bastante para nunca confundir com divergência
+// estrutural (o review mediu a distribuição real como bimodal: nada entre
+// R$ 0,02 e R$ 0,50).
 const LIMITE_ARREDONDAMENTO_RESIDUAL = 0.05
 
 interface Divergencia {
@@ -288,6 +309,22 @@ describe('as metragens da amostra caem cada uma numa faixa diferente', () => {
     expect(faixaDeMetragem(300)).toBe('ACIMA_100')
     expect(faixaDeMetragem(60)).toBe('ACIMA_50')
     expect(faixaDeMetragem(10)).toBe('ABAIXO_50')
+  })
+})
+
+// M5 (review final): a sanidade (1,15× / 1,30× / "só as TERMOPIR sem par sem
+// NF") só roda em `scripts/extrair-gabarito.mjs`, na hora da extração — e o
+// resultado fica congelado no JSON (ver I4, §9 do relatório: o .xlsx original
+// está fora do repo). Sem isto, uma edição manual no JSON passaria batido.
+describe('sanidade do gabarito (reasserida aqui porque o .xlsx fonte está fora do repo)', () => {
+  it('as 4 regras de faixa batem 100% e só a TELHA TERMOPIR fica sem par sem NF', () => {
+    const { sanidade } = gabarito
+    expect(sanidade.tem_os_6_precos.falhas).toBe(QTD_TERMOPIR)
+    expect(sanidade.faixa_50_100_e_115x_com_nf.falhas).toBe(0)
+    expect(sanidade.faixa_ate_50_e_130x_com_nf.falhas).toBe(0)
+    expect(sanidade.faixa_50_100_e_115x_sem_nf.falhas).toBe(0)
+    expect(sanidade.faixa_ate_50_e_130x_sem_nf.falhas).toBe(0)
+    expect(sanidade.invariante_sem_nf_tudo_ou_nada.falhas).toBe(0)
   })
 })
 
