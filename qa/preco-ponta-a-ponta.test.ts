@@ -191,18 +191,26 @@ describe('a trava do mínimo segura de verdade', () => {
   })
 })
 
-describe('⚠️ MARGENS INVERTIDAS — pendente de decisão do Kaique', () => {
+describe('✅ MARGENS — resolvido em 17/08/2026', () => {
   /**
    * O par 50% (sobre o líquido) × 25% (sobre o bruto) só mantém o SEM papel
    * abaixo do COM papel enquanto bruto/líquido fica sob 1,20. Em insumo com ICMS
    * de 18% — bobina Natural 0,40 e TODO o EPS — essa razão é 1,33, e a ordem se
    * inverte: o preço sem papel sai MAIOR.
    *
-   * O sistema está grampeado (`precoCalculado` nunca deixa o mínimo passar do
-   * ideal), então nada quebra. Mas comercialmente continua errado: sem papel
-   * deveria ser sempre mais barato. A correção é MARGEM, não código.
+   * ✅ RESOLVIDO EM 17/08/2026, lendo a planilha "Precificação 2026". Duas
+   * coisas, nesta ordem:
    *
-   * O teste mede em vez de só falhar — assim uma piora aparece na hora.
+   *   1. A cor Natural 0,40 tinha o CÓDIGO da bobina importada com o CUSTO e o
+   *      ICMS da nacional — mistura que inflava o bruto em 9%. E a Natural TROCA
+   *      de bobina sem nota (BOB-GAL → BOB-IMP), coisa que o sistema não sabia.
+   *   2. As margens foram para as da planilha: 1,890 com nota contra 1,400 sem
+   *      (folga 1,350, contra os 1,200 de antes). É a MARGEM que entrega o
+   *      desconto ao cliente — o custo sem nota é 17,3% MAIOR, porque não há
+   *      crédito de imposto.
+   *
+   * Foi de ~98 produtos invertidos para ZERO. O teto abaixo virou 0: qualquer
+   * produto que volte a inverter derruba a suíte.
    */
   const contarInvertidos = () =>
     matriz.filter((l) => {
@@ -223,12 +231,13 @@ describe('⚠️ MARGENS INVERTIDAS — pendente de decisão do Kaique', () => {
     expect(furos).toEqual([])
   })
 
-  it('quantos produtos estão com as tabelas invertidas (não pode piorar)', () => {
+  it('NENHUM produto sai com sem papel mais caro que com papel', () => {
     const invertidos = contarInvertidos()
     // eslint-disable-next-line no-console
-    console.log(`\n  ⚠️  ${invertidos.length} de ${matriz.length} produtos com SEM papel mais caro que COM papel.`)
-    console.log(`      Exemplos: ${invertidos.slice(0, 3).map((l) => l.produto_label).join(' · ')}\n`)
-    expect(invertidos.length).toBeLessThanOrEqual(98)
+    console.log(`\n  ✅  ${invertidos.length} de ${matriz.length} produtos invertidos (eram ~98 até 17/08).\n`)
+    // Teto ZERO, não "não pode piorar": o problema foi resolvido na raiz, e
+    // qualquer produto que volte a inverter é regressão, não estado herdado.
+    expect(invertidos.map((l) => l.produto_label)).toEqual([])
   })
 })
 
