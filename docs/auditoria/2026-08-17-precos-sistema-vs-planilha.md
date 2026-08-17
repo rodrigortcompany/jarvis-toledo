@@ -58,10 +58,11 @@ De cada produto comparado saíram:
 
 Total: **706 comparações de custo + 2.118 de preço**.
 
-> **Sobre os 84 de TERMOPIR:** não são divergência, são produto descontinuado. O
-> sistema nem tenta calcular. Se a Toledo voltar a fabricar PIR, essa parte da
-> planilha precisa voltar ao sistema junto — hoje ela não está coberta por
-> nada.
+> **Sobre os 84 de TERMOPIR:** não são divergência, são produto que a Toledo não
+> vende. **Confirmado pelo Kaique em 17/08/2026: "Termopir ainda não vendemos".**
+> O sistema nem tenta calcular, e está certo assim. Se um dia a fabricação
+> começar, essa parte da planilha precisa entrar no sistema junto — hoje ela não
+> está coberta por nada.
 
 > **Sobre a coluna "Preço Revenda":** a aba ITENS tem, além das duas tabelas
 > conferidas, a coluna 17 "Multiplicador" (1,3) e a coluna 18 "Preço Revenda"
@@ -368,8 +369,10 @@ mapeadas e o custo de cada uma — sem recomendação.
 5. **Linhas 2 e 13 — TELHA SIMPLES Natural 0,40 (TM25/1020 e TM40/980).**
    Multiplicador com nota 1,8 contra 1,95 das outras 43 — e outras Telha Simples
    de bobina Natural usam 1,95. Por que essas duas são diferentes?
-6. **TELHA TERMOPIR.** A Toledo voltará a fabricar? São 84 produtos na planilha
-   que o sistema hoje não calcula. Se voltar, precisa voltar aos dois lugares.
+6. ~~**TELHA TERMOPIR.**~~ ✅ **RESPONDIDO pelo Kaique em 17/08/2026:** *"Termopir
+   ainda não vendemos"*. Os 84 produtos ficam fora do sistema de propósito. Não
+   é lacuna: é produto que não existe na prática. Volta a ser pergunta no dia em
+   que a fabricação começar.
 
 ---
 
