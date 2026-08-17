@@ -200,11 +200,43 @@ const CAMPO_PRECO: Record<TabelaPreco, Record<FaixaMetragem, keyof ItemGabarito>
 const FAIXAS: FaixaMetragem[] = ['ACIMA_100', 'ACIMA_50', 'ABAIXO_50']
 const TABELAS: TabelaPreco[] = ['COM_NF', 'SEM_NF']
 
-// Tolerância de arredondamento (Step 3 do brief). O motor arredonda custo e
-// preço em 2 casas (`arredondar`); o gabarito guarda o float cru do Excel —
-// uma diferença de até meio centavo nasce só do arredondamento, não de conta
-// errada.
-const TOLERANCIA = 0.01
+// Tolerância de arredondamento para CUSTO (Step 3 do brief). `somarComposicao`
+// arredonda o custo em 2 casas UMA vez, sem markup nenhum aplicado depois — o
+// pior caso é meio centavo (R$ 0,005), e R$ 0,01 sobra folga sem esconder
+// divergência de verdade.
+const TOLERANCIA_CUSTO = 0.01
+
+/**
+ * Tolerância de arredondamento para PREÇO — precisa ACOMPANHAR o markup.
+ *
+ * ⚠️ [Fix round 1 — achado do review] A primeira versão deste teste usava
+ * R$ 0,01 fixo aqui também, e isso NÃO absorve o arredondamento que existe
+ * para absorver: o motor arredonda o CUSTO em 2 casas (`somarComposicao`,
+ * `src/domain/custo-insumo.ts`) e SÓ DEPOIS aplica o markup
+ * (`precosNaFaixa`, `src/domain/margem.ts`) — e arredonda de novo o preço
+ * final. O primeiro arredondamento (até R$ 0,005 de folga) é AMPLIFICADO
+ * pelo multiplicador da faixa antes do segundo arredondar de novo: meio
+ * centavo de custo × 2,457 (com papel, abaixo de 50 m) = R$ 0,0123 —
+ * sozinho já maior que a tolerância fixa de R$ 0,01 que a primeira versão
+ * usava. Isso classificou ~231 comparações como "divergência" quando eram
+ * só arredondamento se propagando pelo markup, não erro de conta.
+ *
+ * A tolerância certa soma os dois arredondamentos: R$ 0,005 de folga no
+ * preço final + R$ 0,005 de folga no custo, amplificado pelo multiplicador
+ * da própria faixa/tabela (`1 + markup/100`).
+ */
+function toleranciaPreco(tabela: TabelaPreco, faixa: FaixaMetragem): number {
+  const markupPct = tabela === 'SEM_NF' ? margens.sem_papel[faixa] : margens.com_papel[faixa]
+  return 0.005 + 0.005 * (1 + markupPct / 100)
+}
+
+// Limite para separar "diverge por centavos" (arredondamento residual, algum
+// caminho de conta que a fórmula acima não previu) de "diverge de verdade"
+// no resumo impresso — folgado o bastante para nunca disputar espaço com a
+// tolerância calculada acima (teto ~R$ 0,022 nas margens de hoje) e apertado
+// o bastante para nunca confundir com divergência estrutural (o review
+// mediu a distribuição real como bimodal: nada entre R$ 0,02 e R$ 0,50).
+const LIMITE_ARREDONDAMENTO_RESIDUAL = 0.05
 
 interface Divergencia {
   produto: string
@@ -223,9 +255,10 @@ function comparar(
   esperado: number,
   obtido: number,
   divergencias: Divergencia[],
+  tolerancia: number,
 ): boolean {
   const deltaAbs = obtido - esperado
-  if (Math.abs(deltaAbs) <= TOLERANCIA) return true
+  if (Math.abs(deltaAbs) <= tolerancia) return true
   divergencias.push({
     produto,
     tipo,
@@ -237,6 +270,16 @@ function comparar(
   })
   return false
 }
+
+/** Separa divergências em "arredondamento residual" × "estrutural", para o resumo não conflatar as duas. */
+function separarPorMagnitude(divergencias: Divergencia[]): { residuais: Divergencia[]; estruturais: Divergencia[] } {
+  return {
+    residuais: divergencias.filter((d) => Math.abs(d.deltaAbs) <= LIMITE_ARREDONDAMENTO_RESIDUAL),
+    estruturais: divergencias.filter((d) => Math.abs(d.deltaAbs) > LIMITE_ARREDONDAMENTO_RESIDUAL),
+  }
+}
+
+const pct = (parte: number, total: number) => (total > 0 ? ((parte / total) * 100).toFixed(1) : '0.0')
 
 // ─── Sanidade das faixas escolhidas ──────────────────────────────────────────
 
@@ -285,12 +328,16 @@ describe('preço calculado × preço da planilha "Precificação 2026"', () => {
 
       // ── CUSTO antes de preço (Step 2) ──
       custoComparacoes++
-      if (comparar(item.produto, item.tipo, 'custo COM_NF (líquido)', item.custo_com_nf, r.custo.totalLiquido, custoDivergencias)) {
+      if (
+        comparar(item.produto, item.tipo, 'custo COM_NF (líquido)', item.custo_com_nf, r.custo.totalLiquido, custoDivergencias, TOLERANCIA_CUSTO)
+      ) {
         custoBatidos++
       }
       if (item.tem_par_sem_nf && item.custo_sem_nf != null) {
         custoComparacoes++
-        if (comparar(item.produto, item.tipo, 'custo SEM_NF (bruto)', item.custo_sem_nf, r.custo.totalBruto, custoDivergencias)) {
+        if (
+          comparar(item.produto, item.tipo, 'custo SEM_NF (bruto)', item.custo_sem_nf, r.custo.totalBruto, custoDivergencias, TOLERANCIA_CUSTO)
+        ) {
           custoBatidos++
         }
       }
@@ -314,7 +361,15 @@ describe('preço calculado × preço da planilha "Precificação 2026"', () => {
           agregado.comparacoes++
 
           const antes = precoDivergencias.length
-          const bateu = comparar(item.produto, item.tipo, `preço ${tabela} @${metros}m (${faixa})`, esperado, p.cheio, precoDivergencias)
+          const bateu = comparar(
+            item.produto,
+            item.tipo,
+            `preço ${tabela} @${metros}m (${faixa})`,
+            esperado,
+            p.cheio,
+            precoDivergencias,
+            toleranciaPreco(tabela, faixa),
+          )
           if (bateu) {
             precoBatidos++
             agregado.batidos++
@@ -349,12 +404,15 @@ describe('preço calculado × preço da planilha "Precificação 2026"', () => {
       }
     }
 
+    const custoSep = separarPorMagnitude(custoDivergencias)
     // eslint-disable-next-line no-console
-    console.log(`\nCUSTO — ${custoComparacoes} comparações (tolerância R$ ${TOLERANCIA.toFixed(2)}):`)
+    console.log(`\nCUSTO — ${custoComparacoes} comparações (tolerância R$ ${TOLERANCIA_CUSTO.toFixed(2)}, fixa — sem markup no meio):`)
     // eslint-disable-next-line no-console
-    console.log(`  bateram .... ${custoBatidos} (${((custoBatidos / custoComparacoes) * 100).toFixed(1)}%)`)
+    console.log(`  bateram ................................ ${custoBatidos} (${pct(custoBatidos, custoComparacoes)}%)`)
     // eslint-disable-next-line no-console
-    console.log(`  divergiram .. ${custoDivergencias.length}`)
+    console.log(`  divergem por centavos (arredondamento) . ${custoSep.residuais.length}`)
+    // eslint-disable-next-line no-console
+    console.log(`  divergem estruturalmente ................ ${custoSep.estruturais.length}`)
     if (custoDivergencias.length > 0) {
       const piores = [...custoDivergencias].sort((a, b) => Math.abs(b.deltaPct) - Math.abs(a.deltaPct)).slice(0, 10)
       // eslint-disable-next-line no-console
@@ -367,37 +425,54 @@ describe('preço calculado × preço da planilha "Precificação 2026"', () => {
       }
     }
 
+    const precoSep = separarPorMagnitude(precoDivergencias)
     // eslint-disable-next-line no-console
-    console.log(`\nPREÇO — ${precoComparacoes} comparações (3 faixas × até 2 tabelas, tolerância R$ ${TOLERANCIA.toFixed(2)}):`)
+    console.log(`\nPREÇO — ${precoComparacoes} comparações (3 faixas × até 2 tabelas, tolerância variável — ver toleranciaPreco()):`)
     // eslint-disable-next-line no-console
-    console.log(`  bateram .... ${precoBatidos} (${((precoBatidos / precoComparacoes) * 100).toFixed(1)}%)`)
+    console.log(`  bateram (dentro da tolerância de arredondamento) . ${precoBatidos} (${pct(precoBatidos, precoComparacoes)}%)`)
     // eslint-disable-next-line no-console
-    console.log(`  divergiram .. ${precoDivergencias.length}`)
+    console.log(
+      `  divergem por centavos (arredondamento residual) .. ${precoSep.residuais.length} (${pct(precoSep.residuais.length, precoComparacoes)}%)`,
+    )
+    // eslint-disable-next-line no-console
+    console.log(
+      `  divergem ESTRUTURALMENTE (> R$ ${LIMITE_ARREDONDAMENTO_RESIDUAL.toFixed(2)}) ....... ${precoSep.estruturais.length} (${pct(precoSep.estruturais.length, precoComparacoes)}%)`,
+    )
+    // eslint-disable-next-line no-console
+    console.log(
+      `  → headline: ${precoBatidos + precoSep.residuais.length}/${precoComparacoes} (${pct(precoBatidos + precoSep.residuais.length, precoComparacoes)}%) batem dentro do que é arredondamento; a divergência REAL é ${precoSep.estruturais.length}/${precoComparacoes} (${pct(precoSep.estruturais.length, precoComparacoes)}%).`,
+    )
 
     // eslint-disable-next-line no-console
-    console.log('\nDistribuição por TIPO × TABELA (o que revela padrão x ruído):')
+    console.log('\nDistribuição por TIPO × TABELA (o que revela padrão x ruído; "delta médio" é só das QUE DIVERGIRAM estruturalmente):')
     for (const [grupo, agregado] of [...porTipoTabela.entries()].sort()) {
-      const pct = agregado.comparacoes > 0 ? (agregado.batidos / agregado.comparacoes) * 100 : 0
+      const taxaBate = pct(agregado.batidos, agregado.comparacoes)
       const media = agregado.deltasPct.length > 0 ? agregado.deltasPct.reduce((s, v) => s + v, 0) / agregado.deltasPct.length : 0
       const min = agregado.deltasPct.length > 0 ? Math.min(...agregado.deltasPct) : 0
       const max = agregado.deltasPct.length > 0 ? Math.max(...agregado.deltasPct) : 0
       // eslint-disable-next-line no-console
       console.log(
-        `  ${grupo.padEnd(32)} ${String(agregado.batidos).padStart(3)}/${String(agregado.comparacoes).padEnd(3)} bateram (${pct.toFixed(0).padStart(3)}%)` +
-          (agregado.deltasPct.length > 0 ? `  · delta médio ${media >= 0 ? '+' : ''}${media.toFixed(2)}% (faixa ${min.toFixed(2)}% a ${max.toFixed(2)}%)` : ''),
+        `  ${grupo.padEnd(32)} ${String(agregado.batidos).padStart(3)}/${String(agregado.comparacoes).padEnd(3)} bateram (${taxaBate.padStart(5)}%)` +
+          (agregado.deltasPct.length > 0
+            ? `  · delta médio das divergentes ${media >= 0 ? '+' : ''}${media.toFixed(2)}% (faixa ${min.toFixed(2)}% a ${max.toFixed(2)}%)`
+            : ''),
       )
     }
 
-    if (precoDivergencias.length > 0) {
-      const piores = [...precoDivergencias].sort((a, b) => Math.abs(b.deltaPct) - Math.abs(a.deltaPct)).slice(0, 15)
+    if (precoSep.estruturais.length > 0) {
+      const piores = [...precoSep.estruturais].sort((a, b) => Math.abs(b.deltaPct) - Math.abs(a.deltaPct)).slice(0, 15)
       // eslint-disable-next-line no-console
-      console.log('\n  15 maiores divergências de preço:')
+      console.log('\n  15 maiores divergências ESTRUTURAIS de preço:')
       for (const d of piores) {
         // eslint-disable-next-line no-console
         console.log(
           `    ${d.produto} [${d.campo}]: esperado R$ ${d.esperado.toFixed(2)}, sistema R$ ${d.obtido.toFixed(2)} (${d.deltaPct >= 0 ? '+' : ''}${d.deltaPct.toFixed(2)}%)`,
         )
       }
+    }
+    if (precoSep.residuais.length > 0) {
+      // eslint-disable-next-line no-console
+      console.log(`\n  (${precoSep.residuais.length} divergência(s) de arredondamento residual, todas ≤ R$ ${LIMITE_ARREDONDAMENTO_RESIDUAL.toFixed(2)}, omitidas da lista acima.)`)
     }
     // eslint-disable-next-line no-console
     console.log(`\n${'═'.repeat(78)}\n`)
