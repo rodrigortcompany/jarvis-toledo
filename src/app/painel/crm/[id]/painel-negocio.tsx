@@ -1191,13 +1191,25 @@ function EscolhaBotoes({
             aria-pressed={ativo}
             className={cls(
               'rounded-lg border px-3 py-2 text-left text-sm font-semibold transition',
+              // 🔴 SELECIONADO FICA ACESO, não pastel (Rodrigo, 18/08/2026).
+              //
+              // Antes o ativo era `bg-verde/10` — verde a 10%, quase branco. Numa
+              // cascata de cinco passos que muda conforme a escolha anterior, a
+              // pergunta que a vendedora faz o tempo todo é "onde eu estou", e um
+              // realce que só se vê de perto não responde isso.
+              //
+              // Verde sólido com texto branco: 4,97:1 de contraste, passa AA. O
+              // `ring` fica na cor da marca e o `shadow` dá o aceso sem estourar
+              // a paleta.
               ativo
-                ? 'border-verde bg-verde/10 text-verde-escuro ring-1 ring-verde/30'
+                ? 'border-verde bg-verde text-white shadow-sm ring-2 ring-verde/25'
                 : 'border-gray-200 bg-white text-gray-600 hover:border-verde/40 hover:bg-gray-50',
             )}
           >
             {o.rotulo}
-            {o.sub && <span className="mt-0.5 block text-[10px] font-normal leading-tight opacity-70">{o.sub}</span>}
+            {/* No fundo verde o subtítulo herda o branco; no branco, o cinza.
+                `opacity-80` em vez de 70: sobre o verde, 70 já sumia. */}
+            {o.sub && <span className="mt-0.5 block text-[10px] font-normal leading-tight opacity-80">{o.sub}</span>}
           </button>
         )
       })}
