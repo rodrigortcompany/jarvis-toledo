@@ -9,6 +9,8 @@ import {
   precoCalculado,
   precosNaFaixa,
   margensDoTipo,
+  margensDeFormulario,
+  extratoDoPreco,
   ROTULO_ORIGEM,
   tabelaDeFaixas,
   type Margens,
@@ -380,5 +382,142 @@ describe('a margem por tipo está LIGADA no cálculo', () => {
   it('o catálogo carrega a tabela de margem por tipo', () => {
     const src = readFileSync(join(__dirname, '..', 'lib/precificacao-insumos.ts'), 'utf8')
     expect(src).toContain("from('toledo_margens_tipo')")
+  })
+})
+
+/**
+ * 🔴 A TELA TEM QUE MANDAR NO PREÇO. Se ela grava num lugar e o cálculo lê de
+ * outro, ela vira enfeite — e pior: um enfeite que CONFIRMA o salvamento.
+ *
+ * Aconteceu (Rodrigo e Kaique, call de 18/08/2026): o Kaique zerou as margens
+ * na tela para conferir se o preço cairia para o custo. A tela salvou, o preço
+ * não mudou, e ele passou doze minutos da call tentando entender a conta.
+ *
+ * A causa fui eu: em 17/08 criei a margem POR TIPO (migration 058) e deixei a
+ * tela editando a config global. Quatro tipos de telha passaram a ignorar o que
+ * o Kaique digitava.
+ *
+ * ⚠️ E a conferência manual dele deu FALSO POSITIVO por coincidência numérica:
+ * com papel a 80% daria 52,57 × 1,80 = R$ 94,63, e o sem papel a 40% dava
+ * 67,57 × 1,40 = R$ 94,60. Três centavos. Ele validou a conta certa olhando
+ * para o número errado, e concluiu que só o sem papel estava quebrado.
+ *
+ * `margensDeFormulario` é a tradução única entre o que a tela mostra e o que o
+ * cálculo consome. Uma função só, nos dois sentidos, para não haver "o campo da
+ * tela" e "o campo do banco" divergindo de novo.
+ */
+describe('a tela de margens manda no preço', () => {
+  it('o que sai do formulário é exatamente o que o cálculo consome', () => {
+    const doForm = margensDeFormulario({
+      cp_100: 80, cp_50: 90, cp_0: 100,
+      sp_100: 40, sp_50: 50, sp_0: 60,
+    })
+    expect(doForm.com_papel).toEqual({ ACIMA_100: 80, ACIMA_50: 90, ABAIXO_50: 100 })
+    expect(doForm.sem_papel).toEqual({ ACIMA_100: 40, ACIMA_50: 50, ABAIXO_50: 60 })
+  })
+
+  it('ZERO é um valor, não "não preenchido"', () => {
+    // Foi zerando que o Kaique descobriu o bug. Se `0` virasse `null` ou caísse
+    // num padrão, zerar deixaria de ser uma forma de testar o sistema — e a
+    // única ferramenta de conferência que ele tinha some.
+    const zerado = margensDeFormulario({ cp_100: 0, cp_50: 0, cp_0: 0, sp_100: 0, sp_50: 0, sp_0: 0 })
+    expect(zerado.com_papel.ACIMA_100).toBe(0)
+    expect(zerado.sem_papel.ACIMA_100).toBe(0)
+  })
+
+  it('com markup zero, o preço É o custo — sem sobra escondida', () => {
+    const custo: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 52.57, totalBruto: 67.57 }
+    const m: Margens = { ...margensDeFormulario({ cp_100: 0, cp_50: 0, cp_0: 0, sp_100: 0, sp_50: 0, sp_0: 0 }), adicional_limpeza: 0 }
+    const p = precosNaFaixa(custo, m, 'ACIMA_100')
+    expect(p.comPapel).toBe(52.57)
+    expect(p.semPapel).toBe(67.57)
+  })
+})
+
+/**
+ * 🔴 O EXTRATO DE CONFERÊNCIA — pedido do Kaique na call de 18/08/2026.
+ *
+ * "Um botãozinho só para administrador. Ao apertar, mostra o valor de cada
+ *  insumo que está precificando, qual tabela está usando — se é acima de cem
+ *  metros, de zero a cinquenta ou de cinquenta a cem — e também o multiplicador.
+ *  Então por exemplo oitenta por cento, vai estar lá vezes um ponto oito, e daí
+ *  o valor final para conferência."
+ *
+ * ⚠️ NASCEU DE UM ERRO DE CONFERÊNCIA, e é isso que ele resolve. Sem ver de onde
+ * o número veio, o Kaique conferiu 52,57 × 1,80 = R$ 94,63 contra um R$ 94,60
+ * na tela e deu por certo — mas aquele 94,60 era o preço SEM papel a 40%, outra
+ * conta inteira. Três centavos separavam a validação do engano.
+ *
+ * Por isso o extrato mostra a ORIGEM, não só o resultado: a faixa, o
+ * multiplicador e cada insumo. Um número sozinho pode ser confirmado por
+ * acidente; a cadeia que o produziu, não.
+ */
+describe('extrato de conferência do preço', () => {
+  const CUSTO: CustoComposicao = {
+    itens: [
+      { descricao: 'Bobina Natural 0,40 (interna)', codigo: 'BOB-GAL-040', liquido: 22.96, bruto: 27.48, pesoKg: 3.65 },
+      { descricao: 'Bobina Natural 0,40 (externa)', codigo: 'BOB-GAL-040', liquido: 22.96, bruto: 27.48, pesoKg: 3.65 },
+      { descricao: 'EPS Trapézio 30', codigo: 'EPS-28', liquido: 6.78, bruto: 9.01, pesoKg: 0.15 },
+      { descricao: 'Cola PU', codigo: 'COL-FLEXX', liquido: 2.9, bruto: 3.6, pesoKg: 0.15 },
+    ],
+    pesoPorMetroKg: 7.45,
+    // A soma dos itens TEM que fechar com o total — é a conferência do Kaique,
+    // e foi ela que pegou a cola faltando na primeira versão deste teste.
+    totalLiquido: 55.6,
+    totalBruto: 67.57,
+  }
+  const M: Margens = {
+    com_papel: { ACIMA_100: 89, ACIMA_50: 117.35, ABAIXO_50: 145.7 },
+    sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
+    adicional_limpeza: 12,
+  }
+
+  it('diz QUAL faixa está valendo, pela metragem', () => {
+    expect(extratoDoPreco(CUSTO, M, 300, 'COM_NF').faixa).toBe('ACIMA_100')
+    expect(extratoDoPreco(CUSTO, M, 60, 'COM_NF').faixa).toBe('ACIMA_50')
+    expect(extratoDoPreco(CUSTO, M, 10, 'COM_NF').faixa).toBe('ABAIXO_50')
+  })
+
+  it('mostra o multiplicador do jeito que o Kaique pensa', () => {
+    // Ele raciocina em 1,8 — não em 89%. O extrato traz os dois.
+    const e = extratoDoPreco(CUSTO, M, 300, 'COM_NF')
+    expect(e.markupPct).toBe(89)
+    expect(e.multiplicador).toBe(1.89)
+  })
+
+  it('a conta fecha: custo × multiplicador = preço, sem sobra', () => {
+    const e = extratoDoPreco(CUSTO, M, 300, 'COM_NF')
+    expect(e.custoUsado).toBe(55.6)
+    expect(Math.round(e.custoUsado * e.multiplicador * 100) / 100).toBe(e.preco)
+  })
+
+  it('COM papel usa o custo líquido; SEM papel usa o bruto — e o extrato diz qual', () => {
+    // A troca de base é a origem da confusão de 17/08. Escrito, ela para de ser
+    // implícita.
+    const com = extratoDoPreco(CUSTO, M, 300, 'COM_NF')
+    const sem = extratoDoPreco(CUSTO, M, 300, 'SEM_NF')
+    expect(com.baseUsada).toBe('LIQUIDO')
+    expect(sem.baseUsada).toBe('BRUTO')
+    expect(com.custoUsado).toBe(55.6)
+    expect(sem.custoUsado).toBe(67.57)
+  })
+
+  it('traz cada insumo com a coluna que ENTROU na conta', () => {
+    // Mostrar líquido e bruto lado a lado, mas destacar o que valeu: senão o
+    // conferente soma a coluna errada e chega no número errado com convicção.
+    const sem = extratoDoPreco(CUSTO, M, 300, 'SEM_NF')
+    expect(sem.itens).toHaveLength(4)
+    expect(sem.itens[0].usado).toBe(27.48)
+    expect(sem.itens[2].descricao).toBe('EPS Trapézio 30')
+    // A soma dos insumos tem que dar o custo usado — é a conferência do Kaique.
+    const soma = sem.itens.reduce((a, i) => a + i.usado, 0)
+    expect(Math.round(soma * 100) / 100).toBe(sem.custoUsado)
+  })
+
+  it('markup zero aparece como ×1 e preço igual ao custo', () => {
+    const zerado: Margens = { com_papel: { ACIMA_100: 0, ACIMA_50: 0, ABAIXO_50: 0 }, sem_papel: { ACIMA_100: 0, ACIMA_50: 0, ABAIXO_50: 0 }, adicional_limpeza: 0 }
+    const e = extratoDoPreco(CUSTO, zerado, 300, 'COM_NF')
+    expect(e.multiplicador).toBe(1)
+    expect(e.preco).toBe(e.custoUsado)
   })
 })

@@ -9,7 +9,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel } from '@/lib/data'
 import { num } from '@/app/painel/cadastros/shared'
-import { origemDe, ROTULO_ORIGEM } from '@/domain/margem'
+import { margensDeFormulario, origemDe, ROTULO_ORIGEM } from '@/domain/margem'
 import type { Perfil } from '@/lib/supabase/server'
 
 const ROTA = '/painel/cadastros/margens'
@@ -37,8 +37,58 @@ function pct(nome: string, v: number | null): number {
   return v
 }
 
+/**
+ * Os tipos que têm margem própria (migration 058). A tela desenha um bloco de
+ * seis campos para cada um; a config global vira o PADRÃO de quem não está aqui.
+ */
+const TIPOS_COM_MARGEM = ['TELHA TERMO', 'TELHA TERMOFORRO', 'TELHA SIMPLES', 'TELHA SEMI TERMO'] as const
+
+/**
+ * 🔴 A TELA GRAVA ONDE O CÁLCULO LÊ.
+ *
+ * Rodrigo e Kaique, call de 18/08/2026: o Kaique zerou as margens para conferir
+ * se o preço cairia ao custo. A tela salvou, o preço não mudou, e ele passou
+ * doze minutos tentando entender a conta. A causa: em 17/08 nasceu a margem POR
+ * TIPO e a tela continuou editando a config global — quatro tipos de telha
+ * passaram a ignorar o que ele digitava.
+ *
+ * ⚠️ Um formulário que confirma o salvamento e não muda nada é pior que um que
+ * dá erro: quem mexe acredita que está no controle. Por isso a tela passa a
+ * escrever nos DOIS lugares, e a guarda de `qa/margem-tela-manda.test.ts`
+ * confere que o que foi salvo é o que o cálculo devolve.
+ */
+async function salvarMargemDoTipo(formData: FormData, tipo: string): Promise<void> {
+  const campos = margensDeFormulario({
+    cp_100: num(formData.get(`${tipo}__cp_100`)) ?? 0,
+    cp_50: num(formData.get(`${tipo}__cp_50`)) ?? 0,
+    cp_0: num(formData.get(`${tipo}__cp_0`)) ?? 0,
+    sp_100: num(formData.get(`${tipo}__sp_100`)) ?? 0,
+    sp_50: num(formData.get(`${tipo}__sp_50`)) ?? 0,
+    sp_0: num(formData.get(`${tipo}__sp_0`)) ?? 0,
+  })
+  // A escada de faixa vale por tipo: quem compra menos paga mais por metro.
+  for (const [rot, t] of [['Com papel', campos.com_papel], ['Sem papel', campos.sem_papel]] as const) {
+    if (t.ABAIXO_50 < t.ACIMA_50 || t.ACIMA_50 < t.ACIMA_100) {
+      ir('erro', `${tipo} · ${rot}: o markup precisa CRESCER conforme o pedido diminui.`)
+    }
+  }
+  await db().from('toledo_margens_tipo').upsert({
+    tipo,
+    markup_com_papel_acima_100: campos.com_papel.ACIMA_100,
+    markup_com_papel_acima_50: campos.com_papel.ACIMA_50,
+    markup_com_papel_abaixo_50: campos.com_papel.ABAIXO_50,
+    markup_sem_papel_acima_100: campos.sem_papel.ACIMA_100,
+    markup_sem_papel_acima_50: campos.sem_papel.ACIMA_50,
+    markup_sem_papel_abaixo_50: campos.sem_papel.ABAIXO_50,
+    atualizado_em: new Date().toISOString(),
+  }, { onConflict: 'tipo' })
+}
+
 export async function salvarMargens(formData: FormData): Promise<void> {
   const perfil = await guard()
+
+  // Cada tipo primeiro — é o que o preço usa de verdade.
+  for (const tipo of TIPOS_COM_MARGEM) await salvarMargemDoTipo(formData, tipo)
 
   const campos = {
     markup_com_papel_acima_100: pct('Com papel, acima de 100 m', num(formData.get('cp_100'))),

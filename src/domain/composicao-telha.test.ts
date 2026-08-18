@@ -16,6 +16,7 @@ import {
   TIPOS_TELHA,
   type ContextoComposicao,
   type InsumoCadastrado,
+  tipoDoNomeDoProduto,
   perfisDeTrapezio,
 } from './composicao-telha'
 import { consumoTeorico } from './receita'
@@ -590,5 +591,51 @@ describe('consumoDaComposicao — a mesma bobina, pela porta do material_id', ()
     expect(r.ok).toBe(false)
     if (r.ok) return
     expect(r.faltando).toContain('Bobina — Natural 0,40')
+  })
+})
+
+/**
+ * 🔴 DO NOME DO PRODUTO PARA O TIPO DA COMPOSIÇÃO.
+ *
+ * A conferência de preço (botão do admin, pedido do Kaique em 18/08/2026)
+ * recalcula o custo a partir do item do pedido — e o item guarda o PRODUTO, não
+ * o tipo da composição. Sem esta tradução, ou a conferência não funciona, ou
+ * pior: casa com o tipo errado e mostra os insumos de outra telha.
+ *
+ * ⚠️ MOSTRAR O INSUMO ERRADO É PIOR QUE NÃO MOSTRAR. A tela existe para o
+ * Kaique conferir antes de liberar o time; uma tradução silenciosamente errada
+ * transformaria a ferramenta de conferência em fonte de erro. Por isso, o que
+ * não casar com segurança devolve `null` e a tela diz que não deu.
+ *
+ * Os nomes vieram do cadastro real em 18/08/2026.
+ */
+describe('tipo da composição a partir do nome do produto', () => {
+  it.each([
+    ['Telha Simples', 'TELHA SIMPLES'],
+    ['Telha Termo', 'TELHA TERMO'],
+    ['Telha Termoforro', 'TELHA TERMOFORRO'],
+    ['Telha Semi Termo', 'TELHA SEMI TERMO'],
+    // O cadastro tem nomes comerciais que não repetem o id:
+    ['Telha Termoacústica - TM 25/1020', 'TELHA TERMO'],
+    ['Telha Trapézio Galvalume - TM 25/1020', 'TELHA SIMPLES'],
+    ['Telha Trapézio Galvalume - TM 100/952', 'TELHA SIMPLES'],
+  ])('%s → %s', (nome, id) => {
+    expect(tipoDoNomeDoProduto(nome)?.id).toBe(id)
+  })
+
+  it('TERMOFORRO não pode cair em TERMO — um contém o outro', () => {
+    // "Telha Termoforro" contém "Termo". Casar por prefixo pegaria o tipo errado
+    // e a conferência mostraria EPS trapézio no lugar de EPS bandeja.
+    expect(tipoDoNomeDoProduto('Telha Termoforro')?.id).toBe('TELHA TERMOFORRO')
+  })
+
+  it('SEMI TERMO não cai em TERMO pelo mesmo motivo', () => {
+    expect(tipoDoNomeDoProduto('Telha Semi Termo')?.id).toBe('TELHA SEMI TERMO')
+  })
+
+  it('nome desconhecido devolve null — não chuta', () => {
+    expect(tipoDoNomeDoProduto('Cumeeira')).toBeNull()
+    expect(tipoDoNomeDoProduto('')).toBeNull()
+    expect(tipoDoNomeDoProduto(null)).toBeNull()
   })
 })

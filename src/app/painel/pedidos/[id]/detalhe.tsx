@@ -8,6 +8,10 @@
 // default e dos campos que ele conhece, então o componente compartilhado mora
 // aqui e cada page.tsx é só o wrapper que diz de qual rota veio.
 
+import { ConferenciaPreco, type LinhaConferencia } from '@/app/painel/pedidos/[id]/conferencia-preco'
+import { composicaoDaTelha, chaveDaEspessuraNominal, tipoDoNomeDoProduto } from '@/domain/composicao-telha'
+import { extratoDoPreco, margensDoTipo } from '@/domain/margem'
+import { tabelaDe } from '@/domain/tabela-preco'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
@@ -71,6 +75,12 @@ interface ItemRow {
   observacoes: string | null
   preco_m2: number | string | null
   area_m2: number | string
+  /** Campos que permitem RECALCULAR a composição na conferência do admin. */
+  maquina: string | null
+  cor_superior: string | null
+  cor_inferior: string | null
+  eletrostatica_superior: string | null
+  eletrostatica_inferior: string | null
   produto: { nome: string } | null
   medidas: MedidaRow[]
 }
@@ -266,7 +276,8 @@ export async function DetalheDocumento({
       .from('toledo_itens_pedido')
       .select(
         `id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, observacoes,
-         preco_m2, area_m2, produto:toledo_produtos(nome),
+         preco_m2, area_m2, maquina, cor_superior, cor_inferior, eletrostatica_superior, eletrostatica_inferior,
+         produto:toledo_produtos(nome),
          medidas:toledo_medidas(quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem,
                                remonte, remonte_posicao, remonte_tamanho_cm, remonte_pingadeira)`,
       )
@@ -297,6 +308,50 @@ export async function DetalheDocumento({
   const cliente = pedido.cliente as unknown as { nome: string; telefones: string[]; cpf_cnpj: string | null } | null
   const endereco = pedido.endereco as unknown as { logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null; cep: string | null } | null
   const vendedor = pedido.vendedor as unknown as { nome: string } | null
+
+  // ── Conferência de preço (só admin) ──────────────────────────────────────
+  //
+  // 🔴 Pedido do Kaique na call de 18/08/2026, depois de doze minutos tentando
+  // conferir um preço no olho e chegar à conclusão errada. Ele precisa ver de
+  // ONDE o número saiu: insumo por insumo, a faixa e o multiplicador.
+  //
+  // Recalcula com o custo e a margem de AGORA — por isso o rodapé do painel
+  // avisa que divergência pode ser cadastro que mudou depois da venda, não erro.
+  const ehAdminMaster = perfil.papel === 'admin'
+  let linhasConferencia: LinhaConferencia[] = []
+  if (ehAdminMaster) {
+    const cat = await carregarCatalogo()
+    // A tabela do documento vem do negócio: `com_nf` decide com ou sem papel.
+    const tabela = tabelaDe(neg?.com_nf !== false)
+    linhasConferencia = itens.map((i) => {
+      const metros = i.medidas.reduce((a, m) => a + Number(m.quantidade) * Number(m.comprimento_m), 0)
+      const tipo = tipoDoNomeDoProduto(i.produto?.nome)
+      const base = {
+        item: descItem(i),
+        metros,
+        precoPraticado: i.preco_m2 != null ? Number(i.preco_m2) : null,
+      }
+      if (!tipo || !i.maquina) {
+        return { ...base, extrato: null, motivo: 'o item não guarda o tipo ou a máquina' }
+      }
+      const r = composicaoDaTelha(
+        {
+          tipo: tipo.id,
+          maquina: i.maquina,
+          espessura: chaveDaEspessuraNominal(i.isolante_espessura_mm != null ? Number(i.isolante_espessura_mm) : null),
+          cor_unica: i.cor_inferior ?? i.cor_superior ?? i.cor,
+          cor_interna: i.cor_inferior ?? i.cor,
+          cor_externa: i.cor_superior ?? i.cor,
+          pintura_superior: i.eletrostatica_superior,
+          pintura_inferior: i.eletrostatica_inferior,
+        },
+        { insumos: cat.insumos, pinturas: cat.pinturas, adicionalLimpeza: cat.margens.adicional_limpeza },
+      )
+      if (!r.ok) return { ...base, extrato: null, motivo: `falta no cadastro: ${r.faltando.join(', ')}` }
+      const m = margensDoTipo(cat.margens, cat.margensPorTipo, tipo.id)
+      return { ...base, extrato: extratoDoPreco(r.custo, m, metros, tabela) }
+    })
+  }
 
   const totalM2 = itens.reduce((a, i) => a + Number(i.area_m2), 0)
   const totalTelhas = itens.reduce((a, i) => a + i.medidas.reduce((s, m) => s + Number(m.quantidade), 0), 0)
@@ -461,7 +516,10 @@ export async function DetalheDocumento({
           </dl>
         </Card>
         <Card className="p-4">
-          <h2 className="font-semibold mb-3 text-sm uppercase tracking-wide text-gray-500">Valores</h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Valores</h2>
+            {ehAdminMaster && <ConferenciaPreco linhas={linhasConferencia} />}
+          </div>
           <dl className="text-sm space-y-1.5">
             <div className="flex justify-between"><dt className="text-gray-400">Produtos</dt><dd>R$ {fmtNum(Number(pedido.valor_produtos))}</dd></div>
             <div className="flex justify-between"><dt className="text-gray-400">Frete</dt><dd>R$ {fmtNum(Number(pedido.valor_frete))}</dd></div>

@@ -1,0 +1,378 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-18T12:59:38Z",
+  "title": "Design System: Toledo OS",
+  "extensions": {
+    "colorMeta": {
+      "verde-toledo": {
+        "role": "primary",
+        "displayName": "Verde Toledo",
+        "canonical": "#23803e",
+        "tonalRamp": [
+          "#103c1d",
+          "#1d6a33",
+          "#299849",
+          "#36c560",
+          "#62d483",
+          "#8fe0a7",
+          "#bdedcb",
+          "#ebfaef"
+        ]
+      },
+      "verde-profundo": {
+        "role": "primary",
+        "displayName": "Verde Profundo",
+        "canonical": "#1a5e2e",
+        "tonalRamp": [
+          "#113c1d",
+          "#1d6a34",
+          "#2a974a",
+          "#36c560",
+          "#62d483",
+          "#90e0a7",
+          "#bdedcb",
+          "#ebf9ef"
+        ]
+      },
+      "verde-vapor": {
+        "role": "primary",
+        "displayName": "Verde Vapor",
+        "canonical": "#e9f3ec",
+        "tonalRamp": [
+          "#1b3122",
+          "#30573b",
+          "#447d55",
+          "#59a36f",
+          "#7db88f",
+          "#a3cdb0",
+          "#c9e1d0",
+          "#eef6f1"
+        ]
+      },
+      "grafite": {
+        "role": "secondary",
+        "displayName": "Grafite",
+        "canonical": "#23272a",
+        "tonalRamp": [
+          "#23272a",
+          "#3d444a",
+          "#586269",
+          "#727f89",
+          "#929ca4",
+          "#b2b9be",
+          "#d1d6d9",
+          "#f1f2f3"
+        ]
+      },
+      "ouro-selo": {
+        "role": "tertiary",
+        "displayName": "Ouro Selo",
+        "canonical": "#ffd974",
+        "tonalRamp": [
+          "#4c3800",
+          "#876200",
+          "#c18c00",
+          "#fbb700",
+          "#ffc837",
+          "#ffd871",
+          "#ffe8ab",
+          "#fff8e5"
+        ]
+      },
+      "ouro-contorno": {
+        "role": "tertiary",
+        "displayName": "Ouro Contorno",
+        "canonical": "#e0a92e",
+        "tonalRamp": [
+          "#43310a",
+          "#755611",
+          "#a87c19",
+          "#dba120",
+          "#e5b751",
+          "#edcc83",
+          "#f4e1b6",
+          "#fcf6e9"
+        ]
+      },
+      "aco-frio": {
+        "role": "neutral",
+        "displayName": "Aco Frio",
+        "canonical": "#f2f4f3",
+        "tonalRamp": [
+          "#232926",
+          "#3e4943",
+          "#586961",
+          "#73887e",
+          "#92a39b",
+          "#b2beb8",
+          "#d2d9d5",
+          "#f1f3f2"
+        ]
+      },
+      "tinta": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "#1f2933",
+        "tonalRamp": [
+          "#1d2630",
+          "#334354",
+          "#496178",
+          "#5f7e9c",
+          "#829bb3",
+          "#a7b8c9",
+          "#cbd5df",
+          "#eff2f5"
+        ]
+      },
+      "fio": {
+        "role": "neutral",
+        "displayName": "Fio",
+        "canonical": "#e5e7eb",
+        "tonalRamp": [
+          "#21252b",
+          "#3b404c",
+          "#545c6d",
+          "#6d788e",
+          "#8e96a8",
+          "#afb5c1",
+          "#d0d3db",
+          "#f1f2f4"
+        ]
+      },
+      "perigo": {
+        "role": "neutral",
+        "displayName": "Perigo",
+        "canonical": "#b91c1c",
+        "tonalRamp": [
+          "#420a0a",
+          "#751212",
+          "#a81919",
+          "#da2121",
+          "#e55151",
+          "#ec8484",
+          "#f4b6b6",
+          "#fce9e9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titulo de documento longo, dentro do .doc-md."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titulo de pagina no PageHeader; sempre seguido da regua verde."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "Numero do KPI. Tabular e encolhe com a tela para nunca truncar."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Tamanho padrao do sistema: botao, campo, celula, texto corrido."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Selo, rotulo de KPI e cabecalho de tabela. Menor tamanho permitido."
+      }
+    },
+    "shadows": [
+      {
+        "name": "assentamento",
+        "value": "0 1px 2px rgba(0,0,0,0.05)",
+        "purpose": "Card e botao primario nao ficarem colados no fundo. Teto de 2px de desfoque."
+      },
+      {
+        "name": "flutuacao",
+        "value": "0 10px 24px -6px rgba(26,94,46,0.55)",
+        "purpose": "So o que sobrepoe conteudo: FAB do Luis, drawer, pop-up."
+      },
+      {
+        "name": "foco-verde",
+        "value": "0 0 0 2px #23803e",
+        "purpose": "Anel de foco de campo e controle. Substitui o outline nativo, nunca so o apaga."
+      }
+    ],
+    "motion": [
+      {
+        "name": "aviso-entrada",
+        "value": "180ms ease-out",
+        "purpose": "Pop-up de aviso. Curto de proposito: precisa ser notado chegando, nao encenar."
+      },
+      {
+        "name": "neon-grafico",
+        "value": "160ms ease",
+        "purpose": "Realce de barra no funil. So sob (hover: hover), fora do toque."
+      },
+      {
+        "name": "luis-respiracao",
+        "value": "3400ms ease-in-out infinite",
+        "purpose": "Respiro do FAB do Luis IA."
+      },
+      {
+        "name": "liberacao-pulsa",
+        "value": "1400ms ease-in-out infinite",
+        "purpose": "Tag amarela neon. Unica animacao infinita autorizada; para sob prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acao de confirmacao. Uma por tela.",
+      "html": "<button class=\"ds-btn-primary\">Salvar pedido</button>",
+      "css": ".ds-btn-primary { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; background:#23803e; color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:14px; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.05); transition:background .15s ease; cursor:pointer; } .ds-btn-primary:hover { background:#1a5e2e; } .ds-btn-primary:focus-visible { outline:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px #23803e; } .ds-btn-primary:disabled { opacity:.5; cursor:not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Acao paralela, nunca destrutiva.",
+      "html": "<button class=\"ds-btn-secondary\">Exportar</button>",
+      "css": ".ds-btn-secondary { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; background:#23272a; color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:14px; font-weight:600; transition:background .15s ease; cursor:pointer; } .ds-btn-secondary:hover { background:#1b1e20; } .ds-btn-secondary:focus-visible { outline:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px #23803e; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Perigo se anuncia pela cor do texto, nao por bloco vermelho solido.",
+      "html": "<button class=\"ds-btn-danger\">Cancelar pedido</button>",
+      "css": ".ds-btn-danger { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; background:#fff; color:#b91c1c; border:1px solid #fca5a5; border-radius:8px; padding:8px 14px; font-size:14px; font-weight:600; transition:background .15s ease; cursor:pointer; } .ds-btn-danger:hover { background:#fef2f2; } .ds-btn-danger:focus-visible { outline:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px #b91c1c; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Base compartilhada por Input, Select e Textarea.",
+      "html": "<input class=\"ds-input\" placeholder=\"Buscar pedido, cliente ou NF\" />",
+      "css": ".ds-input { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; width:100%; background:#fff; color:#1f2933; border:1px solid #d1d5db; border-radius:8px; padding:8px 12px; font-size:14px; } .ds-input::placeholder { color:#9ca3af; } .ds-input:focus { outline:none; border-color:#23803e; box-shadow:0 0 0 2px #23803e; } .ds-input:disabled { background:#f9fafb; color:#9ca3af; }"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Selo semantico. Oito variantes por significado, nunca por gosto.",
+      "html": "<span class=\"ds-badge ds-badge-verde\">Liberado</span> <span class=\"ds-badge ds-badge-ouro\">16 anos</span> <span class=\"ds-badge ds-badge-cinza\">Rascunho</span>",
+      "css": ".ds-badge { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; display:inline-flex; align-items:center; border-radius:4px; padding:2px 8px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.025em; } .ds-badge-verde { background:#e9f3ec; color:#1a5e2e; } .ds-badge-ouro { background:#fffbeb; color:#92400e; box-shadow:inset 0 0 0 1px #fcd34d; } .ds-badge-cinza { background:#f3f4f6; color:#4b5563; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Superficie de conteudo. Plana em repouso; o fio de 1px faz a separacao.",
+      "html": "<div class=\"ds-card\"><p style=\"margin:0;font-size:14px;color:#1f2933;\">Pedido 4821 &middot; 1.240 m&sup2; &middot; Itapira/SP</p></div>",
+      "css": ".ds-card { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; background:#fff; border:1px solid rgba(229,231,235,.8); border-radius:12px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,.05); }"
+    },
+    {
+      "name": "KPI",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Componente assinatura: barra de acento a esquerda e numero tabular que encolhe com a tela.",
+      "html": "<div class=\"ds-kpi\"><span class=\"ds-kpi-acento\"></span><p class=\"ds-kpi-rotulo\">Produzido no mes</p><p class=\"ds-kpi-valor\">18.420,50 m&sup2;</p><p class=\"ds-kpi-sub\">+12% vs. mes anterior</p></div>",
+      "css": ".ds-kpi { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; position:relative; overflow:hidden; background:#fff; border:1px solid rgba(229,231,235,.8); border-radius:12px; padding:16px 16px 16px 20px; box-shadow:0 1px 2px rgba(0,0,0,.05); } .ds-kpi-acento { position:absolute; left:0; top:0; height:100%; width:4px; background:#23803e; } .ds-kpi-rotulo { margin:0; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.025em; color:#6b7280; line-height:1.2; } .ds-kpi-valor { margin:4px 0 0; font-size:clamp(18px,2.5vw,24px); font-weight:800; color:#1a5e2e; font-variant-numeric:tabular-nums; line-height:1.15; word-break:break-word; } .ds-kpi-sub { margin:2px 0 0; font-size:12px; color:#9ca3af; font-variant-numeric:tabular-nums; }"
+    },
+    {
+      "name": "Page Header",
+      "kind": "custom",
+      "refersTo": "title",
+      "description": "Gesto assinatura: titulo mais a regua verde de cota. Toda pagina de conteudo abre assim.",
+      "html": "<div class=\"ds-pageheader\"><h1 class=\"ds-pageheader-titulo\">Ordens de producao</h1><div class=\"ds-pageheader-regua\"></div><p class=\"ds-pageheader-sub\">42 abertas &middot; 8 aguardando liberacao</p></div>",
+      "css": ".ds-pageheader { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; } .ds-pageheader-titulo { margin:0; font-size:20px; font-weight:700; letter-spacing:-.015em; color:#23272a; line-height:1.3; } .ds-pageheader-regua { margin-top:4px; height:2px; width:36px; border-radius:9999px; background:#23803e; } .ds-pageheader-sub { margin:8px 0 0; font-size:14px; color:#6b7280; }"
+    },
+    {
+      "name": "Table",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "Cabecalho em Label sobre fio suave; linhas separadas por 1px. Rola dentro do proprio bloco.",
+      "html": "<div class=\"ds-tabela\"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>m&sup2;</th></tr></thead><tbody><tr><td>4821</td><td>Metalurgica Vale</td><td>1.240,00</td></tr><tr><td>4822</td><td>Construtora Itapira</td><td>860,50</td></tr></tbody></table></div>",
+      "css": ".ds-tabela { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; overflow-x:auto; background:#fff; border:1px solid rgba(229,231,235,.8); border-radius:12px; } .ds-tabela table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; } .ds-tabela th { text-align:left; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.025em; color:#6b7280; background:rgba(249,250,251,.8); padding:10px 12px; border-bottom:1px solid #e5e7eb; white-space:nowrap; } .ds-tabela td { padding:10px 12px; border-bottom:1px solid #f3f4f6; vertical-align:top; color:#1f2933; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Ficha Tecnica",
+    "overview": "O Toledo OS se le como a ficha tecnica de um produto industrial, nao como um dashboard de SaaS. Quem abre este sistema veio saber quantos metros quadrados sairam, qual pedido travou no financeiro e o que o caminhao leva amanha. O numero e o protagonista, e tabular-nums e global no body porque m2 e a moeda universal deste sistema. A identidade vem da marca, nao da moda: verde #23803e de fabrica, grafite #23272a de bancada e ouro #ffd974 de selo, os mesmos tres da toledometais.com. A superficie de trabalho e um off-white levemente frio com um sopro de verde a 4% no canto superior: aco sob luz de galpao, nao papel. A regua verde de 9px sob cada titulo de pagina nao e enfeite, e marca de cota.",
+    "keyCharacteristics": [
+      "Numero tabular em toda parte, por padrao global e nao por classe avulsa",
+      "Superficie plana com fio de 1px; sombra so como resposta a estado",
+      "Verde e acao e navegacao; grafite e peso; ouro e selo raro",
+      "Vermelho e reservado a perigo e erro, nunca a marca",
+      "Densidade alta: a tela e ferramenta de trabalho, nao vitrine"
+    ],
+    "rules": [
+      {
+        "name": "A Regra do Vermelho Reservado",
+        "body": "Vermelho e semantica pura: perigo, erro, SEM PINGADEIRA. Nunca e cor de marca nem acento decorativo.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra do Ouro Raro",
+        "body": "O ouro aparece em no maximo um elemento por tela. Se dois blocos disputam o ouro, nenhum e selo de verdade.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra do Verde Clicavel",
+        "body": "Verde saturado sinaliza que algo responde ao toque. Texto verde que nao e link quebra a unica convencao de cor que o operador aprendeu sem ler manual.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra dos 11px",
+        "body": "Nenhum texto funcional desce abaixo de 11px. Se nao cabe em 11px, o problema e o layout, nao o tamanho da letra.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra do Salto Real",
+        "body": "Entre dois degraus vizinhos da escala tem que haver salto visivel. 14px e 16px lado a lado sao ruido, nao hierarquia.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra da Sombra Resposta",
+        "body": "A sombra e resposta, nao enfeite. Em repouso a superficie e plana; sombra entra em hover, foco ou sobreposicao real.",
+        "section": "elevation"
+      },
+      {
+        "name": "A Regra da Borda Fina OU da Sombra Larga",
+        "body": "Borda de 1px com sombra larga e difusa e assinatura de interface gerada por IA. Escolha aresta definida ou elevacao suave, nunca as duas.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do usar tabular-nums em toda coluna de numero",
+      "Do abrir toda pagina de conteudo com PageHeader, titulo mais regua verde de cota",
+      "Do manter a superficie plana em repouso e reservar sombra para hover, foco e sobreposicao real",
+      "Do derivar a cor de um destaque da propria semantica do dado (o neon do funil usa a cor da barra, nunca uma fixa)",
+      "Do deixar tabela larga rolar dentro do proprio bloco",
+      "Do honrar prefers-reduced-motion em qualquer movimento novo"
+    ],
+    "donts": [
+      "Dont usar vermelho como cor de marca ou destaque decorativo",
+      "Dont descer texto funcional abaixo de 11px",
+      "Dont combinar borda de 1px com sombra larga e difusa no mesmo elemento",
+      "Dont aninhar card dentro de card",
+      "Dont usar preto puro #000; o preto desta marca e grafite #23272a",
+      "Dont trazer o amadeirado da marca para dentro do sistema: ele e o PRODUTO, nao a identidade",
+      "Dont introduzir uma segunda familia tipografica",
+      "Dont adicionar animacao infinita; a tag de liberacao e excecao pedida pelo cliente, nao precedente"
+    ]
+  }
+}

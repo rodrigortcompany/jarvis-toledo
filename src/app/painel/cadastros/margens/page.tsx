@@ -37,6 +37,9 @@ function Variacao({ pct }: { pct: number }) {
   )
 }
 
+/** Os tipos com margem própria — mesma lista da action, mesma ordem da planilha. */
+const TIPOS_COM_MARGEM = ['TELHA TERMO', 'TELHA TERMOFORRO', 'TELHA SIMPLES', 'TELHA SEMI TERMO'] as const
+
 export default async function MargensPage({
   searchParams,
 }: {
@@ -155,43 +158,98 @@ export default async function MargensPage({
         </p>
 
         <form action={salvarMargens}>
-          <div className="overflow-x-auto">
-            <table className="min-w-[560px] text-sm">
-              <thead>
-                <tr>
-                  <Th>Tabela</Th>
-                  {FAIXAS.map((f) => (
-                    <Th key={f} className="text-center">
-                      {ROTULO_FAIXA[f]}
-                    </Th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <Td className="font-semibold">Com papel</Td>
-                  {FAIXAS.map((f) => (
-                    <Td key={f} className="text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        <Input name={`cp_${SUFIXO[f]}`} defaultValue={fmtNum(cat.margens.com_papel[f])} inputMode="decimal" className="!w-20 text-right" />
-                        <span className="text-xs text-gray-400">%</span>
-                      </div>
-                    </Td>
-                  ))}
-                </tr>
-                <tr>
-                  <Td className="font-semibold">Sem papel</Td>
-                  {FAIXAS.map((f) => (
-                    <Td key={f} className="text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        <Input name={`sp_${SUFIXO[f]}`} defaultValue={fmtNum(cat.margens.sem_papel[f])} inputMode="decimal" className="!w-20 text-right" />
-                        <span className="text-xs text-gray-400">%</span>
-                      </div>
-                    </Td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
+          {/* 🔴 UM BLOCO POR TIPO DE TELHA (18/08/2026). Antes era uma tabela só,
+              e ela editava a margem GLOBAL enquanto o preço usava a margem por
+              tipo — o Kaique zerou os campos, a tela confirmou o salvamento e o
+              preço não mudou. Um formulário que confirma e não muda nada é pior
+              que um que dá erro: quem mexe acredita que está no controle. */}
+          {TIPOS_COM_MARGEM.map((tipo) => {
+            const m = cat.margensPorTipo[tipo] ?? { com_papel: cat.margens.com_papel, sem_papel: cat.margens.sem_papel }
+            return (
+              <div key={tipo} className="mb-5 rounded-xl border border-gray-200 p-4">
+                <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-grafite">{tipo}</h3>
+                <div className="overflow-x-auto">
+                  <table className="min-w-[620px] text-sm">
+                    <thead>
+                      <tr>
+                        <Th>Tabela</Th>
+                        {FAIXAS.map((f) => (
+                          <Th key={f} className="text-center">{ROTULO_FAIXA[f]}</Th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {([['cp', 'Com papel', m.com_papel], ['sp', 'Sem papel', m.sem_papel]] as const).map(
+                        ([pre, rot, valores]) => (
+                          <tr key={pre}>
+                            <Td className="font-semibold">{rot}</Td>
+                            {FAIXAS.map((f) => (
+                              <Td key={f} className="text-center">
+                                <div className="flex items-center justify-center gap-1">
+                                  <Input
+                                    name={`${tipo}__${pre}_${SUFIXO[f]}`}
+                                    defaultValue={fmtNum(valores[f])}
+                                    inputMode="decimal"
+                                    className="!w-20 text-right"
+                                  />
+                                  <span className="text-xs text-gray-400">%</span>
+                                </div>
+                                {/* O Kaique pensa em MULTIPLICADOR, não em
+                                    percentual — "é 1,8", não "é 80%". Mostrar os
+                                    dois evita a conversão de cabeça, que é onde
+                                    entra erro na conferência. */}
+                                <span className="mt-0.5 block text-[10px] text-gray-400">
+                                  ×{fmtNum(1 + valores[f] / 100, 4)}
+                                </span>
+                              </Td>
+                            ))}
+                          </tr>
+                        ),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          })}
+
+          {/* O PADRÃO — vale para tipo que não tem bloco próprio acima. */}
+          <div className="mb-5 rounded-xl border border-dashed border-gray-300 p-4">
+            <h3 className="mb-1 text-sm font-bold uppercase tracking-wide text-gray-500">Padrão</h3>
+            <p className="mb-3 text-xs text-gray-500">
+              Usado por tipo de telha que ainda não tem margem própria. Um produto novo nasce por aqui, com preço, em vez
+              de nascer sem nenhum.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="min-w-[620px] text-sm">
+                <thead>
+                  <tr>
+                    <Th>Tabela</Th>
+                    {FAIXAS.map((f) => (
+                      <Th key={f} className="text-center">{ROTULO_FAIXA[f]}</Th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {([['cp', 'Com papel', cat.margens.com_papel], ['sp', 'Sem papel', cat.margens.sem_papel]] as const).map(
+                    ([pre, rot, valores]) => (
+                      <tr key={pre}>
+                        <Td className="font-semibold">{rot}</Td>
+                        {FAIXAS.map((f) => (
+                          <Td key={f} className="text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <Input name={`${pre}_${SUFIXO[f]}`} defaultValue={fmtNum(valores[f])} inputMode="decimal" className="!w-20 text-right" />
+                              <span className="text-xs text-gray-400">%</span>
+                            </div>
+                            <span className="mt-0.5 block text-[10px] text-gray-400">×{fmtNum(1 + valores[f] / 100, 4)}</span>
+                          </Td>
+                        ))}
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-end gap-4">

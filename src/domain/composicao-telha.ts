@@ -97,6 +97,40 @@ export const TIPOS_TELHA: TipoTelha[] = [
   },
 ]
 
+/**
+ * O tipo da composição a partir do NOME COMERCIAL do produto.
+ *
+ * 🔴 A conferência de preço (botão do admin, pedido do Kaique em 18/08/2026)
+ * recalcula o custo a partir do item do pedido — e o item guarda o produto, não
+ * o tipo. Esta é a ponte.
+ *
+ * ⚠️ MOSTRAR O INSUMO ERRADO É PIOR QUE NÃO MOSTRAR: a tela existe para conferir
+ * antes de liberar o time, e uma tradução errada viraria fonte de erro. Por isso
+ * nome desconhecido devolve `null` e a tela diz que não deu, em vez de chutar.
+ *
+ * ⚠️ A ORDEM IMPORTA e não é alfabética: "Termoforro" e "Semi Termo" CONTÊM
+ * "Termo". Casar por ordem de declaração pegaria TELHA TERMO nos três. Os mais
+ * específicos vêm primeiro, e o teste fixa isso.
+ */
+export function tipoDoNomeDoProduto(nome: string | null | undefined): TipoTelha | null {
+  const n = String(nome ?? '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toUpperCase()
+  if (!n.trim()) return null
+
+  // Do mais específico para o mais genérico.
+  const REGRAS: [RegExp, string][] = [
+    [/TERMOFORRO/, 'TELHA TERMOFORRO'],
+    [/SEMI\s*TERMO/, 'TELHA SEMI TERMO'],
+    [/TERMO/, 'TELHA TERMO'],
+    // Nome comercial da telha de face única: "Trapézio Galvalume".
+    [/SIMPLES|TRAPEZIO/, 'TELHA SIMPLES'],
+  ]
+  for (const [re, id] of REGRAS) if (re.test(n)) return tipoPorId(id)
+  return null
+}
+
 export function tipoPorId(id: string | null | undefined): TipoTelha | null {
   const k = String(id ?? '').trim().toUpperCase()
   return TIPOS_TELHA.find((t) => t.id === k) ?? null

@@ -85,6 +85,33 @@ export function margensDoTipo(
   return { com_papel: dele.com_papel, sem_papel: dele.sem_papel, adicional_limpeza: padrao.adicional_limpeza }
 }
 
+/** Os seis campos da tela de Margens, como o formulário os nomeia. */
+export interface CamposMargem {
+  cp_100: number; cp_50: number; cp_0: number
+  sp_100: number; sp_50: number; sp_0: number
+}
+
+/**
+ * A TRADUÇÃO ÚNICA entre o que a tela mostra e o que o cálculo consome.
+ *
+ * 🔴 Existe para não haver "o campo da tela" e "o campo do banco" divergindo.
+ * Foi essa divergência que quebrou o preço em 17/08: a tela gravava a margem
+ * global e o cálculo lia a margem por tipo. O Kaique zerou os campos, a tela
+ * confirmou o salvamento, e o preço não mudou — ele passou doze minutos da call
+ * de 18/08 tentando entender a conta.
+ *
+ * ⚠️ ZERO É UM VALOR, não "não preenchido". Foi zerando que ele descobriu o
+ * bug; se `0` virasse padrão ou nulo aqui, zerar deixaria de ser uma forma de
+ * testar o sistema, e some a única ferramenta de conferência que ele tinha.
+ */
+export function margensDeFormulario(c: CamposMargem): MargensDoTipo {
+  const n = (v: number) => (Number.isFinite(v) ? v : 0)
+  return {
+    com_papel: { ACIMA_100: n(c.cp_100), ACIMA_50: n(c.cp_50), ABAIXO_50: n(c.cp_0) },
+    sem_papel: { ACIMA_100: n(c.sp_100), ACIMA_50: n(c.sp_50), ABAIXO_50: n(c.sp_0) },
+  }
+}
+
 // ─── A conta ────────────────────────────────────────────────────────────────
 
 function markup(base: number, pct: number): number {
@@ -179,6 +206,80 @@ export function precoCalculado(
     cheio,
     piso,
     descontoMaximoPct: cheio <= 0 ? null : arredondar(100 * (1 - piso / cheio)),
+  }
+}
+
+// ─── Extrato de conferência ─────────────────────────────────────────────────
+
+export interface ItemDoExtrato {
+  descricao: string
+  codigo: string
+  liquido: number
+  bruto: number
+  /** O que ENTROU na conta desta tabela — líquido ou bruto, conforme o caso. */
+  usado: number
+}
+
+export interface ExtratoDoPreco {
+  faixa: FaixaMetragem
+  metros: number
+  tabela: TabelaPreco
+  /** Qual coluna de custo alimentou o preço. */
+  baseUsada: 'LIQUIDO' | 'BRUTO'
+  itens: ItemDoExtrato[]
+  custoUsado: number
+  markupPct: number
+  /** O mesmo markup como o Kaique pensa: 89% → 1,89. */
+  multiplicador: number
+  preco: number
+}
+
+/**
+ * DE ONDE VEIO ESTE PREÇO — o extrato que o botão de conferência mostra.
+ *
+ * 🔴 Pedido do Kaique na call de 18/08/2026: "um botãozinho só para
+ * administrador. Ao apertar, mostra o valor de cada insumo que está
+ * precificando, qual tabela está usando — se é acima de cem metros, de zero a
+ * cinquenta ou de cinquenta a cem — e também o multiplicador. Então por exemplo
+ * oitenta por cento, vai estar lá vezes um ponto oito, e daí o valor final."
+ *
+ * ⚠️ NASCEU DE UM ERRO DE CONFERÊNCIA. Sem ver a origem, ele conferiu
+ * 52,57 × 1,80 = R$ 94,63 contra um R$ 94,60 na tela e deu por certo — mas
+ * aquele 94,60 era o preço SEM papel a 40%, outra conta inteira. Três centavos
+ * separaram a validação do engano, e a conclusão errada ("só o sem papel está
+ * quebrado") custou doze minutos de call.
+ *
+ * Por isso o extrato mostra a CADEIA, não o resultado: um número sozinho pode
+ * ser confirmado por acidente; a cadeia que o produziu, não.
+ */
+export function extratoDoPreco(
+  custo: CustoComposicao,
+  m: Margens,
+  metros: number,
+  tabela: TabelaPreco,
+): ExtratoDoPreco {
+  const faixa = faixaDeMetragem(metros)
+  const semPapel = tabela === 'SEM_NF'
+  const markupPct = semPapel ? m.sem_papel[faixa] : m.com_papel[faixa]
+  const custoUsado = semPapel ? custo.totalBruto : custo.totalLiquido
+  const mult = 1 + (Number.isFinite(markupPct) ? markupPct : 0) / 100
+  return {
+    faixa,
+    metros,
+    tabela,
+    baseUsada: semPapel ? 'BRUTO' : 'LIQUIDO',
+    itens: custo.itens.map((i) => ({
+      descricao: i.descricao,
+      codigo: i.codigo,
+      liquido: arredondar(i.liquido),
+      bruto: arredondar(i.bruto),
+      usado: arredondar(semPapel ? i.bruto : i.liquido),
+    })),
+    custoUsado: arredondar(custoUsado),
+    markupPct,
+    // 4 casas: 117,35% vira 2,1735 — arredondar a 2 esconderia a escada de faixa.
+    multiplicador: Math.round(mult * 10000) / 10000,
+    preco: arredondar(markup(custoUsado, markupPct)),
   }
 }
 
