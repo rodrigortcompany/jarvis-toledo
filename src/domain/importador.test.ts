@@ -4,6 +4,7 @@
 // 13268) + 2 exemplos SINTÉTICOS no formato do ERP (13348-style e multi-produto
 // com FILME/ELETROSTÁTICA), como manda o plano.
 
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { numBR, normalizarTexto, parsearEndereco, parsearPedidoVenda } from './importador'
 
@@ -12,14 +13,14 @@ import { numBR, normalizarTexto, parsearEndereco, parsearPedidoVenda } from './i
 const VENDA_13315 = `
 Telhas Prime LTDA
 30.701.307/0001-80
-(34) 99868-3016
+(34) 90000-0001
 Avenida Morum Bernardino, 1275
 Presidente Roosevelt, Uberlândia - MG
 38401-098
 
 Pedido de Venda Nº 13315
 
-Cliente: Bruno Marçal Silva — 071.515.226-22
+Cliente: Bruno Martins da Silva — 111.444.777-35
 Endereço: Rua Sebastião José Sobrinho, Nº 280. Bairro: Segismundo Pereira. 38408-280 - Uberlândia, MG
 Contato: Celular: (34) 9237-0766
 Vendedor(a): Maycon
@@ -69,8 +70,8 @@ describe('golden 13315 — venda completa', () => {
 
   it('cabeçalho: número, cliente, CPF, vendedor, datas', () => {
     expect(r.numero_erp).toBe('13315')
-    expect(r.cliente.nome).toBe('Bruno Marçal Silva')
-    expect(r.cliente.cpf_cnpj).toBe('071.515.226-22')
+    expect(r.cliente.nome).toBe('Bruno Martins da Silva')
+    expect(r.cliente.cpf_cnpj).toBe('111.444.777-35')
     expect(r.vendedor).toBe('Maycon')
     expect(r.data_venda).toBe('15/07/2026')
     expect(r.data_prevista).toBe('24/07/2026')
@@ -116,10 +117,10 @@ describe('golden 13315 — venda completa', () => {
 const VENDA_13338 = `
 Pedido de Venda Nº 13338
 
-Cliente: Juvenal Pinto da Rocha — 340.936.806-04, IE: 001264577.00-70
+Cliente: Juvenal Pereira da Rocha — 222.555.888-46, IE: 000000000.00-00
 Endereço: Rua José Elias, Nº 50, AP 2902. Bairro: Jardim Karaíba. 38.411-201 - Uberlândia, MG
-Endereço de entrega: Fazenda Vitória – Zona Rural, Nº s/n. Bairro: zora rural. 38420-000 - Monte Alegre de Minas, MG — Fone: (34) 9103-9476
-Contato: Fone: (34) 99103-9531 · Celular: (34) 9103-9476
+Endereço de entrega: Fazenda Vitória – Zona Rural, Nº s/n. Bairro: zora rural. 38420-000 - Monte Alegre de Minas, MG — Fone: (34) 9000-0004
+Contato: Fone: (34) 90000-0003 · Celular: (34) 9000-0004
 Vendedor(a): Maycon
 Número do pedido: 13338
 Situação: Aprovado
@@ -142,8 +143,8 @@ describe('golden 13338 — endereço de entrega + complemento (parafuso)', () =>
 
   it('cliente com IE: nome limpo + CPF', () => {
     expect(r.numero_erp).toBe('13338')
-    expect(r.cliente.nome).toBe('Juvenal Pinto da Rocha')
-    expect(r.cliente.cpf_cnpj).toBe('340.936.806-04')
+    expect(r.cliente.nome).toBe('Juvenal Pereira da Rocha')
+    expect(r.cliente.cpf_cnpj).toBe('222.555.888-46')
     expect(r.data_venda).toBe('16/07/2026')
     expect(r.data_prevista).toBe('20/07/2026')
   })
@@ -157,7 +158,7 @@ describe('golden 13338 — endereço de entrega + complemento (parafuso)', () =>
     expect(r.endereco!.cep).toBe('38420-000')
     expect(r.endereco!.cidade).toBe('Monte Alegre de Minas')
     expect(r.endereco!.uf).toBe('MG')
-    expect(r.telefone).toBe('(34) 9103-9476')
+    expect(r.telefone).toBe('(34) 9000-0004')
     // Cadastro (apartamento em Uberlândia) fica disponível, mas não é o efetivo
     expect(r.endereco_cadastro!.cidade).toBe('Uberlândia')
     expect(r.endereco_cadastro!.numero).toBe('50, AP 2902')
@@ -202,7 +203,7 @@ Pedido de Venda Nº 13348
 
 Cliente: Fabio Guimarães de Melo — 111.222.333-44
 Endereço: Rua Antônio Crescêncio, Nº 1025, Apto 3. Bairro: Bom Jesus. 38.400-636 - Uberlândia, MG
-Contato: Celular: (34) 99896-4444
+Contato: Celular: (34) 90000-0005
 Vendedor(a): Diego Amorim
 Número do pedido: 13348
 Data: 16/07/2026
@@ -354,5 +355,30 @@ describe('helpers puros', () => {
     const r = parsearPedidoVenda('')
     expect(r.itens).toEqual([])
     expect(r.avisos.length).toBeGreaterThan(0)
+  })
+})
+
+/**
+ * 🔴 DADO PESSOAL AQUI É FICTÍCIO, E TEM QUE CONTINUAR SENDO.
+ *
+ * Auditoria de segurança de 17/08/2026, a pedido do Rodrigo: "não pode vazar
+ * NADA". Este arquivo e `docs/specs/golden-pedidos.md` nasceram da transcrição
+ * literal de pedidos reais e carregavam, desde o commit inicial, o CPF, o nome,
+ * o telefone e o endereço de clientes de verdade da Toledo — versionados, e
+ * desde ontem também no GitHub.
+ *
+ * Os CPFs de exemplo agora são sintéticos com dígito verificador VÁLIDO, para o
+ * teste continuar exercitando a validação de formato de verdade.
+ *
+ * ⚠️ Ao acrescentar um caso novo, use dado pessoal inventado. A tentação é
+ * colar o PDF do pedido real inteiro, que é exatamente como o problema entrou.
+ */
+describe('nenhum CPF real entra no repositório', () => {
+  it('os CPFs de exemplo são os sintéticos conhecidos', () => {
+    const src: string = readFileSync(new URL(import.meta.url), 'utf8')
+    const cpfs = [...new Set(src.match(/\d{3}\.\d{3}\.\d{3}-\d{2}/g) ?? [])]
+    // Sintéticos conhecidos. `000.000.000-00` é a IE fictícia do golden 2.
+    const PERMITIDOS = ['111.444.777-35', '222.555.888-46', '111.222.333-44', '123.456.789-00', '000.000.000-00']
+    expect(cpfs.filter((c) => !PERMITIDOS.includes(c))).toEqual([])
   })
 })

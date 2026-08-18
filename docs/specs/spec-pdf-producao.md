@@ -46,7 +46,7 @@ Título de seção `CLIENTE / ENTREGA` (~15 pt bold caixa alta). Abaixo, linhas 
 texto simples (~11–12 pt regular), rótulo em caixa alta seguido de `:`.
 
 ```
-CLIENTE: Bruno Marçal Silva
+CLIENTE: Bruno Martins da Silva
 TELEFONE: (34) 9237-0766
 ENDEREÇO: Rua Sebastião José Sobrinho, Nº 280. Bairro: Segismundo Pereira. 38408-280 - Uberlândia, MG
 VENDEDOR: Maycon

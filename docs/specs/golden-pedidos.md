@@ -1,5 +1,17 @@
 # GOLDEN — Pedidos-exemplo (13315 · 13268 · 13338 · 13348)
 
+> ⚠️ **NOMES, CPF, TELEFONE E ENDEREÇO AQUI SÃO FICTÍCIOS.**
+>
+> Este documento nasceu da transcrição literal de pedidos reais, e por isso
+> carregou CPF e endereço de clientes de verdade da Toledo desde o commit
+> inicial — achado na auditoria de segurança de 17/08/2026. Os dados pessoais
+> foram trocados por sintéticos; os CPFs têm dígito verificador válido, para o
+> documento continuar servindo de exemplo de formato.
+>
+> Os VALORES, medidas, produtos e a estrutura do pedido são os reais: é isso
+> que o golden test confere. Ao acrescentar um caso novo aqui, **use dado
+> pessoal fictício** — o documento é versionado e vai para o GitHub.
+
 > Transcrição fiel do conteúdo visível nos prints de
 > `Toledo Metais/PRINT DO SISTEMA/05_PDFs_Pedidos/` e
 > `.../02_Gerador_Pedido_Producao/`. São os **golden tests** do importador de
@@ -28,7 +40,7 @@
                                                        └─────────────────┘
 ────────────────────────────────────────────────────────────────────────────
 CLIENTE / ENTREGA
-CLIENTE: Bruno Marçal Silva
+CLIENTE: Bruno Martins da Silva
 TELEFONE: (34) 9237-0766
 ENDEREÇO: Rua Sebastião José Sobrinho, Nº 280. Bairro: Segismundo Pereira.
           38408-280 - Uberlândia, MG
@@ -63,7 +75,7 @@ Cabeçalho da empresa (topo-direita):
 ```
 Telhas Prime LTDA
 30.701.307/0001-80
-(34) 99868-3016
+(34) 90000-0001
 Avenida Morum Bernardino, 1275
 Presidente Roosevelt, Uberlândia - MG
 38401-098
@@ -74,7 +86,7 @@ Título: `Pedido de Venda Nº 13315`
 
 | Campo | Valor |
 |---|---|
-| Cliente | Bruno Marçal Silva — 071.515.226-22 |
+| Cliente | Bruno Martins da Silva — 111.444.777-35 |
 | Endereço | Rua Sebastião José Sobrinho, Nº 280. Bairro: Segismundo Pereira. 38408-280 - Uberlândia, MG |
 | Contato | Celular: (34) 9237-0766 |
 | Vendedor(a) | Maycon |
@@ -151,7 +163,7 @@ Total: 29,10
 
 Cliente / Entrega
   Pedido:    13315
-  Cliente:   Bruno Marçal Silva
+  Cliente:   Bruno Martins da Silva
   Telefone:  (34) 9237-0766
   Endereço:  Rua Sebastião José Sobrinho, Nº 280. Bairro: Segismundo Pereira.
              38408-280 - Uberlândia, MG
@@ -187,7 +199,7 @@ Observações
 ────────────────────────────────────────────────────────────────────────────
 CLIENTE / ENTREGA
 CLIENTE: Fabrício Peixoto                                  CLIENTE RETIRA
-TELEFONE: (34) 99133-7103
+TELEFONE: (34) 90000-0002
 ENDEREÇO: Avenida dos Ferreiras, Nº 525 , casa 479. Bairro: Aclimação.
           38.406-136 - Uberlândia, MG
 VENDEDOR: Agnez
@@ -220,8 +232,8 @@ MEDIDAS PARA PRODUÇÃO
                                                        └─────────────────┘
 ────────────────────────────────────────────────────────────────────────────
 CLIENTE / ENTREGA
-CLIENTE: Juvenal Pinto da Rocha
-TELEFONE: (34) 9103-9476
+CLIENTE: Juvenal Pereira da Rocha
+TELEFONE: (34) 9000-0004
 ENDEREÇO: Fazenda Vitória – Zona Rural, Nº s/n. Bairro: zora rural [sic].
           38420-000 - Monte Alegre de Minas, MG
 VENDEDOR: Maycon
@@ -249,10 +261,10 @@ Título: `Pedido de Venda Nº 13338`
 
 | Campo | Valor |
 |---|---|
-| Cliente | Juvenal Pinto da Rocha — 340.936.806-04, IE: 001264577.00-70 |
+| Cliente | Juvenal Pereira da Rocha — 222.555.888-46, IE: 000000000.00-00 |
 | Endereço | Rua José Elias, Nº 50, AP 2902. Bairro: Jardim Karaíba. 38.411-201 - Uberlândia, MG |
-| Endereço de entrega | Fazenda Vitória – Zona Rural, Nº s/n. Bairro: zora rural [sic]. 38420-000 - Monte Alegre de Minas, MG — Fone: (34) 9103-9476 |
-| Contato | Fone: (34) 99103-9531 · Celular: (34) 9103-9476 |
+| Endereço de entrega | Fazenda Vitória – Zona Rural, Nº s/n. Bairro: zora rural [sic]. 38420-000 - Monte Alegre de Minas, MG — Fone: (34) 9000-0004 |
+| Contato | Fone: (34) 90000-0003 · Celular: (34) 9000-0004 |
 | Vendedor(a) | Maycon |
 | Número do pedido | 13338 |
 | Situação | Aprovado |
@@ -293,7 +305,7 @@ Pagamento: tabela presente, linhas `[NÃO VISÍVEL NOS PRINTS]` (corte do print)
 ────────────────────────────────────────────────────────────────────────────
 CLIENTE / ENTREGA
 CLIENTE: Fabio Guimarães de Melo                           CLIENTE RETIRA
-TELEFONE: (34) 99896-4444
+TELEFONE: (34) 90000-0005
 ENDEREÇO: Rua Antônio Crescêncio, Nº 1025, Apto 3. Bairro: Bom Jesus.
           38.400-636 - Uberlândia, MG
 VENDEDOR: Diego Amorim

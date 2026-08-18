@@ -210,7 +210,13 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         },
       },
     },
-    executar: async (i) => {
+    executar: async (i, escopo) => {
+      // 🔴 A VENDEDORA FICA PRESA NA PRÓPRIA CARTEIRA (auditoria de 17/08/2026).
+      // Sem isto, "lista os pedidos pendentes" devolvia a base comercial da
+      // empresa inteira — cliente, telefone, endereço e valor de negócio que
+      // não é dela. Mesma regra que `funil_crm` já aplicava; pedidos ficou pra
+      // trás. Gestão (pcp, financeiro, admin) continua vendo tudo.
+      const dono = donoObrigatorio(escopo.papel, escopo.user_id)
       let q = db()
         .from('toledo_pedidos')
         // liberado_em é o que separa ORÇAMENTO de PEDIDO. Sem trazer a coluna,
@@ -218,6 +224,7 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
         // orçamento") é inexequível e ele chama tudo de pedido.
         .select('numero, valor_produtos, valor_frete, valor_total, status_pagamento, prioridade, origem, previsao_producao, previsao_entrega, criado_em, liberado_em, cliente:cliente_id(nome)')
         .order('criado_em', { ascending: false })
+      if (dono) q = q.eq('vendedor_id', dono)
       if (s(i.status_pagamento)) q = q.eq('status_pagamento', s(i.status_pagamento)!)
       if (typeof i.prioridade === 'boolean') q = q.eq('prioridade', i.prioridade)
       if (s(i.origem)) q = q.eq('origem', s(i.origem)!)
@@ -248,15 +255,22 @@ const REGISTRO: Record<string, { def: FerramentaDef; executar: Handler }> = {
       description: 'Detalhe completo de um pedido pelo NÚMERO: cliente, endereço, itens (produto, área m², peso, cor, isolante), status de pagamento e as ordens de produção (OP) ligadas.',
       input_schema: { type: 'object', properties: { numero: { type: 'number', description: 'Número do pedido (ex.: 10023).' } }, required: ['numero'] },
     },
-    executar: async (i) => {
+    executar: async (i, escopo) => {
       const numero = n(i.numero)
       if (numero == null) return { erro: 'Informe o número do pedido.' }
       const { data: p } = await db()
         .from('toledo_pedidos')
-        .select('id, numero, status_pagamento, prioridade, origem, valor_produtos, valor_frete, valor_total, previsao_producao, previsao_entrega, liberado_em, cliente_retira, observacoes, cliente:cliente_id(nome, telefones), endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf), vendedor:vendedor_id(nome)')
+        .select('id, numero, vendedor_id, status_pagamento, prioridade, origem, valor_produtos, valor_frete, valor_total, previsao_producao, previsao_entrega, liberado_em, cliente_retira, observacoes, cliente:cliente_id(nome, telefones), endereco:endereco_entrega_id(logradouro, numero, bairro, cidade, uf), vendedor:vendedor_id(nome)')
         .eq('numero', numero)
         .maybeSingle()
       if (!p) return { erro: `Nº ${numero} não encontrado.` }
+      // 🔴 DOCUMENTO DE OUTRA CARTEIRA RESPONDE COMO INEXISTENTE, palavra por
+      // palavra. "Sem permissão" seria um oráculo: já confirmaria que o número
+      // existe, e daí basta varrer a numeração pra mapear a empresa.
+      const dono = donoObrigatorio(escopo.papel, escopo.user_id)
+      if (dono && (p as { vendedor_id?: string | null }).vendedor_id !== dono) {
+        return { erro: `Nº ${numero} não encontrado.` }
+      }
       const [{ data: itens }, { data: ops }] = await Promise.all([
         db().from('toledo_itens_pedido').select('cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2, peso_kg, desconto_pct, produto:produto_id(nome, tipo)').eq('pedido_id', p.id).limit(60),
         db().from('toledo_ordens_producao').select('status, entrada_ts, finalizado_ts, maquina:maquina_id(nome, status_operacional)').eq('pedido_id', p.id).limit(20),
