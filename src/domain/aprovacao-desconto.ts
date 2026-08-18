@@ -44,8 +44,22 @@ export type Decisao =
   | { estado: 'APROVADO'; motivo: string; desconto_pct: number; teto_pct: number | null }
   | { estado: 'PENDENTE'; motivo: string; desconto_pct: number; teto_pct: number | null }
 
-/** Papéis com poder de aprovar. Admin sempre; os demais pela flag do perfil. */
+/**
+ * Papéis com poder de aprovar. Admin sempre; os demais pela flag do perfil.
+ *
+ * 🔴 VENDEDORA NUNCA APROVA, NEM COM A FLAG MARCADA (auditoria de 17/08/2026).
+ *
+ * Aprovar um desconto acima da alçada é destravar o próprio limite — o vendedor
+ * conferindo o próprio teto. E não para no preço: `bloqueiaLiberacao` deixa de
+ * barrar depois do APROVADO, então a mesma flag abriria caminho até a produção.
+ *
+ * A defesa é a MESMA de `podeLiberarProducao`, e pelo mesmo motivo escrito lá:
+ * sem esta linha a proteção seria só a flag estar desmarcada hoje. Um clique
+ * bem-intencionado na tela de permissões abriria o buraco, e ninguém ligaria
+ * uma coisa à outra. Segurança por configuração ausente não é segurança.
+ */
 export function podeAprovarDesconto(quem: { papel: string; aprova_desconto?: boolean | null }): boolean {
+  if (quem.papel === 'vendedor') return false
   return quem.papel === 'admin' || Boolean(quem.aprova_desconto)
 }
 

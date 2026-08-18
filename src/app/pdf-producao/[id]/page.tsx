@@ -151,12 +151,15 @@ function TituloSecao({ children }: { children: string }) {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   // Título = nome do arquivo ao salvar como PDF no diálogo de impressão.
   try {
-    await exigirPapel('pcp', 'producao', 'vendedor')
+    // 🔴 Confere o DONO, não só o papel (auditoria de 17/08/2026): o corpo já
+    // recusava documento de outra carteira, mas este bloco roda antes e
+    // entregava o número no título da aba de quem não podia abrir a página.
+    const { perfil } = await exigirPapel('pcp', 'producao', 'vendedor')
     const { id } = await params
-    const { data } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', id).maybeSingle()
+    const { data } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em, vendedor_id').eq('id', id).maybeSingle()
     // O nome do arquivo salvo também segue a liberação — senão o "Pedido de
     // Produção 10007.pdf" na pasta de alguém vira ordem de fábrica sozinho.
-    if (data?.numero) {
+    if (data?.numero && podeVerDocumento(perfil, data)) {
       return { title: data.liberado_em ? `Produção — ${rotuloDocumento(data)}` : rotuloDocumento(data) }
     }
   } catch {

@@ -61,10 +61,16 @@ interface PagamentoRow {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   try {
-    await exigirPapel('pcp', 'financeiro', 'vendedor')
+    // 🔴 O TÍTULO TAMBÉM É DADO (auditoria de 17/08/2026). O corpo já recusava
+    // documento de outra carteira, mas o `generateMetadata` roda ANTES dele e
+    // consultava sem conferir dono: a página dizia "não encontrado" enquanto a
+    // aba do navegador mostrava o número do documento e, pelo rótulo, se ele já
+    // tinha sido liberado. Vazamento pequeno, mas é vazamento — e é por onde se
+    // varre a numeração da empresa sem abrir uma página sequer.
+    const { perfil } = await exigirPapel('pcp', 'financeiro', 'vendedor')
     const { id } = await params
-    const { data } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', id).maybeSingle()
-    if (data?.numero) return { title: `${rotuloDocumento(data)} — valores` }
+    const { data } = await db().from('toledo_pedidos').select('numero, criado_em, liberado_em, vendedor_id').eq('id', id).maybeSingle()
+    if (data?.numero && podeVerDocumento(perfil, data)) return { title: `${rotuloDocumento(data)} — valores` }
   } catch {
     // sem acesso / id inválido — título genérico
   }

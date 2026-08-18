@@ -165,11 +165,38 @@ export function telasPadraoDoPapel(papel: string): string[] {
  * Devolve null pra rota que não pertence a nenhuma tela do menu (ex.: uma
  * futura rota utilitária). Quem chama decide o que fazer — o layout NEGA.
  */
+/**
+ * Impressos que vivem FORA de `/painel`, e a tela de que cada um depende.
+ *
+ * 🔴 SEM ISTO ELES ESCAPAM DO GATE DE TELAS (auditoria de 17/08/2026). Estas
+ * quatro rotas existem fora do painel porque são folhas de impressão, sem a
+ * moldura — e por isso `telaDaRota` não as reconhecia. Revogar `/painel/pedidos`
+ * de alguém pelo cargo NÃO o impedia de abrir `/pdf-producao/<id>`. A checagem
+ * de dono seguia valendo, então não era vazamento entre carteiras; o que tinha
+ * contorno era a concessão por tela, que é como o admin restringe acesso.
+ *
+ * ⚠️ Cada impresso herda a tela do seu ASSUNTO, nunca a mais permissiva: o PDF
+ * de produção é o pedido impresso, então quem perde pedidos perde o impresso
+ * junto.
+ */
+const IMPRESSOS_FORA_DO_PAINEL: Record<string, string> = {
+  '/orcamento': '/painel/orcamentos',
+  '/pedido-valores': '/painel/pedidos',
+  '/pdf-producao': '/painel/pedidos',
+  '/romaneio-entrega': '/painel/logistica/romaneios',
+}
+
 export function telaDaRota(pathname: string): string | null {
   let melhor: string | null = null
   for (const tela of TODAS_AS_TELAS) {
     const casa = pathname === tela || pathname.startsWith(`${tela}/`)
     if (casa && (melhor === null || tela.length > melhor.length)) melhor = tela
   }
-  return melhor
+  if (melhor) return melhor
+  // Só depois de não achar no painel: um impresso nunca deve sombrear a tela
+  // real de mesmo prefixo, se um dia existir uma.
+  for (const [prefixo, tela] of Object.entries(IMPRESSOS_FORA_DO_PAINEL)) {
+    if (pathname === prefixo || pathname.startsWith(`${prefixo}/`)) return tela
+  }
+  return null
 }

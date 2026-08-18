@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { podeLiberarProducao } from './fechamento-venda'
 import {
   bloqueiaLiberacao,
   decidirAprovacao,
@@ -96,5 +97,54 @@ describe('mensagens', () => {
     expect(rotuloAprovacao('PENDENTE')).toBe('Desconto aguardando aprovação')
     expect(rotuloAprovacao('NAO_REQUER')).toBeNull()
     expect(rotuloAprovacao(null)).toBeNull()
+  })
+})
+
+/**
+ * 🔴 VENDEDORA NÃO APROVA O PRÓPRIO DESCONTO, NEM COM A FLAG MARCADA.
+ *
+ * Auditoria de segurança de 17/08/2026, a pedido do Rodrigo ("não pode vazar
+ * NADA"). `podeAprovarDesconto` aceitava `vendedor` desde que a flag
+ * `aprova_desconto` estivesse ligada — e não conferia se o desconto era o que
+ * ela mesma pediu. Uma vendedora com a flag furava a própria alçada, que é o
+ * mecanismo inteiro de proteção da margem, e ainda destravava a liberação
+ * (`bloqueiaLiberacao` para de barrar depois do APROVADO).
+ *
+ * ⚠️ Não era explorável no dia: nenhuma tela e nenhuma action escrevem essa
+ * flag — ela só entra por SQL direto. Mas isso é exatamente o que a função
+ * irmã, `podeLiberarProducao`, já recusava a aceitar como defesa:
+ *
+ *   "Sem esta linha, a proteção seria só a flag estar desmarcada hoje: um
+ *    clique bem-intencionado na tela de permissões abriria o buraco, e ninguém
+ *    ligaria uma coisa à outra. Segurança por configuração ausente não é
+ *    segurança."
+ *
+ * O argumento vale igual aqui. Aprovar o próprio desconto é o vendedor
+ * conferindo o próprio limite.
+ */
+describe('vendedora não aprova desconto', () => {
+  it('nem com a flag ligada', () => {
+    expect(podeAprovarDesconto({ papel: 'vendedor', aprova_desconto: true })).toBe(false)
+  })
+
+  it('e obviamente não sem a flag', () => {
+    expect(podeAprovarDesconto({ papel: 'vendedor', aprova_desconto: false })).toBe(false)
+  })
+
+  it('admin continua aprovando', () => {
+    expect(podeAprovarDesconto({ papel: 'admin' })).toBe(true)
+  })
+
+  it('quem tem a flag e NÃO é vendedora continua aprovando', () => {
+    // O caso de uso real: o Kaique, ou alguém do financeiro, com a flag ligada.
+    expect(podeAprovarDesconto({ papel: 'financeiro', aprova_desconto: true })).toBe(true)
+    expect(podeAprovarDesconto({ papel: 'pcp', aprova_desconto: true })).toBe(true)
+  })
+
+  it('a mesma trava das duas funções irmãs — desconto e liberação', () => {
+    // Se um dia alguém afrouxar uma das duas, esta linha mostra a assimetria.
+    expect(podeAprovarDesconto({ papel: 'vendedor', aprova_desconto: true })).toBe(
+      podeLiberarProducao({ papel: 'vendedor', libera_producao: true }),
+    )
   })
 })
