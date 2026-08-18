@@ -1675,21 +1675,33 @@ function FormProduto({
     <form onSubmit={enviar} className="rounded-xl border border-dashed border-gray-200 p-3">
       {/* Produto + acabamento */}
       <div className="grid grid-cols-1 gap-3">
-        <label className="block">
+        {/* PRODUTO EM BOTÕES, não em lista (Rodrigo, 18/08/2026: "pode ser
+            botão aqui também, e quando selecionar fica verde em volta").
+
+            É o MESMO `EscolhaBotoes` do modelo, da espessura e das cores logo
+            abaixo — o produto era o único passo da cascata que ainda abria uma
+            lista suspensa, e ela escondia as opções atrás de um clique enquanto
+            os passos seguintes já estavam todos à vista. Com botões, a vendedora
+            vê o caminho inteiro de uma vez e a tela deixa de trocar de
+            comportamento no meio da mesma tarefa.
+
+            ⚠️ O verde aceso não é enfeite: é o que responde "onde eu estou" numa
+            cascata de cinco passos que muda conforme a escolha anterior. */}
+        <div className="block">
           <Label>Produto</Label>
-          <Select value={produtoId} onChange={(e) => escolherProduto(e.target.value)}>
-            <option value="">Escolha um produto…</option>
-            {catalogo.map((c) => (
-              <option key={c.id} value={c.id}>
-                {/* Sem o "— sem preço": o preço não vem mais do produto e sim
-                    da matriz, resolvido pela cascata logo abaixo. O aviso dizia
-                    que o produto não tinha preço quando ele tem. */}
-                {c.nome}
-              </option>
-            ))}
-            <option value={ITEM_LIVRE}>Item livre (fora do catálogo)</option>
-          </Select>
-        </label>
+          <EscolhaBotoes
+            opcoes={[
+              // Sem o "— sem preço": o preço não vem mais do produto e sim da
+              // matriz, resolvida pela cascata abaixo. O aviso dizia que o
+              // produto não tinha preço quando ele tem.
+              ...catalogo.map((c) => ({ valor: c.id, rotulo: c.nome })),
+              { valor: ITEM_LIVRE, rotulo: 'Item livre', sub: 'fora do catálogo' },
+            ]}
+            valor={produtoId}
+            onEscolher={escolherProduto}
+            vazio="Nenhum produto no catálogo. Cadastre em Produtos."
+          />
+        </div>
 
         {ehLivre && (
           <label className="block">
