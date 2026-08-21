@@ -1223,6 +1223,19 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
           // Desconto zero: a negociação está no valor, não no percentual.
           desconto_pct: 0,
           subtotal: subtotalProdutoCRM(qtdM, novoPraticado, 0),
+          // 🔴 O CUSTO RECONGELA AQUI TAMBÉM.
+          //
+          // Trocar C/Papel ↔ S/Papel é uma NOVA decisão de preço, tomada nesta
+          // data — o preço acima já é recalculado com o cadastro de hoje. Se o
+          // custo ficasse com o valor antigo (ou `null`, em item anterior à
+          // migration 063), o item passaria a ter preço de hoje com custo de
+          // ontem: exatamente a distorção que esta fatia inteira existe para
+          // matar. `comTinta.custo` é o de ESTE item (o loop chama
+          // `precoVigenteDoItem` por item, não em lote), então cada linha
+          // recongela com o seu próprio número, não o do primeiro da lista.
+          custo_liquido_m: comTinta.custo?.liquido ?? null,
+          custo_bruto_m: comTinta.custo?.bruto ?? null,
+          custo_congelado_em: comTinta.custo ? new Date().toISOString() : null,
         })
         .eq('id', String(it.id))
       if (!error) reprecados++
