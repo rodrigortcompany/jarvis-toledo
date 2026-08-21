@@ -755,6 +755,24 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
         eletrostatica_preco_inf_m2: eletro.inferior,
         desconto_pct: desconto,
         subtotal,
+        // 🔴 O CUSTO CONGELA AQUI, e nunca mais muda.
+        //
+        // Kaique, 18/08/2026: "se alterar, o sistema tem que manter o que foi
+        // para trás daquela data — senão distorce todo o período."
+        //
+        // O custo JÁ foi calculado acima para formar o preço (`tab.custo`, que
+        // `precoVigenteDoItem` devolve junto com `cheio`/`piso`); aqui ele só é
+        // gravado. Recalcular na hora do relatório faria o DRE de julho sair com
+        // a bobina de agosto, e a margem histórica mudaria sozinha a cada
+        // reajuste de aço — sem ninguém notar, porque os dois números parecem
+        // certos. Ver `custo-historico.ts` para quem lê isto depois.
+        //
+        // ⚠️ Item pela MATRIZ (tabela pronta, sem composição) ou item livre fica
+        // com custo NULO, de propósito: não há de onde tirar o custo, e gravar
+        // zero viraria margem de 100% no DRE.
+        custo_liquido_m: tab?.custo?.liquido ?? null,
+        custo_bruto_m: tab?.custo?.bruto ?? null,
+        custo_congelado_em: tab?.custo ? new Date().toISOString() : null,
       })
       .select('id')
       .single()
@@ -907,6 +925,13 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
         eletrostatica_preco_inf_m2: eletro.inferior,
         desconto_pct: desconto,
         subtotal,
+        // 🔴 O CUSTO CONGELA AQUI, e nunca mais muda. Ver a nota gêmea em
+        // `adicionarProdutoNegocio` — mesma regra, mesmo motivo (Kaique,
+        // 18/08/2026). Editar o item é uma nova gravação: o custo re-congela na
+        // data desta edição, não fica preso ao valor do lançamento original.
+        custo_liquido_m: tab?.custo?.liquido ?? null,
+        custo_bruto_m: tab?.custo?.bruto ?? null,
+        custo_congelado_em: tab?.custo ? new Date().toISOString() : null,
       })
       .eq('id', produtoNegocioId)
     if (error) return { ok: false, erro: `Erro ao salvar: ${error.message}` }
@@ -1297,15 +1322,34 @@ async function produtoUsaMatriz(produtoId: string | null | undefined): Promise<b
  * por isso `adicionalEletro` só é somado no caminho da matriz. Somar nos dois
  * cobraria a tinta duas vezes.
  */
+/**
+ * ⚠️ O CUSTO SÓ EXISTE PELO CAMINHO DOS INSUMOS.
+ *
+ * `precoPorInsumos` devolve o custo que formou o preço (`custoLiquido` /
+ * `custoBruto` — R$/m de composição). A matriz não tem custo pra devolver: é
+ * tabela pronta, o preço final que o Kaique já calculou, sem os insumos que o
+ * compõem. `custo: null` no retorno é honesto — ZERO entraria na soma do DRE e
+ * viraria margem de 100%.
+ *
+ * Quem grava (`adicionarProdutoNegocio`, `editarProdutoNegocio`) usa este campo
+ * direto, sem recalcular — ver a nota em `custo-historico.ts` sobre por que
+ * recalcular na hora do relatório distorceria o histórico.
+ */
 async function precoVigenteDoItem(
   sel: ProdutoNegocioPayload,
   metros: number,
   tabela: TabelaPreco,
   adicionalEletro: number,
-): Promise<{ cheio: number; piso: number | null } | null> {
+): Promise<{ cheio: number; piso: number | null; custo: { liquido: number; bruto: number } | null } | null> {
   const cat = await carregarCatalogo()
   const porInsumo = precoPorInsumos(sel, metros, tabela, cat)
-  if (porInsumo) return { cheio: porInsumo.cheio, piso: porInsumo.piso }
+  if (porInsumo) {
+    return {
+      cheio: porInsumo.cheio,
+      piso: porInsumo.piso,
+      custo: { liquido: porInsumo.custoLiquido, bruto: porInsumo.custoBruto },
+    }
+  }
 
   const base = await precoDaMatriz(sel, metros, tabela)
   if (!base) return null
@@ -1313,7 +1357,7 @@ async function precoVigenteDoItem(
     { faixa: 'ACIMA_100', cheio: base.cheio, piso: base.piso, descontoMaximoPct: null },
     adicionalEletro,
   )
-  return { cheio: comTinta.cheio, piso: comTinta.piso }
+  return { cheio: comTinta.cheio, piso: comTinta.piso, custo: null }
 }
 
 async function precoDaMatriz(

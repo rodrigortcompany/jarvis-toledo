@@ -233,6 +233,22 @@ export interface SelecaoDoItem {
 }
 
 /**
+ * O preço, mais o CUSTO que o formou — R$/m de composição, líquido e bruto.
+ *
+ * Só o caminho dos insumos tem um custo pra devolver: a composição É a lista de
+ * insumos que entra na telha. A matriz não tem — é tabela pronta, preço final
+ * que o Kaique já calculou, sem os insumos que o formam. Por isso este campo
+ * mora aqui, e não em `PrecoItem`: quem lê o preço da matriz não deve achar que
+ * tem custo onde não há nenhum.
+ */
+export interface PrecoComCusto extends PrecoItem {
+  /** R$/m, com crédito de ICMS e PIS/COFINS — o que entra na conta "com nota". */
+  custoLiquido: number
+  /** R$/m, sem o crédito — o que entra na conta "sem nota". */
+  custoBruto: number
+}
+
+/**
  * Devolve `null` quando a composição não fecha (falta insumo), para quem chama
  * cair na matriz. Nunca soma pela metade.
  */
@@ -241,7 +257,7 @@ export function precoPorInsumos(
   metros: number,
   tabela: TabelaPreco,
   cat: CatalogoInsumos,
-): PrecoItem | null {
+): PrecoComCusto | null {
   if (cat.origem !== 'INSUMOS') return null
   const tipo = tipoPorId(sel.tipo_telha)
   if (!tipo || !sel.maquina) return null
@@ -267,7 +283,11 @@ export function precoPorInsumos(
   // 🔴 A MARGEM É DO TIPO. Passar `cat.margens` aqui faria toda telha sair pelo
   // markup da Termo — que é exatamente o defeito que a conferência de 17/08
   // mediu: a Simples saía 7,4% abaixo da tabela da fábrica, R$ 4,32 por metro.
-  return precoCalculado(r.custo, margensDoTipo(cat.margens, cat.margensPorTipo, tipo.id), metros, tabela)
+  const preco = precoCalculado(r.custo, margensDoTipo(cat.margens, cat.margensPorTipo, tipo.id), metros, tabela)
+  // O custo é o de UM METRO da composição (`r.custo`), não recalculado — o
+  // mesmo número que formou o preço acima. Ver `custo-historico.ts` para quem
+  // lê isto depois de gravado.
+  return { ...preco, custoLiquido: r.custo.totalLiquido, custoBruto: r.custo.totalBruto }
 }
 
 // ─── Comparação com a matriz ────────────────────────────────────────────────
