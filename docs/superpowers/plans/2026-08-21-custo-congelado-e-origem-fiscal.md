@@ -184,7 +184,7 @@ git commit -m "feat(toledo): regra de qual custo vale num relatório [call 18/08
 - Create: `supabase/migrations/063_custo_congelado_e_origem_fiscal.sql`
 
 **Interfaces:**
-- Produces: `toledo_negocio_produtos.custo_liquido_m`, `.custo_bruto_m`, `.custo_congelado_em` · `toledo_itens_pedido.custo_liquido_m`, `.custo_bruto_m` · `toledo_estoque_movimentos.origem_fiscal`
+- Produces: `toledo_negocio_produtos.custo_liquido_m`, `.custo_bruto_m`, `.custo_congelado_em` · `toledo_itens_pedido.custo_liquido_m`, `.custo_bruto_m` · `toledo_movimentacao_estoque.origem_fiscal`
 
 - [ ] **Step 1: Escrever a migration**
 
@@ -233,10 +233,10 @@ begin
   end if;
 end $$;
 
-alter table public.toledo_estoque_movimentos
+alter table public.toledo_movimentacao_estoque
   add column if not exists origem_fiscal toledo_origem_fiscal;
 
-comment on column public.toledo_estoque_movimentos.origem_fiscal is
+comment on column public.toledo_movimentacao_estoque.origem_fiscal is
   'Como a mercadoria ENTROU. Sem nota não tem crédito de imposto — é o que separa os dois estoques do DRE. Nulo em movimento anterior à 063.';
 
 commit;
@@ -248,7 +248,7 @@ Run:
 ```bash
 cd apps/toledo && export $(grep -E '^(NEXT_PUBLIC_SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY)=' .env.local | xargs) && \
 curl -sS -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-  "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/toledo_estoque_movimentos?select=*&limit=1"
+  "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/toledo_movimentacao_estoque?select=*&limit=1"
 ```
 Expected: JSON com as colunas. **Se der `PGRST205`, a tabela tem outro nome** — descobrir com
 `curl "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/" | python3 -c "import json,sys;print([k for k in json.load(sys.stdin)['paths'] if 'estoque' in k])"`
@@ -444,11 +444,11 @@ git commit -m "feat(toledo): custo congelado atravessa para o item do pedido [ca
 - Modify: a tela de entrada de estoque (achar com o grep do Step 1)
 
 **Interfaces:**
-- Produces: `toledo_estoque_movimentos.origem_fiscal` preenchido em toda entrada nova
+- Produces: `toledo_movimentacao_estoque.origem_fiscal` preenchido em toda entrada nova
 
 - [ ] **Step 1: Localizar a entrada de estoque**
 
-Run: `cd apps/toledo && grep -rn "toledo_estoque_movimentos" src/app/painel/estoque/ | head`
+Run: `cd apps/toledo && grep -rn "toledo_movimentacao_estoque" src/app/painel/estoque/ | head`
 
 - [ ] **Step 2: Write the failing test**
 
@@ -721,4 +721,4 @@ são `numeric(12,4)` e chegam como string, tratadas por `num()` na Task 1.
 **Risco conhecido:** as Tasks 3, 4 e 5 dependem de nomes de variáveis e de tabela
 que o plano não pôde fixar sem abrir os arquivos. Cada uma começa com um `grep`
 para descobrir o nome real antes de editar — e a Task 2 tem um passo explícito
-para o caso de `toledo_estoque_movimentos` ter outro nome.
+para o caso de `toledo_movimentacao_estoque` ter outro nome.
