@@ -1,0 +1,54 @@
+/**
+ * QUAL CUSTO VALE QUANDO O RELATÓRIO PERGUNTA.
+ *
+ * Kaique, 18/08/2026: "ele tem que considerar sempre o custo do produto de
+ * acordo com a data que foi fechada. Porque pode variar de um mês para o outro.
+ * O custo do aço subiu 30%. Se alterar, o sistema tem que manter o que foi para
+ * trás daquela data — senão distorce todo o período para trás."
+ *
+ * 🔴 O DEFEITO QUE ISTO EVITA: até 21/08/2026 o item guardava só o PREÇO
+ * (`preco_m2`, `preco_metro`). O custo era recalculado do cadastro toda vez que
+ * alguém perguntava — então o DRE de julho sairia com a bobina de agosto, e a
+ * margem histórica mudaria sozinha a cada reajuste de aço. Ninguém notaria: os
+ * dois números parecem certos.
+ *
+ * ⚠️ `confiavel: false` NÃO é detalhe de exibição. É o que permite ao relatório
+ * separar fato de estimativa e dizer isso na tela. Somar as duas coisas num
+ * total sem marcar é o modo de falha desta função.
+ */
+
+export type OrigemDoCusto = 'CONGELADO' | 'CADASTRO_HOJE' | 'INDISPONIVEL'
+
+export interface EntradaCusto {
+  /** O custo gravado na hora da venda. `null` em venda anterior à migration. */
+  congelado: number | string | null | undefined
+  /** O custo que o cadastro daria HOJE. Só vale como estimativa. */
+  deHoje: number | string | null | undefined
+}
+
+export interface CustoResolvido {
+  valor: number | null
+  origem: OrigemDoCusto
+  /** `true` só quando o número é o que valia na data da venda. */
+  confiavel: boolean
+}
+
+/** `numeric` do Postgres chega como string; string inválida NÃO vira 0. */
+function num(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const n = typeof v === 'number' ? v : Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+export function custoDoRelatorio(v: EntradaCusto): CustoResolvido {
+  const congelado = num(v.congelado)
+  // ⚠️ `!== null`, não truthy: custo ZERO é decisão (brinde, amostra), e
+  // `if (congelado)` cairia no cadastro de hoje justamente nesse caso.
+  if (congelado !== null) return { valor: congelado, origem: 'CONGELADO', confiavel: true }
+
+  const hoje = num(v.deHoje)
+  if (hoje !== null) return { valor: hoje, origem: 'CADASTRO_HOJE', confiavel: false }
+
+  // Zero entraria na soma e viraria margem de 100%. Ausência é ausência.
+  return { valor: null, origem: 'INDISPONIVEL', confiavel: false }
+}
