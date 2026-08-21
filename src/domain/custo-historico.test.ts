@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { custoDoRelatorio } from './custo-historico'
+import { custoDoRelatorio, compararComOVendido } from './custo-historico'
 
 describe('qual custo vale num relatório', () => {
   it('🔴 o custo CONGELADO na venda manda, mesmo com o cadastro mudado', () => {
@@ -58,5 +58,29 @@ describe('qual custo vale num relatório', () => {
       origem: 'INDISPONIVEL',
       confiavel: false,
     })
+  })
+})
+
+describe('conferência: o vendido e a régua de hoje são coisas diferentes', () => {
+  it('🔴 quando divergem, a tela precisa dos DOIS números', () => {
+    // A margem mudou de 89% para 50% em 18/08. Um pedido de antes foi vendido a
+    // 105,20; pela régua de hoje daria 83,41. Mostrar só o segundo faz o
+    // conferente achar que o sistema errou.
+    const r = compararComOVendido({ vendido: 105.2, peloCadastroDeHoje: 83.41 })
+    expect(r.divergem).toBe(true)
+    expect(r.vendido).toBe(105.2)
+    expect(r.hoje).toBe(83.41)
+  })
+
+  it('quando batem, não há o que avisar', () => {
+    expect(compararComOVendido({ vendido: 83.41, peloCadastroDeHoje: 83.41 }).divergem).toBe(false)
+  })
+
+  it('um centavo de arredondamento não conta como divergência', () => {
+    expect(compararComOVendido({ vendido: 83.41, peloCadastroDeHoje: 83.42 }).divergem).toBe(false)
+  })
+
+  it('sem preço vendido gravado, não inventa comparação', () => {
+    expect(compararComOVendido({ vendido: null, peloCadastroDeHoje: 83.41 }).divergem).toBe(false)
   })
 })

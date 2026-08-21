@@ -22,6 +22,7 @@
 import { useState } from 'react'
 import { cls } from '@/components/ui'
 import type { ExtratoDoPreco } from '@/domain/margem'
+import { compararComOVendido } from '@/domain/custo-historico'
 
 const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const NUM4 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
@@ -73,7 +74,15 @@ export function ConferenciaPreco({ linhas }: { linhas: LinhaConferencia[] }) {
               </button>
             </div>
 
-            {linhas.map((l, idx) => (
+            {linhas.map((l, idx) => {
+              // O vendido (gravado no item, imutável) × o que a régua de HOJE
+              // daria. Depois de qualquer mexida na margem, os dois divergem
+              // por design — ver `compararComOVendido`. Só existe quando há
+              // extrato para comparar.
+              const cmp = l.extrato
+                ? compararComOVendido({ vendido: l.precoPraticado, peloCadastroDeHoje: l.extrato.preco })
+                : null
+              return (
               <div key={idx} className="mb-5 rounded-lg border border-gray-200 p-4">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-semibold text-grafite">{l.item}</span>
@@ -89,6 +98,14 @@ export function ConferenciaPreco({ linhas }: { linhas: LinhaConferencia[] }) {
                   </p>
                 ) : (
                   <>
+                    {cmp?.divergem && (
+                      // Tarja de atenção (âmbar), não de erro — a régua mudou
+                      // de data, o preço do pedido continua o mesmo.
+                      <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        Vendido por <strong>R$ {BRL.format(cmp.vendido ?? 0)}</strong>/m. A conta abaixo usa o cadastro
+                        de <strong>hoje</strong> e daria R$ {BRL.format(cmp.hoje ?? 0)}/m — o preço do pedido não muda.
+                      </p>
+                    )}
                     <div className="mb-3 flex flex-wrap gap-2 text-[11px]">
                       <span className="rounded bg-blue-50 px-2 py-1 font-semibold text-blue-800">
                         {l.extrato.tabela === 'SEM_NF' ? 'SEM papel' : 'COM papel'}
@@ -170,7 +187,8 @@ export function ConferenciaPreco({ linhas }: { linhas: LinhaConferencia[] }) {
                   </>
                 )}
               </div>
-            ))}
+              )
+            })}
 
             <p className="text-[11px] text-gray-400">
               O cálculo aqui usa o custo e a margem de AGORA. Se o cadastro mudou depois da venda, o preço praticado pode

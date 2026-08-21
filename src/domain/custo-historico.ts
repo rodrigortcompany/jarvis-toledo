@@ -52,3 +52,30 @@ export function custoDoRelatorio(v: EntradaCusto): CustoResolvido {
   // Zero entraria na soma e viraria margem de 100%. Ausência é ausência.
   return { valor: null, origem: 'INDISPONIVEL', confiavel: false }
 }
+
+export interface ComparacaoComVendido {
+  vendido: number | null
+  hoje: number | null
+  /** `true` só quando os dois existem e diferem por mais de um centavo. */
+  divergem: boolean
+}
+
+/**
+ * O QUE FOI VENDIDO × O QUE SAIRIA HOJE.
+ *
+ * A conferência de preço recalcula do cadastro atual — é para isso que ela
+ * serve. Mas num pedido antigo, depois de uma mexida na margem, esse número não
+ * é o que o cliente pagou. Trocar um pelo outro em silêncio faz o conferente
+ * achar que o sistema errou.
+ *
+ * Um centavo de folga: arredondamento não é divergência.
+ */
+export function compararComOVendido(v: {
+  vendido: number | string | null | undefined
+  peloCadastroDeHoje: number | string | null | undefined
+}): ComparacaoComVendido {
+  const vendido = num(v.vendido)
+  const hoje = num(v.peloCadastroDeHoje)
+  const divergem = vendido !== null && hoje !== null && Math.abs(vendido - hoje) > 0.015
+  return { vendido, hoje, divergem }
+}
