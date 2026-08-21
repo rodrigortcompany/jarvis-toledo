@@ -208,6 +208,19 @@ export function MontarRomaneio({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge v="cinza">#{p.numero}</Badge>
+                      {/* 🔴 A SEGUNDA CONFERÊNCIA DO PÁTIO.
+                          Pedido com dois modelos de telha saiu da produção em
+                          DOIS lotes. Quem carrega achava o primeiro, batia o
+                          número e fechava o caminhão — a outra metade ficava
+                          para trás e virava segunda viagem por conta da fábrica
+                          (Rodrigo, 19/08/2026: "acontece muito isso hoje").
+                          O romaneio leva o pedido inteiro; o que faltava era
+                          dizer quantos lotes procurar. */}
+                      {p.partes > 1 && (
+                        <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-red-700 ring-1 ring-inset ring-red-300">
+                          são {p.partes} lotes · carregue todos
+                        </span>
+                      )}
                       <span className="font-medium text-grafite">{p.cliente}</span>
                       {p.cidade && <span className="text-sm text-gray-500">· {p.cidade}</span>}
                       {/* Data prometida ao cliente: quem monta a carga precisa

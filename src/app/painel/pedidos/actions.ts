@@ -15,7 +15,7 @@ import {
   inserirPedidoCompleto,
   prepararItens,
 } from '@/app/painel/pedidos/shared'
-import { somaPagamentos, statusPagamento, saldoAReceber } from '@/domain/pagamento'
+import { somaPagamentos, statusPagamento, saldoAReceber, liberaComORecebimento } from '@/domain/pagamento'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { podeLiberarProducao } from '@/domain/fechamento-venda'
 import { etapaAoOrcar, type EtapaFunil } from '@/domain/crm'
@@ -641,16 +641,44 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
     depois: { valor, tipo, pago, status: novoStatus },
   })
 
-  // Quitou agora → dispara a produção sozinho (mesma cascata do PAGO).
+  // 🔴 O RECEBIMENTO LIBERA A PRODUÇÃO — não só a quitação.
+  //
+  // Rodrigo, 19/08/2026: "o financeiro tem que liberar somente mediante
+  // pagamento". Antes só o QUITADO disparava, e como quase toda venda é entrada
+  // + saldo, na prática NADA liberava pelo caminho normal — sobrava só o botão
+  // vermelho "Liberar mesmo assim", que é o caminho de exceção do dono.
+  //
+  // A régua é a entrada combinada na venda (`liberaComORecebimento` em
+  // domain/pagamento). Cobriu a entrada, a condição do negócio está cumprida e a
+  // fábrica pode cortar.
   let extra = ''
-  if (novoStatus === 'PAGO' && antes !== 'PAGO') {
-    const r = await gerarOrdensProducao(pedido_id, perfil, {})
-    if (r.ok) {
-      revalidatePath('/painel/pcp')
-      extra = ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
-    } else if (!r.jaExiste) {
-      extra = r.tipo === 'gate' ? ' ⚠️ Produção não iniciou (falta receita/cadastro).' : ` ⚠️ Falha ao iniciar produção: ${r.motivo}`
-    }
+  const { data: acordo } = await db()
+    .from('toledo_negocios')
+    .select('entrada_valor')
+    .eq('pedido_id', pedido_id)
+    .maybeSingle()
+
+  const decisao = liberaComORecebimento({
+    combinada: acordo?.entrada_valor != null ? Number(acordo.entrada_valor) : null,
+    pago,
+    total,
+  })
+
+  if (decisao.libera) {
+    const porque =
+      decisao.motivo === 'QUITADO' ? 'Pedido quitado'
+      : decisao.motivo === 'ENTRADA_COBERTA' ? 'Entrada acordada recebida'
+      : 'Recebimento parcial'
+    const r = await liberarEProduzir(
+      pedido_id,
+      perfil,
+      `${porque} — R$ ${pago.toFixed(2)} de R$ ${total.toFixed(2)} (registrado por ${perfil.nome}).`,
+    )
+    revalidatePath('/painel/financeiro')
+    revalidatePath('/painel/financeiro/a-receber')
+    revalidatePath('/painel/crm')
+    if (r.liberou) extra = ` ${porque} → virou PEDIDO e foi para o PCP.${r.extra}`
+    else if (r.jaEstava) extra = ' (já estava liberado)'
   }
 
   revalidatePath(ROTA_LISTA)
@@ -661,6 +689,71 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
     'ok',
     `Pagamento de R$ ${valor.toFixed(2)} registrado. Pago R$ ${pago.toFixed(2)} de R$ ${total.toFixed(2)}${saldo > 0 ? ` · saldo R$ ${saldo.toFixed(2)}` : ' · QUITADO'}.${extra}`,
   )
+}
+
+/**
+ * LIBERAR DE VERDADE — o miolo, sem tela nem redirecionamento.
+ *
+ * 🔴 POR QUE ISTO EXISTE (19/08/2026): eu tinha feito o recebimento "liberar"
+ * chamando só `gerarOrdensProducao`, e o Rodrigo testou: registrou R$ 5.000 no
+ * ORC 10076/26, a tela disse "entrada acordada recebida", e o documento
+ * continuou ORÇAMENTO e o PCP continuou vazio. Dois erros na mesma linha:
+ *
+ *  1. `gerarOrdensProducao` NÃO carimba `liberado_em` — e é esse carimbo que
+ *     transforma ORÇAMENTO em PEDIDO (`rotuloDocumento` lê ele). Sem o carimbo,
+ *     o número nunca vira PED;
+ *  2. sem `override: true`, o portão automático (`podeEntrarFilaPCP`) exige
+ *     PAGO. Com PARCIAL ele recusou calado, e a recusa foi para uma variável
+ *     `extra` que ninguém leu.
+ *
+ * As duas pontas — o botão do financeiro e o recebimento automático — passam a
+ * chamar ESTA função. Liberação é o momento em que o dinheiro vira ordem de
+ * corte: ter duas implementações disso é como ter dois cofres com a mesma chave
+ * e regras diferentes.
+ */
+async function liberarEProduzir(
+  pedido_id: string,
+  perfil: Perfil,
+  motivo: string,
+): Promise<{ liberou: boolean; jaEstava: boolean; extra: string }> {
+  // CLAIM ATÔMICO — só quem sair de `liberado_em` NULL libera de fato. Fecha a
+  // corrida entre o financeiro clicando e um recebimento chegando junto.
+  const { data: claim } = await db()
+    .from('toledo_pedidos')
+    .update({ liberado_em: new Date().toISOString(), liberado_por: perfil.user_id })
+    .eq('id', pedido_id)
+    .is('liberado_em', null)
+    .select('id')
+  if (!claim || claim.length === 0) return { liberou: false, jaEstava: true, extra: '' }
+
+  await registrarEventoStatus({
+    entidade: 'pedido_liberacao',
+    entidade_id: pedido_id,
+    de: 'AGUARDANDO_LIBERACAO',
+    para: 'LIBERADO',
+    usuario_id: perfil.user_id,
+  })
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'pedido.liberar',
+    entidade: 'toledo_pedidos',
+    entidade_id: pedido_id,
+    antes: { liberado_em: null },
+    depois: { liberado_em: 'agora', por: perfil.user_id, motivo },
+  })
+
+  // ⚠️ `override: true` NÃO É ATALHO. O portão automático do PCP exige PAGO; a
+  // liberação É a autorização que dispensa isso — pelo botão do financeiro ou
+  // pelo dinheiro que entrou. O motivo fica gravado com quem/por quê.
+  const r = await gerarOrdensProducao(pedido_id, perfil, { override: true, motivoOverride: motivo })
+  if (r.ok) {
+    revalidatePath('/painel/pcp')
+    return { liberou: true, jaEstava: false, extra: ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).` }
+  }
+  if (r.jaExiste) return { liberou: true, jaEstava: false, extra: '' }
+  // 🔴 NUNCA ENGOLIR: o pedido foi liberado e a produção NÃO começou. Quem
+  // clicou precisa saber agora — foi assim que o 10076 ficou parado sem sinal.
+  return { liberou: true, jaEstava: false, extra: ` ⚠️ Liberado, mas a produção NÃO iniciou: ${r.motivo}` }
 }
 
 // ── LIBERAÇÃO FINANCEIRA (mapa mental 1.2) ─────────────────────────────────
@@ -716,31 +809,15 @@ export async function liberarPedido(formData: FormData): Promise<void> {
     )
   }
 
-  // CLAIM ATÔMICO — só quem sair de liberado_em NULL é que libera de fato. Fecha a
-  // corrida de dois liberadores clicando junto (mesmo padrão de producao_gerada_em).
-  const { data: claim } = await db()
-    .from('toledo_pedidos')
-    .update({ liberado_em: new Date().toISOString(), liberado_por: perfil.user_id })
-    .eq('id', pedido_id)
-    .is('liberado_em', null)
-    .select('id')
-  if (!claim || claim.length === 0) irCom(pedido_id, 'erro', 'Pedido já estava liberado.')
-
-  await registrarEventoStatus({
-    entidade: 'pedido_liberacao',
-    entidade_id: pedido_id,
-    de: 'AGUARDANDO_LIBERACAO',
-    para: 'LIBERADO',
-    usuario_id: perfil.user_id,
-  })
-  await auditar({
-    usuario_id: perfil.user_id,
-    acao: 'pedido.liberar',
-    entidade: 'toledo_pedidos',
-    entidade_id: pedido_id,
-    antes: { liberado_em: null },
-    depois: { liberado_em: 'agora', por: perfil.user_id },
-  })
+  // O claim, o evento, a auditoria e a geração de OP moram em
+  // `liberarEProduzir` — o MESMO caminho que o recebimento automático usa.
+  // Enquanto eram dois códigos, um deles esquecia de carimbar `liberado_em`.
+  const feito = await liberarEProduzir(
+    pedido_id,
+    perfil,
+    `Liberado pelo financeiro (${perfil.nome}) — pagamento ${pedido.status_pagamento}.`,
+  )
+  if (feito.jaEstava) irCom(pedido_id, 'erro', 'Pedido já estava liberado.')
 
   // LIBERAR É A DECISÃO HUMANA — e ela manda.
   //
@@ -753,23 +830,9 @@ export async function liberarPedido(formData: FormData): Promise<void> {
   //
   // O gate automático continua: quitar o pedido dispara a produção sozinho.
   // Aqui é o caminho manual, e quem liberou assume — fica no log.
-  let extra = ''
-  // O override existe justamente pra isto: a liberação É a autorização humana.
-  // O gate `podeEntrarFilaPCP` continua exigindo PAGO no caminho AUTOMÁTICO —
-  // aqui a pessoa do financeiro está dizendo "pode produzir", e o motivo fica
-  // gravado com o nome dela.
-  const r = await gerarOrdensProducao(pedido_id, perfil, {
-    override: true,
-    motivoOverride: `Liberado pelo financeiro (${perfil.nome}) — pagamento ${pedido.status_pagamento}.`,
-  })
-  if (r.ok) {
-    revalidatePath('/painel/pcp')
-    extra = ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
-    if (pedido.status_pagamento !== 'PAGO') {
-      extra += ` Atenção: o pagamento está ${pedido.status_pagamento} — você liberou assumindo o saldo.`
-    }
-  } else if (!r.jaExiste) {
-    extra = ` ⚠️ Produção não iniciou: ${r.motivo}`
+  let extra = feito.extra
+  if (pedido.status_pagamento !== 'PAGO' && feito.liberou) {
+    extra += ` Atenção: o pagamento está ${pedido.status_pagamento} — você liberou assumindo o saldo.`
   }
 
   // Pedido de valor ZERO é erro de cadastro (item sem preço), não caso de uso:

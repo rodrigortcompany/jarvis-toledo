@@ -12,8 +12,11 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
 import { AcessoNegado, auditar, db, exigirPapel } from '@/lib/data'
+import type { Perfil } from '@/lib/supabase/server'
 import { guardEquipe } from '@/app/painel/crm/shared'
 import { papelValido } from '@/app/painel/equipe/papeis'
+import { credenciaisApi4com } from '@/lib/integracoes'
+import { nomeParaApi4com, proximoRamalLivre, senhaDeRamal } from '@/domain/ramal'
 import type { NovaVendedoraPayload, ResultadoCRM } from '@/app/painel/crm/tipos'
 import { randomBytes } from 'node:crypto'
 
@@ -224,4 +227,115 @@ export async function redefinirSenha(fd: FormData): Promise<void> {
       `Senha de ${alvo!.nome} redefinida: ${nova} — anote agora, ela não aparece de novo. Peça para trocar no primeiro acesso.`,
     )}`,
   )
+}
+
+// ── RAMAL NA API4COM ────────────────────────────────────────────────────────
+
+/**
+ * Cria o ramal da vendedora na central e vincula ao usuário.
+ *
+ * Rodrigo, 21/08/2026: "cada vendedor tem que ter um ramal mesmo, obrigatório"
+ * — porque o painel de ligações POR vendedora só existe se a ligação nascer
+ * separada. Ver `domain/ramal` para a regra do número.
+ *
+ * 🔴 ISTO GASTA DINHEIRO DO CLIENTE. Desde agosto de 2025 a API4COM cobra
+ * mensalidade por ramal (o pré-pago por minuto acabou). Por isso:
+ *   · é AÇÃO EXPLÍCITA, nunca efeito colateral de salvar um cadastro;
+ *   · a tela diz o número e o custo ANTES do clique;
+ *   · se o usuário já tem ramal, esta função recusa em vez de criar um segundo.
+ *
+ * ⚠️ A LISTA DA CENTRAL É A FONTE DO NÚMERO, não o nosso banco. Alguém pode ter
+ * criado um ramal à mão no painel deles; escolher o próximo número por um
+ * contador nosso criaria duplicata na central e o webphone registraria no ramal
+ * de outra pessoa.
+ */
+export async function criarRamalApi4com(formData: FormData): Promise<void> {
+  const userId = String(formData.get('user_id') ?? '').trim()
+  const destino = `/painel/equipe/${userId}`
+  if (!userId) redirect('/painel/equipe')
+
+  let perfil: Perfil
+  try {
+    perfil = (await guardEquipe()).perfil
+  } catch {
+    redirect(`${destino}?erro=${encodeURIComponent('Sem permissão para criar ramal.')}`)
+  }
+
+  const { data: vend } = await db()
+    .from('toledo_vendedores')
+    .select('user_id, apelido, email_comercial, ramal_api4com')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (!vend) redirect(`${destino}?erro=${encodeURIComponent('Vendedor não encontrado.')}`)
+  if (String(vend.ramal_api4com ?? '').trim()) {
+    redirect(`${destino}?erro=${encodeURIComponent('Este usuário já tem ramal. Um segundo ramal seria uma mensalidade a mais.')}`)
+  }
+
+  const { data: prof } = await db().from('toledo_profiles').select('nome').eq('user_id', userId).maybeSingle()
+  const nome = String(prof?.nome ?? vend.apelido ?? '').trim()
+
+  const cred = await credenciaisApi4com()
+  if (!cred.ativo || !cred.token) {
+    redirect(`${destino}?erro=${encodeURIComponent('Integração API4COM desligada ou sem token. Configure em Configurações › Integrações.')}`)
+  }
+
+  // 1. O que já existe na CENTRAL — é ela que dita o próximo número livre.
+  let ocupados: string[] = []
+  try {
+    const r = await fetch('https://api.api4com.com/api/v1/extensions', {
+      headers: { Authorization: cred.token },
+      signal: AbortSignal.timeout(20_000),
+      cache: 'no-store',
+    })
+    if (!r.ok) throw new Error(`a central respondeu ${r.status}`)
+    const lista = (await r.json()) as { ramal?: string }[]
+    ocupados = (Array.isArray(lista) ? lista : []).map((x) => String(x.ramal ?? ''))
+  } catch (e) {
+    // ⚠️ NÃO CRIAR ÀS CEGAS. Sem ler a central não dá para saber o número livre,
+    // e chutar cria duplicata — o webphone registraria no ramal de outra pessoa.
+    redirect(`${destino}?erro=${encodeURIComponent(`Não deu para ler os ramais da central (${e instanceof Error ? e.message : 'erro'}). Nada foi criado.`)}`)
+  }
+
+  const ramal = proximoRamalLivre(ocupados)
+  if (!ramal) redirect(`${destino}?erro=${encodeURIComponent('A faixa de ramais (1000–1999) está cheia.')}`)
+
+  // 2. Cria na central.
+  const { first_name, last_name } = nomeParaApi4com(nome)
+  const senha = senhaDeRamal()
+  const email = String(vend.email_comercial ?? '').trim() || `${ramal}@toledometais.com`
+
+  let criado: { id?: number; ramal?: string } | null = null
+  try {
+    const r = await fetch('https://api.api4com.com/api/v1/extensions', {
+      method: 'POST',
+      headers: { Authorization: cred.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ramal, senha, first_name, last_name, email_address: email, gravar_audio: 1 }),
+      signal: AbortSignal.timeout(25_000),
+    })
+    const corpo = await r.text()
+    if (!r.ok) throw new Error(`${r.status} — ${corpo.slice(0, 200)}`)
+    criado = JSON.parse(corpo) as { id?: number; ramal?: string }
+  } catch (e) {
+    redirect(`${destino}?erro=${encodeURIComponent(`A central recusou criar o ramal: ${e instanceof Error ? e.message : 'erro'}`)}`)
+  }
+
+  // 3. Vincula. Se ESTE passo falhar, o ramal existe lá e não aqui — por isso a
+  // mensagem diz o número, para dar para colar à mão sem criar um segundo (e
+  // pagar duas mensalidades pela mesma pessoa).
+  const { error: eVinc } = await db().from('toledo_vendedores').update({ ramal_api4com: ramal }).eq('user_id', userId)
+  if (eVinc) {
+    redirect(`${destino}?erro=${encodeURIComponent(`Ramal ${ramal} FOI criado na central, mas não vinculou aqui: ${eVinc.message}. Cole o número no cadastro à mão — não crie outro.`)}`)
+  }
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'equipe.criar_ramal_api4com',
+    entidade: 'toledo_vendedores',
+    entidade_id: userId,
+    depois: { ramal, id_na_central: criado?.id ?? null },
+  })
+
+  revalidatePath(destino)
+  revalidatePath('/painel/equipe')
+  redirect(`${destino}?ok=${encodeURIComponent(`Ramal ${ramal} criado e vinculado. A senha fica na central — o webphone busca sozinho.`)}`)
 }

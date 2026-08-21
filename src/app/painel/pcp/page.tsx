@@ -38,6 +38,9 @@ interface OpRow {
   id: string
   pedido_id: string
   status: StatusOP
+  /** Ordem desta OP dentro do pedido (10076/1). Ver domain/parte-do-pedido. */
+  parte: number | null
+  partes_total: number | null
   entrada_ts: string | null
   finalizado_ts: string | null
   maquina_id: string | null
@@ -93,6 +96,8 @@ function paraCard(r: OpRow): CardOP {
     id: r.id,
     pedidoId: r.pedido_id,
     numero: Number(r.pedido?.numero ?? 0),
+    parte: r.parte ?? null,
+    partesTotal: r.partes_total ?? null,
     cliente: r.pedido?.cliente?.nome ?? 'Sem cliente',
     status: r.status,
     prioridade: Boolean(r.pedido?.prioridade),
@@ -141,6 +146,7 @@ export default async function PcpPage({
          pedido:toledo_pedidos(numero, prioridade, previsao_producao, data_maxima_entrega, data_prevista_pcp,
            retirada_cliente, veiculo_previsto_id, veiculo:veiculo_previsto_id(identificacao),
            cliente:toledo_clientes(nome)),
+         parte, partes_total,
          op_itens:toledo_op_itens(item:toledo_itens_pedido(id, cor, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2,
            produto:toledo_produtos(nome, tipo, regras_destaque),
            medidas:toledo_medidas(quantidade)))`,

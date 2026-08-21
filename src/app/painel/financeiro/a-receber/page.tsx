@@ -7,10 +7,16 @@ import { db, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
-import { saldoAReceber } from '@/domain/pagamento'
+import { conferirEntrada, saldoAReceber } from '@/domain/pagamento'
 import { aguardandoLiberacao } from '@/domain/crm'
 import { agingPedidos, faixaAging, AGING_ORDEM, ROTULO_AGING, totalVencido, dso, CONDICOES, type FaixaAging } from '@/domain/recebivel'
 import { gerarCobranca } from './actions'
+import { rotuloDocumento } from '@/domain/numeracao'
+import { RegistrarRecebimento } from '@/app/painel/financeiro/registrar-recebimento'
+
+const BRL_AR = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+/** Moeda desta tela. `fmtNum` devolve só o número — aqui precisa do R$. */
+const fmtMoeda = (n: number) => BRL_AR.format(Number.isFinite(n) ? n : 0)
 
 const reais = (v: number) => `R$ ${fmtNum(v, 2)}`
 function dataBR(ymd: string | null): string {
@@ -120,14 +126,24 @@ export default async function ContasAReceberPage({
   // o caminho até ele é idêntico.
   const { data: tarjaRaw, error: erroTarja } = await db()
     .from('toledo_negocios')
-    .select('pedido_id, etapa, pedido:pedido_id!inner(id, liberado_em)')
+    .select(
+      'pedido_id, etapa, entrada_valor, pedido:pedido_id!inner(id, numero, criado_em, valor_total, liberado_em, cliente:cliente_id(nome))',
+    )
     .eq('etapa', 'VENDIDO')
     .is('pedido.liberado_em', null)
     .limit(200)
   const ganhosTarja = (tarjaRaw ?? []) as unknown as {
     pedido_id: string
     etapa: string
-    pedido: { id: string; liberado_em: string | null }
+    entrada_valor: number | string | null
+    pedido: {
+      id: string
+      numero: number
+      criado_em: string
+      valor_total: number | string | null
+      liberado_em: string | null
+      cliente: { nome: string | null } | null
+    }
   }[]
 
   const etapaTarjaPorPedido = new Map(ganhosTarja.map((g) => [g.pedido_id, g.etapa]))
@@ -138,29 +154,119 @@ export default async function ContasAReceberPage({
   // a ausência como "não há venda esperando". Zero e "não consegui ler" são
   // coisas diferentes — mesma regra que o cockpit segue na fila.
   const tarjaFalhou = Boolean(erroTarja)
+
+  // Quanto já entrou em cada uma — do LEDGER, que é a fonte única (mesma regra
+  // do cockpit e do `avisos.tsx`). Sem isto a janela mostraria "já pago R$ 0"
+  // para quem pagou metade, e o financeiro lançaria em cima de um saldo errado.
+  const idsTarja = ganhosTarja.map((g) => g.pedido.id)
+  const { data: pgsTarja } = idsTarja.length
+    ? await db().from('toledo_pedido_pagamentos').select('pedido_id, valor').in('pedido_id', idsTarja)
+    : { data: [] as { pedido_id: string; valor: number | string }[] }
+  const pagoDaTarja = new Map<string, number>()
+  for (const g of (pgsTarja ?? []) as { pedido_id: string; valor: number | string }[]) {
+    pagoDaTarja.set(g.pedido_id, (pagoDaTarja.get(g.pedido_id) ?? 0) + Number(g.valor))
+  }
+
+  const { data: contasRaw } = await db()
+    .from('toledo_fin_contas_bancarias')
+    .select('id, nome')
+    .eq('ativo', true)
+    .order('created_at')
+  const contasDoSeletor = ((contasRaw ?? []) as { id: string; nome: string }[]).map((c) => ({ id: c.id, nome: c.nome }))
+
+  const aguardando = ganhosTarja.map((g) => {
+    const total = Number(g.pedido.valor_total ?? 0)
+    const pago = Math.round((pagoDaTarja.get(g.pedido.id) ?? 0) * 100) / 100
+    const combinada = g.entrada_valor != null ? Number(g.entrada_valor) : null
+    return {
+      id: g.pedido.id,
+      documento: rotuloDocumento({ numero: g.pedido.numero, criado_em: g.pedido.criado_em, liberado_em: null }),
+      cliente: g.pedido.cliente?.nome ?? '—',
+      total,
+      pago,
+      combinada,
+      entrada: conferirEntrada({ combinada, recebida: pago }),
+    }
+  })
   // ── fim da tarja ──
 
   return (
     <div>
       <PageHeader titulo="Contas a receber" sub="Carteira, aging e prazo médio — o que a fábrica tem pra receber" />
 
-      {/* Liberar é AUTORIZAR, não receber — por isso aqui é só a tarja, e o botão
-          vive no cockpit. Esta tela é carteira, aging e DSO: dinheiro de pedido JÁ
-          liberado. */}
+      {/* 🔴 AQUI TAMBÉM SE CONFIRMA O RECEBIMENTO (Rodrigo, 19/08/2026).
+          Antes esta tela só avisava e mandava para o cockpit. Mas quem concilia
+          extrato trabalha AQUI — obrigar a trocar de tela no meio da conferência
+          é o tipo de atrito que faz a pessoa "deixar pra depois", e o pedido
+          fica esperando dinheiro que já entrou.
+          O que continua exclusivo do cockpit é o "Liberar mesmo assim": liberar
+          SEM receber é decisão do dono, não parte da conciliação. */}
       {tarjaFalhou && (
         <Card className="mb-4 border-l-4 border-l-red-500 p-3 text-sm text-red-700">
           Não deu para conferir se há venda aguardando liberação. Recarregue antes de concluir que não há.
         </Card>
       )}
       {nAguardando > 0 && (
-        <Card className="mb-4 border-amber-300 bg-amber-50/60 p-3 text-sm">
-          <span className="font-semibold text-amber-900">
-            {nAguardando} venda(s) aguardando liberação
-          </span>
-          <span className="text-amber-800"> — elas ainda não são carteira.{' '}</span>
-          <Link href="/painel/financeiro" className="font-semibold text-verde-escuro underline">
-            Liberar no cockpit
-          </Link>
+        <Card className="mb-4 border-amber-300 bg-amber-50/60 p-4">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-sm font-semibold text-amber-900">
+              ⏳ {nAguardando} venda(s) aguardando liberação — ainda não são carteira
+            </span>
+            <span className="text-xs text-amber-800">
+              Confirmar o recebimento da entrada libera a produção.{' '}
+              <Link href="/painel/financeiro" className="font-semibold text-verde-escuro underline">
+                liberar sem receber é no cockpit
+              </Link>
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-[11px] font-bold uppercase tracking-wide text-amber-900/70">
+                  <th className="pb-1 pr-3">Orçamento</th>
+                  <th className="pb-1 pr-3">Cliente</th>
+                  <th className="pb-1 pr-3 text-right">Total</th>
+                  <th className="pb-1 pr-3 text-right">Pago</th>
+                  <th className="pb-1 pr-3">Acordo</th>
+                  <th className="pb-1" />
+                </tr>
+              </thead>
+              <tbody>
+                {aguardando.map((a) => (
+                  <tr key={a.id} className="border-t border-amber-200/70">
+                    <td className="py-2 pr-3 font-bold text-grafite">
+                      <Link href={`/painel/pedidos/${a.id}`} className="hover:underline">
+                        {a.documento}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-3 text-gray-700">{a.cliente}</td>
+                    <td className="py-2 pr-3 text-right tnum text-gray-700">{fmtMoeda(a.total)}</td>
+                    <td className="py-2 pr-3 text-right tnum font-semibold text-verde-escuro">{fmtMoeda(a.pago)}</td>
+                    <td className="py-2 pr-3 text-xs">
+                      {a.entrada.situacao === 'ABAIXO' && (
+                        <span className="text-amber-900">
+                          entrada {fmtMoeda(a.combinada ?? 0)} — faltam {fmtMoeda(a.entrada.falta)}
+                        </span>
+                      )}
+                      {a.entrada.situacao === 'OK' && <span className="text-verde-escuro">entrada recebida</span>}
+                      {a.entrada.situacao === 'SEM_ACORDO' && <span className="text-gray-400">sem entrada acordada</span>}
+                    </td>
+                    <td className="py-2 text-right">
+                      <RegistrarRecebimento
+                        pedidoId={a.id}
+                        documento={a.documento}
+                        cliente={a.cliente}
+                        total={a.total}
+                        pago={a.pago}
+                        entradaCombinada={a.combinada}
+                        contas={contasDoSeletor}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       )}
 

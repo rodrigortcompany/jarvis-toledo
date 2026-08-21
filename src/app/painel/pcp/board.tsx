@@ -32,6 +32,7 @@ import {
 } from '@/domain/kanban'
 import type { StatusOP } from '@/domain/status'
 import { avaliarPrazo, dataPorExtenso } from '@/domain/entrega'
+import { temMaisDeUmaParte, textoParte } from '@/domain/parte-do-pedido'
 import { Aviso } from '@/components/aviso'
 import {
   alternarPrioridade,
@@ -469,6 +470,21 @@ function CardBoard({ card, maquinas, podeGerenciar, pendente, selecao, onSelecio
           >
             Pedido {card.numero}
           </Link>
+          {/* 🔴 VERMELHO, E ELE OBEDECE À REGRA DA CASA.
+              O DESIGN.md reserva o vermelho para PERIGO e ERRO — nunca para
+              enfeite. Aqui é perigo de verdade: pedido partido carregado pela
+              metade vira entrega incompleta, segunda viagem por conta da fábrica
+              e cliente sem telha na obra. Não é "atenção", é risco com custo.
+              Pedido de parte única não mostra nada, então o vermelho continua
+              raro — é o que mantém a força dele (Rodrigo, 19/08/2026: "deixa
+              vermelhinho mostrando que tem mais pedidos").
+              "1 de 2" e não "10076/1": a barra dizia QUAL lote é e escondia
+              QUANTOS existem, e é o total que faz a pessoa continuar procurando. */}
+          {temMaisDeUmaParte({ numeroPedido: card.numero, parte: card.parte, partesTotal: card.partesTotal }) && (
+            <Badge v="vermelho" className="whitespace-nowrap ring-1 ring-inset ring-red-300">
+              {textoParte({ numeroPedido: card.numero, parte: card.parte, partesTotal: card.partesTotal })}
+            </Badge>
+          )}
           <Badge v="cinza">{categoria}</Badge>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">

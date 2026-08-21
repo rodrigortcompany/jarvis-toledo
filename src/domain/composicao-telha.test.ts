@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+// O total da composição é CRU (ver custo-insumo.ts): quem arredonda é o preço.
+import { arredondar } from './custo-insumo'
 import {
   CHAVE_EPS_TRAPEZOIDAL_TM100,
   chaveDaEspessuraNominal,
@@ -79,7 +81,7 @@ describe('o que entra em cada tipo', () => {
   it('Simples é uma chapa só — nada de cola nem isolante', () => {
     const c = ok(composicaoDaTelha({ tipo: 'TELHA SIMPLES', maquina: 'TM25/1020', cor_unica: 'Natural 0,40' }, CTX))
     expect(c.itens).toHaveLength(1)
-    expect(c.totalLiquido).toBe(22.96)
+    expect(arredondar(c.totalLiquido)).toBe(22.96)
   })
 
   it('Termoacústica é 2 faces + cola + EPS', () => {
@@ -88,8 +90,8 @@ describe('o que entra em cada tipo', () => {
       CTX,
     ))
     expect(c.itens.map((i) => i.codigo)).toEqual(['BOB-Natural 0,50', 'BOB-Natural 0,50', 'EPS-28', 'COL-FLEXX'])
-    expect(c.totalLiquido).toBe(70.13)
-    expect(c.totalBruto).toBe(81.3)
+    expect(arredondar(c.totalLiquido)).toBe(70.13)
+    expect(arredondar(c.totalBruto)).toBe(81.3)
   })
 
   it('Semitermo é 1 face + cola + EPS', () => {
@@ -143,8 +145,8 @@ describe('a troca de EPS do TM100 — o R$ 2 que sumiria calado', () => {
     const base = { tipo: 'TELHA TERMO', espessura: '28', cor_interna: 'Natural 0,50', cor_externa: 'Natural 0,50' }
     const tm40 = ok(composicaoDaTelha({ ...base, maquina: 'TM40/980' }, CTX))
     const tm100 = ok(composicaoDaTelha({ ...base, maquina: 'TM100/952' }, CTX))
-    expect(tm40.totalLiquido).toBe(70.13)
-    expect(tm100.totalLiquido).toBe(72.06)
+    expect(arredondar(tm40.totalLiquido)).toBe(70.13)
+    expect(arredondar(tm100.totalLiquido)).toBe(72.06)
     expect(tm100.totalLiquido).toBeGreaterThan(tm40.totalLiquido)
   })
 })
@@ -246,7 +248,7 @@ describe('adicional de limpeza', () => {
     const codigos = c.itens.map((i) => i.codigo)
     expect(codigos).toEqual(['BOB-Natural 0,40', 'PINTURA', 'PINTURA', 'LIMPEZA'])
     // 22,9617 + 17 + 12 + 12
-    expect(c.totalLiquido).toBe(63.96)
+    expect(arredondar(c.totalLiquido)).toBe(63.96)
   })
 })
 

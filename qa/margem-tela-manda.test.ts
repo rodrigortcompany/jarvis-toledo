@@ -92,8 +92,11 @@ describe('a margem salva chega no preço', () => {
     })
     const m = margensDoTipo(PADRAO, await lerMargens(), TIPO)
     const p = precosNaFaixa(CUSTO, m, 'ACIMA_100')
-    expect(p.comPapel, 'com papel zerado tem que dar o custo líquido').toBe(52.57)
-    expect(p.semPapel, 'sem papel zerado tem que dar o custo bruto').toBe(67.57)
+    // 🔴 MUDOU EM 18/08: as DUAS caem para o mesmo custo. Antes o sem papel
+    // parava no custo BRUTO e o Kaique via uma "sobra" de R$ 15 com a margem
+    // zerada — dinheiro que não vinha de margem nenhuma, vinha da troca de base.
+    expect(p.comPapel, 'com papel zerado tem que dar o custo').toBe(52.57)
+    expect(p.semPapel, 'sem papel zerado tem que dar o MESMO custo').toBe(52.57)
   })
 
   it('80% dá exatamente ×1,80 — o número que ele conferiu na mão', async () => {
@@ -106,10 +109,15 @@ describe('a margem salva chega no preço', () => {
     })
     const m = margensDoTipo(PADRAO, await lerMargens(), TIPO)
     const p = precosNaFaixa(CUSTO, m, 'ACIMA_100')
-    // 52,57 × 1,80 = 94,626 → 94,63. NÃO 94,60, que era o sem papel se passando
-    // pelo com papel na conferência da call.
+    // 52,57 × 1,80 = 94,626 → 94,63  ·  52,57 × 1,40 = 73,60
+    //
+    // 🔴 O FALSO POSITIVO DA CALL, agora impossível: antes o sem papel dava
+    // 67,57 × 1,40 = 94,60 — TRÊS CENTAVOS do com papel. O Kaique validou a
+    // conta certa olhando o número errado, porque os dois valores colaram por
+    // coincidência. Com um custo só eles não podem mais colar: a distância é
+    // sempre a diferença de markup.
     expect(p.comPapel).toBe(94.63)
-    expect(p.semPapel).toBe(94.6)
-    expect(p.comPapel).not.toBe(p.semPapel)
+    expect(p.semPapel).toBe(73.6)
+    expect(p.semPapel).toBeLessThan(p.comPapel)
   })
 })

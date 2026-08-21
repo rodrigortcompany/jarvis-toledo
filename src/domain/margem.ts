@@ -142,11 +142,38 @@ export interface PrecosDaFaixa {
  * essa mistura inflava o bruto em 9%. Corrigido o cadastro, o modelo original
  * volta a dar o número da planilha.
  */
+/**
+ * 🔴 AS DUAS TABELAS SAEM DO MESMO CUSTO. O QUE MUDA É SÓ O MULTIPLICADOR.
+ *
+ * DECISÃO DO RODRIGO, 18/08/2026, depois de conferir na mão:
+ *   "quando a gente tá multiplicando sem papel, ele era pra multiplicar vezes
+ *    1,25, que é o que está escrito ali nas margens. Com papel tá 1,5. É
+ *    simples, é só fazer dar certo."
+ *
+ * O modelo anterior (o da calculadora do Kaique) usava DOIS custos: o líquido
+ * na tabela com nota, o bruto na sem nota. A intenção era boa — sem nota não
+ * abate ICMS nem PIS/COFINS —, mas o efeito era o contrário do pretendido: o
+ * bruto chega a ser 1,33× o líquido nos insumos de ICMS 18% (Natural 0,40, EPS),
+ * e 1,25 × 1,33 passa 1,50. Resultado: o SEM NOTA saía MAIS CARO que o com nota
+ * em 98 de 371 produtos — inclusive na cor padrão.
+ *
+ * Isso não é um detalhe de conta, é uma promessa quebrada na frente do cliente:
+ * quem compra sem nota compra pelo desconto. Um "sem nota" mais caro não é um
+ * número errado, é uma tabela que ninguém consegue explicar no telefone.
+ *
+ * Com um custo só, a ordem é garantida por construção — enquanto o markup sem
+ * papel for menor, o preço sem papel é menor. Não existe combinação de insumo,
+ * cor ou faixa que inverta.
+ *
+ * ⚠️ A diferença de imposto NÃO sumiu do sistema: `custo.totalBruto` continua
+ * calculado e aparece item a item na tela de conferência do administrador. Ela
+ * deixou de governar o PREÇO, que é onde estava causando estrago.
+ */
 export function precosNaFaixa(custo: CustoComposicao, m: Margens, faixa: FaixaMetragem): PrecosDaFaixa {
   return {
     faixa,
     comPapel: arredondar(markup(custo.totalLiquido, m.com_papel[faixa])),
-    semPapel: arredondar(markup(custo.totalBruto, m.sem_papel[faixa])),
+    semPapel: arredondar(markup(custo.totalLiquido, m.sem_papel[faixa])),
   }
 }
 
@@ -261,19 +288,20 @@ export function extratoDoPreco(
   const faixa = faixaDeMetragem(metros)
   const semPapel = tabela === 'SEM_NF'
   const markupPct = semPapel ? m.sem_papel[faixa] : m.com_papel[faixa]
-  const custoUsado = semPapel ? custo.totalBruto : custo.totalLiquido
+  // Mesmo custo nas duas tabelas — ver o comentário de `precosNaFaixa`.
+  const custoUsado = custo.totalLiquido
   const mult = 1 + (Number.isFinite(markupPct) ? markupPct : 0) / 100
   return {
     faixa,
     metros,
     tabela,
-    baseUsada: semPapel ? 'BRUTO' : 'LIQUIDO',
+    baseUsada: 'LIQUIDO',
     itens: custo.itens.map((i) => ({
       descricao: i.descricao,
       codigo: i.codigo,
       liquido: arredondar(i.liquido),
       bruto: arredondar(i.bruto),
-      usado: arredondar(semPapel ? i.bruto : i.liquido),
+      usado: arredondar(i.liquido),
     })),
     custoUsado: arredondar(custoUsado),
     markupPct,

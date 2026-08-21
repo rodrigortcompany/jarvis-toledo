@@ -231,8 +231,21 @@ export function somarComposicao(itens: ItemComposicao[]): CustoComposicao {
   }
   return {
     itens,
-    totalLiquido: arredondar(liquido),
-    totalBruto: arredondar(bruto),
+    // 🔴 O TOTAL NÃO É ARREDONDADO AQUI — o markup vem depois.
+    //
+    // Arredondar o custo antes de multiplicar move o preço final em até um
+    // centavo, e o markup AMPLIFICA o erro: meio centavo de custo vira quase um
+    // centavo de preço a 1,70×. Foi o que separou o sistema da calculadora do
+    // Kaique em 1.081 das 1.296 combinações — todas por exatamente R$ 0,01,
+    // nenhuma por regra errada. O HTML dele soma os floats crus, multiplica e só
+    // formata no fim; aqui é igual.
+    //
+    // Quem PRECISA do valor bonito arredonda na hora de mostrar: `extratoDoPreco`
+    // devolve `custoUsado: arredondar(...)` para a tela de conferência, e
+    // `fmtNum` cuida do resto. Arredondamento é assunto de exibição, não de
+    // conta.
+    totalLiquido: liquido,
+    totalBruto: bruto,
     // 3 casas: o peso vira tonelagem de caminhão, e arredondar a 2 casas por
     // metro erra quilos num pedido de 800 m.
     pesoPorMetroKg: Math.round(peso * 1000) / 1000,

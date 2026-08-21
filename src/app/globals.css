@@ -18,8 +18,19 @@
   color-scheme: light;
 }
 
-* {
-  border-color: theme(--color-gray-200, #e5e7eb);
+/* 🔴 ESTA REGRA PRECISA MORAR EM `@layer base`.
+   Solta, ela fica FORA de qualquer camada — e no cascade em camadas o que está
+   fora vence TUDO que está dentro, por mais específico que seja. O resultado
+   media-se no navegador em 18/08/2026: um <div class="border border-verde">
+   computava `oklch(.928 .006 264.531)`, cinza. As 151 bordas coloridas do
+   sistema desenhavam cinza, incluindo as 46 `border-red-300` de perigo/erro,
+   que o UI kit reserva para semântica.
+   Dentro de `base`, o padrão cinza continua valendo para quem só pede `border`,
+   e quem pede cor ganha a cor. */
+@layer base {
+  * {
+    border-color: theme(--color-gray-200, #e5e7eb);
+  }
 }
 
 body {

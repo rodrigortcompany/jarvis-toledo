@@ -6,7 +6,7 @@
 // pelas server actions de ../actions.ts (exigirPapel/auditar no topo delas).
 // Só importa domínio PURO (crm/kanban) — nada de @/lib/data ou ../shared (server).
 
-import { useEffect, useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useId, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Btn, Card, Input, Label, Select, Textarea, Vazio, cls } from '@/components/ui'
 import { Aviso } from '@/components/aviso'
@@ -24,12 +24,13 @@ import {
   type MotivoPerda,
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
-import { comprimentoTotal } from '@/domain/area'
+import { COMPRIMENTO_MAX_M, comprimentoTotal, fmtComprimento, motivoDoComprimento, validarComprimento } from '@/domain/area'
 import { facesPintaveis, motivoBloqueio, type CorBobina } from '@/domain/eletrostatica'
 import {
   TIPOS_TELHA,
   chaveDaEspessuraNominal,
   composicaoDaTelha,
+  corNaturalPadrao,
   facesPintaveisDoTipo,
   nomeDoProduto,
   opcoesDaVenda,
@@ -694,11 +695,25 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
       )}
 
       {editandoProduto && (
-        <Modal onFechar={() => setEditandoProduto(null)}>
-          <h3 className="text-base font-bold text-grafite">Editar produto</h3>
-          <p className="mt-1 text-sm text-gray-500">Ajuste medidas, acabamento, preço ou desconto.</p>
-          <div className="mt-3">
+        <Modal
+          onFechar={() => setEditandoProduto(null)}
+          titulo="Editar produto"
+          descricao="Ajuste medidas, acabamento, preço ou desconto."
+          largura="larga"
+          rodape={
+            <div className="flex items-center justify-end gap-2">
+              <Btn type="button" variante="fantasma" onClick={() => setEditandoProduto(null)} disabled={pendente}>
+                Cancelar
+              </Btn>
+              <Btn type="submit" form={FORM_EDITAR_PRODUTO} disabled={pendente}>
+                {pendente ? 'Salvando…' : 'Salvar produto'}
+              </Btn>
+            </div>
+          }
+        >
+          <div>
             <FormProduto
+              formId={FORM_EDITAR_PRODUTO}
               catalogo={catalogo}
               matriz={matriz}
               motor={motor}
@@ -716,6 +731,9 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
     </div>
   )
 }
+
+/** O id que liga o botão do rodapé da janela ao formulário que ele submete. */
+const FORM_EDITAR_PRODUTO = 'form-editar-produto'
 
 // ── Item da timeline ─────────────────────────────────────────────────────────
 
@@ -899,11 +917,113 @@ function FormAtividade({
 
 // ── Modal de perda ───────────────────────────────────────────────────────────
 
-function Modal({ children, onFechar }: { children: ReactNode; onFechar: () => void }) {
+/**
+ * A JANELA QUE FLUTUA SOBRE A TELA.
+ *
+ * 🔴 O DEFEITO QUE ISTO CORRIGE (Rodrigo, 19/08/2026, com print): ao editar um
+ * produto do orçamento, o botão "Salvar produto" não aparecia. Não era estilo —
+ * era tarefa bloqueada. A janela antiga era `items-center` sem altura máxima e
+ * sem rolagem: com o formulário da cascata dentro, o conteúdo sangrava para fora
+ * em cima E embaixo, e o rodapé com a ação simplesmente não existia na tela.
+ * Não havia como salvar a edição.
+ *
+ * O que muda:
+ *  · altura limitada a 92svh, com o CORPO rolando e cabeçalho/rodapé firmes;
+ *  · `svh` e não `vh` — no iOS a barra do navegador come `vh` e o rodapé some
+ *    justamente onde mora o botão de confirmar;
+ *  · duas larguras, porque um formulário de cascata e um "tem certeza?" não
+ *    pedem a mesma janela;
+ *  · Esc fecha e o fundo trava de rolar, que é o que qualquer um espera de uma
+ *    janela modal e ninguém tinha implementado.
+ *
+ * Sobre o desenho: aqui a janela SOBREPÕE conteúdo de verdade, então ela usa a
+ * elevação de flutuação do sistema e dispensa o fio de 1px — a regra da casa é
+ * aresta definida OU elevação suave, nunca as duas no mesmo elemento. O véu é
+ * grafite 950, não preto: preto puro não existe nesta marca.
+ */
+function Modal({
+  children,
+  onFechar,
+  titulo,
+  descricao,
+  largura = 'estreita',
+  rodape,
+}: {
+  children: ReactNode
+  onFechar: () => void
+  /** Título da janela. Vira o rótulo acessível do diálogo. */
+  titulo: string
+  descricao?: string
+  /** `larga` para formulário de várias colunas; `estreita` para decisão curta. */
+  largura?: 'estreita' | 'larga'
+  /** Ações fixas no pé. Ficam visíveis por mais que o corpo role. */
+  rodape?: ReactNode
+}) {
+  const tituloId = useId()
+
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onFechar()
+    }
+    document.addEventListener('keydown', aoTeclar)
+    // Sem isto a página de trás rola junto com a roda do mouse, e ao fechar a
+    // janela o operador está noutro ponto da tela sem ter pedido.
+    const overflowAnterior = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', aoTeclar)
+      document.body.style.overflow = overflowAnterior
+    }
+  }, [onFechar])
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onFechar}>
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
-        <Card className="p-5">{children}</Card>
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-grafite-950/55 p-4 sm:items-center sm:p-6"
+      onClick={onFechar}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        onClick={(e) => e.stopPropagation()}
+        className={cls(
+          'flex max-h-[92svh] w-full flex-col overflow-hidden rounded-xl bg-white shadow-[0_10px_24px_-6px_rgba(26,94,46,0.55)]',
+          largura === 'larga' ? 'max-w-3xl' : 'max-w-md',
+        )}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-gray-200/80 px-5 py-4">
+          <div className="min-w-0">
+            <h3 id={tituloId} className="text-base font-bold tracking-tight text-grafite">
+              {titulo}
+            </h3>
+            {/* A régua de cota do sistema, na escala da janela: 28px em vez dos
+                36px do título de página. É o gesto assinatura do Toledo OS e ele
+                não abre exceção. */}
+            <div className="mt-1 h-0.5 w-7 rounded-full bg-verde" />
+            {/* `text-gray-600` (#4b5563), não 500: o cinza 500 sobre branco dá
+                4,09:1 e o piso de texto corrido é 4,5. Medido no navegador em
+                19/08. O 600 é a "tinta média" do sistema — o mesmo cinza do
+                rótulo e do cabeçalho de tabela — e dá 7,0:1. */}
+            {descricao && <p className="mt-2 text-sm leading-relaxed text-gray-600">{descricao}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onFechar}
+            aria-label="Fechar"
+            className="-mr-1.5 -mt-1.5 shrink-0 rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-grafite focus:outline-none focus-visible:ring-2 focus-visible:ring-verde"
+          >
+            <Icone d={ICONE.fechar} className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* O CORPO é quem rola. Cabeçalho e rodapé não saem do lugar — é o que
+            garante que a ação principal continue à vista num formulário longo. */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+
+        {rodape && (
+          <div className="border-t border-gray-200/80 bg-gray-50/80 px-5 py-3">{rodape}</div>
+        )}
       </div>
     </div>
   )
@@ -921,10 +1041,12 @@ function ModalPerda({
   const [motivo, setMotivo] = useState<MotivoPerda>(MOTIVOS_PERDA[0].valor)
   const [obs, setObs] = useState('')
   return (
-    <Modal onFechar={onFechar}>
-      <h3 className="text-base font-bold text-grafite">Marcar como perdido</h3>
-      <p className="mt-1 text-sm text-gray-500">O motivo fica registrado no histórico e alimenta o relatório de perdas.</p>
-      <label className="mt-4 block">
+    <Modal
+      onFechar={onFechar}
+      titulo="Marcar como perdido"
+      descricao="O motivo fica registrado no histórico e alimenta o relatório de perdas."
+    >
+      <label className="block">
         <Label>Motivo</Label>
         <Select value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoPerda)}>
           {MOTIVOS_PERDA.map((m) => (
@@ -986,11 +1108,11 @@ function ModalGanho({
   })
 
   return (
-    <Modal onFechar={onFechar}>
-      <h3 className="text-base font-bold text-grafite">Marcar como Ganho</h3>
-      <p className="mt-1 text-sm text-gray-500">
-        Fica com a tarjinha amarela até a aprovação (Kaique, Jefferson ou financeiro) — depois entra para o PCP.
-      </p>
+    <Modal
+      onFechar={onFechar}
+      titulo="Marcar como Ganho"
+      descricao="Fica com a tarjinha amarela até a aprovação (Kaique, Jefferson ou financeiro) — depois entra para o PCP."
+    >
       <label className="mt-4 block">
         <Label>Forma de pagamento</Label>
         <Select value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento | '')}>
@@ -1064,8 +1186,7 @@ function ModalEditarTarefa({
   }
 
   return (
-    <Modal onFechar={onFechar}>
-      <h3 className="text-base font-bold text-grafite">Editar tarefa</h3>
+    <Modal onFechar={onFechar} titulo="Editar tarefa">
       <p className="mt-1 text-sm text-gray-500">Reagende, corrija o texto ou ajuste o prazo do follow-up.</p>
       <label className="mt-4 block">
         <Label>O que precisa ser feito</Label>
@@ -1228,6 +1349,7 @@ function FormProduto({
   onAdicionar,
   inicial = null,
   rotuloBotao = 'Adicionar produto',
+  formId,
 }: {
   catalogo: CatalogoProdutoView[]
   matriz: LinhaMatriz[]
@@ -1239,6 +1361,17 @@ function FormProduto({
   tabela: TabelaPreco
   inicial?: InicialProduto | null
   rotuloBotao?: string
+  /**
+   * Manda a ação de confirmar para FORA do formulário.
+   *
+   * Com `formId`, a tag `<form>` ganha esse id e a linha do botão some daqui —
+   * quem chama põe o botão onde quiser com `form={formId}`, e o navegador
+   * submete o formulário certo. É HTML padrão, não gambiarra.
+   *
+   * Existe por causa da janela de edição: a cascata é longa, e ação de confirmar
+   * que só aparece depois de rolar até o fim é ação que a vendedora não acha.
+   */
+  formId?: string
   onAdicionar: (
     entrada: {
       produto_id: string | null
@@ -1405,8 +1538,6 @@ function FormProduto({
   const usaEspessura = opcoes.exigeEspessura
   const umaFace = opcoes.faces === 1
 
-  const naturalDe = (cores: string[]): string | null => cores.find((c) => /natural/i.test(c)) ?? null
-
   // 🔴 UMA FACE = UM CAMPO DE COR, e é o campo EXTERNO.
   //
   // Aqui morava um erro de R$ 16,59/m: a telha de uma face mostrava DOIS campos
@@ -1419,8 +1550,13 @@ function FormProduto({
   // nula em telha de uma face e `cor_unica: cor_interna ?? cor_externa` acerta
   // sozinho — as duas pontas passam a concordar por construção, não por
   // coincidência.
-  const corExternaEfetiva = corExterna || naturalDe(opcoes.cores)
-  const corInternaEfetiva = umaFace ? null : corInterna || naturalDe(opcoes.cores)
+  // 🎨 O ORÇAMENTO ABRE EM "Natural 0,40" — a regra mora no domínio, com teste
+  // (`cor-padrao.test.ts`). Antes o select abria VAZIO com o rótulo "Natural
+  // (sem pintura)" e a cor só era resolvida no cálculo: a tela não dizia QUAL
+  // natural, e as três (0,40/0,50/0,65) têm preço de chapa diferente.
+  const corPadrao = corNaturalPadrao(opcoes.cores)
+  const corExternaEfetiva = corExterna || corPadrao
+  const corInternaEfetiva = umaFace ? null : corInterna || corPadrao
 
   const selecao = {
     tipo: tipoEfetivo || null,
@@ -1641,6 +1777,17 @@ function FormProduto({
       setErroLocal('Adicione ao menos uma medida (quantidade × comprimento).')
       return
     }
+    // O mesmo teto do servidor, dito antes de tentar salvar. A frase vem da
+    // mesma função (`motivoDoComprimento`) nos dois lados — mensagem que muda de
+    // texto conforme quem barra é mensagem que ninguém confia.
+    const foraDoTeto = medidas.find((m) => !validarComprimento(m.comprimento_m).ok)
+    if (foraDoTeto) {
+      const v = validarComprimento(foraDoTeto.comprimento_m)
+      if (!v.ok) {
+        setErroLocal(motivoDoComprimento(v))
+        return
+      }
+    }
     onAdicionar(
       {
         produto_id: ehLivre ? null : produtoId,
@@ -1684,7 +1831,14 @@ function FormProduto({
   }
 
   return (
-    <form onSubmit={enviar} className="rounded-xl border border-dashed border-gray-200 p-3">
+    <form
+      id={formId}
+      onSubmit={enviar}
+      // Dentro da janela o formulário não é um bloco à parte na página: ele É a
+      // página. A moldura tracejada, que serve para separar "adicionar produto"
+      // do resto do painel, ali só duplicaria a borda da própria janela.
+      className={formId ? '' : 'rounded-xl border border-dashed border-gray-200 p-3'}
+    >
       {/* Produto + acabamento */}
       <div className="grid grid-cols-1 gap-3">
         {/* PRODUTO EM BOTÕES, não em lista (Rodrigo, 18/08/2026: "pode ser
@@ -1844,8 +1998,12 @@ function FormProduto({
               {/* PADRÃO NATURAL (Rodrigo, 04/08/2026: "vir por padrão sempre
                   escrito Pintura: Natural (sem pintura)"). A opção vazia dizia
                   "Escolha…", o que faz a telha sem pintura parecer pendência. */}
-              <Select value={corInterna} onChange={(e) => escolherCascata('interna', e.target.value)}>
-                <option value="">Natural (sem pintura)</option>
+              <Select value={corInterna || corPadrao || ''} onChange={(e) => escolherCascata('interna', e.target.value)}>
+                {/* A opção vazia só sobra quando o tipo NÃO tem natural na
+                    matriz. Havendo natural, ela é a selecionada de saída e um
+                    "sem pintura" à parte seria uma segunda forma de dizer a
+                    mesma coisa — com preço diferente conforme a espessura. */}
+                {!corPadrao && <option value="">Escolha…</option>}
                 {opcoes.cores.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -1862,8 +2020,12 @@ function FormProduto({
           {maquina && (!usaEspessura || espessura) && opcoes.cores.length > 0 && (
             <label className="block">
               <Label>{umaFace ? 'Cor da telha' : 'Cor externa'}</Label>
-              <Select value={corExterna} onChange={(e) => escolherCascata('externa', e.target.value)}>
-                <option value="">Natural (sem pintura)</option>
+              <Select value={corExterna || corPadrao || ''} onChange={(e) => escolherCascata('externa', e.target.value)}>
+                {/* A opção vazia só sobra quando o tipo NÃO tem natural na
+                    matriz. Havendo natural, ela é a selecionada de saída e um
+                    "sem pintura" à parte seria uma segunda forma de dizer a
+                    mesma coisa — com preço diferente conforme a espessura. */}
+                {!corPadrao && <option value="">Escolha…</option>}
                 {opcoes.cores.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -2104,11 +2266,13 @@ function FormProduto({
         </p>
       )}
       <Aviso msg={erroLocal ? { ok: false, texto: erroLocal } : null} aoFechar={() => setErroLocal(null)} />
-      <div className="mt-3 flex justify-end">
-        <Btn type="submit" disabled={pendente}>
-          {rotuloBotao}
-        </Btn>
-      </div>
+      {!formId && (
+        <div className="mt-3 flex justify-end">
+          <Btn type="submit" disabled={pendente}>
+            {rotuloBotao}
+          </Btn>
+        </div>
+      )}
     </form>
   )
 }
@@ -2123,6 +2287,9 @@ function LinhaMedidaInput({
   onChange: (l: LinhaMedida) => void
   onRemover: (() => void) | null
 }) {
+  const comprimentoNum = Number(String(linha.comprimento).replace(',', '.'))
+  const acimaDoTeto = Number.isFinite(comprimentoNum) && comprimentoNum > COMPRIMENTO_MAX_M
+
   return (
     <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-2">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -2132,7 +2299,28 @@ function LinhaMedidaInput({
         </label>
         <label className="block">
           <span className="mb-1 block text-[11px] font-semibold text-gray-500">Comprimento (m)</span>
-          <Input type="number" inputMode="decimal" min="0" step="0.01" value={linha.comprimento} onChange={(e) => onChange({ ...linha, comprimento: e.target.value })} placeholder="0,00" />
+          {/* 🔴 O TETO APARECE NO CAMPO, não só no erro de envio.
+              `max` dá as setinhas e a validação nativa do navegador; o aviso
+              abaixo diz o número ANTES de a pessoa tentar salvar. Erro que só
+              chega no envio faz a vendedora refazer a linha inteira — e foi
+              assim que um "5000" passou batido no lugar de "5,00". */}
+          <Input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max={COMPRIMENTO_MAX_M}
+            step="0.01"
+            value={linha.comprimento}
+            onChange={(e) => onChange({ ...linha, comprimento: e.target.value })}
+            placeholder="0,00"
+            aria-invalid={acimaDoTeto || undefined}
+            className={acimaDoTeto ? 'border-red-400 focus:border-red-500 focus:ring-red-400' : undefined}
+          />
+          {acimaDoTeto && (
+            <span className="mt-1 block text-[11px] font-semibold text-red-700">
+              Máximo {fmtComprimento(COMPRIMENTO_MAX_M)} m
+            </span>
+          )}
         </label>
         <label className="block">
           <span className="mb-1 block text-[11px] font-semibold text-gray-500">Pingadeira</span>
@@ -2204,11 +2392,8 @@ function ModalEditarNegocio({
   }
 
   return (
-    <Modal onFechar={onFechar}>
-      <h3 className="text-base font-bold text-grafite">Editar negócio</h3>
-      <p className="mt-1 text-sm text-gray-500">Ajuste os dados comerciais do negócio.</p>
-
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <Modal onFechar={onFechar} titulo="Editar negócio" descricao="Ajuste os dados comerciais do negócio.">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {negocio.clienteNome ? (
           <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm sm:col-span-2">
             <span className="font-semibold text-gray-700">Cliente:</span> {negocio.clienteNome}

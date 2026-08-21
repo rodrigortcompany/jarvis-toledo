@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { areaItem, areaMedida, comprimentoEfetivoM, comprimentoTotal, fmtComprimento, round2, totalTelhas, validarComprimento } from './area'
+import {
+  areaItem,
+  areaMedida,
+  comprimentoEfetivoM,
+  comprimentoTotal,
+  fmtComprimento,
+  motivoDoComprimento,
+  round2,
+  totalTelhas,
+  validarComprimento,
+} from './area'
 
 // Este módulo não tinha teste NENHUM — e é a base de tudo que vira dinheiro e
 // material: metro linear (venda), área (produção/consumo/peso) e o arredondamento
@@ -115,13 +125,30 @@ describe('totalTelhas', () => {
 })
 
 describe('validarComprimento', () => {
-  it('passa dentro dos dois limites', () => {
+  // 🔴 O TETO DA CASA É 10 m (Rodrigo, 19/08/2026). Estes testes mudaram junto:
+  // antes o cadastro do produto mandava sozinho e 12 m passava. Não passa mais.
+
+  it('passa dentro de todos os limites', () => {
     expect(validarComprimento(8, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 })).toEqual({ ok: true })
   })
 
-  it('barra acima do limite do PRODUTO', () => {
-    expect(validarComprimento(13, { comprimento_max_produto_m: 12 })).toEqual({
-      ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 12,
+  it('🔴 barra acima de 10 m mesmo com o cadastro do produto autorizando 12', () => {
+    // Os produtos ativos trazem 12 m no cadastro. O teto não pergunta.
+    expect(validarComprimento(11, { comprimento_max_produto_m: 12 })).toEqual({
+      ok: false, motivo: 'EXCEDE_MAXIMO', limite_m: 10,
+    })
+    expect(validarComprimento(5000, { comprimento_max_produto_m: 12 })).toMatchObject({ motivo: 'EXCEDE_MAXIMO' })
+  })
+
+  it('exatamente 10 passa — o teto é máximo, não exclusivo', () => {
+    expect(validarComprimento(10, { comprimento_max_produto_m: 12 })).toEqual({ ok: true })
+    expect(validarComprimento(10.01, { comprimento_max_produto_m: 12 })).toMatchObject({ motivo: 'EXCEDE_MAXIMO' })
+  })
+
+  it('barra acima do limite do PRODUTO quando ele é MAIS APERTADO que o teto', () => {
+    // Termoforro vai a 8 m no cadastro; os 8 continuam valendo.
+    expect(validarComprimento(9, { comprimento_max_produto_m: 8 })).toEqual({
+      ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 8,
     })
   })
 
@@ -131,20 +158,29 @@ describe('validarComprimento', () => {
     })
   })
 
-  it('o limite do produto tem prioridade sobre o da frota', () => {
-    expect(validarComprimento(15, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 }).ok).toBe(false)
-    expect(validarComprimento(15, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 })).toMatchObject({
+  it('a ordem dos motivos é a ordem de quem manda: teto → produto → frota', () => {
+    expect(validarComprimento(15, { comprimento_max_produto_m: 8, maior_carroceria_ativa_m: 6 })).toMatchObject({
+      motivo: 'EXCEDE_MAXIMO',
+    })
+    expect(validarComprimento(9, { comprimento_max_produto_m: 8, maior_carroceria_ativa_m: 6 })).toMatchObject({
       motivo: 'EXCEDE_PRODUTO',
+    })
+    expect(validarComprimento(7, { comprimento_max_produto_m: 8, maior_carroceria_ativa_m: 6 })).toMatchObject({
+      motivo: 'EXCEDE_FROTA',
     })
   })
 
-  it('exatamente no limite passa (limite é máximo, não exclusivo)', () => {
-    expect(validarComprimento(12, { comprimento_max_produto_m: 12 })).toEqual({ ok: true })
-    expect(validarComprimento(9, { comprimento_max_produto_m: 12, maior_carroceria_ativa_m: 9 })).toEqual({ ok: true })
+  it('sem limite de produto, o teto da casa vale sozinho', () => {
+    // É o caso do ITEM LIVRE do orçamento, que não vem do catálogo — e era
+    // justamente por onde os 5000 m entraram.
+    expect(validarComprimento(9.5)).toEqual({ ok: true })
+    expect(validarComprimento(12)).toEqual({ ok: false, motivo: 'EXCEDE_MAXIMO', limite_m: 10 })
   })
 
-  it('sem frota cadastrada, só o limite do produto vale', () => {
-    expect(validarComprimento(30, { comprimento_max_produto_m: 40, maior_carroceria_ativa_m: null })).toEqual({ ok: true })
+  it('cada motivo tem a sua frase, e ela diz o número', () => {
+    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_MAXIMO', limite_m: 10 })).toContain('10,00 m')
+    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 8 })).toContain('8,00 m')
+    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_FROTA', limite_m: 9 })).toContain('9,00 m')
   })
 })
 

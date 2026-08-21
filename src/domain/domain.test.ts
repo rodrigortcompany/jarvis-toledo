@@ -28,8 +28,17 @@ describe('área', () => {
   })
 
   it('comprimento acima do máximo do produto é barrado', () => {
-    const r = validarComprimento(13.5, { comprimento_max_produto_m: 12 })
-    expect(r).toEqual({ ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 12 })
+    // O produto tem que ser MAIS APERTADO que o teto de 10 m da casa para ser
+    // ele quem barra — com 12 no cadastro, quem recusa 13,5 é o teto
+    // (Rodrigo, 19/08/2026). Ver `validarComprimento` em domain/area.
+    const r = validarComprimento(9.5, { comprimento_max_produto_m: 8 })
+    expect(r).toEqual({ ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 8 })
+  })
+
+  it('🔴 acima de 10 m nunca passa, por mais que o cadastro autorize', () => {
+    expect(validarComprimento(13.5, { comprimento_max_produto_m: 12 })).toEqual({
+      ok: false, motivo: 'EXCEDE_MAXIMO', limite_m: 10,
+    })
   })
 
   it('BLOQUEIO na venda: telha maior que a maior carroceria ativa da frota', () => {

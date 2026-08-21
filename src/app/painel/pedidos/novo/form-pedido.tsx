@@ -8,7 +8,17 @@ import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
 import { Aviso } from '@/components/aviso'
-import { areaItem, areaMedida, comprimentoEfetivoM, comprimentoTotal, validarComprimento, round2, type Medida } from '@/domain/area'
+import {
+  areaItem,
+  areaMedida,
+  COMPRIMENTO_MAX_M,
+  comprimentoEfetivoM,
+  comprimentoTotal,
+  motivoDoComprimento,
+  round2,
+  validarComprimento,
+  type Medida,
+} from '@/domain/area'
 import { rotuloCorSuperior, temDuasFacesDeBobina } from '@/domain/faces-produto'
 import { valorItemVenda } from '@/domain/precificacao'
 import { criarPedidoManual } from '@/app/painel/pedidos/actions'
@@ -184,9 +194,15 @@ export function FormPedido({
       const q = numForm(m.quantidade)
       const c = numForm(m.comprimento)
       let erroC: string | null = null
-      if (c != null && produto) {
-        const v = validarComprimento(c, { comprimento_max_produto_m: produto.comprimento_max_m, maior_carroceria_ativa_m: null })
-        if (!v.ok) erroC = `Comprimento ${fmt(c)} m excede o máximo do produto (${fmt(v.limite_m)} m)`
+      // ⚠️ SEM O `&& produto`: o teto de 10 m da casa não depende de haver
+      // produto escolhido. Enquanto dependia, digitar o comprimento antes de
+      // escolher o produto passava sem conferência nenhuma.
+      if (c != null) {
+        const v = validarComprimento(c, {
+          comprimento_max_produto_m: produto?.comprimento_max_m ?? null,
+          maior_carroceria_ativa_m: null,
+        })
+        if (!v.ok) erroC = motivoDoComprimento(v)
       }
       errosComprimento.push(erroC)
       if (q != null && q > 0 && c != null && c > 0 && produto) {
@@ -461,7 +477,11 @@ export function FormPedido({
                 </Select>
                 {produto && (
                   <p className="text-xs text-gray-400 mt-1">
-                    Largura útil {fmt(produto.largura_util_m)} m · comprimento máx {fmt(produto.comprimento_max_m)} m
+                    {/* O NÚMERO QUE VALE, não o do cadastro. Os produtos trazem
+                        12 m, mas a fábrica para em 10 — dizer 12 aqui é
+                        prometer o que o próprio sistema recusa depois. */}
+                    Largura útil {fmt(produto.largura_util_m)} m · comprimento máx{' '}
+                    {fmt(Math.min(COMPRIMENTO_MAX_M, produto.comprimento_max_m))} m
                   </p>
                 )}
               </div>
@@ -580,6 +600,10 @@ export function FormPedido({
                         <span className="text-gray-400 text-sm">telhas ×</span>
                         <Input
                           className="!w-28"
+                          type="number"
+                          min="0"
+                          max={COMPRIMENTO_MAX_M}
+                          step="0.01"
                           value={m.comprimento}
                           onChange={(e) => mudarMedida(idx, mIdx, { comprimento: e.target.value })}
                           placeholder="4,85"

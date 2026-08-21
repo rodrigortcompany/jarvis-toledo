@@ -5,7 +5,7 @@
 import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel, exigirTelaDaRota, fmtData, registrarEventoStatus } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
-import { areaItem, comprimentoTotal, round2, validarComprimento } from '@/domain/area'
+import { areaItem, comprimentoTotal, motivoDoComprimento, round2, validarComprimento } from '@/domain/area'
 import { valorItemVenda, validarPrecoPraticado } from '@/domain/precificacao'
 import { podeEntrarFilaPCP } from '@/domain/status'
 import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
@@ -455,10 +455,11 @@ export async function prepararItens(
         maior_carroceria_ativa_m: null,
       })
       if (!v.ok) {
-        return {
-          ok: false,
-          erro: `${rotulo} (${produto.nome}), medida ${m + 1}: comprimento ${md.comprimento_m} m excede o máximo do produto (${v.limite_m} m).`,
-        }
+        // A frase vem do domínio: teto da casa, limite do produto e frota têm
+        // razões diferentes, e dizer sempre "máximo do produto" mandava a
+        // vendedora conferir o cadastro quando o que barrou foram os 10 m da
+        // fábrica.
+        return { ok: false, erro: `${rotulo} (${produto.nome}), medida ${m + 1}: ${motivoDoComprimento(v)}` }
       }
     }
 
@@ -1018,7 +1019,19 @@ export async function gerarOrdensProducao(
       // de status apontar para uma string de nome de máquina.
       const perfilVendido = perfilDoGrupo.get(chave) ?? null
       const maquinaId = (maquinaDoPerfil(perfilVendido, maquinas) ?? escolherMaquina(tipo, maquinas))?.id ?? null
-      const { data: op, error: eOp } = await db().from('toledo_ordens_producao').insert({ pedido_id: pedidoId, status: 'PENDENTE', consumo_calculado, maquina_id: maquinaId }).select('id').maybeSingle()
+      // 🔴 CADA OP NASCE COM O NÚMERO DA SUA PARTE: 10076/1, 10076/2.
+      //
+      // Sem isso as duas produções do mesmo pedido apareciam com o MESMO número
+      // no pátio, e quem carrega fechava o caminhão na primeira que achasse —
+      // metade da obra ficava para trás (Rodrigo, 19/08/2026: "acontece muito
+      // isso hoje"). O total vai junto para a folha e o romaneio poderem dizer
+      // "parte 1 de 2" sem uma segunda consulta.
+      const parte = opIds.length + 1
+      const { data: op, error: eOp } = await db()
+        .from('toledo_ordens_producao')
+        .insert({ pedido_id: pedidoId, status: 'PENDENTE', consumo_calculado, maquina_id: maquinaId, parte, partes_total: grupos.size })
+        .select('id')
+        .maybeSingle()
       if (eOp || !op) throw new Error(`Erro ao criar a ordem de produção: ${eOp?.message ?? 'sem retorno'}`)
       const { error: eOpItens } = await db().from('toledo_op_itens').insert(grupo.map((i) => ({ op_id: op.id, item_id: i.id })))
       if (eOpItens) throw new Error(`Falha ao vincular itens da OP: ${eOpItens.message}`)

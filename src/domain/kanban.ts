@@ -33,6 +33,12 @@ export interface ItemCard {
 
 /** 1 card = 1 OP (toledo_ordens_producao); exibe o nº do PEDIDO (spec §1). */
 export interface CardOP {
+  /**
+   * A PARTE DESTE PEDIDO (10076/1, 10076/2) — ver `domain/parte-do-pedido`.
+   * Nulo em OP antiga, anterior à numeração; o rótulo cai no número puro.
+   */
+  parte?: number | null
+  partesTotal?: number | null
   id: string
   pedidoId: string
   numero: number

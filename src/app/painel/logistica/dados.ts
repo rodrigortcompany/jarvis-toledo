@@ -19,7 +19,7 @@ import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
 export async function listarPedidosProntos(incluirRomaneioId?: string | null): Promise<PedidoProntoOpcao[]> {
   // Traz TODAS as OPs (não só as finalizadas): sem as outras não dá para saber
   // se o pedido terminou por inteiro.
-  const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id, status')
+  const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id, status, partes_total')
   const statusPorPedido = new Map<string, string[]>()
   for (const o of ops ?? []) {
     const id = o.pedido_id as string
@@ -50,7 +50,7 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
     // aparecia aqui igual a uma entrega, alguém o punha numa carga por não ter
     // como saber, e ele saía "em rota" para um endereço que não existe —
     // exatamente o "fingir um frete" que a correção do automático evitou.
-    db().from('toledo_pedidos').select('id, numero, previsao_entrega, cliente_retira, retirada_cliente, cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade)').in('id', livres),
+    db().from('toledo_pedidos').select('id, numero, previsao_entrega, cliente_retira, retirada_cliente, veiculo_previsto_id, veiculo:veiculo_previsto_id(identificacao, capacidade_peso_kg), cliente:cliente_id(nome), endereco:endereco_entrega_id(cidade)').in('id', livres),
     db().from('toledo_itens_pedido').select('pedido_id, peso_kg, area_m2').in('pedido_id', livres),
   ])
   const peso = new Map<string, number>()
@@ -59,6 +59,12 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
     peso.set(it.pedido_id as string, (peso.get(it.pedido_id as string) ?? 0) + Number(it.peso_kg ?? 0))
     area.set(it.pedido_id as string, (area.get(it.pedido_id as string) ?? 0) + Number(it.area_m2 ?? 0))
   }
+  const partesPorPedido = new Map<string, number>()
+  for (const o of (ops ?? []) as { pedido_id: string; partes_total: number | null }[]) {
+    const n = Number(o.partes_total ?? 1)
+    partesPorPedido.set(o.pedido_id, Math.max(partesPorPedido.get(o.pedido_id) ?? 1, Number.isFinite(n) && n > 0 ? n : 1))
+  }
+
   return (peds ?? [])
     .filter((p) => !ehRetirada(p as { cliente_retira?: boolean | null; retirada_cliente?: boolean | null }))
     .map((p) => ({
@@ -69,6 +75,18 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
     peso_kg: Math.round((peso.get(p.id as string) ?? 0) * 100) / 100,
     area_m2: Math.round((area.get(p.id as string) ?? 0) * 100) / 100,
     previsao_entrega: (p as { previsao_entrega: string | null }).previsao_entrega ?? null,
+    // Quantos LOTES este pedido tem no pátio — ver o comentário do campo em
+    // `tipos.ts`. Máximo entre as OPs: se uma linha vier com dado velho, errar
+    // para mais gera um aviso a mais; errar para menos deixa telha para trás.
+    partes: partesPorPedido.get(p.id as string) ?? 1,
+    // O caminhão JÁ foi escolhido no PCP ao programar a produção. A tela de
+    // carregamento só torna visível o que o sistema já sabia.
+    veiculoId: (p as { veiculo_previsto_id: string | null }).veiculo_previsto_id ?? null,
+    veiculoNome: (p as unknown as { veiculo: { identificacao: string } | null }).veiculo?.identificacao ?? null,
+    veiculoCapacidadeKg:
+      (p as unknown as { veiculo: { capacidade_peso_kg: number | string | null } | null }).veiculo?.capacidade_peso_kg != null
+        ? Number((p as unknown as { veiculo: { capacidade_peso_kg: number | string } }).veiculo.capacidade_peso_kg)
+        : null,
   }))
 }
 

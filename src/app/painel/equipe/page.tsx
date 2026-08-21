@@ -35,6 +35,15 @@ export default async function EquipePage({
       .order('nome'),
     db().from('toledo_cargos').select('id, nome').eq('ativo', true).order('nome'),
   ])
+  // Quem tem ramal — para a lista cobrar quem não tem. Sem isto, "sem ramal" só
+  // aparece quando alguém tenta ligar e nada acontece.
+  const { data: ramaisData } = await db().from('toledo_vendedores').select('user_id, ramal_api4com')
+  const ramalPorUsuario = new Map(
+    ((ramaisData ?? []) as { user_id: string; ramal_api4com: string | null }[]).map((v) => [
+      v.user_id,
+      String(v.ramal_api4com ?? '').trim(),
+    ]),
+  )
   if (error) throw new Error('Erro ao carregar a equipe.')
   const pessoas = (data ?? []) as unknown as PessoaRow[]
   const cargos = (cargosData ?? []) as { id: string; nome: string }[]
@@ -95,6 +104,18 @@ export default async function EquipePage({
                   <Td className="font-medium text-grafite">
                     <span>{p.nome}</span>
                     {ehVoce && <Badge v="cinza" className="ml-2">Você</Badge>}
+                    {/* 🔴 QUEM LIGA PRECISA DE RAMAL PRÓPRIO, senão a ligação
+                        dela cai no balde comum e o painel por vendedora não
+                        existe. Aqui a falta fica visível na lista, não só na
+                        hora em que alguém tenta ligar e nada acontece. */}
+                    {ramalPorUsuario.has(p.user_id) &&
+                      (ramalPorUsuario.get(p.user_id) ? (
+                        <span className="ml-2 text-xs text-gray-400 tnum">ramal {ramalPorUsuario.get(p.user_id)}</span>
+                      ) : (
+                        <Link href={`/painel/equipe/${p.user_id}`} className="ml-2 align-middle">
+                          <Badge v="amarelo">sem ramal</Badge>
+                        </Link>
+                      ))}
                   </Td>
 
                   {/* Papel: badge + troca inline (server action) */}

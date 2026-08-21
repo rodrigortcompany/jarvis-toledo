@@ -1,0 +1,320 @@
+{
+  "origem": "INSUMOS",
+  "insumos": [
+    {
+      "grupo": "BOBINA",
+      "nome": "Natural 0,40",
+      "chave": "Natural 0,40",
+      "codigo": "BOB-GAL-040",
+      "natural": true,
+      "custo_bruto": 3,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 3.65,
+      "peso_unitario_kg": 3.65,
+      "material_id": "7b000000-0000-4000-8000-000000000001",
+      "sem_nf": {
+        "custo_bruto": 3.5,
+        "icms_pct": 10,
+        "ipi_pct": 5,
+        "pis_cofins_pct": 9.25,
+        "frete": 0
+      }
+    },
+    {
+      "grupo": "BOBINA",
+      "nome": "Natural 0,50",
+      "chave": "Natural 0,50",
+      "codigo": "BOB-GAL-050",
+      "natural": true,
+      "custo_bruto": 3.5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 4.5,
+      "peso_unitario_kg": 4.5,
+      "material_id": "7b000000-0000-4000-8000-000000000001",
+      "sem_nf": {
+        "custo_bruto": 4,
+        "icms_pct": 10,
+        "ipi_pct": 5,
+        "pis_cofins_pct": 9.25,
+        "frete": 0
+      }
+    },
+    {
+      "grupo": "BOBINA",
+      "nome": "Natural 0,65",
+      "chave": "Natural 0,65",
+      "codigo": "BOB-GAL-065",
+      "natural": true,
+      "custo_bruto": 4,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 5.2,
+      "peso_unitario_kg": 5.2,
+      "material_id": "7b000000-0000-4000-8000-000000000001"
+    },
+    {
+      "grupo": "BOBINA",
+      "nome": "Branco",
+      "chave": "Branco",
+      "codigo": "BOB-PP-BR-043",
+      "natural": false,
+      "custo_bruto": 4.5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 3.65,
+      "peso_unitario_kg": 3.65,
+      "material_id": "7b000000-0000-4000-8000-000000000002"
+    },
+    {
+      "grupo": "BOBINA",
+      "nome": "Preto",
+      "chave": "Preto",
+      "codigo": "BOB-PP-PR-043",
+      "natural": false,
+      "custo_bruto": 5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 3.65,
+      "peso_unitario_kg": 3.65,
+      "material_id": "7b000000-0000-4000-8000-000000000003"
+    },
+    {
+      "grupo": "BOBINA",
+      "nome": "Cerâmica",
+      "chave": "Cerâmica",
+      "codigo": "BOB-PP-CE-043",
+      "natural": false,
+      "custo_bruto": 5.5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 3.65,
+      "peso_unitario_kg": 3.65,
+      "material_id": "7b000000-0000-4000-8000-000000000004"
+    },
+    {
+      "grupo": "BOBINA",
+      "nome": "Amadeirado",
+      "chave": "Amadeirado",
+      "codigo": "BOB-PP-WD-043",
+      "natural": false,
+      "custo_bruto": 6,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 3.65,
+      "peso_unitario_kg": 3.65,
+      "material_id": null
+    },
+    {
+      "grupo": "BOBINA",
+      "nome": "Grafite",
+      "chave": "Grafite",
+      "codigo": "BOB-PP-GRA-043",
+      "natural": false,
+      "custo_bruto": 6.5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 3.65,
+      "peso_unitario_kg": 3.65,
+      "material_id": null
+    },
+    {
+      "grupo": "COLA",
+      "nome": "Cola Flexx",
+      "chave": "flexx",
+      "codigo": "Cola PU",
+      "custo_bruto": 7,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "kg",
+      "peso_kg_por_metro": 0.15,
+      "peso_unitario_kg": 1,
+      "material_id": "7b000000-0000-4000-8000-000000000013"
+    },
+    {
+      "grupo": "ISOLANTE",
+      "nome": "28 mm",
+      "chave": "28",
+      "codigo": "EPS (isopor) Trapézio de 30",
+      "custo_bruto": 7.5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "pc",
+      "peso_kg_por_metro": 0,
+      "peso_unitario_kg": 0.4,
+      "material_id": "7b000000-0000-4000-8000-000000000008"
+    },
+    {
+      "grupo": "ISOLANTE",
+      "nome": "48 mm",
+      "chave": "48",
+      "codigo": "EPS (isopor) Trapézio de 50",
+      "custo_bruto": 8,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "pc",
+      "peso_kg_por_metro": 0,
+      "peso_unitario_kg": 0.65,
+      "material_id": "7b000000-0000-4000-8000-000000000009"
+    },
+    {
+      "grupo": "ISOLANTE_FORRO",
+      "nome": "28 mm",
+      "chave": "28",
+      "codigo": "EPS (isopor) Bandeja de 30",
+      "custo_bruto": 8.5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "pc",
+      "peso_kg_por_metro": 0,
+      "peso_unitario_kg": 0.4,
+      "material_id": "7b000000-0000-4000-8000-000000000010"
+    },
+    {
+      "grupo": "ISOLANTE_FORRO",
+      "nome": "48 mm",
+      "chave": "48",
+      "codigo": "EPS (isopor) Bandeja de 50",
+      "custo_bruto": 9,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "pc",
+      "peso_kg_por_metro": 0,
+      "peso_unitario_kg": 0.65,
+      "material_id": "7b000000-0000-4000-8000-000000000011"
+    },
+    {
+      "grupo": "ISOLANTE",
+      "nome": "28 mm (trapezoidal TM100)",
+      "chave": "28T100",
+      "codigo": "EPS (isopor) Trapézio de 30 — TM100",
+      "custo_bruto": 9.5,
+      "icms_pct": 10,
+      "ipi_pct": 5,
+      "pis_cofins_pct": 9.25,
+      "frete": 0,
+      "unidade": "pc",
+      "peso_kg_por_metro": 0,
+      "peso_unitario_kg": 0.4,
+      "material_id": "476432fb-7e8c-4711-b13b-32f34c212272"
+    }
+  ],
+  "maquinas": [
+    "TM100/952",
+    "TM17/980",
+    "TM25/1020",
+    "TM40/1020",
+    "TM40/1100",
+    "TM40/980"
+  ],
+  "pinturas": [
+    {
+      "nome": "Branco",
+      "valor": 12
+    },
+    {
+      "nome": "Preto",
+      "valor": 13
+    },
+    {
+      "nome": "Cerâmica",
+      "valor": 12
+    },
+    {
+      "nome": "Cinza Claro",
+      "valor": 12
+    },
+    {
+      "nome": "Cinza Médio",
+      "valor": 12
+    },
+    {
+      "nome": "Cinza Escuro",
+      "valor": 12
+    },
+    {
+      "nome": "Bege",
+      "valor": 12
+    },
+    {
+      "nome": "Amarelo",
+      "valor": 17
+    },
+    {
+      "nome": "Laranja",
+      "valor": 14
+    },
+    {
+      "nome": "Vermelho",
+      "valor": 14
+    },
+    {
+      "nome": "Marrom",
+      "valor": 12
+    },
+    {
+      "nome": "Azul Claro",
+      "valor": 12
+    },
+    {
+      "nome": "Azul Escuro",
+      "valor": 12
+    },
+    {
+      "nome": "Verde Claro",
+      "valor": 12
+    },
+    {
+      "nome": "Verde Escuro",
+      "valor": 12
+    }
+  ],
+  "margens": {
+    "com_papel": {
+      "ACIMA_100": 80,
+      "ACIMA_50": 100,
+      "ABAIXO_50": 120
+    },
+    "sem_papel": {
+      "ACIMA_100": 40,
+      "ACIMA_50": 60,
+      "ABAIXO_50": 80
+    },
+    "adicional_limpeza": 0
+  }
+}

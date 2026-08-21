@@ -81,6 +81,18 @@ export default async function RomaneioDetalhePage({
     .order('ordem')
   const pedidos = (pedData ?? []) as unknown as PedidoCargaRow[]
 
+  // Em quantos LOTES cada pedido saiu da produção — ver o comentário na célula
+  // do número, abaixo. Uma consulta só para a carga inteira.
+  const idsDaCarga = pedidos.map((p) => p.pedido_id)
+  const { data: opsDaCarga } = idsDaCarga.length
+    ? await db().from('toledo_ordens_producao').select('pedido_id, partes_total').in('pedido_id', idsDaCarga)
+    : { data: [] as { pedido_id: string; partes_total: number | null }[] }
+  const partesPorPedido = new Map<string, number>()
+  for (const o of (opsDaCarga ?? []) as { pedido_id: string; partes_total: number | null }[]) {
+    const n = Number(o.partes_total ?? 1)
+    partesPorPedido.set(o.pedido_id, Math.max(partesPorPedido.get(o.pedido_id) ?? 1, Number.isFinite(n) && n > 0 ? n : 1))
+  }
+
   // Mapa da carga: um pino VERDE por entrega localizada (já está na carga = pra entrega).
   const pinsCarga = pedidos
     .filter((p) => p.pedido?.endereco?.lat != null && p.pedido?.endereco?.lng != null)
@@ -366,7 +378,21 @@ export default async function RomaneioDetalhePage({
                       )}
                     </div>
                   </Td>
-                  <Td className="font-medium text-grafite">{p.pedido?.numero ?? '—'}</Td>
+                  <Td className="font-medium text-grafite">
+                    {p.pedido?.numero ?? '—'}
+                    {/* 🔴 QUANTOS LOTES PROCURAR NO PÁTIO.
+                        Pedido com dois modelos de telha saiu da produção em duas
+                        ordens, e quem carrega batia o número na primeira e ia
+                        embora — a outra metade ficava, e a segunda viagem saía
+                        do bolso da fábrica (Rodrigo, 19/08/2026). O romaneio
+                        leva o pedido inteiro; faltava dizer que ele está
+                        partido. */}
+                    {(partesPorPedido.get(p.pedido_id) ?? 1) > 1 && (
+                      <span className="ml-2 inline-block rounded bg-red-100 px-1.5 py-0.5 align-middle text-[11px] font-bold uppercase tracking-wide text-red-700 ring-1 ring-inset ring-red-300">
+                        são {partesPorPedido.get(p.pedido_id)} lotes
+                      </span>
+                    )}
+                  </Td>
                   <Td>{p.pedido?.cliente?.nome ?? '—'}</Td>
                   <Td>{p.pedido?.endereco?.cidade ?? '—'}</Td>
                   {montando && (

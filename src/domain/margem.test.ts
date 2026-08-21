@@ -38,23 +38,28 @@ const TERMO_DO_PRINT: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiq
 
 const M = MARGENS_DA_CALCULADORA
 
-describe('markup vira preço', () => {
+describe('markup vira preço — um custo, dois multiplicadores', () => {
+  // 🔴 MUDOU EM 18/08/2026. Antes o sem papel multiplicava o custo BRUTO; agora
+  // as duas tabelas partem do MESMO custo líquido. Ver `precosNaFaixa`.
+  // Os números abaixo são conferíveis de cabeça, que é o ponto:
+  //     70,13 × 1,50 = 105,20    70,13 × 1,25 = 87,66
+
   it('acima de 100 m: 50% com papel, 25% sem papel', () => {
     const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
-    expect(p.comPapel).toBe(105.2)
-    expect(p.semPapel).toBe(101.63)
+    expect(p.comPapel).toBe(105.2)   // 70,13 × 1,50
+    expect(p.semPapel).toBe(87.66)   // 70,13 × 1,25
   })
 
   it('de 50 a 100 m: 60% e 32%', () => {
     const p = precosNaFaixa(TERMO, M, 'ACIMA_50')
-    expect(p.comPapel).toBe(112.21)
-    expect(p.semPapel).toBe(107.32)
+    expect(p.comPapel).toBe(112.21)  // 70,13 × 1,60
+    expect(p.semPapel).toBe(92.57)   // 70,13 × 1,32
   })
 
   it('abaixo de 50 m: 70% e 40%', () => {
     const p = precosNaFaixa(TERMO, M, 'ABAIXO_50')
-    expect(p.comPapel).toBe(119.22)
-    expect(p.semPapel).toBe(113.82)
+    expect(p.comPapel).toBe(119.22)  // 70,13 × 1,70
+    expect(p.semPapel).toBe(98.18)   // 70,13 × 1,40
   })
 
   it('quem compra menos paga mais por metro', () => {
@@ -63,10 +68,21 @@ describe('markup vira preço', () => {
     expect(cinquenta.comPapel).toBeLessThan(pouco.comPapel)
   })
 
-  it('com papel sai mais caro que sem papel, apesar do custo menor', () => {
-    const p = precosNaFaixa(TERMO, M, 'ACIMA_100')
+  it('🔴 SEM PAPEL É SEMPRE MAIS BARATO — em toda faixa, sem exceção', () => {
+    // A regra que motivou a mudança (Rodrigo, 18/08): "sem nota só pode sair
+    // mais barato". Com um custo só, isso é GARANTIDO por construção enquanto o
+    // markup sem papel for menor — não depende de insumo, cor nem faixa.
+    for (const custo of [TERMO, TERMO_TM100, TERMO_DO_PRINT]) {
+      for (const p of tabelaDeFaixas(custo, M)) {
+        expect(p.semPapel, `${p.faixa}: sem papel ${p.semPapel} × com papel ${p.comPapel}`).toBeLessThan(p.comPapel)
+      }
+    }
+  })
+
+  it('o custo BRUTO continua calculado — só não manda mais no preço', () => {
+    // A diferença de imposto não sumiu do sistema: ela aparece item a item na
+    // tela de conferência do administrador. Deixou de governar o preço.
     expect(TERMO.totalLiquido).toBeLessThan(TERMO.totalBruto)
-    expect(p.comPapel).toBeGreaterThan(p.semPapel)
   })
 })
 
@@ -96,14 +112,14 @@ describe('a faixa não pode ser aplicada duas vezes', () => {
 describe('com papel × sem papel — o mínimo continua sendo o preço sem papel', () => {
   it('com papel: teto é o preço com papel, chão é o sem papel', () => {
     const p = precoCalculado(TERMO, M, 150, 'COM_NF')
-    expect(p.cheio).toBe(105.2)
-    expect(p.piso).toBe(101.63)
+    expect(p.cheio).toBe(105.2)  // 70,13 × 1,50
+    expect(p.piso).toBe(87.66)   // 70,13 × 1,25 — o mesmo custo, markup menor
   })
 
   it('sem papel já parte do menor preço — não há segundo degrau abaixo', () => {
     const p = precoCalculado(TERMO, M, 150, 'SEM_NF')
-    expect(p.cheio).toBe(101.63)
-    expect(p.piso).toBe(101.63)
+    expect(p.cheio).toBe(87.66)
+    expect(p.piso).toBe(87.66)
     expect(p.descontoMaximoPct).toBe(0)
   })
 
@@ -138,14 +154,21 @@ describe('⚠️ o que muda ao virar a chave — os números que o Kaique precis
     )
     expect(c.depoisCheio).toBe(108.09)
     expect(c.variacaoCheioPct).toBe(-24.32)
-    expect(c.depoisPiso).toBe(104.83)
-    expect(c.variacaoPisoPct).toBe(-13.9)
+    // O piso cai MAIS que o teto (−26% contra −24%) porque ele deixou de sair
+    // do custo bruto: agora é o mesmo custo × 1,25. É o que devolve espaço de
+    // negociação à vendedora — ver o teste abaixo.
+    expect(c.depoisPiso).toBe(90.08)
+    expect(c.variacaoPisoPct).toBe(-26.01)
   })
 
-  it('o espaço de negociação encolhe de ~22% para ~3%', () => {
-    // Com as margens da calculadora sobra quase nada entre tabela e mínimo.
-    expect(espacoDeNegociacaoPct(TERMO, M, 'ACIMA_100')).toBe(3.39)
-    expect(espacoDeNegociacaoPct(TERMO, M, 'ABAIXO_50')).toBe(4.53)
+  it('o espaço de negociação é a própria diferença de markup: ~17%', () => {
+    // 🔴 MUDOU EM 18/08. Com dois custos, a distância entre tabela e mínimo era
+    // um resíduo de duas contas diferentes — deu 3,39% aqui, e chegava a ser
+    // NEGATIVA em 98 produtos (o mínimo acima do teto). Com um custo só, ela é
+    // exatamente 1 − 1,25/1,50 = 16,67%: a vendedora sabe quanto tem na mão sem
+    // consultar ninguém, e o número não muda quando a bobina reajusta.
+    expect(espacoDeNegociacaoPct(TERMO, M, 'ACIMA_100')).toBe(16.67)
+    expect(espacoDeNegociacaoPct(TERMO, M, 'ABAIXO_50')).toBe(17.65)
   })
 
   it('margens maiores devolvem o espaço — a alavanca está na tela', () => {
@@ -212,200 +235,73 @@ describe('a chave da origem do preço', () => {
 })
 
 /**
- * 🔴 SEM PAPEL É SEM NOTA, E SEM NOTA É MAIS BARATO.
+ * 🔴 SEM PAPEL É SEM NOTA, E SEM NOTA É MAIS BARATO. AGORA POR CONSTRUÇÃO.
  *
  * Rodrigo, 17/08/2026, com print das duas tabelas: "COM PAPEL está mais barato
  * que SEM PAPEL. Sendo que SEM PAPEL é SEM NF = MAIS BARATO."
+ * Rodrigo, 18/08/2026, depois de conferir na mão: "sem papel era pra
+ * multiplicar vezes 1,25, que é o que está escrito ali nas margens. É simples,
+ * é só fazer dar certo."
  *
- * A conta antiga aplicava o markup do sem papel sobre o custo BRUTO (sem
- * crédito de imposto) e o do com papel sobre o LÍQUIDO. Fiscalmente a leitura
- * tinha lógica — sem saída documentada a empresa não compensa o crédito da
- * entrada — mas o efeito na ponta era o oposto do que a Toledo pratica: a telha
- * do print saía a R$ 83,42 com nota e R$ 92,09 sem.
+ * ── O QUE ESTAVA ERRADO ────────────────────────────────────────────────────
+ * A conta aplicava o markup do sem papel sobre o custo BRUTO e o do com papel
+ * sobre o LÍQUIDO. Fiscalmente tinha lógica — sem saída documentada a empresa
+ * não compensa o crédito da entrada. Mas o efeito na ponta era o oposto do que
+ * a Toledo pratica.
  *
- * As duas tabelas passam a sair do MESMO custo, e quem as separa é o markup —
- * que o Kaique controla na tela de Margens. Assim a regra fica visível: sem
- * papel é mais barato porque a margem é menor, e não por uma conta fiscal
- * embutida que ninguém enxerga na tela.
+ * E não dava para consertar afinando os números, porque a inversão dependia de
+ * uma corrida entre duas razões que ninguém enxerga na tela:
+ *
+ *     inverte quando   custoBruto/custoLíquido  >  (1+markupCom)/(1+markupSem)
+ *
+ * Nos insumos de ICMS 18% (Natural 0,40, EPS) a razão de custo chega a 1,3294,
+ * e a folga de markup 50/25 é só 1,20. Resultado: 98 de 371 produtos com o sem
+ * nota mais caro — inclusive na cor padrão. Cada reajuste de bobina podia mudar
+ * quem inverte, em silêncio.
+ *
+ * ── O QUE FIZEMOS ──────────────────────────────────────────────────────────
+ * As duas tabelas passam a sair do MESMO custo. Quem as separa é só o markup,
+ * que o Kaique controla na tela de Margens. A ordem deixa de ser um resultado a
+ * torcer e vira uma propriedade: markup menor, preço menor, sempre.
+ *
+ * A diferença de imposto não sumiu — `totalBruto` continua calculado e aparece
+ * item a item na conferência do administrador. Só não manda mais no preço.
  */
-describe('sem papel × com papel — o que a planilha manda, e o que falta', () => {
-  /**
-   * O produto do print do Rodrigo com a bobina CERTA. O custo bruto caiu de
-   * 73,67 (bobina nacional, ICMS 18% — o que o cadastro tinha por engano) para
-   * 67,57 (importada, ICMS 4% — o que a planilha usa sem nota).
-   */
-  const PRINT_CORRIGIDO: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 55.61, totalBruto: 67.57 }
+describe('sem papel é mais barato — garantido, não por sorte', () => {
+  const PRINT: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 55.61, totalBruto: 73.67 }
 
-  /** Os multiplicadores que a planilha usa de verdade: 1,8 com nota, 1,4 sem. */
-  const M_PLANILHA: Margens = {
-    com_papel: { ACIMA_100: 80, ACIMA_50: 90, ABAIXO_50: 100 },
-    sem_papel: { ACIMA_100: 40, ACIMA_50: 40, ABAIXO_50: 40 },
-    adicional_limpeza: 12,
-  }
-
-  it('com os markups da PLANILHA, o sem papel sai abaixo', () => {
-    const p = precosNaFaixa(PRINT_CORRIGIDO, M_PLANILHA, 'ACIMA_100')
-    expect(p.comPapel).toBe(100.1) // 55,61 × 1,80
-    expect(p.semPapel).toBe(94.6) // 67,57 × 1,40
+  it('a telha do print: 83,42 com nota, 69,51 sem nota', () => {
+    const p = precosNaFaixa(PRINT, M, 'ACIMA_100')
+    expect(p.comPapel).toBe(83.42) // 55,61 × 1,50
+    expect(p.semPapel).toBe(69.51) // 55,61 × 1,25
     expect(p.semPapel).toBeLessThan(p.comPapel)
   })
 
-  /**
-   * 🔴 O ACHADO QUE FALTA RESOLVER (17/08/2026).
-   *
-   * Corrigir a bobina baixou o custo bruto de 73,67 para 67,57 — mas NÃO basta.
-   * Com os markups que estão configurados hoje (50% com papel, 25% sem), o sem
-   * papel ainda sai 1,2% ACIMA na faixa acima de 100 m.
-   *
-   * A razão está escrita em `precoCalculado`, desde a varredura de 08/08: o par
-   * 50%/25% só funciona enquanto bruto/líquido fica abaixo de 1,20. Aqui a razão
-   * é 1,215 — mesmo com a bobina certa.
-   *
-   * A planilha resolve com folga maior: 1,80 contra 1,40 (razão 1,286). Enquanto
-   * os markups do sistema não subirem, o grampo de `precoCalculado`
-   * (`Math.min`) segura o piso, mas o PREÇO DE TABELA sem papel continua
-   * aparecendo acima em parte do catálogo.
-   */
-  it('com os markups de HOJE, a bobina certa ainda não basta', () => {
-    const p = precosNaFaixa(PRINT_CORRIGIDO, M, 'ACIMA_100')
-    expect(p.comPapel).toBe(83.42)
-    expect(p.semPapel).toBe(84.46)
-    expect(p.semPapel).toBeGreaterThan(p.comPapel)
-    // A folga de markup precisa superar a razão bruto/líquido:
-    const razaoCusto = PRINT_CORRIGIDO.totalBruto / PRINT_CORRIGIDO.totalLiquido
-    const folgaHoje = 1.5 / 1.25
-    const folgaPlanilha = 1.8 / 1.4
-    expect(folgaHoje).toBeLessThan(razaoCusto) // 1,200 < 1,215 → inverte
-    expect(folgaPlanilha).toBeGreaterThan(razaoCusto) // 1,286 > 1,215 → não inverte
+  it('🔴 nem o pior custo do catálogo inverte — a razão bruto/líquido não entra mais na conta', () => {
+    // A pior razão medida na matriz inteira é 1,3294 (TELHA SIMPLES Natural
+    // 0,40). No modelo antigo isso invertia em todas as três faixas. Agora o
+    // custo bruto não participa do preço, então a razão é irrelevante.
+    const PIOR: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }
+    expect(PIOR.totalBruto / PIOR.totalLiquido).toBeGreaterThan(1.32)
+    for (const p of tabelaDeFaixas(PIOR, M)) {
+      expect(p.semPapel, `${p.faixa}`).toBeLessThan(p.comPapel)
+    }
   })
 
-  it('o grampo do piso segura, mesmo com o preço de tabela invertido', () => {
-    // `precoCalculado` faz `Math.min(semPapel, cheio)`: o mínimo nunca fica
-    // acima do ideal, senão a trava barra a vendedora de vender pelo próprio
-    // preço de tabela.
-    const p = precoCalculado(PRINT_CORRIGIDO, M, 150, 'COM_NF')
-    expect(p.piso).toBeLessThanOrEqual(p.cheio)
+  it('o grampo do piso continua no lugar', () => {
+    // `precoCalculado` faz `Math.min(semPapel, cheio)`. Hoje é redundante — o
+    // sem papel já é menor —, e é para continuar assim: rede que só aparece
+    // quando alguém configurar markup sem papel MAIOR que o com papel na tela.
+    const invertidoDeProposito: Margens = {
+      com_papel: { ACIMA_100: 20, ACIMA_50: 20, ABAIXO_50: 20 },
+      sem_papel: { ACIMA_100: 90, ACIMA_50: 90, ABAIXO_50: 90 },
+      adicional_limpeza: 0,
+    }
+    const p = precoCalculado(TERMO, invertidoDeProposito, 150, 'COM_NF')
+    expect(p.piso as number).toBeLessThanOrEqual(p.cheio)
   })
 })
 
-
-/**
- * 🔴 CADA TIPO DE TELHA TEM A SUA MARGEM — como a planilha sempre teve.
- *
- * Rodrigo, 17/08/2026, depois da conferência: "precisa aplicar igual".
- *
- * A conferência mediu: a planilha usa multiplicador POR TIPO (1,80 Termo · 1,90
- * Termoforro · 1,95 Simples · 2,00 Semi Termo) e o sistema tinha um só,
- * calibrado no da Termo. A Termo batia 99,5%; a Telha Simples vendia 7,4%
- * abaixo da tabela da fábrica em todas as faixas, e nada na tela avisava.
- *
- * ⚠️ Tipo sem margem própria CAI NO PADRÃO. Não é conveniência: é o que impede
- * um tipo novo de nascer sem preço nenhum — melhor sair pelo padrão e alguém
- * corrigir do que não sair.
- */
-describe('margem por tipo de telha', () => {
-  const PADRAO: Margens = {
-    com_papel: { ACIMA_100: 89, ACIMA_50: 117.35, ABAIXO_50: 145.7 },
-    sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
-    adicional_limpeza: 12,
-  }
-  const POR_TIPO = {
-    'TELHA SIMPLES': {
-      com_papel: { ACIMA_100: 104.75, ACIMA_50: 135.463, ABAIXO_50: 166.175 },
-      sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
-    },
-    'TELHA SEMI TERMO': {
-      com_papel: { ACIMA_100: 110, ACIMA_50: 141.5, ABAIXO_50: 173 },
-      sem_papel: { ACIMA_100: 50, ACIMA_50: 72.5, ABAIXO_50: 95 },
-    },
-  }
-
-  it('o tipo com margem própria usa a dele', () => {
-    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA SIMPLES')
-    expect(m.com_papel.ACIMA_100).toBe(104.75)
-  })
-
-  it('o Semi Termo tem margem própria ATÉ sem nota — é o único assim', () => {
-    // Os outros três tipos usam 1,40 sem nota; o Semi Termo usa 1,50. Passar
-    // batido aqui faria o produto de maior margem vender pelo piso dos outros.
-    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA SEMI TERMO')
-    expect(m.sem_papel.ACIMA_100).toBe(50)
-  })
-
-  it('tipo SEM margem própria cai no padrão, não em zero', () => {
-    // Zero passaria em qualquer validação e venderia a telha pelo custo.
-    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA TERMOFORRO')
-    expect(m.com_papel.ACIMA_100).toBe(89)
-    expect(m.sem_papel.ACIMA_100).toBe(40)
-  })
-
-  it('tipo desconhecido não quebra a tela', () => {
-    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA QUE NAO EXISTE')
-    expect(m.com_papel.ACIMA_100).toBe(89)
-  })
-
-  it('o adicional de limpeza vem sempre do padrão', () => {
-    // Ele não é margem de produto: é o custo de limpar a chapa pintada dos dois
-    // lados. Duplicar por tipo criaria quatro lugares para o mesmo número.
-    expect(margensDoTipo(PADRAO, POR_TIPO, 'TELHA SIMPLES').adicional_limpeza).toBe(12)
-  })
-
-  it('a Telha Simples passa a bater com a planilha', () => {
-    // O caso que o Rodrigo conferiu: TM25/1020 Branco, custo 25,9433.
-    // Planilha: 25,9433 × 1,95 × 1,05 = R$ 53,12. Antes o sistema dava 49,03.
-    const custo: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 25.9433, totalBruto: 29.4692 }
-    const m = margensDoTipo(PADRAO, POR_TIPO, 'TELHA SIMPLES')
-    expect(precosNaFaixa(custo, m, 'ACIMA_100').comPapel).toBe(53.12)
-  })
-})
-
-/**
- * 🔴 A MARGEM POR TIPO TEM QUE ESTAR NO CAMINHO, NÃO SÓ EXISTIR.
- *
- * O modo de falha da casa: função certa, testada, e o caminho real não passa
- * por ela. Foi assim com a cadência (estrutura pronta em 07/08, motor escrito
- * só em 13/08) e com a bobina sem nota (campo criado, e o QA medindo sem ele).
- *
- * `precoDoItemPorInsumos` é por onde TODO preço do sistema sai. Se ele voltar a
- * passar `cat.margens` direto, toda telha volta a sair pelo markup da Termo — e
- * a Simples volta a vender 7,4% abaixo da tabela da fábrica, calada.
- */
-describe('a margem por tipo está LIGADA no cálculo', () => {
-  it('o preço do item sai pela margem DO TIPO, não pela global', () => {
-    const src = readFileSync(join(__dirname, '..', 'lib/precificacao-insumos.ts'), 'utf8')
-    const i = src.indexOf('export function precoPorInsumos')
-    expect(i, 'precoPorInsumos sumiu de precificacao-insumos').toBeGreaterThan(-1)
-    const bloco = src.slice(i, src.indexOf('\n}', i))
-    expect(bloco).toContain('margensDoTipo(cat.margens, cat.margensPorTipo')
-  })
-
-  it('o catálogo carrega a tabela de margem por tipo', () => {
-    const src = readFileSync(join(__dirname, '..', 'lib/precificacao-insumos.ts'), 'utf8')
-    expect(src).toContain("from('toledo_margens_tipo')")
-  })
-})
-
-/**
- * 🔴 A TELA TEM QUE MANDAR NO PREÇO. Se ela grava num lugar e o cálculo lê de
- * outro, ela vira enfeite — e pior: um enfeite que CONFIRMA o salvamento.
- *
- * Aconteceu (Rodrigo e Kaique, call de 18/08/2026): o Kaique zerou as margens
- * na tela para conferir se o preço cairia para o custo. A tela salvou, o preço
- * não mudou, e ele passou doze minutos da call tentando entender a conta.
- *
- * A causa fui eu: em 17/08 criei a margem POR TIPO (migration 058) e deixei a
- * tela editando a config global. Quatro tipos de telha passaram a ignorar o que
- * o Kaique digitava.
- *
- * ⚠️ E a conferência manual dele deu FALSO POSITIVO por coincidência numérica:
- * com papel a 80% daria 52,57 × 1,80 = R$ 94,63, e o sem papel a 40% dava
- * 67,57 × 1,40 = R$ 94,60. Três centavos. Ele validou a conta certa olhando
- * para o número errado, e concluiu que só o sem papel estava quebrado.
- *
- * `margensDeFormulario` é a tradução única entre o que a tela mostra e o que o
- * cálculo consome. Uma função só, nos dois sentidos, para não haver "o campo da
- * tela" e "o campo do banco" divergindo de novo.
- */
 describe('a tela de margens manda no preço', () => {
   it('o que sai do formulário é exatamente o que o cálculo consome', () => {
     const doForm = margensDeFormulario({
@@ -429,8 +325,11 @@ describe('a tela de margens manda no preço', () => {
     const custo: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 52.57, totalBruto: 67.57 }
     const m: Margens = { ...margensDeFormulario({ cp_100: 0, cp_50: 0, cp_0: 0, sp_100: 0, sp_50: 0, sp_0: 0 }), adicional_limpeza: 0 }
     const p = precosNaFaixa(custo, m, 'ACIMA_100')
+    // As DUAS caem para o mesmo custo: markup zero é markup zero nas duas
+    // tabelas. Antes o sem papel parava em 67,57 (o custo bruto) e o Kaique via
+    // uma "sobra" de R$ 15 que não vinha de margem nenhuma.
     expect(p.comPapel).toBe(52.57)
-    expect(p.semPapel).toBe(67.57)
+    expect(p.semPapel).toBe(52.57)
   })
 })
 
@@ -491,23 +390,28 @@ describe('extrato de conferência do preço', () => {
     expect(Math.round(e.custoUsado * e.multiplicador * 100) / 100).toBe(e.preco)
   })
 
-  it('COM papel usa o custo líquido; SEM papel usa o bruto — e o extrato diz qual', () => {
-    // A troca de base é a origem da confusão de 17/08. Escrito, ela para de ser
-    // implícita.
+  it('as DUAS tabelas usam o custo líquido — e o extrato diz isso na cara', () => {
+    // 🔴 MUDOU EM 18/08. O sem papel usava o custo BRUTO, e era daí que vinha a
+    // inversão. Agora a base é a mesma e o que separa as tabelas é só o
+    // multiplicador — que é o que o Kaique enxerga na tela de Margens.
     const com = extratoDoPreco(CUSTO, M, 300, 'COM_NF')
     const sem = extratoDoPreco(CUSTO, M, 300, 'SEM_NF')
     expect(com.baseUsada).toBe('LIQUIDO')
-    expect(sem.baseUsada).toBe('BRUTO')
+    expect(sem.baseUsada).toBe('LIQUIDO')
     expect(com.custoUsado).toBe(55.6)
-    expect(sem.custoUsado).toBe(67.57)
+    expect(sem.custoUsado).toBe(55.6)
+    // Mesmo custo, multiplicadores diferentes: é a conta inteira, e ela cabe
+    // numa linha para quem estiver conferindo no telefone.
+    expect(sem.preco).toBeLessThan(com.preco)
   })
 
   it('traz cada insumo com a coluna que ENTROU na conta', () => {
-    // Mostrar líquido e bruto lado a lado, mas destacar o que valeu: senão o
-    // conferente soma a coluna errada e chega no número errado com convicção.
+    // Líquido e bruto aparecem lado a lado — a diferença de imposto continua
+    // visível para quem confere —, mas `usado` marca o que valeu no preço.
     const sem = extratoDoPreco(CUSTO, M, 300, 'SEM_NF')
     expect(sem.itens).toHaveLength(4)
-    expect(sem.itens[0].usado).toBe(27.48)
+    expect(sem.itens[0].usado).toBe(sem.itens[0].liquido)
+    expect(sem.itens[0].bruto).toBeGreaterThan(sem.itens[0].liquido)
     expect(sem.itens[2].descricao).toBe('EPS Trapézio 30')
     // A soma dos insumos tem que dar o custo usado — é a conferência do Kaique.
     const soma = sem.itens.reduce((a, i) => a + i.usado, 0)

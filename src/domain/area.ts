@@ -111,25 +111,65 @@ export function totalTelhas(medidas: Medida[]): number {
   return medidas.reduce((acc, m) => acc + m.quantidade, 0)
 }
 
+/**
+ * 🔴 O TETO DA CASA: 10 METROS. NENHUMA TELHA PASSA DISSO.
+ *
+ * Rodrigo, 19/08/2026: "comprimento máximo deve ser 10 metros, não pode ser
+ * maior que 10."
+ *
+ * Isto NÃO substitui o limite do produto — se o cadastro do Termoforro diz 8 m,
+ * valem os 8. O teto só impede que um cadastro frouxo (os produtos hoje trazem
+ * 12 m) autorize o que a fábrica não faz. Sempre vence o MENOR dos dois.
+ *
+ * Por que virou constante e não campo de cadastro: o limite não é comercial, é
+ * físico — perfiladeira, pátio e carroceria. Campo editável convida alguém a
+ * "liberar só desta vez", e o pedido para na produção depois de vendido.
+ *
+ * O que a falta disso já custou: o negócio `ee2d71dc` tem um item com
+ * `comprimento_m: 5000` — dez telhas de CINCO MIL METROS, 50.000 m² gravados
+ * como se fosse venda. Digitação de quem quis 5,00 e não tinha nada no caminho
+ * para dizer não.
+ */
+export const COMPRIMENTO_MAX_M = 10
+
 export interface LimiteComprimento {
-  comprimento_max_produto_m: number
+  /** Limite do cadastro do produto. Só vale se for MENOR que o teto da casa. */
+  comprimento_max_produto_m?: number | null
   /** Maior carroceria ATIVA da frota (m). Venda acima disso = BLOQUEIO (PLANO 2.3). */
   maior_carroceria_ativa_m?: number | null
 }
 
 export type ValidacaoComprimento =
   | { ok: true }
-  | { ok: false; motivo: 'EXCEDE_PRODUTO' | 'EXCEDE_FROTA'; limite_m: number }
+  | { ok: false; motivo: 'EXCEDE_MAXIMO' | 'EXCEDE_PRODUTO' | 'EXCEDE_FROTA'; limite_m: number }
 
-/** Valida comprimento na venda. EXCEDE_FROTA é bloqueio (com exceção registrada à parte). */
-export function validarComprimento(comprimentoM: number, lim: LimiteComprimento): ValidacaoComprimento {
-  if (comprimentoM > lim.comprimento_max_produto_m) {
-    return { ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: lim.comprimento_max_produto_m }
+/**
+ * Valida o comprimento de UMA telha na venda.
+ *
+ * A ordem dos motivos é a ordem de quem manda: o teto da casa primeiro (não se
+ * negocia), depois o produto, depois a frota. `EXCEDE_FROTA` é bloqueio com
+ * exceção registrada à parte; os outros dois não têm exceção.
+ */
+export function validarComprimento(comprimentoM: number, lim: LimiteComprimento = {}): ValidacaoComprimento {
+  if (comprimentoM > COMPRIMENTO_MAX_M) {
+    return { ok: false, motivo: 'EXCEDE_MAXIMO', limite_m: COMPRIMENTO_MAX_M }
+  }
+  const doProduto = lim.comprimento_max_produto_m
+  if (doProduto != null && Number.isFinite(doProduto) && comprimentoM > doProduto) {
+    return { ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: doProduto }
   }
   if (lim.maior_carroceria_ativa_m != null && comprimentoM > lim.maior_carroceria_ativa_m) {
     return { ok: false, motivo: 'EXCEDE_FROTA', limite_m: lim.maior_carroceria_ativa_m }
   }
   return { ok: true }
+}
+
+/** A frase que a tela e o servidor mostram — a mesma nos dois, de propósito. */
+export function motivoDoComprimento(v: Exclude<ValidacaoComprimento, { ok: true }>): string {
+  const n = fmtComprimento(v.limite_m)
+  if (v.motivo === 'EXCEDE_MAXIMO') return `Comprimento máximo é ${n} m — a fábrica não produz telha maior.`
+  if (v.motivo === 'EXCEDE_PRODUTO') return `Este produto vai até ${n} m.`
+  return `Não cabe na frota: a maior carroceria ativa tem ${n} m.`
 }
 
 /**

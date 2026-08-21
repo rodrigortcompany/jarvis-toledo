@@ -83,3 +83,71 @@ export function conferirEntrada(v: {
 
   return { situacao: 'ABAIXO', falta: Math.round((combinada - recebida) * 100) / 100 }
 }
+
+// ─── O QUE DESTRAVA A PRODUÇÃO ──────────────────────────────────────────────
+
+export type DecisaoLiberacao =
+  | { libera: true; motivo: 'ENTRADA_COBERTA' | 'QUITADO' | 'PARCIAL_RECEBIDO' }
+  | { libera: false; motivo: 'NADA_RECEBIDO'; falta: number }
+
+/**
+ * 🔴 QUEM LIBERA A PRODUÇÃO É O DINHEIRO, NÃO UM CLIQUE.
+ *
+ * Rodrigo, 19/08/2026: "o financeiro tem que liberar somente mediante pagamento
+ * e o financeiro vai liberar isso como? onde? acho que está faltando algum botão
+ * pra colocar o valor e confirmar recebimento — sem isso acaba bagunçando o
+ * nosso ERP."
+ *
+ * O que existia até aqui era só o caminho de EXCEÇÃO: o botão vermelho "Liberar
+ * mesmo assim", que serve para o dono furar a fila quando confia no cliente. Ele
+ * virou o caminho ÚNICO porque o caminho normal não tinha sido construído — e
+ * caminho de exceção usado todo dia deixa de ser exceção, some do log como
+ * evento notável e, no fim, ninguém sabe mais qual pedido foi liberado porque o
+ * dinheiro entrou e qual foi na confiança.
+ *
+ * A regra é a da própria venda: a vendedora combinou uma ENTRADA ao marcar
+ * Ganho; quando o recebido cobre essa entrada, a condição do negócio está
+ * cumprida e a fábrica pode cortar. Não é decisão nova a cada pedido — é a
+ * decisão que já foi tomada na conversa com o cliente, agora executada.
+ *
+ * ⚠️ QUALQUER RECEBIMENTO LIBERA — decisão do Rodrigo em 19/08/2026, depois de
+ * testar: "na lógica, quando foi pago algum PARCIAL, já deve transformar em
+ * pedido e ir pro PCP."
+ *
+ * Eu tinha começado mais restrito (só liberava ao cobrir a entrada acordada), e
+ * estava errado para este negócio: cliente que põe dinheiro na mesa comprou. A
+ * régua da entrada continua no sistema — ela é o que a tela mostra e o que o
+ * relatório cobra —, mas ela informa, não trava.
+ *
+ * O que NÃO libera é R$ 0. Pedido sem um centavo recebido continua na fila,
+ * esperando dinheiro ou o botão de exceção do dono.
+ *
+ * ⚠️ ISTO SUBSTITUI o antigo "só libera ao QUITAR", que na prática não liberava
+ * nada: quase toda venda é entrada + saldo, então o pedido nunca chegava a PAGO
+ * e a fila só andava pelo botão vermelho.
+ */
+export function liberaComORecebimento(v: {
+  /** Entrada combinada na venda (`toledo_negocios.entrada_valor`). */
+  combinada: number | null | undefined
+  /** Total já recebido no ledger, incluindo o pagamento que acabou de entrar. */
+  pago: number
+  /** Valor total do pedido. */
+  total: number
+}): DecisaoLiberacao {
+  const total = Number(v.total)
+  const pago = Number(v.pago)
+
+  // Meia-moeda de folga, a mesma de `statusPagamento` e `conferirEntrada`: PIX
+  // arredonda, e um centavo não pode segurar a fábrica.
+  if (Number.isFinite(total) && total > 0 && pago + 0.005 >= total) {
+    return { libera: true, motivo: 'QUITADO' }
+  }
+
+  const entrada = conferirEntrada({ combinada: v.combinada, recebida: pago })
+  if (entrada.situacao === 'OK') return { libera: true, motivo: 'ENTRADA_COBERTA' }
+
+  // Entrou dinheiro, ainda que pouco: vira PEDIDO e vai para o PCP.
+  if (Number.isFinite(pago) && pago > 0) return { libera: true, motivo: 'PARCIAL_RECEBIDO' }
+
+  return { libera: false, motivo: 'NADA_RECEBIDO', falta: entrada.falta }
+}

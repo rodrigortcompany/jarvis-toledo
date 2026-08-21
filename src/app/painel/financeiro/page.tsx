@@ -6,6 +6,7 @@ import { db, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Card, Kpi, PageHeader } from '@/components/ui'
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { liberarPedido } from '@/app/painel/pedidos/actions'
+import { RegistrarRecebimento } from '@/app/painel/financeiro/registrar-recebimento'
 import { diaSP, custoEfetivo } from '@/app/painel/estoque/apoio'
 import { saldoConta, saldoConsolidado, type MovimentoCaixa } from '@/domain/tesouraria'
 import { conferirEntrada, saldoAReceber, somaPagamentos } from '@/domain/pagamento'
@@ -154,6 +155,15 @@ export default async function CockpitFinanceiro() {
   // venda da história, para no fim mostrar meia dúzia — e um corte sem `order`
   // devolve linhas arbitrárias, calado. Duas telas fazendo isso dariam dois
   // números para a mesma pergunta.
+  // Contas para o seletor de "caiu em qual banco". Sem isto o financeiro
+  // registra o recebimento e o extrato do Itaú nunca bate com o sistema.
+  const { data: contasRaw } = await db()
+    .from('toledo_fin_contas_bancarias')
+    .select('id, nome')
+    .eq('ativo', true)
+    .order('created_at')
+  const contasDoSeletor = ((contasRaw ?? []) as { id: string; nome: string }[]).map((c) => ({ id: c.id, nome: c.nome }))
+
   const { data: filaRaw, error: erroFila } = await db()
     .from('toledo_negocios')
     .select(
@@ -352,17 +362,40 @@ export default async function CockpitFinanceiro() {
                           🔒 Travado: desconto de {p.desconto ?? '—'}% aguardando aprovação
                         </span>
                       ) : (
-                        <form action={liberarPedido}>
-                          <input type="hidden" name="pedido_id" value={p.id} />
-                          <button
-                            type="submit"
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold text-white transition ${
-                              p.saldo > 0 || p.entrada.situacao === 'ABAIXO' ? 'bg-red-600 hover:bg-red-700' : 'bg-verde hover:bg-verde-escuro'
-                            }`}
-                          >
-                            {p.saldo > 0 || p.entrada.situacao === 'ABAIXO' ? 'Liberar mesmo assim' : 'Liberar'}
-                          </button>
-                        </form>
+                        // 🔴 DOIS CAMINHOS, E A ORDEM IMPORTA.
+                        //
+                        // O da esquerda é o NORMAL: registrar o que entrou. Se
+                        // cobrir a entrada acordada, a produção começa sozinha.
+                        // O da direita é a EXCEÇÃO do dono — liberar sem ter
+                        // recebido. Ele continua existindo e continua vermelho,
+                        // mas deixou de ser a única saída: era por isso que toda
+                        // liberação passava por ele e o log não distinguia mais
+                        // "o dinheiro entrou" de "resolvi confiar".
+                        <div className="flex items-center justify-end gap-2">
+                          <RegistrarRecebimento
+                            pedidoId={p.id}
+                            documento={rotuloDocumento({ numero: p.numero, criado_em: p.criado_em, liberado_em: null })}
+                            cliente={p.cliente}
+                            total={p.total}
+                            pago={p.pago}
+                            entradaCombinada={p.combinada}
+                            contas={contasDoSeletor}
+                          />
+                          <form action={liberarPedido}>
+                            <input type="hidden" name="pedido_id" value={p.id} />
+                            <button
+                              type="submit"
+                              title="Libera sem ter recebido. Fica registrado no log."
+                              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                                p.saldo > 0 || p.entrada.situacao === 'ABAIXO'
+                                  ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
+                                  : 'bg-verde text-white hover:bg-verde-escuro'
+                              }`}
+                            >
+                              {p.saldo > 0 || p.entrada.situacao === 'ABAIXO' ? 'Liberar mesmo assim' : 'Liberar'}
+                            </button>
+                          </form>
+                        </div>
                       )}
                     </td>
                   </tr>

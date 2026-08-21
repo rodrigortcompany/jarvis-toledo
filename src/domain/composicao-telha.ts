@@ -581,7 +581,30 @@ function itensDePintura(tipo: TipoTelha, sel: SelecaoTelha, ctx: ContextoComposi
     return k ? (ctx.pinturas.find((p) => p.nome.trim().toUpperCase() === k) ?? null) : null
   }
 
-  const sup = acha(sel.pintura_superior)
+  // 🔴 A ELEGIBILIDADE É CONFERIDA AQUI, NÃO CONFIADA A QUEM CHAMA.
+  //
+  // Até 19/08/2026 esta função cobrava a tinta que recebesse, sem perguntar se a
+  // face existe. A tela filtrava antes de chamar — mas ela é só UM dos caminhos:
+  // `sincronizar-orcamento` e a tela do pedido remontam a composição a partir do
+  // item SALVO, e item que foi Termoacústica e virou Termoforro carrega uma
+  // `pintura_inferior` que a nova telha não tem onde aplicar.
+  //
+  // O estrago é cobrar R$ 12 a R$ 17 por metro de pintura numa face que o EPS
+  // forro cobre: o cliente paga por tinta que não existe, e a fábrica não tem
+  // como aplicar nem se quisesse. Num galpão de 800 m são R$ 9.600.
+  //
+  // Foi encontrado comparando 18.432 combinações de pintura com a calculadora do
+  // Kaique, que gateia por `pinturaElegivelSuperior/Inferior`. Agora as duas
+  // pontas concordam por construção.
+  const ehNatural = (cor: string | null | undefined) => {
+    const k = String(cor ?? '').trim().toUpperCase()
+    if (!k) return false
+    const b = ctx.insumos.find((i) => i.grupo === 'BOBINA' && i.nome.trim().toUpperCase() === k)
+    return b?.natural === true
+  }
+  const pintavel = facesPintaveisDoTipo(tipo, sel, ehNatural)
+
+  const sup = pintavel.superior ? acha(sel.pintura_superior) : null
   if (sup) {
     itens.push({
       descricao: `Pintura eletrostática — ${rotuloFace(tipo, 'superior').toLowerCase()} (${sup.nome})`,
@@ -591,7 +614,7 @@ function itensDePintura(tipo: TipoTelha, sel: SelecaoTelha, ctx: ContextoComposi
     })
   }
 
-  const inf = acha(sel.pintura_inferior)
+  const inf = pintavel.inferior ? acha(sel.pintura_inferior) : null
   if (inf) {
     itens.push({
       descricao: `Pintura eletrostática — ${rotuloFace(tipo, 'inferior').toLowerCase()} (${inf.nome})`,
@@ -601,7 +624,9 @@ function itensDePintura(tipo: TipoTelha, sel: SelecaoTelha, ctx: ContextoComposi
     })
   }
 
-  if (cobraAdicionalLimpeza(tipo, sel) && ctx.adicionalLimpeza > 0) {
+  // A limpeza segue as tintas que EFETIVAMENTE entraram: sem as duas faces
+  // pintadas de verdade não há chapa para desengraxar nem virar.
+  if (sup && inf && cobraAdicionalLimpeza(tipo, sel) && ctx.adicionalLimpeza > 0) {
     itens.push({
       descricao: 'Adicional de limpeza (pintura nas 2 faces)',
       codigo: 'LIMPEZA',
@@ -702,4 +727,26 @@ export function consumoDaComposicao(custo: CustoComposicao): ResultadoConsumoCom
   }
   if (faltando.length > 0) return { ok: false, faltando }
   return { ok: true, consumo: [...mapa.entries()].map(([material_id, qtd_por_metro]) => ({ material_id, qtd_por_metro })) }
+}
+
+/**
+ * A COR QUE O ORÇAMENTO ABRE: "Natural 0,40".
+ *
+ * (Rodrigo, 18/08/2026: "a cor interna deve vir natural e a cor externa vir
+ * natural zero ponto quarenta como padrão... é bom até tirar aquele escrito
+ * natural ali porque não tem sentido".)
+ *
+ * ⚠️ NÃO É "a primeira que contém natural". A matriz tem TRÊS naturais — 0,40,
+ * 0,50 e 0,65 — com preço de chapa diferente. Escolher pela ordem da lista faz
+ * o padrão depender do campo `ordem` do cadastro: basta alguém repriorizar a
+ * 0,50 para o orçamento passar a abrir na chapa mais cara sem aviso nenhum.
+ * Aqui a 0,40 é procurada pelo nome, e a busca genérica é só a rede de baixo
+ * para tipo que não tenha 0,40 na matriz.
+ *
+ * Devolve `null` quando o tipo não tem nenhuma natural — aí a tela mantém o
+ * "Escolha…", porque não existe padrão a oferecer.
+ */
+export function corNaturalPadrao(cores: string[]): string | null {
+  const natural = (c: string) => /natural/i.test(c)
+  return cores.find((c) => natural(c) && /0[,.]40/.test(c)) ?? cores.find(natural) ?? null
 }

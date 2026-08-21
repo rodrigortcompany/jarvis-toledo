@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  arredondar,
   custoDoInsumo,
   freteIgnoradoNoLiquido,
   insumoIncompleto,
@@ -159,14 +160,26 @@ describe('as armadilhas que já custaram caro', () => {
     expect(q4(c.porMetroBruto)).toBe(11.0137)
   })
 
-  it('soma arredonda uma vez só, no fim', () => {
-    // Três itens de 1/3 de centavo: somando arredondado dá 0,03; certo é 0,01.
+  it('a soma NÃO arredonda — quem arredonda é o preço, no fim de tudo', () => {
+    // Três itens de 1/3 de centavo. Arredondar CADA um daria 0,03; arredondar a
+    // soma daria 0,01; a soma crua é 0,012.
+    //
+    // 🔴 Por que 0,012 e não 0,01 (mudou em 18/08/2026): o custo é INTERMEDIÁRIO
+    // — depois dele vem o markup, que amplifica. Meio centavo de custo vira
+    // quase um centavo de preço a 1,70×. Arredondar aqui separou o sistema da
+    // calculadora do Kaique em 1.081 das 1.296 combinações, todas por exatamente
+    // R$ 0,01. O HTML dele soma os floats crus e só formata no fim.
+    //
+    // O arredondamento não sumiu, mudou de lugar: `extratoDoPreco` devolve o
+    // preço com `arredondar()` e o `custoUsado` arredondado para a tela.
     const r = somarComposicao([
       { descricao: 'a', codigo: 'A', liquido: 0.004, bruto: 0.004 },
       { descricao: 'b', codigo: 'B', liquido: 0.004, bruto: 0.004 },
       { descricao: 'c', codigo: 'C', liquido: 0.004, bruto: 0.004 },
     ])
-    expect(r.totalLiquido).toBe(0.01)
+    expect(r.totalLiquido).toBeCloseTo(0.012, 10)
+    // E o que a tela mostra continua sendo dois dígitos.
+    expect(arredondar(r.totalLiquido)).toBe(0.01)
   })
 })
 
@@ -186,8 +199,10 @@ describe('composição de uma telha termo inteira', () => {
       { descricao: 'EPS 28', codigo: 'EPS-28', liquido: eps.porMetroLiquido, bruto: eps.porMetroBruto },
       { descricao: 'Cola', codigo: 'COL', liquido: cola.porMetroLiquido, bruto: cola.porMetroBruto },
     ])
-    expect(r.totalLiquido).toBe(70.13)
-    expect(r.totalBruto).toBe(81.3)
+    // O total é CRU — o arredondamento mora no preço, não aqui. Ver o teste
+    // "a soma NÃO arredonda" acima.
+    expect(arredondar(r.totalLiquido)).toBe(70.13)
+    expect(arredondar(r.totalBruto)).toBe(81.3)
     expect(r.itens).toHaveLength(4)
   })
 })

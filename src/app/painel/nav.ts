@@ -94,6 +94,9 @@ export const SETORES: SetorNav[] = [
     label: 'Logística',
     icon: IC.caminhao,
     itens: [
+      // Carregamento vem ANTES de Romaneios porque é a ordem do trabalho: o
+      // pedido sai da produção, espera caminhão, e só então vira carga.
+      { href: '/painel/logistica/carregamento', label: 'Carregamento', icon: IC.caminhao, papeis: ['logistica', 'pcp'] },
       { href: '/painel/logistica/romaneios', label: 'Romaneios', icon: IC.romaneio, papeis: ['logistica', 'pcp'] },
       { href: '/painel/logistica/veiculos', label: 'Frota', icon: IC.caminhao, papeis: ['logistica', 'pcp'] },
     ],

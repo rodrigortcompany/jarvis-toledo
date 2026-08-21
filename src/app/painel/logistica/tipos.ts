@@ -76,4 +76,20 @@ export interface PedidoProntoOpcao {
   area_m2: number
   /** Data prometida ao cliente — quem monta a carga precisa ver o que vence primeiro. */
   previsao_entrega: string | null
+  /**
+   * 🔴 EM QUANTOS LOTES ESTE PEDIDO SAIU DA PRODUÇÃO.
+   *
+   * Pedido com dois modelos de telha vira DUAS ordens de produção, e no pátio
+   * são dois lotes separados. Quem carrega achava o primeiro, conferia o número
+   * do pedido e fechava o caminhão — metade da obra ficava para trás (Rodrigo,
+   * 19/08/2026: "acontece muito isso hoje, a gente tem que evitar").
+   *
+   * O romaneio carrega o pedido INTEIRO; o que faltava era dizer quantos lotes
+   * procurar. Ver `domain/parte-do-pedido`.
+   */
+  partes: number
+  /** Caminhão escolhido lá no PCP, ao programar a produção. */
+  veiculoId: string | null
+  veiculoNome: string | null
+  veiculoCapacidadeKg: number | null
 }

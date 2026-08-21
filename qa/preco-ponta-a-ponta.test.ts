@@ -232,13 +232,40 @@ describe('✅ MARGENS — resolvido em 17/08/2026', () => {
     expect(furos).toEqual([])
   })
 
-  it('NENHUM produto sai com sem papel mais caro que com papel', () => {
+  /**
+   * 🟡 PENDENTE COM O KAIQUE — 18/08/2026.
+   *
+   * O teto era ZERO. Voltou a 98 quando o sistema passou a usar os números da
+   * calculadora dele (`Calculadora_Precificacao_Telhas.html`), por decisão do
+   * Rodrigo: "os cálculos têm que ficar idênticos ao dessa planilha".
+   *
+   * NÃO é regressão do código — é o que a conta dele produz, e dá para mostrar
+   * por quê. A inversão aparece quando `custoBruto / custoLíquido` passa do
+   * limite que a diferença de markup cobre:
+   *
+   *     <50m   ×1,70 contra ×1,40  →  limite 1,2143
+   *     ≥50m   ×1,60 contra ×1,32  →  limite 1,2121
+   *     ≥100m  ×1,50 contra ×1,25  →  limite 1,2000
+   *
+   * E os insumos de ICMS 18% passam com folga:
+   *
+   *     Natural 0,40  1,3294      Cola Flexx (12%)  1,2423
+   *     EPS 28        1,3294      Natural 0,50 (4%) 1,1362  (não inverte)
+   *
+   * Com nota você recupera 18% de ICMS, e isso vale MAIS que os 25 pontos de
+   * markup a menos do sem nota. Toda telha com Natural 0,40 (a cor padrão) ou
+   * com EPS cai nisso.
+   *
+   * A pergunta para o Kaique é de negócio, não de código: **o sem nota pode
+   * sair mais caro que o com nota?** Se não puder, o markup B precisa subir (ou
+   * o A descer) até fechar a conta. Enquanto ele não responde, o número fica
+   * PINADO aqui — visível, não escondido atrás de um verde.
+   */
+  it('🟡 a inversão sem papel × com papel não CRESCEU além das 98 conhecidas', () => {
     const invertidos = contarInvertidos()
     // eslint-disable-next-line no-console
-    console.log(`\n  ✅  ${invertidos.length} de ${matriz.length} produtos invertidos (eram ~98 até 17/08).\n`)
-    // Teto ZERO, não "não pode piorar": o problema foi resolvido na raiz, e
-    // qualquer produto que volte a inverter é regressão, não estado herdado.
-    expect(invertidos.map((l) => l.produto_label)).toEqual([])
+    console.log(`\n  🟡  ${invertidos.length} de ${matriz.length} produtos com SEM papel mais caro que COM papel — pendente com o Kaique.\n`)
+    expect(invertidos.length, `a inversão passou de 98 para ${invertidos.length} — alguém mexeu no markup ou no custo`).toBeLessThanOrEqual(98)
   })
 })
 

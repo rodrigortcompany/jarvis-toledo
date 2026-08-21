@@ -32,3 +32,5 @@ yarn-error.log*
 
 # graphify — grafo gerado, regenerável com `graphify update .`
 graphify-out/
+# Bancada de pixel — ferramenta local, ver .harness/README.md
+.harness/

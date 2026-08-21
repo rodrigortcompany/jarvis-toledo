@@ -18,6 +18,7 @@ import { normalizarTelas, origemDaPermissao, telasPermitidas } from '@/domain/pe
 import { rotuloPapel } from '@/app/painel/equipe/papeis'
 import { definirTelasDaPessoa } from '@/app/painel/equipe/cargos/actions'
 import { SeletorTelas } from '@/app/painel/equipe/cargos/seletor-telas'
+import { criarRamalApi4com } from '@/app/painel/equipe/actions'
 
 const EXPLICACAO: Record<string, string> = {
   admin: 'É administrador — enxerga todas as telas, sempre.',
@@ -43,6 +44,22 @@ export default async function AcessosDaPessoaPage({
     .eq('user_id', id)
     .maybeSingle()
   if (!data) notFound()
+
+  // 🔴 RAMAL É REQUISITO DE RELATÓRIO, NÃO CONFORTO (Rodrigo, 21/08/2026:
+  // "cada vendedor tem que ter um ramal mesmo, obrigatório"). Sem ramal próprio
+  // a ligação cai num balde só e o painel POR vendedora deixa de existir — e
+  // isso não se separa depois, o dado nasce misturado.
+  //
+  // Fica invisível até alguém tentar ligar; por isso a tela cobra.
+  const { data: vend } = await db()
+    .from('toledo_vendedores')
+    .select('user_id, ramal_api4com')
+    .eq('user_id', id)
+    .maybeSingle()
+  const ramal = String(vend?.ramal_api4com ?? '').trim()
+  // Quem liga: vendedor e admin (o Kaique tem o 1000). Quem não liga não precisa
+  // de assento pago.
+  const precisaDeRamal = Boolean(vend) || data.papel === 'vendedor' || data.papel === 'admin'
 
   const p = data as unknown as {
     user_id: string
@@ -82,9 +99,43 @@ export default async function AcessosDaPessoaPage({
       {sp.erro && <Card className="mb-4 border-red-300 bg-red-50 p-3 text-sm text-red-800">{sp.erro}</Card>}
       {sp.ok && <Card className="mb-4 border-verde/40 bg-verde-claro p-3 text-sm text-verde-escuro">{sp.ok}</Card>}
 
+      {precisaDeRamal && (
+        <Card className={ramal ? 'mb-4 p-4' : 'mb-4 border-amber-300 bg-amber-50/70 p-4'}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-grafite">
+                Telefonia · {ramal ? `Ramal ${ramal}` : 'Sem ramal'}
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-gray-600">
+                {ramal ? (
+                  <>As ligações desta pessoa entram no painel dela. A senha do ramal fica na central — o webphone busca sozinho.</>
+                ) : (
+                  <>
+                    Não consegue ligar pelo sistema, e as ligações dela não aparecem separadas no painel.{' '}
+                    {/* O custo dito ANTES do clique: desde ago/2025 a API4COM
+                        cobra mensalidade por ramal. Botão que gasta dinheiro do
+                        cliente sem avisar é o que esta linha evita. */}
+                    <strong className="text-amber-900">Criar ramal gera mensalidade na API4COM.</strong>
+                  </>
+                )}
+              </p>
+            </div>
+            {!ramal && (
+              <form action={criarRamalApi4com} className="shrink-0">
+                <input type="hidden" name="user_id" value={p.user_id} />
+                <Btn type="submit">Criar ramal na API4COM</Btn>
+              </form>
+            )}
+          </div>
+        </Card>
+      )}
+
       <Card className="mb-6 p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <Badge v="cinza">{rotuloPapel(p.papel)}</Badge>
+          {precisaDeRamal && (
+            <Badge v={ramal ? 'verde' : 'amarelo'}>{ramal ? `ramal ${ramal}` : 'sem ramal'}</Badge>
+          )}
           {cargoAtivo ? <Badge v="azul">cargo: {cargoAtivo.nome}</Badge> : <Badge v="cinza">sem cargo</Badge>}
           <Badge v={p.ativo ? 'verde' : 'cinza'}>{p.ativo ? 'ativo' : 'inativo'}</Badge>
           <Badge v="verde">{efetivas.length} telas hoje</Badge>

@@ -3,7 +3,11 @@ import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   test: {
-    include: ['src/domain/**/*.test.ts'],
+    // Era só `src/domain/**`. Um teste posto em qualquer outro lugar de `src/`
+    // ficava invisível — rodava verde no comando avulso e NUNCA no `npm test`,
+    // que é onde a proteção precisa estar. `.tela.test.tsx` fica de fora por
+    // extensão: aquela suíte pede jsdom e tem config própria.
+    include: ['src/**/*.test.ts'],
     environment: 'node',
   },
   resolve: {

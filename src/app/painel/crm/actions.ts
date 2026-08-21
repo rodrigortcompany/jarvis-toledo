@@ -24,7 +24,7 @@ import { validarFechamento } from '@/domain/fechamento-venda'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
-import { comprimentoTotal } from '@/domain/area'
+import { comprimentoTotal, motivoDoComprimento, validarComprimento } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia, primeiroDaEtapa, proximoDaEtapa, tarefaDoPasso, type PassoEtapa } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
 import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
@@ -591,6 +591,18 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
     if (medidas.length === 0) return { ok: false, erro: 'Adicione ao menos uma medida (quantidade × comprimento).' }
 
+    // 🔴 O TETO DE COMPRIMENTO É CONFERIDO AQUI, NO SERVIDOR.
+    //
+    // A tela também barra, mas tela é conveniência — quem grava é este arquivo,
+    // e ele é alcançável pelo ditado, pela importação e por qualquer chamada
+    // que não passe pelo formulário. Foi por aqui que entrou o item de
+    // `comprimento_m: 5000` no negócio ee2d71dc: dez telhas de cinco mil metros,
+    // 50.000 m² de "venda" que ninguém consegue produzir nem carregar.
+    for (const m of medidas) {
+      const v = validarComprimento(Number(m.comprimento_m))
+      if (!v.ok) return { ok: false, erro: motivoDoComprimento(v) }
+    }
+
     // A venda de telha é por METRO LINEAR — a largura já está embutida no preço do
     // modelo (planilha "PRECIFICACAO_METRO"). Multiplicar pela largura útil, como
     // era feito antes, SUBFATURAVA todo orçamento.
@@ -772,6 +784,18 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
     if (medidas.length === 0) return { ok: false, erro: 'Adicione ao menos uma medida (quantidade × comprimento).' }
+
+    // 🔴 O TETO DE COMPRIMENTO É CONFERIDO AQUI, NO SERVIDOR.
+    //
+    // A tela também barra, mas tela é conveniência — quem grava é este arquivo,
+    // e ele é alcançável pelo ditado, pela importação e por qualquer chamada
+    // que não passe pelo formulário. Foi por aqui que entrou o item de
+    // `comprimento_m: 5000` no negócio ee2d71dc: dez telhas de cinco mil metros,
+    // 50.000 m² de "venda" que ninguém consegue produzir nem carregar.
+    for (const m of medidas) {
+      const v = validarComprimento(Number(m.comprimento_m))
+      if (!v.ok) return { ok: false, erro: motivoDoComprimento(v) }
+    }
     // A venda de telha é por METRO LINEAR — a largura já está embutida no preço do
     // modelo (planilha "PRECIFICACAO_METRO"). Multiplicar pela largura útil, como
     // era feito antes, SUBFATURAVA todo orçamento.
