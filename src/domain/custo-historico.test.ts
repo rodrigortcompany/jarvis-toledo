@@ -42,10 +42,21 @@ describe('qual custo vale num relatório', () => {
   })
 
   it('aceita o numeric do Postgres, que chega como string', () => {
-    expect(custoDoRelatorio({ congelado: '52.57', deHoje: null }).valor).toBe(52.57)
+    // ⚠️ Objeto INTEIRO, não só o valor: a string é como o custo chega do banco
+    // em produção, e é justamente esse caminho que precisa provar que continua
+    // classificado como CONGELADO/confiável.
+    expect(custoDoRelatorio({ congelado: '52.57', deHoje: null })).toEqual({
+      valor: 52.57,
+      origem: 'CONGELADO',
+      confiavel: true,
+    })
   })
 
   it('string que não é número vira INDISPONIVEL, não NaN', () => {
-    expect(custoDoRelatorio({ congelado: 'abc', deHoje: null }).origem).toBe('INDISPONIVEL')
+    expect(custoDoRelatorio({ congelado: 'abc', deHoje: null })).toEqual({
+      valor: null,
+      origem: 'INDISPONIVEL',
+      confiavel: false,
+    })
   })
 })
