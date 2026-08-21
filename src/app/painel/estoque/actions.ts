@@ -16,6 +16,7 @@ import {
   normalizarConsumoCalculado,
   numeroForm,
 } from '@/app/painel/estoque/apoio'
+import { origemFiscalValida, type OrigemFiscal } from '@/domain/origem-fiscal'
 
 /** Volta pro form com a mensagem de erro em português no topo (CONVENTIONS). */
 function falhar(msg: string): never {
@@ -44,6 +45,18 @@ export async function registrarMovimentacao(formData: FormData): Promise<void> {
   if (tipo === 'AJUSTE' && !ref) falhar('AJUSTE exige o motivo no campo Ref.')
   if (custoUnitario != null && custoUnitario < 0) falhar('Custo unitário não pode ser negativo.')
 
+  // Origem fiscal só existe para ENTRADA — é a compra da bobina que tem (ou
+  // não) nota. AJUSTE é correção de saldo (recontagem, perda), sem documento
+  // fiscal por trás; não faz sentido pedir "com nota ou sem nota" para ele.
+  // ⚠️ Não assume COM_NOTA quando vem vazio. Assumir errado aqui contamina o
+  // DRE inteiro, e ninguém revisa entrada de estoque antiga (Kaique, 18/08/2026).
+  let origemFiscal: OrigemFiscal | null = null
+  if (tipo === 'ENTRADA') {
+    const origemBruta = formData.get('origem_fiscal')
+    if (!origemFiscalValida(origemBruta)) falhar('Informe se a compra foi com nota ou sem nota.')
+    origemFiscal = origemBruta
+  }
+
   const { data: mat, error: eMat } = await db()
     .from('toledo_materiais')
     .select('id, nome, unidade, estoque_atual, custo_medio')
@@ -70,6 +83,7 @@ export async function registrarMovimentacao(formData: FormData): Promise<void> {
     qtd,
     ref: ref || null,
     usuario_id: perfil.user_id,
+    origem_fiscal: origemFiscal,
   })
   if (eMov) falhar(`Erro ao gravar movimentação: ${eMov.message}`)
 

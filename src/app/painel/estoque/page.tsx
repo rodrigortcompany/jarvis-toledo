@@ -7,6 +7,7 @@ import { db, exigirTelaDaRota, fmtData, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Input, Kpi, Label, PageHeader, Select, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
 import { registrarMovimentacao } from '@/app/painel/estoque/actions'
+import { ORIGENS_FISCAIS, ROTULO_ORIGEM_FISCAL } from '@/domain/origem-fiscal'
 import {
   custoEfetivo,
   dataURLValida,
@@ -39,6 +40,7 @@ interface MovRow {
   qtd: number
   ref: string | null
   ts: string
+  origem_fiscal: 'COM_NOTA' | 'SEM_NOTA' | null
   material: { nome: string; unidade: string } | null
   usuario: { nome: string } | null
 }
@@ -82,7 +84,9 @@ export default async function EstoquePage({
     db().from('toledo_materiais').select('*').order('categoria').order('nome'),
     db()
       .from('toledo_movimentacao_estoque')
-      .select('id, tipo, qtd, ref, ts, material:toledo_materiais(nome, unidade), usuario:toledo_profiles(nome)')
+      .select(
+        'id, tipo, qtd, ref, ts, origem_fiscal, material:toledo_materiais(nome, unidade), usuario:toledo_profiles(nome)',
+      )
       .order('ts', { ascending: false })
       .limit(50),
     db()
@@ -236,7 +240,7 @@ export default async function EstoquePage({
       {/* ── Movimentação manual ── */}
       <Card className="p-5 mb-8">
         <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-3">Movimentação manual</h2>
-        <form action={registrarMovimentacao} className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+        <form action={registrarMovimentacao} className="grid grid-cols-1 md:grid-cols-7 gap-3 items-end">
           <label className="md:col-span-2 block">
             <Label>Material</Label>
             <Select name="material_id" required defaultValue="">
@@ -266,13 +270,27 @@ export default async function EstoquePage({
             <Input name="custo_unitario" inputMode="decimal" placeholder="só ENTRADA" />
           </label>
           <label className="block">
+            <Label>Origem fiscal</Label>
+            <Select name="origem_fiscal" defaultValue="">
+              <option value="" disabled>
+                Obrigatório em ENTRADA…
+              </option>
+              {ORIGENS_FISCAIS.map((o) => (
+                <option key={o} value={o}>
+                  {ROTULO_ORIGEM_FISCAL[o]}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="block">
             <Label>Ref (NF / motivo)</Label>
             <Input name="ref" placeholder="NF 1234 / recontagem" />
           </label>
-          <div className="md:col-span-6 flex items-center justify-between gap-4 flex-wrap">
+          <div className="md:col-span-7 flex items-center justify-between gap-4 flex-wrap">
             <p className="text-xs text-gray-500">
-              ENTRADA soma no saldo (custo unitário recalcula o custo médio). AJUSTE aplica a diferença — negativo
-              reduz — e exige motivo. A baixa por produção (CONSUMO) é automática quando a OP finaliza no Kanban.
+              ENTRADA soma no saldo (custo unitário recalcula o custo médio) e exige a origem fiscal — com nota ou
+              sem nota, para separar os dois estoques do DRE. AJUSTE aplica a diferença — negativo reduz — e exige
+              motivo. A baixa por produção (CONSUMO) é automática quando a OP finaliza no Kanban.
             </p>
             {/* Trava no pending: o saldo é ler-somar-gravar, então dois cliques
                 inseriam duas movimentações e gravavam o MESMO saldo final —
@@ -368,6 +386,7 @@ export default async function EstoquePage({
               <Th>Material</Th>
               <Th>Tipo</Th>
               <Th className="text-right">Qtd</Th>
+              <Th>Origem fiscal</Th>
               <Th>Ref</Th>
               <Th>Usuário</Th>
             </tr>
@@ -386,6 +405,9 @@ export default async function EstoquePage({
                   <Td className={`text-right whitespace-nowrap ${d < 0 ? 'text-red-700' : 'text-green-700'}`}>
                     {d > 0 ? '+' : ''}
                     {fmtQtd(d)} <span className="text-gray-400">{mv.material?.unidade ?? ''}</span>
+                  </Td>
+                  <Td className="text-gray-500">
+                    {mv.origem_fiscal ? ROTULO_ORIGEM_FISCAL[mv.origem_fiscal] : '—'}
                   </Td>
                   <Td className="text-gray-500">{mv.ref ?? '—'}</Td>
                   <Td className="text-gray-500">{mv.usuario?.nome ?? '—'}</Td>
