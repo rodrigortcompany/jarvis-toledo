@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sugerirVeiculo, chaveCidade, ehRetirada, pedidoProntoParaCarga, type VeiculoCapacidade } from './carga'
+import { sugerirVeiculo, chaveCidade, ehRetirada, pedidoProntoParaCarga, motivoDeRecusaNaCarga, type VeiculoCapacidade } from './carga'
 
 const frota: VeiculoCapacidade[] = [
   { id: 'p', identificacao: 'Toco', capacidadeKg: 4000 },
@@ -87,5 +87,41 @@ describe('quem retira na fábrica não entra na fila do caminhão', () => {
   it('campo ausente ou nulo não vira retirada por engano', () => {
     expect(ehRetirada({})).toBe(false)
     expect(ehRetirada({ cliente_retira: null, retirada_cliente: null })).toBe(false)
+  })
+})
+
+// 🔴 O PORTÃO DO LADO DA ESCRITA (auditoria 21/08/2026). A regra existia e as
+// LEITURAS a usavam; quem escrevia em `toledo_romaneio_pedidos` não. Estes
+// testes travam a decisão que `criarRomaneio`/`adicionarPedidoRomaneio` agora
+// consultam antes de inserir.
+describe('motivoDeRecusaNaCarga', () => {
+  const entrega = { cliente_retira: false, retirada_cliente: false }
+
+  it('pedido inteiro finalizado passa', () => {
+    expect(motivoDeRecusaNaCarga(entrega, ['FINALIZADO', 'FINALIZADO'])).toBeNull()
+  })
+
+  it('🔴 UMA parte ainda na máquina RECUSA — é o meio pedido no caminhão', () => {
+    expect(motivoDeRecusaNaCarga(entrega, ['FINALIZADO', 'EM_PRODUCAO'])).toBe('PRODUCAO_EM_ANDAMENTO')
+  })
+
+  it('pedido que nunca foi para produção recusa por outro motivo', () => {
+    expect(motivoDeRecusaNaCarga(entrega, [])).toBe('SEM_OP')
+  })
+
+  it('OP cancelada não segura o pedido, mas sozinha não o libera', () => {
+    expect(motivoDeRecusaNaCarga(entrega, ['FINALIZADO', 'CANCELADO'])).toBeNull()
+    expect(motivoDeRecusaNaCarga(entrega, ['CANCELADO'])).toBe('SEM_OP')
+  })
+
+  it('🔴 retirada vence até com a produção pronta — não sobe em caminhão', () => {
+    expect(motivoDeRecusaNaCarga({ cliente_retira: true }, ['FINALIZADO'])).toBe('E_RETIRADA')
+    expect(motivoDeRecusaNaCarga({ retirada_cliente: true }, ['FINALIZADO'])).toBe('E_RETIRADA')
+  })
+
+  it('concorda com pedidoProntoParaCarga em todo caso de entrega', () => {
+    for (const st of [[], ['FINALIZADO'], ['EM_PRODUCAO'], ['FINALIZADO', 'CANCELADO'], ['CANCELADO'], ['FINALIZADO', 'PENDENTE']]) {
+      expect(motivoDeRecusaNaCarga(entrega, st) === null).toBe(pedidoProntoParaCarga(st))
+    }
   })
 })

@@ -885,6 +885,12 @@ export async function definirPrecoItem(formData: FormData): Promise<void> {
     irCom(pedido_id, 'erro', 'Este item já tem preço. Alterar preço de pedido existente não é feito por aqui.')
   }
 
+  // NÃO grava custo junto, ao contrário dos outros pontos que escrevem preço.
+  // É de propósito: este é um UPDATE de reparo num item que nasceu SEM preço
+  // (MANUAL/IMPORTADO_PDF, que não têm orçamento de onde copiar o custo). Item
+  // com matriz já nasce com o custo congelado, e o guard acima recusa mexer em
+  // item que já tem preço — então aqui nunca há custo a preservar. Um update
+  // parcial também não apaga o que já estiver gravado. Ver `custo-historico.ts`.
   const { error: eUp } = await db().from('toledo_itens_pedido').update({ preco_m2: preco }).eq('id', item_id)
   if (eUp) {
     console.error('[pedido] falha ao definir preço do item:', eUp.message)

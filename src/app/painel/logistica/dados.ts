@@ -2,7 +2,7 @@
 // CARGA (com OP finalizada e fora de romaneio ativo) para montar/editar romaneios.
 import 'server-only'
 import { db } from '@/lib/data'
-import { ehRetirada, pedidoProntoParaCarga } from '@/domain/carga'
+import { ehRetirada, motivoDeRecusaNaCarga, pedidoProntoParaCarga, type MotivoRecusaCarga } from '@/domain/carga'
 import { situacaoRetirada, type StatusRetirada } from '@/domain/retirada'
 import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
 
@@ -163,4 +163,56 @@ export async function listarFilaDeRetirada(): Promise<PedidoRetiradaFila[]> {
       const peso = (s: StatusRetirada) => (s === 'RETIRADO' ? 2 : s === 'NAO_RETIRADO' ? 1 : 0)
       return peso(a.situacao) - peso(b.situacao) || b.numero - a.numero
     })
+}
+
+/**
+ * QUEM DOS `ids` NÃO PODE ENTRAR NUMA CARGA — e por quê. Lista vazia = todos podem.
+ *
+ * 🔴 O PORTÃO DO LADO DA ESCRITA (auditoria 21/08/2026). `pedidoProntoParaCarga`
+ * já era a régua única das LEITURAS, mas `criarRomaneio` e
+ * `adicionarPedidoRomaneio` — quem de fato insere em `toledo_romaneio_pedidos` —
+ * não a consultavam: a única checagem era "já está em outra carga?". Ninguém
+ * furava pela tela, porque a tela só oferece o que a leitura filtrou; o portão
+ * ficava no MENU, não na PORTA. Um botão novo, um import ou uma integração
+ * montariam carga pela metade em silêncio.
+ *
+ * A decisão em si é pura (`domain/carga.motivoDeRecusaNaCarga`); aqui só se
+ * busca o que ela precisa.
+ */
+export async function recusadosParaCarga(
+  ids: string[],
+): Promise<{ id: string; numero: number | null; motivo: MotivoRecusaCarga }[]> {
+  const alvo = [...new Set(ids.filter(Boolean))]
+  if (alvo.length === 0) return []
+
+  const [{ data: ops }, { data: peds }] = await Promise.all([
+    db().from('toledo_ordens_producao').select('pedido_id, status').in('pedido_id', alvo),
+    db().from('toledo_pedidos').select('id, numero, cliente_retira, retirada_cliente').in('id', alvo),
+  ])
+
+  const statusPorPedido = new Map<string, string[]>()
+  for (const o of ops ?? []) {
+    const id = o.pedido_id as string
+    if (!id) continue
+    const lista = statusPorPedido.get(id) ?? []
+    lista.push(o.status as string)
+    statusPorPedido.set(id, lista)
+  }
+  const pedidoPorId = new Map(
+    ((peds ?? []) as unknown as { id: string; numero: number; cliente_retira: boolean | null; retirada_cliente: boolean | null }[]).map((p) => [p.id, p]),
+  )
+
+  const fora: { id: string; numero: number | null; motivo: MotivoRecusaCarga }[] = []
+  for (const id of alvo) {
+    const p = pedidoPorId.get(id)
+    // Id que não existe é recusa, não silêncio: inserir uma FK morta deixaria a
+    // carga com uma linha que nenhuma tela sabe desenhar.
+    if (!p) {
+      fora.push({ id, numero: null, motivo: 'SEM_OP' })
+      continue
+    }
+    const motivo = motivoDeRecusaNaCarga(p, statusPorPedido.get(id) ?? [])
+    if (motivo) fora.push({ id, numero: p.numero, motivo })
+  }
+  return fora
 }

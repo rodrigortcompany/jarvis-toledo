@@ -7,10 +7,11 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { AcessoNegado, auditar, db, registrarEventoStatus } from '@/lib/data'
 import { guardLogistica } from '@/app/painel/logistica/shared'
+import { recusadosParaCarga } from '@/app/painel/logistica/dados'
 import { podeAvancarRomaneio, eventoNotifDoStatus, type StatusRomaneio, moverParada } from '@/domain/romaneio'
 import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
 import { tarefaPosEntrega } from '@/domain/cadencia'
-import { ehRetirada } from '@/domain/carga'
+import { ehRetirada, TEXTO_RECUSA_CARGA } from '@/domain/carga'
 import { podeConfirmarRetirada, situacaoRetirada } from '@/domain/retirada'
 import { hojeSP } from '@/domain/kanban'
 import type { RomaneioPayload, ResultadoLog } from '@/app/painel/logistica/tipos'
@@ -32,6 +33,19 @@ async function pedidosBloqueados(ids: string[]): Promise<Set<string>> {
 export async function criarRomaneio(payload: RomaneioPayload): Promise<ResultadoLog> {
   try {
     const { perfil } = await guardLogistica()
+
+    // 🔴 O PORTÃO ANTES DE CRIAR NADA (auditoria 21/08/2026). Ver
+    // `recusadosParaCarga`: a régua de "pronto" era conferida só na lista que
+    // monta a tela, nunca aqui, onde a linha entra no banco. A checagem vem
+    // ANTES do insert do romaneio de propósito — recusar depois deixaria uma
+    // carga vazia órfã na tela do pátio.
+    const idsPedidos = [...new Set((payload.pedido_ids ?? []).filter(Boolean))]
+    const fora = await recusadosParaCarga(idsPedidos)
+    if (fora.length > 0) {
+      const lista = fora.map((f) => `${f.numero ? `pedido ${f.numero}` : 'pedido desconhecido'} (${TEXTO_RECUSA_CARGA[f.motivo]})`).join('; ')
+      return { ok: false, erro: `Não dá para montar esta carga: ${lista}.` }
+    }
+
     const { data, error } = await db()
       .from('toledo_romaneios')
       .insert({
@@ -47,7 +61,7 @@ export async function criarRomaneio(payload: RomaneioPayload): Promise<Resultado
     if (error || !data) return { ok: false, erro: `Erro ao criar romaneio: ${error?.message ?? 'sem retorno'}` }
     const romaneioId = data.id as string
 
-    const ids = [...new Set((payload.pedido_ids ?? []).filter(Boolean))]
+    const ids = idsPedidos
     const bloq = await pedidosBloqueados(ids)
     const livres = ids.filter((id) => !bloq.has(id))
     if (livres.length > 0) {
@@ -83,6 +97,9 @@ export async function adicionarPedidoRomaneio(fd: FormData): Promise<void> {
   const back = `${ROTA}/${romaneioId}`
   if (!pedidoId) redirect(`${back}?erro=${encodeURIComponent('Escolha um pedido.')}`)
   if ((await pedidosBloqueados([pedidoId])).has(pedidoId)) redirect(`${back}?erro=${encodeURIComponent('Esse pedido já está em outra carga ativa.')}`)
+  // Mesmo portão do `criarRomaneio` — a outra porta para a mesma tabela.
+  const recusa = (await recusadosParaCarga([pedidoId]))[0]
+  if (recusa) redirect(`${back}?erro=${encodeURIComponent(`Esse pedido não pode entrar na carga: ${TEXTO_RECUSA_CARGA[recusa.motivo]}.`)}`)
   const { error } = await db().from('toledo_romaneio_pedidos').insert({ romaneio_id: romaneioId, pedido_id: pedidoId })
   if (error) redirect(`${back}?erro=${encodeURIComponent('Erro: ' + error.message)}`)
   await auditar({ usuario_id: perfil.user_id, acao: 'romaneio.add_pedido', entidade: 'romaneio', entidade_id: romaneioId, depois: { pedido_id: pedidoId } })

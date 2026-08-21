@@ -78,3 +78,43 @@ export function pedidoProntoParaCarga(statusDasOps: string[]): boolean {
 export function ehRetirada(pedido: { cliente_retira?: boolean | null; retirada_cliente?: boolean | null }): boolean {
   return pedido.cliente_retira === true || pedido.retirada_cliente === true
 }
+
+// ── O PORTÃO DA CARGA, do lado da ESCRITA ──────────────────────────────────
+//
+// 🔴 AUDITORIA 21/08/2026. `pedidoProntoParaCarga` estava certa, testada, e as
+// duas LEITURAS a usavam — mas `criarRomaneio` e `adicionarPedidoRomaneio`, que
+// são quem de fato escreve em `toledo_romaneio_pedidos`, não a chamavam. A
+// única checagem delas era "esse pedido já está em outra carga?".
+//
+// Na prática ninguém furava, porque a tela só oferece o que a leitura já
+// filtrou. Mas o portão estava no MENU, não na PORTA: qualquer botão novo,
+// import ou integração montaria carga pela metade em silêncio — e "meio pedido
+// no caminhão com o peso do pedido inteiro" é exatamente o dois-fretes que a
+// regra existe para impedir.
+//
+// Agora a decisão é uma função pura, e a escrita passa por ela.
+
+export type MotivoRecusaCarga = 'SEM_OP' | 'PRODUCAO_EM_ANDAMENTO' | 'E_RETIRADA'
+
+export const TEXTO_RECUSA_CARGA: Record<MotivoRecusaCarga, string> = {
+  SEM_OP: 'ainda não foi para produção',
+  PRODUCAO_EM_ANDAMENTO: 'a produção ainda não terminou todas as partes',
+  E_RETIRADA: 'é retirada na fábrica — não vai de caminhão',
+}
+
+/**
+ * Por que este pedido NÃO pode entrar numa carga. `null` = pode.
+ *
+ * Mesmos dois critérios das leituras (`listarPedidosProntos`), na mesma ordem
+ * de precedência: retirada primeiro, porque um pedido de retirada com produção
+ * terminada continua não podendo subir em caminhão.
+ */
+export function motivoDeRecusaNaCarga(
+  pedido: { cliente_retira?: boolean | null; retirada_cliente?: boolean | null },
+  statusDasOps: string[],
+): MotivoRecusaCarga | null {
+  if (ehRetirada(pedido)) return 'E_RETIRADA'
+  if (statusDasOps.filter((s) => s !== 'CANCELADO').length === 0) return 'SEM_OP'
+  if (!pedidoProntoParaCarga(statusDasOps)) return 'PRODUCAO_EM_ANDAMENTO'
+  return null
+}
