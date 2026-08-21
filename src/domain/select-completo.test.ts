@@ -163,6 +163,27 @@ describe('o orçamento do cliente pede o preço de tabela do item', () => {
   })
 })
 
+describe('o espelho do orçamento pede o custo congelado que vai atravessar', () => {
+  const codigo = fonte('app/painel/crm/sincronizar-orcamento.ts')
+
+  /**
+   * `custo_liquido_m`/`custo_bruto_m` saem daqui direto para o `insert` de
+   * `toledo_itens_pedido` (ver comentário "O CUSTO ATRAVESSA" mais abaixo no
+   * mesmo arquivo) — nenhum recálculo entre um e outro. Se o select esquecer
+   * uma das duas colunas, o campo chega `undefined`, vira `null` no item, e o
+   * DRE (próxima fatia) volta a ler o cadastro de HOJE em todo item novo — a
+   * mesma distorção de margem que a migration 063 existe para fechar. `tsc`,
+   * `npm test` e `npm run qa` passam limpos com a coluna faltando: é exatamente
+   * a classe de bug que este arquivo cobre.
+   */
+  it('pede custo_liquido_m e custo_bruto_m — senão o custo para no orçamento', () => {
+    const sel = selectComAncora(codigo, 'toledo_negocio_produtos', 'subtotal')
+    expect(sel.length).toBeGreaterThan(0)
+    expect(sel).toContain('custo_liquido_m')
+    expect(sel).toContain('custo_bruto_m')
+  })
+})
+
 describe('o painel comercial pede tudo que ele lê', () => {
   const codigo = fonte('app/painel/comercial/painel/dados.ts')
 

@@ -35,7 +35,10 @@ export interface CustoResolvido {
 
 /** `numeric` do Postgres chega como string; string inválida NÃO vira 0. */
 function num(v: unknown): number | null {
-  if (v === null || v === undefined || v === '') return null
+  // `.trim()`, não só `=== ''`: `Number('   ')` é 0 (finito), então uma string
+  // só de espaços passava pelo guard antigo e virava custo ZERO válido — em
+  // vez de ausência. Zero entra na soma do DRE e vira margem de 100%.
+  if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return null
   const n = typeof v === 'number' ? v : Number(v)
   return Number.isFinite(n) ? n : null
 }

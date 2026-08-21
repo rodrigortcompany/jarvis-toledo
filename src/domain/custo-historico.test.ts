@@ -59,6 +59,17 @@ describe('qual custo vale num relatório', () => {
       confiavel: false,
     })
   })
+
+  it('🔴 string só de espaços vira INDISPONIVEL, não custo zero — `Number("   ")` é 0', () => {
+    // O guard testava `v === ''`, e `Number('   ')` dá 0 (finito) em vez de NaN.
+    // Um campo em branco entraria na soma do DRE como custo zero e viraria
+    // margem de 100%, contradizendo a regra logo acima: ausência é ausência.
+    expect(custoDoRelatorio({ congelado: '   ', deHoje: null })).toEqual({
+      valor: null,
+      origem: 'INDISPONIVEL',
+      confiavel: false,
+    })
+  })
 })
 
 describe('conferência: o vendido e a régua de hoje são coisas diferentes', () => {
