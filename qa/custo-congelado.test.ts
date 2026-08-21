@@ -188,3 +188,135 @@ describe('🔴 trocar C/Papel ↔ S/Papel recongela o custo — não deixa o ant
     expect(String(depois.custo_congelado_em) > '2026-01-01', 'custo_congelado_em não avançou').toBe(true)
   })
 })
+
+describe('🔴 o custo atravessa do orçamento para o pedido', () => {
+  // Task 4 — achado antes de mexer: a ponte real NÃO é `pedidos/shared.ts`
+  // (onde o brief apontava). `prepararItens`/`inserirPedidoCompleto` daquele
+  // arquivo servem MANUAL e IMPORTADO_PDF, que nunca leem
+  // `toledo_negocio_produtos` — o item nasce direto do formulário ou de um PDF
+  // do ERP antigo. Quem de fato lê `toledo_negocio_produtos` e escreve
+  // `toledo_itens_pedido` é `sincronizarOrcamentoDoNegocio`
+  // (crm/sincronizar-orcamento.ts) — chamada nos 4 pontos onde a vendedora
+  // mexe no produto do card do CRM (crm/actions.ts). Essa função importa
+  // `@/lib/data` → `next/headers`, que "fora do runtime do Next isso nem
+  // resolve" (mesma limitação documentada em qa/edicao-orcamento.test.ts) —
+  // não dá para chamá-la direto daqui. Este teste ESPELHA a mesma leitura
+  // (select com os nomes de coluna que o código agora usa) e a mesma escrita
+  // (insert com os mesmos campos, mesma conversão `Number(...)`) para provar
+  // contra o banco REAL que a forma da query está certa e que o valor
+  // atravessa sem perda — a mesma disciplina que os testes de
+  // `cadencia-retira.test.ts` já usam para código server-only.
+  const criado = { clienteId: '', negocioId: '', negocioProdutoId: '', pedidoId: '', itemId: '' }
+  const CUSTO_LIQUIDO = 7.31
+  const CUSTO_BRUTO = 8.42
+
+  afterAll(async () => {
+    if (criado.itemId) {
+      await del('toledo_medidas', `item_id=eq.${criado.itemId}`)
+      await del('toledo_itens_pedido', `id=eq.${criado.itemId}`)
+    }
+    if (criado.pedidoId) await del('toledo_pedidos', `id=eq.${criado.pedidoId}`)
+    if (criado.negocioProdutoId) await del('toledo_negocio_produtos', `id=eq.${criado.negocioProdutoId}`)
+    if (criado.negocioId) await del('toledo_negocios', `id=eq.${criado.negocioId}`)
+    if (criado.clienteId) await del('toledo_clientes', `id=eq.${criado.clienteId}`)
+  })
+
+  it('select com custo_liquido_m/custo_bruto_m + insert copiando os dois — o valor chega intacto no item do pedido', async () => {
+    const [produto] = await get('toledo_produtos', 'select=id&ativo=eq.true&limit=1')
+    if (!produto) throw new Error('nenhum produto ativo — preciso de um para o teste da ponte orçamento→pedido')
+
+    const [vend] = await get('toledo_profiles', 'select=user_id&papel=eq.vendedor&ativo=eq.true&limit=1')
+    const vendedorId = String((vend as { user_id?: string } | undefined)?.user_id ?? '') || null
+
+    const [cli] = await post('toledo_clientes', {
+      nome: '[QA-CUSTO-4] Cliente ponte orçamento→pedido',
+      telefones: ['19999993333'],
+      vendedor_dono_id: vendedorId,
+    })
+    criado.clienteId = String(cli.id)
+
+    const [neg] = await post('toledo_negocios', {
+      cliente_id: criado.clienteId,
+      contato_nome: '[QA-CUSTO-4] Comprador',
+      contato_telefone: '19999993333',
+      vendedor_id: vendedorId,
+      etapa: 'LEAD',
+      tipo_funil: 'NOVO',
+      origem: 'QA',
+      cidade: 'Itapira',
+    })
+    criado.negocioId = String(neg.id)
+
+    // O item do ORÇAMENTO — como Task 3 (crm/actions.ts) o deixaria: com o
+    // custo já congelado na data em que a vendedora salvou.
+    const [negProd] = await post('toledo_negocio_produtos', {
+      negocio_id: criado.negocioId,
+      produto_id: produto.id,
+      descricao: '[QA-CUSTO-4] item de orçamento com custo congelado',
+      medidas: [{ quantidade: 1, comprimento_m: 6, pingadeira: false }],
+      quantidade_m: 6,
+      preco_metro: 40,
+      desconto_pct: 0,
+      preco_cheio: 40,
+      preco_piso: 30,
+      subtotal: 240,
+      custo_liquido_m: CUSTO_LIQUIDO,
+      custo_bruto_m: CUSTO_BRUTO,
+      custo_congelado_em: new Date().toISOString(),
+    })
+    criado.negocioProdutoId = String(negProd.id)
+
+    // ── A LEITURA: exatamente os nomes de coluna que o select fixado usa ────
+    const [lidoDoOrcamento] = await get(
+      'toledo_negocio_produtos',
+      `select=produto_id,preco_metro,desconto_pct,custo_liquido_m,custo_bruto_m&id=eq.${criado.negocioProdutoId}`,
+    )
+    expect(lidoDoOrcamento.custo_liquido_m, 'select sem custo_liquido_m — a coluna não veio, o mesmo defeito que este teste existe para pegar').not.toBeNull()
+    expect(lidoDoOrcamento.custo_bruto_m).not.toBeNull()
+
+    // ── A ESCRITA: mesmos campos, mesma conversão Number(...), do insert fixado em sincronizar-orcamento.ts ──
+    const [ped] = await post('toledo_pedidos', {
+      cliente_id: criado.clienteId,
+      vendedor_id: vendedorId,
+      origem: 'CRM',
+      valor_produtos: 240,
+      valor_frete: 0,
+      valor_total: 240,
+    })
+    criado.pedidoId = String(ped.id)
+
+    const [item] = await post('toledo_itens_pedido', {
+      pedido_id: criado.pedidoId,
+      produto_id: lidoDoOrcamento.produto_id,
+      preco_m2: lidoDoOrcamento.preco_metro != null ? Number(lidoDoOrcamento.preco_metro) : null,
+      desconto_pct: Number(lidoDoOrcamento.desconto_pct ?? 0),
+      custo_liquido_m: lidoDoOrcamento.custo_liquido_m != null ? Number(lidoDoOrcamento.custo_liquido_m) : null,
+      custo_bruto_m: lidoDoOrcamento.custo_bruto_m != null ? Number(lidoDoOrcamento.custo_bruto_m) : null,
+      area_m2: 6,
+      peso_kg: 0,
+    })
+    criado.itemId = String(item.id)
+
+    const [lidoDoPedido] = await get(
+      'toledo_itens_pedido',
+      `select=custo_liquido_m,custo_bruto_m&id=eq.${criado.itemId}`,
+    )
+    expect(n(lidoDoPedido.custo_liquido_m), 'custo não atravessou do orçamento para o item do pedido').toBe(CUSTO_LIQUIDO)
+    expect(n(lidoDoPedido.custo_bruto_m)).toBe(CUSTO_BRUTO)
+  })
+
+  it('item de pedido criado depois da 063 carrega o custo do orçamento', async () => {
+    // Rede mais ampla, direto na tabela: nenhum item de pedido nascido de um
+    // pedido criado hoje pode ficar sem custo — sob risco de o DRE, que lê o
+    // PEDIDO, ficar cego para essa venda. Fica vermelho-trivial (nada a
+    // reportar) até um pedido de verdade nascer pela tela (Task 7) ou por este
+    // próprio teste, que acabou de inserir um item COM custo acima.
+    const r = await fetch(
+      `${U}/toledo_itens_pedido?select=id,custo_liquido_m,pedido:pedido_id(criado_em)&custo_liquido_m=is.null`,
+      { headers: H },
+    )
+    const linhas = (await r.json()) as { id: string; pedido: { criado_em: string } | null }[]
+    const novos = linhas.filter((l) => (l.pedido?.criado_em ?? '') >= '2026-08-21')
+    expect(novos.map((x) => x.id.slice(0, 8)), 'item de pedido novo sem custo').toEqual([])
+  })
+})

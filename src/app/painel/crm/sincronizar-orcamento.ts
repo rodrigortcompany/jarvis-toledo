@@ -48,6 +48,9 @@ interface ProdutoDoNegocio {
   eletrostatica_superior: string | null
   eletrostatica_inferior: string | null
   subtotal: number | string | null
+  /** Custo por metro, congelado quando o item foi salvo no CRM (migration 063, Task 3). `null` em item anterior a ela. */
+  custo_liquido_m: number | string | null
+  custo_bruto_m: number | string | null
 }
 
 /** Medidas do jsonb → o formato do domínio (area.ts). */
@@ -102,7 +105,8 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       .from('toledo_negocio_produtos')
       .select(
         `produto_id, descricao, acabamento, medidas, preco_metro, desconto_pct, espessura_mm,
-         cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, subtotal`,
+         cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, subtotal,
+         custo_liquido_m, custo_bruto_m`,
       )
       .eq('negocio_id', negocioId)
     const produtos = ((prods ?? []) as unknown as ProdutoDoNegocio[]).filter((p) => p.produto_id)
@@ -303,6 +307,19 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
           maquina: p.maquina ?? null,
           preco_m2: p.preco_metro != null ? Number(p.preco_metro) : null,
           desconto_pct: Number(p.desconto_pct ?? 0),
+          // 🔴 O CUSTO ATRAVESSA — não é recalculado.
+          //
+          // `custo_liquido_m`/`custo_bruto_m` já vieram CONGELADOS de
+          // `toledo_negocio_produtos` (Task 3, crm/actions.ts, na hora em que a
+          // vendedora salvou o item). O DRE lê o PEDIDO — se o custo parasse no
+          // orçamento, o relatório voltaria a perguntar ao cadastro de HOJE
+          // toda vez que rodasse, e a margem de julho mudaria sozinha quando o
+          // aço reajustasse em agosto (Kaique, 18/08/2026). `null` é honesto em
+          // item anterior à migration 063: NUNCA vira zero — zero é 100% de
+          // margem, e `domain/custo-historico.ts` trata as duas coisas como
+          // fatos diferentes.
+          custo_liquido_m: p.custo_liquido_m != null ? Number(p.custo_liquido_m) : null,
+          custo_bruto_m: p.custo_bruto_m != null ? Number(p.custo_bruto_m) : null,
           area_m2: area,
           // 🔴 ERA `peso_kg: 0` LITERAL — não fallback, constante.
           //

@@ -692,6 +692,23 @@ export async function inserirPedidoCompleto(args: {
         desconto_pct: i.desconto_pct,
         area_m2: i.area_m2,
         peso_kg: i.peso_kg,
+        // 🔴 `custo_liquido_m`/`custo_bruto_m` FICAM NULOS AQUI DE PROPÓSITO.
+        //
+        // Este insert serve os dois `DadosPedido.origem` que passam por
+        // `prepararItens`: MANUAL (item digitado na tela, sem produto de
+        // `toledo_negocio_produtos` por trás) e IMPORTADO_PDF (papel do ERP
+        // antigo, sem orçamento digital nenhum). Nos dois, não existe uma linha
+        // de orçamento com custo congelado para copiar — e o produto pode se
+        // repetir em mais de uma linha do mesmo negócio com cor/isolante
+        // diferentes, então casar por `produto_id` (como `pisosDoOrcamento` faz
+        // para o piso) arriscaria gravar o custo de uma variante errada.
+        //
+        // Quem tem orçamento de onde copiar é o caminho do CRM — o custo
+        // atravessa em `crm/sincronizar-orcamento.ts`, não aqui. `null` é
+        // honesto: cai no custo de HOJE como estimativa, marcada `confiavel:
+        // false` por `domain/custo-historico.ts` — nunca em silêncio.
+        custo_liquido_m: null,
+        custo_bruto_m: null,
       })),
     )
     .select('id')
