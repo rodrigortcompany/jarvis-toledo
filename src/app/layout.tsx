@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Archivo } from 'next/font/google'
+import { Clarity } from '@/components/Clarity'
 import './globals.css'
 
 const archivo = Archivo({
@@ -18,7 +19,17 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR" className={archivo.variable}>
-      <body>{children}</body>
+      {/* 🔴 TUDO NASCE MASCARADO PARA A CLARITY. É a marcação que realmente
+          esconde — não existe API de JavaScript para isso, e o modo padrão da
+          ferramenta só esconde número e e-mail, deixando nome de cliente e
+          descrição de produto subirem legíveis. Vale para o nó e todos os
+          filhos, e sobrepõe o que estiver no painel da Clarity. Ver
+          `components/Clarity.tsx`. Para liberar um trecho:
+          `data-clarity-unmask="true"` naquele elemento, um a um. */}
+      <body data-clarity-mask="true">
+        <Clarity />
+        {children}
+      </body>
     </html>
   )
 }
