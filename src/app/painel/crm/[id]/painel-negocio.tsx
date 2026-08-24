@@ -254,6 +254,10 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
   const [editandoNegocio, setEditandoNegocio] = useState(false)
   const [editandoProduto, setEditandoProduto] = useState<ProdutoNegocioView | null>(null)
 
+  // Liberado para produção = venda fechada: itens e preços param de ser
+  // editáveis. Ver `domain/venda-travada`. O servidor recusa de qualquer jeito;
+  // isto aqui é a tela deixando de oferecer o que seria recusado.
+  const vendaTrancada = negocio.pedidoLiberado
   const temProdutos = produtos.length > 0
   const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
   const nomeDoContato = negocio.clienteNome ?? negocio.contatoNome ?? null
@@ -519,6 +523,31 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
             gritando numa escolha que, na maioria dos orçamentos, nem se toca.
             O que se perdeu em texto está no `title` — a informação continua a
             um passar de mouse, sem ocupar a tela toda hora. */}
+        {/* 🔴 VENDA LIBERADA NÃO SE REESCREVE (24/08/2026).
+            "Os que foram vendidos hoje têm que ficar no sistema tudo certinho e
+            amarrado que foi vendido a cem. No sistema deles, mudavam o valor de
+            um insumo e todas as vendas anteriores mudavam junto."
+
+            O servidor recusa de qualquer jeito (`travaDaVenda` em
+            `crm/actions.ts`); aqui a tela para de OFERECER o que vai ser
+            recusado — e diz por quê, no lugar de deixar a pessoa descobrir com
+            um erro depois de preencher o formulário. */}
+        {/* ⚠️ MESMA LINGUAGEM DO AVISO DA ETAPA, logo acima nesta tela: cadeado
+            + verde-escuro, sem caixa. A primeira versão era um bloco âmbar, e o
+            resultado era a tela dizendo "Venda fechada" duas vezes em dois
+            desenhos diferentes — o leitor lê como dois problemas. Um estado, uma
+            aparência; o que muda é só a CONSEQUÊNCIA que cada linha explica:
+            lá o funil não anda, aqui o preço não muda. */}
+        {vendaTrancada && (
+          <p className="mb-3 flex items-start gap-1.5 text-sm font-medium text-verde-escuro">
+            <Icone d={ICONE.cadeado} className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Itens e preços travados — ficam como foram vendidos, mesmo que o custo mude depois. Para corrigir, fale
+              com o financeiro.
+            </span>
+          </p>
+        )}
+
         <div className="mb-4 flex items-center gap-2.5">
           <span className="text-[11px] font-semibold text-gray-400">Selecione a Tabela</span>
           <div className="inline-flex overflow-hidden rounded-lg border border-gray-200">
@@ -526,7 +555,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
               <button
                 key={t}
                 type="button"
-                disabled={pendente}
+                disabled={pendente || vendaTrancada}
                 onClick={() => trocarTabela(t)}
                 aria-pressed={tabela === t}
                 title={
@@ -567,7 +596,8 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
                   <span className="text-sm font-semibold text-gray-800">{reais(p.subtotal)}</span>
                   <button
                     type="button"
-                    disabled={pendente}
+                    disabled={pendente || vendaTrancada}
+                    title={vendaTrancada ? 'Venda liberada — o item não muda mais' : undefined}
                     onClick={() => setEditandoProduto(p)}
                     className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 transition hover:text-verde-escuro disabled:opacity-50"
                   >
@@ -576,7 +606,8 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
                   </button>
                   <button
                     type="button"
-                    disabled={pendente}
+                    disabled={pendente || vendaTrancada}
+                    title={vendaTrancada ? 'Venda liberada — o item não muda mais' : undefined}
                     onClick={() => {
                       if (window.confirm('Remover este produto do negócio?')) removerProduto(p.id)
                     }}
@@ -591,7 +622,9 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
           </ul>
         )}
 
-        <FormProduto catalogo={catalogo} matriz={matriz} motor={motor} eletrostaticas={eletrostaticas} coresBobina={coresBobina} pendente={pendente} tabela={tabela} onAdicionar={adicionarProduto} />
+        {!vendaTrancada && (
+          <FormProduto catalogo={catalogo} matriz={matriz} motor={motor} eletrostaticas={eletrostaticas} coresBobina={coresBobina} pendente={pendente} tabela={tabela} onAdicionar={adicionarProduto} />
+        )}
       </Card>
 
       {/* Registrar atividade */}

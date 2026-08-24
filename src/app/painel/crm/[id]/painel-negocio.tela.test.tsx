@@ -42,7 +42,7 @@ function montar() {
 }
 
 const botao = (re: RegExp) =>
-  screen.getAllByRole('button').find((b) => re.test(b.textContent ?? ''))!
+  screen.getAllByRole('button').find((b) => re.test(b.textContent ?? ''))! as HTMLButtonElement
 
 /**
  * Anda a cascata do jeito que a vendedora anda: produto → perfil → espessura.
@@ -236,5 +236,79 @@ describe('janela de editar produto', () => {
       .filter((s) => within(s).queryAllByRole('option').some((o) => /natural/i.test(o.textContent ?? '')))
     expect(cores.length).toBeGreaterThan(0)
     for (const s of cores) expect((s as HTMLSelectElement).value).toBe('Natural 0,40')
+  })
+})
+
+// ── A VENDA FECHADA NÃO SE REESCREVE, E A TELA MOSTRA ISSO ───────────────────
+//
+// 🔴 24/08/2026, Rodrigo: "Hoje está sendo vendido a cem reais o metro. Amanhã
+// teve aumento de trinta por cento no aço... os que foram vendidos hoje têm que
+// ficar amarrados que foi vendido a cem. No sistema deles, mudavam o valor de um
+// insumo e todas as vendas anteriores mudavam junto. Isso não pode acontecer."
+//
+// O preço vendido já era coluna gravada. O que faltava era a porta: quatro ações
+// do CRM reescreviam o item do negócio sem perguntar se ele já tinha virado
+// pedido LIBERADO — e a pior delas, a troca C/Papel ↔ S/Papel, REPRECIFICA tudo
+// pela régua de hoje.
+//
+// O servidor recusa (`travaDaVenda`). Aqui se prova que a TELA também para de
+// oferecer — porque botão que existe e dá erro é pior que botão que não existe.
+describe('venda liberada trava os itens', () => {
+  const PRODUTO = {
+    id: 'item-1', produto_id: null, produtoNome: 'Telha Termo', descricao: null,
+    acabamento: 'Natural 0,40 / Natural 0,40 · 50 mm · TM25/1020',
+    medidas: [{ quantidade: 10, comprimento_m: 9, pingadeira: false, pingadeira_tamanho_cm: null }],
+    quantidade_m: 90, preco_metro: 73.4, desconto_pct: 0, preco_cheio: 73.4, subtotal: 6606,
+    tipo_telha: 'TELHA TERMO', maquina: 'TM25/1020', espessura_mm: 50,
+    cor_interna: 'Natural 0,40', cor_externa: 'Natural 0,40',
+    eletrostatica_superior: null, eletrostatica_inferior: null,
+  }
+
+  function montarCom(pedidoLiberado: boolean) {
+    render(
+      <PainelNegocio
+        negocio={{ ...NEGOCIO, etapa: 'VENDIDO' as const, temPedido: true, pedidoLiberado }}
+        produtos={[PRODUTO as never]} catalogo={[]} matriz={[]}
+        motor={motor as never} eletrostaticas={[]} coresBobina={[]}
+        atividades={[]} ligacoes={[]} hoje="2026-08-24"
+      />,
+    )
+  }
+
+  it('🔴 liberado: Editar, Remover e a troca de tabela ficam DESABILITADOS', () => {
+    montarCom(true)
+    expect(botao(/^Editar$/).disabled).toBe(true)
+    expect(botao(/^Remover$/).disabled).toBe(true)
+    // A troca de tabela é a mais perigosa: ela reprecifica pela régua de hoje.
+    expect(botao(/C\/ Papel/).disabled).toBe(true)
+    expect(botao(/S\/ Papel/).disabled).toBe(true)
+  })
+
+  it('🔴 liberado: some o formulário de adicionar produto', () => {
+    montarCom(true)
+    expect(screen.queryByText(/adicionar medida/i)).toBeNull()
+    expect(screen.getAllByRole('button').some((b) => /Adicionar produto/i.test(b.textContent ?? ''))).toBe(false)
+  })
+
+  it('🔴 liberado: a tela DIZ por que, não só desabilita', () => {
+    montarCom(true)
+    const naTela = document.body.textContent ?? ''
+    // O texto EXATO do bloco de produtos. Não vale casar com "Venda fechada",
+    // que é o aviso do FUNIL logo acima e já existia antes desta trava — a
+    // asserção passaria sem a mudança e o teste não provaria nada.
+    expect(naTela).toMatch(/Itens e preços travados/i)
+    expect(naTela).toMatch(/mesmo que o custo mude depois/i)
+  })
+
+  // O contraste que faz o teste valer: com os MESMOS produtos e a MESMA etapa,
+  // só trocando `pedidoLiberado`, tudo volta a ser editável. Sem esta metade, um
+  // bug que desabilitasse o painel inteiro passaria verde.
+  it('NÃO liberado: continua tudo editável — é o trabalho da vendedora', () => {
+    montarCom(false)
+    expect(botao(/^Editar$/).disabled).toBe(false)
+    expect(botao(/^Remover$/).disabled).toBe(false)
+    expect(botao(/C\/ Papel/).disabled).toBe(false)
+    expect(document.body.textContent ?? '').not.toMatch(/Itens e preços travados/i)
+    expect(screen.getAllByRole('button').some((b) => /Adicionar produto/i.test(b.textContent ?? ''))).toBe(true)
   })
 })

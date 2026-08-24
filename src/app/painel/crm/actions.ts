@@ -9,6 +9,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { AcessoNegado, auditar, contextoAlcada, db, exigirPapel, registrarEventoStatus } from '@/lib/data'
 import { validarDesconto } from '@/domain/alcada'
+import { motivoDaTrava } from '@/domain/venda-travada'
 import { descontoEquivalente, precoPraticado } from '@/domain/desconto-orcamento'
 import { carregarCatalogo, precoPorInsumos } from '@/lib/precificacao-insumos'
 import {
@@ -578,12 +579,31 @@ async function recomputarValorEstimado(negocioId: string): Promise<void> {
   await db().from('toledo_negocios').update({ valor_estimado: total, atualizado_em: new Date().toISOString() }).eq('id', negocioId)
 }
 
+/**
+ * A VENDA FECHADA NÃO SE REESCREVE — a checagem, uma vez só.
+ *
+ * Ver `domain/venda-travada` para o porquê. Aqui é só a leitura: negócio →
+ * documento → `liberado_em`. Devolve a mensagem de recusa, ou `null` quando
+ * ainda dá para mexer.
+ *
+ * Uma consulta a mais por edição, num caminho que já faz dez. O custo de NÃO
+ * fazer é o valor de uma venda fechada mudando depois do fato.
+ */
+async function travaDaVenda(negocioId: string): Promise<string | null> {
+  const { data: neg } = await db().from('toledo_negocios').select('pedido_id').eq('id', negocioId).maybeSingle()
+  if (!neg?.pedido_id) return null
+  const { data: doc } = await db().from('toledo_pedidos').select('numero, liberado_em').eq('id', neg.pedido_id).maybeSingle()
+  return motivoDaTrava(doc as { numero: number | null; liberado_em: string | null } | null)
+}
+
 export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): Promise<ResultadoCRM> {
   try {
     const perfil = await guard()
     const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf').eq('id', payload.negocio_id).maybeSingle()
     if (!neg) return { ok: false, erro: 'Negócio não encontrado.' }
     if (!ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+    const trancado = await travaDaVenda(payload.negocio_id)
+    if (trancado) return { ok: false, erro: trancado }
     // COM PAPEL × SEM PAPEL: a tabela é do NEGÓCIO, não do que o form mandou.
     const tabela = tabelaDe(neg.com_nf as boolean | null)
 
@@ -796,6 +816,8 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     if (!pn) return { ok: false, erro: 'Produto não encontrado.' }
     const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf').eq('id', pn.negocio_id).maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+    const trancado = await travaDaVenda(pn.negocio_id as string)
+    if (trancado) return { ok: false, erro: trancado }
     // COM PAPEL × SEM PAPEL: a tabela é do NEGÓCIO, não do que o form mandou.
     const tabela = tabelaDe(neg.com_nf as boolean | null)
 
@@ -951,6 +973,8 @@ export async function removerProdutoNegocio(negocioId: string, produtoNegocioId:
     const perfil = await guard()
     const { data: neg } = await db().from('toledo_negocios').select('vendedor_id').eq('id', negocioId).maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, msg: 'Negócio não encontrado.' }
+    const trancado = await travaDaVenda(negocioId)
+    if (trancado) return { ok: false, msg: trancado }
 
     const { error } = await db().from('toledo_negocio_produtos').delete().eq('id', produtoNegocioId).eq('negocio_id', negocioId)
     if (error) return { ok: false, msg: `Erro ao remover: ${error.message}` }
@@ -1127,6 +1151,11 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
       .eq('id', negocioId)
       .maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
+    // 🔴 A MAIS PERIGOSA DAS QUATRO: esta REPRECIFICA os itens pela régua de
+    // HOJE. Numa venda já liberada, era o aumento do aço reescrevendo o que o
+    // cliente comprou semana passada — exatamente o que o sistema antigo fazia.
+    const trancado = await travaDaVenda(negocioId)
+    if (trancado) return { ok: false, erro: trancado }
 
     const tabela = tabelaDe(comNf)
     const anterior = tabelaDe(neg.com_nf as boolean | null)
