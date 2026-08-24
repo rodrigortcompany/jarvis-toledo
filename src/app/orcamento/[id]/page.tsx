@@ -17,9 +17,9 @@ import { escopoVendedor, produtosDoNegocio } from '@/app/painel/crm/shared'
 import { imagemDoPerfil, nomeComModelo, perfilDaMaquina } from '@/domain/perfil-telha'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { BlocoPerfil } from '@/components/desenho-perfil'
-import { fmtComprimento } from '@/domain/area'
 import { linhasEletrostatica } from '@/domain/precificacao'
 import { precoPraticado, resumoDeDesconto } from '@/domain/desconto-orcamento'
+import { textoDosLotes } from '@/domain/medidas-texto'
 import { BotaoImprimirSimples } from './botao-imprimir'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -343,15 +343,13 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                       ))}
                       {p.medidas.length > 0 && (
                         <div style={{ fontSize: '10pt', color: CINZA, marginTop: '0.5mm' }}>
-                          {p.medidas
-                            .map(
-                              (m) =>
-                                `${m.quantidade} × ${fmtComprimento(m.comprimento_m)} m` +
-                                (m.pingadeira
-                                  ? ` c/ pingadeira${m.tamanho_pingadeira_cm ? ` ${m.tamanho_pingadeira_cm} cm` : ''}`
-                                  : ''),
-                            )
-                            .join('  ·  ')}
+                          {/* 🔴 BARRA ENTRE OS LOTES (Rodrigo, 24/08/2026): o `·`
+                              separava DOIS LOTES na mesma linha em que ele
+                              separa os ATRIBUTOS de uma telha só, logo acima. O
+                              mesmo sinal para "e também" e para "outra coisa" —
+                              e um lote inteiro passava despercebido. Ver
+                              `domain/medidas-texto`. */}
+                          {textoDosLotes(p.medidas)}
                         </div>
                       )}
                     </td>

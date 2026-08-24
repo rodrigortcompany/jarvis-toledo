@@ -24,6 +24,7 @@ import {
   type MotivoPerda,
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
+import { textoDosLotes } from '@/domain/medidas-texto'
 import { COMPRIMENTO_MAX_M, comprimentoTotal, fmtComprimento, motivoDoComprimento, validarComprimento } from '@/domain/area'
 import { facesPintaveis, motivoBloqueio, type CorBobina } from '@/domain/eletrostatica'
 import {
@@ -100,15 +101,17 @@ function reais(n: number): string {
 // Marcador do Select para "item fora do catálogo" (descrição livre).
 const ITEM_LIVRE = '__livre__'
 
-/** Resumo curto das medidas pra exibir no card do produto. */
+/**
+ * Resumo das medidas no card do produto.
+ *
+ * 🔴 A MESMA FRASE DO ORÇAMENTO (24/08/2026). Antes eram duas implementações do
+ * mesmo texto com formatos diferentes — o PDF escrevia `6 × 7,00 m`, aqui saía
+ * `6×7,00m` — e a pingadeira era "c/ pingadeira" lá e "c/ ping." aqui. Frase
+ * duplicada deriva sozinha: a barra teria sido trocada num e esquecida no
+ * outro. Agora só existe em `domain/medidas-texto`.
+ */
 function resumoMedidas(medidas: MedidaNegocio[]): string {
-  return medidas
-    .map(
-      (m) =>
-        `${m.quantidade}×${NUM_BR.format(m.comprimento_m)}m` +
-        (m.pingadeira ? ` c/ ping.${m.tamanho_pingadeira_cm ? ` ${m.tamanho_pingadeira_cm}cm` : ''}` : ''),
-    )
-    .join(' · ')
+  return textoDosLotes(medidas)
 }
 
 export interface AtividadeView {

@@ -257,8 +257,12 @@ describe('venda liberada trava os itens', () => {
   const PRODUTO = {
     id: 'item-1', produto_id: null, produtoNome: 'Telha Termo', descricao: null,
     acabamento: 'Natural 0,40 / Natural 0,40 · 50 mm · TM25/1020',
-    medidas: [{ quantidade: 10, comprimento_m: 9, pingadeira: false, pingadeira_tamanho_cm: null }],
-    quantidade_m: 90, preco_metro: 73.4, desconto_pct: 0, preco_cheio: 73.4, subtotal: 6606,
+    // DOIS lotes, como no print de 24/08 — é com dois que o separador importa.
+    medidas: [
+      { quantidade: 6, comprimento_m: 7, pingadeira: false, pingadeira_tamanho_cm: null },
+      { quantidade: 10, comprimento_m: 4, pingadeira: false, pingadeira_tamanho_cm: null },
+    ],
+    quantidade_m: 82, preco_metro: 73.4, desconto_pct: 0, preco_cheio: 73.4, subtotal: 6606,
     tipo_telha: 'TELHA TERMO', maquina: 'TM25/1020', espessura_mm: 50,
     cor_interna: 'Natural 0,40', cor_externa: 'Natural 0,40',
     eletrostatica_superior: null, eletrostatica_inferior: null,
@@ -310,5 +314,58 @@ describe('venda liberada trava os itens', () => {
     expect(botao(/C\/ Papel/).disabled).toBe(false)
     expect(document.body.textContent ?? '').not.toMatch(/Itens e preços travados/i)
     expect(screen.getAllByRole('button').some((b) => /Adicionar produto/i.test(b.textContent ?? ''))).toBe(true)
+  })
+})
+
+// ── DOIS LOTES TÊM QUE PARECER DUAS COISAS ──────────────────────────────────
+//
+// 🔴 Rodrigo, 24/08/2026, sobre a linha `6 × 7,00 m · 10 × 4,00 m` no orçamento:
+// "tem um pontinho muito discreto... tem que distinguir bem uma telha da outra".
+//
+// O `·` fazia dois trabalhos na mesma linha de produto: separava os ATRIBUTOS de
+// uma telha (EPS 30 mm · cor Natural) e separava LOTES DIFERENTES. Mesmo sinal
+// para "e também" e para "outra coisa" — e um lote inteiro passava batido.
+describe('a linha de medidas separa um lote do outro', () => {
+  const DOIS_LOTES = {
+    id: 'item-1', produto_id: null, produtoNome: 'Telha Termo', descricao: null,
+    acabamento: 'Natural 0,40 / Natural 0,40 · 50 mm · TM25/1020',
+    medidas: [
+      { quantidade: 6, comprimento_m: 7, pingadeira: false, pingadeira_tamanho_cm: null },
+      { quantidade: 10, comprimento_m: 4, pingadeira: false, pingadeira_tamanho_cm: null },
+    ],
+    quantidade_m: 82, preco_metro: 73.4, desconto_pct: 0, preco_cheio: 73.4, subtotal: 6018.8,
+    tipo_telha: 'TELHA TERMO', maquina: 'TM25/1020', espessura_mm: 50,
+    cor_interna: 'Natural 0,40', cor_externa: 'Natural 0,40',
+    eletrostatica_superior: null, eletrostatica_inferior: null,
+  }
+
+  function montar() {
+    render(
+      <PainelNegocio
+        negocio={NEGOCIO} produtos={[DOIS_LOTES as never]} catalogo={[]} matriz={[]}
+        motor={motor as never} eletrostaticas={[]} coresBobina={[]}
+        atividades={[]} ligacoes={[]} hoje="2026-08-24"
+      />,
+    )
+  }
+
+  it('🔴 a linha sai com BARRA entre os lotes', () => {
+    montar()
+    // O matcher normaliza espaço (inclusive nbsp), então aqui é um espaço só —
+    // o respiro de verdade é o `\u00A0`, travado em `medidas-texto.test.ts`.
+    expect(screen.getByText('6 × 7,00 m | 10 × 4,00 m')).toBeTruthy()
+  })
+
+  it('🔴 e NÃO com o pontinho que ninguém via', () => {
+    montar()
+    const linha = [...document.querySelectorAll('p')].find((p) => /7,00 m/.test(p.textContent ?? ''))!
+    expect(linha.textContent).not.toContain('·')
+  })
+
+  // A outra metade: o `·` continua certo onde separa pedaços de UMA telha só.
+  // Trocar tudo por barra teria matado a distinção que a linha de cima criou.
+  it('o acabamento (atributos de uma telha só) mantém o ponto', () => {
+    montar()
+    expect(document.body.textContent).toContain('Natural 0,40 / Natural 0,40 · 50 mm · TM25/1020')
   })
 })
