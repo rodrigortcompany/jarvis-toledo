@@ -143,37 +143,45 @@ export interface PrecosDaFaixa {
  * volta a dar o número da planilha.
  */
 /**
- * 🔴 AS DUAS TABELAS SAEM DO MESMO CUSTO. O QUE MUDA É SÓ O MULTIPLICADOR.
+ * 🔴 CADA TABELA SAI DA SUA BASE DE CUSTO.
  *
- * DECISÃO DO RODRIGO, 18/08/2026, depois de conferir na mão:
- *   "quando a gente tá multiplicando sem papel, ele era pra multiplicar vezes
- *    1,25, que é o que está escrito ali nas margens. Com papel tá 1,5. É
- *    simples, é só fazer dar certo."
+ * DECISÃO DO RODRIGO, 25/08/2026, olhando a tela de conferência:
+ *   "Quando é sem papel, ele não vai pegar os valores do líquido, ele vai pegar
+ *    os valores do BRUTO. Vai somar todos esses valores do bruto e aí fazer o
+ *    multiplicador. Quando for com nota fiscal, aí ele puxa dos líquidos. Com
+ *    nota fiscal está certo; o sem nota fiscal tem que puxar do valor bruto."
  *
- * O modelo anterior (o da calculadora do Kaique) usava DOIS custos: o líquido
- * na tabela com nota, o bruto na sem nota. A intenção era boa — sem nota não
- * abate ICMS nem PIS/COFINS —, mas o efeito era o contrário do pretendido: o
- * bruto chega a ser 1,33× o líquido nos insumos de ICMS 18% (Natural 0,40, EPS),
- * e 1,25 × 1,33 passa 1,50. Resultado: o SEM NOTA saía MAIS CARO que o com nota
- * em 98 de 371 produtos — inclusive na cor padrão.
+ *   com nota → custo LÍQUIDO (a empresa credita ICMS e PIS/COFINS na entrada)
+ *   sem nota → custo BRUTO   (compra sem nota não gera crédito nenhum)
  *
- * Isso não é um detalhe de conta, é uma promessa quebrada na frente do cliente:
- * quem compra sem nota compra pelo desconto. Um "sem nota" mais caro não é um
- * número errado, é uma tabela que ninguém consegue explicar no telefone.
+ * É o modelo da calculadora do Kaique, e é economicamente certo: o crédito de
+ * imposto só existe quando existe documento. Sem nota, o custo real da empresa
+ * é o valor cheio.
  *
- * Com um custo só, a ordem é garantida por construção — enquanto o markup sem
- * papel for menor, o preço sem papel é menor. Não existe combinação de insumo,
- * cor ou faixa que inverta.
+ * ⚠️ HISTÓRICO — EU JÁ TINHA MUDADO ISSO, E ESTAVA ERRADO. Em 17/08 e de novo
+ * em 18/08 eu fiz as duas tabelas saírem do líquido, porque o Rodrigo tinha
+ * reclamado (com razão) que o SEM NOTA saía mais caro que o com nota em 98 de
+ * 371 produtos. Só que apagar a diferença de imposto trata o SINTOMA e destrói
+ * a informação: o custo sem nota é maior mesmo, e fingir que não é distorce a
+ * margem real de toda venda sem nota.
  *
- * ⚠️ A diferença de imposto NÃO sumiu do sistema: `custo.totalBruto` continua
- * calculado e aparece item a item na tela de conferência do administrador. Ela
- * deixou de governar o PREÇO, que é onde estava causando estrago.
+ * 🔴 A INVERSÃO CONTINUA EXISTINDO E NÃO SE RESOLVE AQUI. Com estas margens
+ * (com 70/60/50 · sem 40/32/25) e a razão bruto/líquido de até 1,329, o sem
+ * nota fica MAIS CARO em 684 dos 3.120 preços do catálogo — 21,9%. A conta não
+ * fecha porque `1,25 × 1,33 > 1,50`.
+ *
+ * A saída é a margem, não a base: para o sem nota nunca passar o com nota, o
+ * markup sem papel precisa ficar abaixo de ~28% (até 50 m), ~20% (50–100 m) e
+ * ~13% (acima de 100 m). Enquanto o Kaique não decidir esses números, o piso
+ * segue grampeado em `precoCalculado` (`Math.min(semPapel, cheio)`), que impede
+ * o efeito mais grave — a trava do mínimo barrar a venda pelo próprio preço de
+ * tabela — sem esconder o preço que a régua produz.
  */
 export function precosNaFaixa(custo: CustoComposicao, m: Margens, faixa: FaixaMetragem): PrecosDaFaixa {
   return {
     faixa,
     comPapel: arredondar(markup(custo.totalLiquido, m.com_papel[faixa])),
-    semPapel: arredondar(markup(custo.totalLiquido, m.sem_papel[faixa])),
+    semPapel: arredondar(markup(custo.totalBruto, m.sem_papel[faixa])),
   }
 }
 
@@ -288,20 +296,22 @@ export function extratoDoPreco(
   const faixa = faixaDeMetragem(metros)
   const semPapel = tabela === 'SEM_NF'
   const markupPct = semPapel ? m.sem_papel[faixa] : m.com_papel[faixa]
-  // Mesmo custo nas duas tabelas — ver o comentário de `precosNaFaixa`.
-  const custoUsado = custo.totalLiquido
+  // Cada tabela na sua base — ver `precosNaFaixa`. A conferência é onde o
+  // Kaique confere na mão, então ela tem que somar a MESMA coluna que o preço
+  // usou; mostrar líquido e cobrar bruto seria pior que não ter o botão.
+  const custoUsado = semPapel ? custo.totalBruto : custo.totalLiquido
   const mult = 1 + (Number.isFinite(markupPct) ? markupPct : 0) / 100
   return {
     faixa,
     metros,
     tabela,
-    baseUsada: 'LIQUIDO',
+    baseUsada: semPapel ? 'BRUTO' : 'LIQUIDO',
     itens: custo.itens.map((i) => ({
       descricao: i.descricao,
       codigo: i.codigo,
       liquido: arredondar(i.liquido),
       bruto: arredondar(i.bruto),
-      usado: arredondar(i.liquido),
+      usado: arredondar(semPapel ? i.bruto : i.liquido),
     })),
     custoUsado: arredondar(custoUsado),
     markupPct,

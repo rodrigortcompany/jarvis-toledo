@@ -57,24 +57,25 @@ function derived(m: { bruto: number; icms: number; ipi: number; pis: number; fre
 }
 
 /**
- * `custoNaModalidade` do HTML — com UMA divergência DELIBERADA.
+ * `custoNaModalidade` do HTML, agora SEM divergência nenhuma.
  *
- * 🔴 O HTML faz `regimeKey === 'a' ? d.custoPorM : d.custoBruto` (linha 703):
- * custo líquido no faturado, custo BRUTO no não faturado. Aqui as duas
- * modalidades saem do LÍQUIDO.
+ * O HTML faz `regimeKey === 'a' ? d.custoPorM : d.custoBruto` (linha 703):
+ * custo líquido no faturado, custo BRUTO no não faturado. É o que o sistema
+ * passou a fazer também.
  *
- * Decisão do Rodrigo, 18/08/2026: com dois custos, o sem nota saía MAIS CARO
- * que o com nota em 98 de 371 produtos, porque o bruto chega a 1,33× o líquido
- * nos insumos de ICMS 18% e 1,25 × 1,33 passa 1,50. "Sem papel era pra
- * multiplicar vezes 1,25, que é o que está escrito ali nas margens."
+ * 🔴 AQUI MOROU A ÚNICA DIVERGÊNCIA, E ELA ERA MINHA. Entre 17 e 18/08 eu fiz as
+ * duas modalidades saírem do líquido, para tapar o sintoma de que o SEM NOTA
+ * saía mais caro que o com nota em 98 de 371 produtos. O sintoma é real, mas a
+ * causa é a MARGEM (1,25 × 1,33 > 1,50), não a base — e apagar a base destruía a
+ * diferença de imposto, que existe de verdade: compra sem nota não gera crédito.
  *
- * ⚠️ É a ÚNICA coisa em que o sistema se afasta da calculadora. Todo o resto —
- * fórmula do custo, composição por telha, troca do EPS no TM100, faixas,
- * limpeza, e os números de cada insumo — segue idêntico, e é isso que as 1.296
- * comparações abaixo travam. Se o Kaique mudar de ideia sobre a base do sem
- * nota, é ESTA função que volta atrás.
+ * Rodrigo desfez em 25/08: "sem nota fiscal tem que puxar do valor bruto".
+ *
+ * A partir daqui o sistema é IDÊNTICO à calculadora, sem asterisco. Se algum dia
+ * voltar a divergir de propósito, é esta função que documenta o porquê.
  */
-const naModalidade = (m: Parameters<typeof derived>[0], _regime: 'A' | 'B') => derived(m).custoPorM
+const naModalidade = (m: Parameters<typeof derived>[0], regime: 'A' | 'B') =>
+  regime === 'A' ? derived(m).custoPorM : derived(m).custoBruto
 
 /** `faixaAtual()` do HTML. */
 const faixaHtml = (metros: number) => (metros >= 100 ? 't100' : metros >= 50 ? 't50' : 't0')

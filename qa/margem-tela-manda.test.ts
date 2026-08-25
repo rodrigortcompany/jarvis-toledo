@@ -92,11 +92,16 @@ describe('a margem salva chega no preço', () => {
     })
     const m = margensDoTipo(PADRAO, await lerMargens(), TIPO)
     const p = precosNaFaixa(CUSTO, m, 'ACIMA_100')
-    // 🔴 MUDOU EM 18/08: as DUAS caem para o mesmo custo. Antes o sem papel
-    // parava no custo BRUTO e o Kaique via uma "sobra" de R$ 15 com a margem
-    // zerada — dinheiro que não vinha de margem nenhuma, vinha da troca de base.
-    expect(p.comPapel, 'com papel zerado tem que dar o custo').toBe(52.57)
-    expect(p.semPapel, 'sem papel zerado tem que dar o MESMO custo').toBe(52.57)
+    // 🔴 25/08: cada tabela cai para a SUA base. Markup zero quer dizer "não
+    // somei margem" — não quer dizer que os dois viram o mesmo número. Com nota
+    // para no líquido (52,57), sem nota no bruto (67,57).
+    //
+    // ⚠️ Na tela de Margens zerada, o Kaique vai ver R$ 15 de diferença entre as
+    // duas tabelas SEM ter posto margem nenhuma. Aquilo não é sobra: é o imposto
+    // que ele não credita quando compra sem nota. Vale explicar quando aparecer,
+    // porque em 18/08 essa mesma diferença foi lida como erro.
+    expect(p.comPapel, 'com papel zerado tem que dar o custo LÍQUIDO').toBe(52.57)
+    expect(p.semPapel, 'sem papel zerado tem que dar o custo BRUTO').toBe(67.57)
   })
 
   it('80% dá exatamente ×1,80 — o número que ele conferiu na mão', async () => {
@@ -109,15 +114,23 @@ describe('a margem salva chega no preço', () => {
     })
     const m = margensDoTipo(PADRAO, await lerMargens(), TIPO)
     const p = precosNaFaixa(CUSTO, m, 'ACIMA_100')
-    // 52,57 × 1,80 = 94,626 → 94,63  ·  52,57 × 1,40 = 73,60
+    // com nota  52,57 × 1,80 = 94,626 → 94,63
+    // sem nota   67,57 × 1,40 = 94,598 → 94,60
     //
-    // 🔴 O FALSO POSITIVO DA CALL, agora impossível: antes o sem papel dava
-    // 67,57 × 1,40 = 94,60 — TRÊS CENTAVOS do com papel. O Kaique validou a
-    // conta certa olhando o número errado, porque os dois valores colaram por
-    // coincidência. Com um custo só eles não podem mais colar: a distância é
-    // sempre a diferença de markup.
+    // 🔴 O FALSO POSITIVO DA CALL DE 18/08 VOLTOU, e este teste existe para que
+    // ele nunca mais passe despercebido. Naquele dia o Kaique conferiu
+    // "52,57 × 1,80 = 94,63" contra um 94,60 na tela e deu por certo — mas
+    // aquele 94,60 era o preço SEM PAPEL, outra base e outro multiplicador.
+    // TRÊS CENTAVOS separaram a validação do engano, e a conclusão errada
+    // custou doze minutos de call.
+    //
+    // A coincidência é consequência inevitável de bases diferentes: dois
+    // caminhos distintos podem chegar ao mesmo número. Por isso a tela de
+    // conferência mostra a CADEIA (base + insumos + multiplicador) e não só o
+    // resultado — ver `extratoDoPreco`. Um número sozinho pode ser confirmado
+    // por acidente; a cadeia que o produziu, não.
     expect(p.comPapel).toBe(94.63)
-    expect(p.semPapel).toBe(73.6)
-    expect(p.semPapel).toBeLessThan(p.comPapel)
+    expect(p.semPapel).toBe(94.6)
+    expect(Math.abs(p.comPapel - p.semPapel), 'os dois colam — é por isso que a conferência mostra a cadeia').toBeLessThan(0.05)
   })
 })
