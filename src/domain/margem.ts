@@ -126,23 +126,6 @@ export interface PrecosDaFaixa {
 }
 
 /**
- * Os dois preços da faixa, direto do custo.
- *
- * 🔴 CADA TABELA SAI DA SUA BASE — é o modelo da planilha "Precificação 2026",
- * conferido fórmula a fórmula em 17/08/2026:
- *
- *   com nota → custo LÍQUIDO (a empresa credita ICMS e PIS/COFINS)
- *   sem nota → custo BRUTO (sem crédito) e, nas cores Natural, de OUTRA BOBINA
- *              (a importada) — ver `sem_nf` em domain/custo-insumo.
- *
- * ⚠️ EM 17/08 EU TINHA FEITO AS DUAS SAÍREM DO LÍQUIDO. Resolvia o sintoma que
- * o Rodrigo viu (sem nota mais caro que com nota) mas apagava a diferença de
- * imposto, que é real. A causa verdadeira estava no CADASTRO: a cor Natural
- * 0,40 tinha o código da bobina importada com o custo e o ICMS da nacional, e
- * essa mistura inflava o bruto em 9%. Corrigido o cadastro, o modelo original
- * volta a dar o número da planilha.
- */
-/**
  * 🔴 CADA TABELA SAI DA SUA BASE DE CUSTO.
  *
  * DECISÃO DO RODRIGO, 25/08/2026, olhando a tela de conferência:
@@ -389,6 +372,59 @@ export function espacoDeNegociacaoPct(custo: CustoComposicao, m: Margens, faixa:
   // Negativo vira zero: quando o sem papel supera o com papel não existe espaço
   // "menos que nenhum". Ver a nota do grampo em `precoCalculado`.
   return Math.max(0, arredondar(100 * (1 - semPapel / comPapel)))
+}
+
+/**
+ * O TETO DO MARKUP SEM PAPEL para nenhum produto inverter.
+ *
+ * A ordem entre as tabelas é aritmética, não sorte:
+ *
+ *     inverte quando   custoBruto/custoLíquido  >  (1+markupCom)/(1+markupSem)
+ *
+ * Isolando o markup sem papel, o maior valor que ainda mantém o sem nota abaixo
+ * do com nota, no PIOR produto do catálogo, é:
+ *
+ *     markupSem  <  (1+markupCom)/piorRazão − 1
+ *
+ * 🔴 EXISTE PARA A TELA DE MARGENS RESPONDER, e não só acusar. Kaique ajusta os
+ * seis números sozinho (decisão do Rodrigo, 25/08); dizer "127 produtos estão
+ * invertidos" sem dizer qual número resolve é dar o problema sem a alavanca.
+ *
+ * Arredonda PARA BAIXO na primeira casa: para cima entregaria um número que
+ * inverte, e o ponto do campo é ser seguro de digitar.
+ *
+ * ⚠️ O TETO É INCLUSIVO. Nele os dois preços EMPATAM, e empate não é inversão —
+ * `invertidos` compara com `>`, não `>=`. Quem compra sem nota não paga mais
+ * caro; paga igual, que já é a régua de margem no limite.
+ *
+ * ⚠️ E O `floor` PRECISA DA FOLGA DE PONTO FLUTUANTE. `1,50/1,25` dá
+ * 1,1999999999999997 em JS, e sem o epsilon o teto de 20% saía 19,9% — um
+ * décimo a menos, todo dia, sem ninguém entender de onde vinha.
+ */
+export function tetoDoMarkupSemPapel(markupComPapelPct: number, piorRazao: number): number {
+  if (!Number.isFinite(piorRazao) || piorRazao <= 0) return markupComPapelPct
+  const teto = ((1 + (Number.isFinite(markupComPapelPct) ? markupComPapelPct : 0) / 100) / piorRazao - 1) * 100
+  return Math.floor(teto * 10 + 1e-6) / 10
+}
+
+/**
+ * A PIOR razão custo bruto ÷ custo líquido entre os produtos comparados.
+ *
+ * É ela que decide se a régua de margem comporta a diferença de imposto. Sai da
+ * lista de invertidos quando há algum; sem invertidos não há o que avisar.
+ */
+export function piorRazaoDeCusto(invertidos: { comPapel: number; semPapel: number }[], m: Margens): number {
+  let pior = 0
+  for (const i of invertidos) {
+    if (i.comPapel <= 0) continue
+    // preco_sem/preco_com = (bruto×(1+ms)) / (liq×(1+mc))  ⇒  razão de custo =
+    // (preco_sem/preco_com) × (1+mc)/(1+ms)
+    const r =
+      (i.semPapel / i.comPapel) *
+      ((1 + m.com_papel.ACIMA_100 / 100) / (1 + m.sem_papel.ACIMA_100 / 100))
+    if (r > pior) pior = r
+  }
+  return pior
 }
 
 /**

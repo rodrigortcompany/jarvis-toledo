@@ -11,6 +11,8 @@ import {
   margensDoTipo,
   margensDeFormulario,
   extratoDoPreco,
+  tetoDoMarkupSemPapel,
+  piorRazaoDeCusto,
   ROTULO_ORIGEM,
   tabelaDeFaixas,
   type Margens,
@@ -485,5 +487,66 @@ describe('extrato de conferência do preço', () => {
     const e = extratoDoPreco(CUSTO, zerado, 300, 'COM_NF')
     expect(e.multiplicador).toBe(1)
     expect(e.preco).toBe(e.custoUsado)
+  })
+})
+
+// ── A ALAVANCA DA TELA DE MARGENS ───────────────────────────────────────────
+//
+// 🔴 25/08/2026, Rodrigo: "deixa que o próprio Kaique ajusta lá em margens".
+// Se ele ajusta sozinho, a tela tem que responder QUAL número resolve — não só
+// acusar que 684 preços estão invertidos. `tetoDoMarkupSemPapel` é essa resposta.
+describe('tetoDoMarkupSemPapel', () => {
+  it('o teto é o markup com papel dividido pela pior razão de custo', () => {
+    // com 50% e razão 1,25:  1,50/1,25 = 1,20  →  20%
+    expect(tetoDoMarkupSemPapel(50, 1.25)).toBe(20)
+    // com 70% e razão 1,25:  1,70/1,25 = 1,36  →  36%
+    expect(tetoDoMarkupSemPapel(70, 1.25)).toBe(36)
+  })
+
+  it('🔴 arredonda PARA BAIXO — o teto é exclusivo, empate ainda é empate', () => {
+    // 1,50/1,3294 = 1,12833…  →  12,8%, nunca 12,9%
+    expect(tetoDoMarkupSemPapel(50, 1.3294)).toBe(12.8)
+  })
+
+  it('no teto os preços EMPATAM (e empate não é inversão); um passo acima inverte', () => {
+    const custo: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }
+    const razao = custo.totalBruto / custo.totalLiquido
+    const teto = tetoDoMarkupSemPapel(50, razao)
+    const com = (m: number) => ({ com_papel: { ACIMA_100: 50, ACIMA_50: 60, ABAIXO_50: 70 }, sem_papel: { ACIMA_100: m, ACIMA_50: m, ABAIXO_50: m }, adicional_limpeza: 0 })
+    const noTeto = precosNaFaixa(custo, com(teto), 'ACIMA_100')
+    expect(noTeto.semPapel).toBeLessThanOrEqual(noTeto.comPapel)
+    expect(precosNaFaixa(custo, com(teto + 1), 'ACIMA_100').semPapel).toBeGreaterThan(
+      precosNaFaixa(custo, com(teto + 1), 'ACIMA_100').comPapel,
+    )
+  })
+
+  it('razão inválida não vira teto absurdo — devolve o próprio com papel', () => {
+    expect(tetoDoMarkupSemPapel(50, 0)).toBe(50)
+    expect(tetoDoMarkupSemPapel(50, Number.NaN)).toBe(50)
+  })
+})
+
+describe('piorRazaoDeCusto', () => {
+  it('reconstrói a razão de custo a partir dos preços invertidos', () => {
+    const custo: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }
+    const p = precosNaFaixa(custo, M, 'ACIMA_100')
+    const razao = piorRazaoDeCusto([{ comPapel: p.comPapel, semPapel: p.semPapel }], M)
+    expect(razao).toBeCloseTo(custo.totalBruto / custo.totalLiquido, 3)
+  })
+
+  it('pega a PIOR, não a primeira', () => {
+    const leve: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 70.13, totalBruto: 81.3 }
+    const pesado: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }
+    const par = (c: CustoComposicao) => {
+      const p = precosNaFaixa(c, M, 'ACIMA_100')
+      return { comPapel: p.comPapel, semPapel: p.semPapel }
+    }
+    expect(piorRazaoDeCusto([par(leve), par(pesado)], M)).toBeCloseTo(30.53 / 22.96, 3)
+  })
+
+  it('sem invertidos não há razão a reportar', () => {
+    expect(piorRazaoDeCusto([], M)).toBe(0)
+    // …e a tela não desenha o bloco nesse caso — o teto viraria ruído.
+    expect(tetoDoMarkupSemPapel(50, piorRazaoDeCusto([], M))).toBe(50)
   })
 })

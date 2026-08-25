@@ -18,7 +18,7 @@ import { BtnSubmit } from '@/components/btn-submit'
 import { guardCadastros } from '@/app/painel/cadastros/shared'
 import { CadastrosTabs } from '@/app/painel/cadastros/partes'
 import { carregarCatalogo, compararComMatrizInteira } from '@/lib/precificacao-insumos'
-import { espacoDeNegociacaoPct, precosNaFaixa, ROTULO_ORIGEM } from '@/domain/margem'
+import { espacoDeNegociacaoPct, piorRazaoDeCusto, precosNaFaixa, tetoDoMarkupSemPapel, ROTULO_ORIGEM } from '@/domain/margem'
 import { composicaoDaTelha } from '@/domain/composicao-telha'
 import type { FaixaMetragem } from '@/domain/precificacao'
 import { ROTULO_FAIXA } from '@/domain/precificacao'
@@ -59,6 +59,18 @@ export default async function MargensPage({
   )
 
   const piores = [...comp.linhas].sort((a, b) => a.variacaoCheioPct - b.variacaoCheioPct).slice(0, 6)
+
+  // 🔴 O DADO JÁ ERA CALCULADO E A TELA NÃO DESENHAVA (25/08/2026).
+  //
+  // `compararComMatrizInteira` monta `invertidos` desde sempre, e o comentário do
+  // próprio campo diz "quem decide a margem precisa ver quantos são". Ninguém
+  // renderizava. Kaique ia ajustar os seis números olhando o exemplo abaixo —
+  // que é uma telha Natural 0,50, justamente uma das que NÃO invertem — e sairia
+  // da tela achando que estava tudo certo.
+  //
+  // Mesmo padrão de `tabelasInvertidas`, que existe, é testada, tem no comentário
+  // "a tela de Margens usa isto", e também nunca foi ligada.
+  const piorRazao = piorRazaoDeCusto(comp.invertidos, cat.margens)
 
   return (
     <div>
@@ -269,6 +281,61 @@ export default async function MargensPage({
       </Card>
 
       {/* ── O que sai na prática ── */}
+      {comp.invertidos.length > 0 && (
+        <Card className="mb-6 border-red-200 bg-red-50/40 p-4">
+          <h2 className="mb-1 text-sm font-bold uppercase tracking-wide text-red-800">
+            {comp.invertidos.length} produto{comp.invertidos.length > 1 ? 's' : ''} sai
+            {comp.invertidos.length > 1 ? 'em' : ''} mais caro SEM nota do que COM nota
+          </h2>
+          <p className="mb-3 text-xs leading-relaxed text-red-900">
+            Quem compra sem nota compra pelo desconto. Um sem nota mais caro não é número errado, é uma tabela que
+            ninguém explica no telefone. Não é defeito de conta: o custo sem nota é o bruto, e a distância entre os dois
+            markups não está cobrindo a diferença de imposto.
+          </p>
+
+          <ul className="mb-3 divide-y divide-red-100 rounded-lg border border-red-200 bg-white">
+            {comp.invertidos.slice(0, 5).map((i) => (
+              <li key={i.produto} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-xs">
+                <span className="min-w-0 flex-1 truncate font-semibold text-grafite">{i.produto}</span>
+                <span className="tabular-nums text-gray-600">com nota R$ {fmtNum(i.comPapel)}</span>
+                <span className="font-bold tabular-nums text-red-700">sem nota R$ {fmtNum(i.semPapel)}</span>
+              </li>
+            ))}
+          </ul>
+          {comp.invertidos.length > 5 && (
+            <p className="mb-3 text-[11px] text-red-800">e mais {comp.invertidos.length - 5} — a lista completa é o catálogo, não só estes.</p>
+          )}
+
+          {/* A alavanca, não só o alarme: o número exato que resolve. */}
+          {piorRazao > 0 && (
+            <div className="rounded-lg border border-red-200 bg-white p-3">
+              <p className="mb-2 text-xs font-semibold text-grafite">
+                Para nenhum produto inverter, o <strong>sem papel</strong> precisa ficar abaixo de:
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {FAIXAS.map((f) => {
+                  const teto = tetoDoMarkupSemPapel(cat.margens.com_papel[f], piorRazao)
+                  const hoje = cat.margens.sem_papel[f]
+                  return (
+                    <div key={f} className="rounded border border-gray-200 px-2.5 py-2">
+                      <div className="text-[10px] uppercase tracking-wide text-gray-400">{ROTULO_FAIXA[f]}</div>
+                      <div className="mt-0.5 text-sm font-bold tabular-nums text-grafite">{fmtNum(teto)}%</div>
+                      <div className={`text-[11px] tabular-nums ${hoje > teto ? 'font-semibold text-red-700' : 'text-gray-400'}`}>
+                        hoje {fmtNum(hoje)}%
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-gray-500">
+                Descer o sem papel é um caminho; subir o com papel é o outro, e é o que a planilha antiga fazia — lá a
+                distância entre os dois multiplicadores era 1,35 a 1,46, aqui é {fmtNum((1 + cat.margens.com_papel.ACIMA_100 / 100) / (1 + cat.margens.sem_papel.ACIMA_100 / 100))}.
+              </p>
+            </div>
+          )}
+        </Card>
+      )}
+
       {exemplo.ok && (
         <Card className="mb-6 p-4">
           <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-gray-500">Com estas margens, na prática</h2>

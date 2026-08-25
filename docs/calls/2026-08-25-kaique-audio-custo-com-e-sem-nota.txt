@@ -1,0 +1,25 @@
+Áudio do Kaique — WhatsApp, 25/08/2026 10:31 (2min11)
+Transcrito com mlx-whisper large-v3-turbo, pt-BR.
+Assunto: como se forma o custo com nota e sem nota.
+
+⚠️ O Whisper transcreveu "26%" como "R$26,00" nas últimas linhas — pelo
+contexto é percentual de imposto sobre a VENDA, não valor em reais.
+
+[00:00] É que funciona assim, Rodrigão, quando ela vem sem nota, a gente paga o preço cheio nela,
+[00:06] a gente não se aproveita dos impostos, então é assim, pago R$6,50 numa bobina,
+[00:12] sem nota é R$6,50 mais o IPI mais frete, então R$6,50 mais 3,25% mais o frete,
+[00:20] então R$6,50 mais 3,25 dá mais R$0,21, mais R$0,30 de frete,
+[00:28] então o quilo para mim custa R$7,01, isso aqui é o preço que eu considero de custo,
+[00:34] e aí eu vou colocar minha margem em cima, por exemplo, eu multiplico pelo peso da telha que é R$3,65,
+[00:40] o custo é R$25,59, então eu coloco, por exemplo, 30% em cima é vezes R$1,3 de marcar,
+[00:48] então eu vou vender ela R$33,26.
+[00:50] quando esse material, eu compro ele com nota, nesse R$6,50, para eu conseguir ter o custo líquido,
+[00:59] porque tem impostos embutidos dentro dele, então R$6,50 eu tenho 4% de CMS, que eu tenho que subtrair,
+[01:06] então dá menos R$0,26, e tenho menos R$9,25 de pis e cofins, então dá R$5,66 o quilo,
+[01:17] só que eu tenho que somar o IPI pelo preço total, então R$6,50, 3,25%,
+[01:26] R$6,50 mais R$3,65, que deu R$0,21, então eu pego R$5,66 mais R$0,21,
+[01:38] então o custo para mim desse material com nota que eu comprei, custou R$5,87 o quilo vezes R$3,65,
+[01:46] então R$21,43, só que a hora que eu vou vender ele, eu tenho que colocar em cima,
+[01:52] praticamente, mas quase R$26,00 de imposto, então o preço final que eu vou vender é menos R$26,00,
+[02:01] então ele fica mais barato o custo líquido, só que na venda ele vai ficar mais caro,
+[02:08] porque eu tenho mais R$26,00 de imposto, entendeu?
