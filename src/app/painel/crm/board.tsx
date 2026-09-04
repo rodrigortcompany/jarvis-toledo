@@ -40,6 +40,8 @@ import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { validarFechamento } from '@/domain/fechamento-venda'
 import { FORMAS, type FormaPagamento } from '@/domain/forma-pagamento'
+import { ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
+import { CamposCartao } from '@/app/painel/crm/campos-cartao'
 import { BuscaCliente } from '@/components/busca-cliente'
 // Apelido: este arquivo já tem um `type Aviso` local (a mensagem em si).
 import { Aviso as PopupAviso } from '@/components/aviso'
@@ -162,11 +164,23 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
     })
   }
 
-  /** Confirma o Ganho com os dois campos que o servidor exige (validarFechamento). */
-  function ganhar(card: CardNegocio, forma: FormaPagamento, entrada: number) {
+  /**
+   * Confirma o Ganho com os campos que o servidor exige (validarFechamento), e o
+   * parcelamento quando a forma é cartão.
+   *
+   * ⚠️ Sobe só a ESCOLHA do parcelamento — taxa e valor do link o servidor
+   * recalcula da tabela da operadora, em `moverEtapa`.
+   */
+  function ganhar(card: CardNegocio, forma: FormaPagamento, entrada: number, parcelas: number | null) {
     setGanhando(null)
     iniciar(async () => {
-      const r = await moverEtapa({ negocio_id: card.id, para: 'VENDIDO', forma_pagamento: forma, entrada_valor: entrada })
+      const r = await moverEtapa({
+        negocio_id: card.id,
+        para: 'VENDIDO',
+        forma_pagamento: forma,
+        entrada_valor: entrada,
+        cartao_parcelas: parcelas,
+      })
       avisar(r.ok, r.msg)
     })
   }
@@ -283,7 +297,7 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
           card={ganhando}
           pendente={pendente}
           onFechar={() => setGanhando(null)}
-          onConfirmar={(forma, entrada) => ganhar(ganhando, forma, entrada)}
+          onConfirmar={(forma, entrada, parcelas) => ganhar(ganhando, forma, entrada, parcelas)}
         />
       )}
     </div>
@@ -855,12 +869,13 @@ function ModalGanho({
   card: CardNegocio
   pendente: boolean
   onFechar: () => void
-  onConfirmar: (forma: FormaPagamento, entrada: number) => void
+  onConfirmar: (forma: FormaPagamento, entrada: number, parcelas: number | null) => void
 }) {
   // ⚠️ COMEÇA VAZIO, mesma regra do motivo de perda (Rodrigo, 04/08/2026): uma
   // forma pré-marcada deixaria confirmar sem a vendedora realmente escolher.
   const [forma, setForma] = useState<FormaPagamento | ''>('')
   const [entradaTxt, setEntradaTxt] = useState('')
+  const [parcelas, setParcelas] = useState<number | null>(null)
   const total = card.valorEstimado ?? 0
   const entradaNum = entradaTxt.trim() === '' ? 0 : Number(entradaTxt.replace(',', '.'))
   // Texto que não vira número (ex.: "abc") não pode virar 0 silenciosamente —
@@ -872,7 +887,24 @@ function ModalGanho({
     forma_pagamento: forma || null,
     entrada_valor: entradaEhNumero ? entradaNum : -1,
     valor_total: total,
+    cartao_parcelas: parcelas,
   })
+
+  /**
+   * Cartão traz os 40% da regra da casa para o campo de entrada — e só se ele
+   * estiver vazio, para não apagar o que a vendedora já digitou. Mesma decisão
+   * do modal do painel do negócio; ver a nota longa lá.
+   */
+  function trocarForma(nova: FormaPagamento | '') {
+    setForma(nova)
+    if (nova !== 'CARTAO') {
+      setParcelas(null)
+      return
+    }
+    if (entradaTxt.trim() === '' && total > 0) {
+      setEntradaTxt((Math.round(((total * ENTRADA_PADRAO_PCT) / 100) * 100) / 100).toFixed(2))
+    }
+  }
 
   return (
     <Modal onFechar={onFechar}>
@@ -883,7 +915,7 @@ function ModalGanho({
       </p>
       <label className="mt-4 block">
         <Label>Forma de pagamento</Label>
-        <Select value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento | '')}>
+        <Select value={forma} onChange={(e) => trocarForma(e.target.value as FormaPagamento | '')}>
           <option value="">Escolha a forma…</option>
           {FORMAS.map((f) => (
             <option key={f.valor} value={f.valor}>
@@ -893,7 +925,7 @@ function ModalGanho({
         </Select>
       </label>
       <label className="mt-3 block">
-        <Label>Valor de entrada (opcional)</Label>
+        <Label>{forma === 'CARTAO' ? 'Entrada em PIX' : 'Valor de entrada (opcional)'}</Label>
         <Input
           type="number"
           inputMode="decimal"
@@ -907,6 +939,14 @@ function ModalGanho({
           Total do orçamento: {BRL.format(total)} — a entrada não pode passar disso.
         </span>
       </label>
+      {forma === 'CARTAO' && (
+        <CamposCartao
+          total={total}
+          entrada={entradaEhNumero ? entradaNum : 0}
+          parcelas={parcelas}
+          onParcelas={setParcelas}
+        />
+      )}
       <div className="mt-5 flex justify-end gap-2">
         <Btn type="button" variante="fantasma" onClick={onFechar}>
           Voltar
@@ -915,7 +955,7 @@ function ModalGanho({
           type="button"
           variante="primario"
           disabled={pendente || forma === '' || !validacao.ok}
-          onClick={() => forma !== '' && onConfirmar(forma, entradaEhNumero ? entradaNum : 0)}
+          onClick={() => forma !== '' && onConfirmar(forma, entradaEhNumero ? entradaNum : 0, parcelas)}
         >
           Confirmar Ganho
         </Btn>

@@ -2,7 +2,14 @@
 // Regras PURAS (sem Next/Supabase): catálogo de eventos, variáveis e renderização
 // do template. O envio (uazapi) e os gatilhos vivem no lado server.
 
-export type EventoNotif = 'PRODUCAO' | 'CARREGAMENTO' | 'ROTA' | 'PRE_ENTREGA' | 'ENTREGUE' | 'POS_ENTREGA_D7'
+export type EventoNotif =
+  | 'VENDA_FECHADA'
+  | 'PRODUCAO'
+  | 'CARREGAMENTO'
+  | 'ROTA'
+  | 'PRE_ENTREGA'
+  | 'ENTREGUE'
+  | 'POS_ENTREGA_D7'
 
 /** fase 'ATIVO' = já dispara hoje; 'F3' = depende da logística (Fase 3). */
 export interface EventoInfo {
@@ -15,6 +22,23 @@ export interface EventoInfo {
 }
 
 export const EVENTOS: EventoInfo[] = [
+  // 🔴 O PRIMEIRO CONTATO DEPOIS DO SIM (Rodrigo, 31/08/2026): "assim que
+  // fechar a venda, disparar uma mensagem pro lead... junto com essa mensagem de
+  // pedido aprovado, o link de assinatura."
+  //
+  // ⚠️ O GATILHO É A LIBERAÇÃO DO FINANCEIRO, não o clique em Ganho. Ganho é a
+  // vendedora dizendo que fechou; liberação é o dinheiro tendo entrado. Avisar
+  // no Ganho mandaria "pedido aprovado" para quem ainda não pagou — e o sistema
+  // inteiro já trata a liberação como o momento em que a venda vira real (ver
+  // `liberaComORecebimento`).
+  {
+    valor: 'VENDA_FECHADA',
+    rotulo: 'Venda confirmada',
+    descricao: 'Confirmação da compra, com os termos para o cliente aceitar. Sai quando o financeiro libera.',
+    fase: 'ATIVO',
+    gatilho: 'Automático — financeiro libera o pedido',
+    offsetDias: 0,
+  },
   { valor: 'PRODUCAO', rotulo: 'Entrou em produção', descricao: 'Quando a ordem do pedido entra em produção no PCP.', fase: 'ATIVO', gatilho: 'Automático — OP vai para "Produção"', offsetDias: 0 },
   { valor: 'CARREGAMENTO', rotulo: 'Em carregamento', descricao: 'Pedido sendo carregado no caminhão.', fase: 'F3', gatilho: 'Automático — romaneio (Fase 3)', offsetDias: 0 },
   { valor: 'ROTA', rotulo: 'Saiu para entrega', descricao: 'Caminhão saiu em rota de entrega.', fase: 'F3', gatilho: 'Automático — rota (Fase 3)', offsetDias: 0 },
@@ -40,6 +64,15 @@ export const VARIAVEIS: { chave: string; desc: string }[] = [
   { chave: '{valor_total}', desc: 'Valor total (R$)' },
   { chave: '{vendedor}', desc: 'Vendedora responsável' },
   { chave: '{telefone}', desc: 'Telefone do cliente' },
+  /**
+   * O link do contrato para o cliente assinar.
+   *
+   * ⚠️ RENDERIZA VAZIO enquanto a assinatura eletrônica não estiver ligada, e
+   * isso é de propósito: o template com a variável já pode ser escrito hoje, e
+   * a mensagem sai sem o link em vez de sair com `{link_assinatura}` cru no
+   * meio do texto, que é o que o cliente leria.
+   */
+  { chave: '{link_assinatura}', desc: 'Link do contrato para assinar (vazio enquanto não configurado)' },
 ]
 
 export type TipoMidia = 'imagem' | 'documento' | 'video'

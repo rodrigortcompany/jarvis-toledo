@@ -34,6 +34,8 @@ import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagament
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
 import { carregarCatalogo, maquinasAtivas } from '@/lib/precificacao-insumos'
 import { CondicoesOrcamento } from './condicoes-orcamento'
+import { CondicaoCartaoOrcamento } from './condicao-cartao-orcamento'
+import { somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 import { BlocoLigacoes, BotaoLigar } from './bloco-ligacoes'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
@@ -47,6 +49,10 @@ interface NegocioDetalhe {
   /** Fechamento da venda (migrations 051/052) — o acordo que a vendedora registra ao marcar Ganho. */
   fechamento_forma_pagamento: string | null
   entrada_valor: number | string | null
+  /** Parcelamento gravado na condição do orçamento. `null` = não é no cartão. */
+  cartao_parcelas: number | null
+  /** Qual das três tabelas precifica (migration 068). Nulo cai no `com_nf`. */
+  tabela_preco: string | null
   fechado_em: string | null
   id: string
   cliente_id: string | null
@@ -109,7 +115,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
       `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade, com_nf,
        orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
        valor_estimado, previsao_fechamento, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
-       fechamento_forma_pagamento, entrada_valor, fechado_em,
+       fechamento_forma_pagamento, entrada_valor, fechado_em, cartao_parcelas, tabela_preco,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
@@ -452,11 +458,25 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
 
       {/* Condições e observações DESTE orçamento — fica antes do painel porque
           é parte do documento, não do histórico de atividades. */}
-      <div className="mb-6">
+      <div className="mb-6 space-y-4">
         <CondicoesOrcamento
           negocioId={neg.id}
           padrao={(cfgOrc as CondicoesPadrao | null) ?? CONDICOES_FALLBACK}
           venda={neg as unknown as CondicoesDaVenda}
+        />
+
+        {/* 🔴 O CARTÃO É DECIDIDO AQUI, na negociação (Rodrigo, 31/08/2026) —
+            e não só na hora de marcar Ganho. É durante a proposta que o cliente
+            pergunta quanto fica em 5x. */}
+        <CondicaoCartaoOrcamento
+          negocioId={neg.id}
+          total={neg.valor_estimado != null ? Number(neg.valor_estimado) : 0}
+          inicial={{
+            parcelas: neg.cartao_parcelas,
+            entrada: neg.entrada_valor != null ? Number(neg.entrada_valor) : null,
+          }}
+          custoTotal={somarCustoCongelado(produtos)}
+          totalCheio={somarPrecoCheio(produtos)}
         />
       </div>
 
@@ -475,6 +495,10 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           valorEstimado: neg.valor_estimado != null ? Number(neg.valor_estimado) : null,
           previsaoFechamento: neg.previsao_fechamento,
           comNf: neg.com_nf !== false,
+          // A condição já combinada no orçamento — o Ganho abre nela.
+          tabelaPreco: neg.tabela_preco,
+          cartaoParcelas: neg.cartao_parcelas,
+          entradaCombinada: neg.entrada_valor != null ? Number(neg.entrada_valor) : null,
         }}
         produtos={produtos}
         catalogo={catalogo}

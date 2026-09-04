@@ -44,6 +44,44 @@ describe('o que a vendedora precisa informar para marcar GANHO', () => {
   })
 })
 
+// ── CARTÃO: sem o parcelamento não há taxa, e sem taxa não há link ───────────
+//
+// Kaique, 18/08/2026: o saldo do cartão vai "em 3 ou 5 vezes", e a taxa sai do
+// parcelamento. Fechar no cartão sem dizer em quantas vezes deixaria a venda sem
+// o número que forma o valor do link — e alguém teria que adivinhar depois.
+describe('cartão exige o parcelamento', () => {
+  it('🔴 cartão sem parcelamento não fecha', () => {
+    const r = validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000 })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.motivo).toContain('quantas vezes')
+  })
+
+  it('cartão com parcelamento da tabela fecha', () => {
+    expect(
+      validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 5 }).ok,
+    ).toBe(true)
+  })
+
+  it('🔴 parcelamento fora da tabela da operadora não fecha — não há taxa para ele', () => {
+    const r = validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 18 })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.motivo).toContain('taxa')
+  })
+
+  it('PIX e dinheiro não exigem parcelamento — e nem aceitam', () => {
+    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: 10_000 }).ok).toBe(true)
+    expect(validarFechamento({ forma_pagamento: 'DINHEIRO', entrada_valor: 0, valor_total: 10_000 }).ok).toBe(true)
+  })
+
+  it('entrada de 100% no cartão continua exigindo o parcelamento declarado', () => {
+    // Venda quitada na entrada não tem saldo no link, mas a forma segue sendo
+    // cartão e o acordo precisa dizer qual era a condição.
+    expect(
+      validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 10_000, valor_total: 10_000, cartao_parcelas: 3 }).ok,
+    ).toBe(true)
+  })
+})
+
 describe('quem libera para produção', () => {
   /**
    * 🔴 POR PERMISSÃO, NUNCA POR NOME DE PESSOA.

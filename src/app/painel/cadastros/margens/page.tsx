@@ -191,33 +191,42 @@ export default async function MargensPage({
                       </tr>
                     </thead>
                     <tbody>
-                      {([['cp', 'Com papel', m.com_papel], ['sp', 'Sem papel', m.sem_papel]] as const).map(
-                        ([pre, rot, valores]) => (
-                          <tr key={pre}>
-                            <Td className="font-semibold">{rot}</Td>
-                            {FAIXAS.map((f) => (
-                              <Td key={f} className="text-center">
-                                <div className="flex items-center justify-center gap-1">
-                                  <Input
-                                    name={`${tipo}__${pre}_${SUFIXO[f]}`}
-                                    defaultValue={fmtNum(valores[f])}
-                                    inputMode="decimal"
-                                    className="!w-20 text-right"
-                                  />
-                                  <span className="text-xs text-gray-400">%</span>
-                                </div>
-                                {/* O Kaique pensa em MULTIPLICADOR, não em
-                                    percentual — "é 1,8", não "é 80%". Mostrar os
-                                    dois evita a conversão de cabeça, que é onde
-                                    entra erro na conferência. */}
-                                <span className="mt-0.5 block text-[10px] text-gray-400">
-                                  ×{fmtNum(1 + valores[f] / 100, 4)}
-                                </span>
-                              </Td>
-                            ))}
-                          </tr>
-                        ),
-                      )}
+                      {(
+                        [
+                          ['cp', 'Com papel', m.com_papel],
+                          ['sp', 'Sem papel', m.sem_papel],
+                          // 🔴 A TERCEIRA TABELA pode estar DESLIGADA (`null`).
+                          // Campo vazio é o estado "não configurada", e deixá-lo
+                          // vazio é o que mantém a revenda fora da venda — zero
+                          // ali venderia a telha pelo custo.
+                          ['rv', 'Revenda', m.revenda],
+                        ] as const
+                      ).map(([pre, rot, valores]) => (
+                        <tr key={pre}>
+                          <Td className="font-semibold">{rot}</Td>
+                          {FAIXAS.map((f) => (
+                            <Td key={f} className="text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <Input
+                                  name={`${tipo}__${pre}_${SUFIXO[f]}`}
+                                  defaultValue={valores ? fmtNum(valores[f]) : ''}
+                                  placeholder={valores ? undefined : '—'}
+                                  inputMode="decimal"
+                                  className="!w-20 text-right"
+                                />
+                                <span className="text-xs text-gray-400">%</span>
+                              </div>
+                              {/* O Kaique pensa em MULTIPLICADOR, não em
+                                  percentual — "é 1,8", não "é 80%". Mostrar os
+                                  dois evita a conversão de cabeça, que é onde
+                                  entra erro na conferência. */}
+                              <span className="mt-0.5 block text-[10px] text-gray-400">
+                                {valores ? `×${fmtNum(1 + valores[f] / 100, 4)}` : 'desligada'}
+                              </span>
+                            </Td>
+                          ))}
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -243,22 +252,34 @@ export default async function MargensPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {([['cp', 'Com papel', cat.margens.com_papel], ['sp', 'Sem papel', cat.margens.sem_papel]] as const).map(
-                    ([pre, rot, valores]) => (
-                      <tr key={pre}>
-                        <Td className="font-semibold">{rot}</Td>
-                        {FAIXAS.map((f) => (
-                          <Td key={f} className="text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <Input name={`${pre}_${SUFIXO[f]}`} defaultValue={fmtNum(valores[f])} inputMode="decimal" className="!w-20 text-right" />
-                              <span className="text-xs text-gray-400">%</span>
-                            </div>
-                            <span className="mt-0.5 block text-[10px] text-gray-400">×{fmtNum(1 + valores[f] / 100, 4)}</span>
-                          </Td>
-                        ))}
-                      </tr>
-                    ),
-                  )}
+                  {(
+                    [
+                      ['cp', 'Com papel', cat.margens.com_papel],
+                      ['sp', 'Sem papel', cat.margens.sem_papel],
+                      ['rv', 'Revenda', cat.margens.revenda],
+                    ] as const
+                  ).map(([pre, rot, valores]) => (
+                    <tr key={pre}>
+                      <Td className="font-semibold">{rot}</Td>
+                      {FAIXAS.map((f) => (
+                        <Td key={f} className="text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <Input
+                              name={`${pre}_${SUFIXO[f]}`}
+                              defaultValue={valores ? fmtNum(valores[f]) : ''}
+                              placeholder={valores ? undefined : '—'}
+                              inputMode="decimal"
+                              className="!w-20 text-right"
+                            />
+                            <span className="text-xs text-gray-400">%</span>
+                          </div>
+                          <span className="mt-0.5 block text-[10px] text-gray-400">
+                            {valores ? `×${fmtNum(1 + valores[f] / 100, 4)}` : 'desligada'}
+                          </span>
+                        </Td>
+                      ))}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font-size",
+        "value": "10px",
+        "createdAt": "2026-09-01T13:10:03.684Z",
+        "reason": "step 'micro' do sistema, agora documentado no DESIGN.md: 31 usos coerentes em 13 arquivos para selo e microlegenda; subir para 11px engordaria todo selo e mudaria a densidade de 13 telas"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/painel/crm/[id]/painel-negocio.tsx"
+        ],
+        "createdAt": "2026-09-01T13:10:27.437Z",
+        "reason": "falso positivo medido: text-gray-600 sobre bg-gray-50 da 7.23:1 de contraste (WCAG AA exige 4.5); gray-50 e #f9fafb, quase branco, nao um fundo com croma - a regra existe para cinza sobre verde/ambar"
+      }
+    ]
+  }
+}

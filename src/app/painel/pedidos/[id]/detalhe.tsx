@@ -199,6 +199,7 @@ export async function DetalheDocumento({
       `id, etapa, origem, cidade, contato_nome, contato_telefone, valor_estimado, previsao_fechamento, com_nf,
        orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
        fechamento_forma_pagamento, entrada_valor,
+       cartao_parcelas, cartao_taxa_pct, cartao_acrescimo, cartao_saldo_no_link, cartao_retencao, tabela_preco,
        cliente:cliente_id(nome, telefones)`,
     )
     .eq('pedido_id', id)
@@ -216,6 +217,22 @@ export async function DetalheDocumento({
     /** O acordo do fechamento — o que a VENDEDORA combinou ao marcar Ganho. */
     fechamento_forma_pagamento: string | null
     entrada_valor: number | string | null
+    /**
+     * A condição do cartão, congelada no fechamento (migrations 064/065). Nula
+     * em venda que não é no cartão e em venda anterior à migration — e nulo aqui
+     * quer dizer "não se aplica", nunca "sem taxa".
+     *
+     * ⚠️ `cartao_acrescimo` (juro cobrado do cliente) e `cartao_retencao` (o
+     * que a operadora leva) NÃO são o mesmo número — a retenção incide sobre o
+     * valor já com juro, então é maior. Ver migration 066.
+     */
+    cartao_parcelas: number | null
+    cartao_taxa_pct: number | string | null
+    cartao_acrescimo: number | string | null
+    cartao_saldo_no_link: number | string | null
+    cartao_retencao: number | string | null
+    /** Qual das três tabelas precifica (migration 068). Nulo cai no `com_nf`. */
+    tabela_preco: string | null
     cliente: { nome: string | null; telefones: string[] | null } | null
   } | null
 
@@ -742,6 +759,49 @@ export async function DetalheDocumento({
                 confirmar que o dinheiro entrou.
               </p>
 
+              {/* 🔴 A CONDIÇÃO DO CARTÃO, PARA QUEM VAI CONFERIR O EXTRATO.
+                  Sem ela o financeiro procura no extrato um valor que nunca vai
+                  aparecer. No cartão entram DOIS lançamentos, e o segundo não é
+                  nenhum dos números da venda: é o link (saldo + juro) MENOS a
+                  retenção da operadora.
+
+                  🔴 Os três valores são diferentes de propósito. O juro cobrado
+                  do cliente e a retenção da operadora se parecem e não batem —
+                  ela incide sobre o valor já com juro. Conferir por um deles
+                  faria o financeiro achar divergência onde não há.
+
+                  Valores CONGELADOS na venda (migrations 064/066). */}
+              {neg?.cartao_parcelas != null && (
+                <div className="mb-3 rounded-lg border border-verde/30 bg-verde-claro/60 p-3 text-sm">
+                  <p className="font-semibold text-verde-escuro">Venda no cartão — dois lançamentos</p>
+                  <ul className="mt-1.5 space-y-0.5 text-grafite tabular-nums">
+                    <li>
+                      PIX de entrada: <b>R$ {fmtNum(Number(neg.entrada_valor ?? 0))}</b>
+                    </li>
+                    <li>
+                      Link em {neg.cartao_parcelas}x, cobrado do cliente:{' '}
+                      <b>R$ {fmtNum(Number(neg.cartao_saldo_no_link ?? 0))}</b>
+                      {' '}(inclui R$ {fmtNum(Number(neg.cartao_acrescimo ?? 0))} de juro)
+                    </li>
+                    <li className="text-amber-900">
+                      Retenção da operadora ({fmtNum(Number(neg.cartao_taxa_pct ?? 0), 2)}%):{' '}
+                      <b>− R$ {fmtNum(Number(neg.cartao_retencao ?? 0))}</b>
+                    </li>
+                    <li>
+                      No extrato, em D+2:{' '}
+                      <b>
+                        R${' '}
+                        {fmtNum(Number(neg.cartao_saldo_no_link ?? 0) - Number(neg.cartao_retencao ?? 0))}
+                      </b>
+                    </li>
+                  </ul>
+                  <p className="mt-1.5 text-xs text-grafite/70">
+                    O juro do parcelamento é do comprador. A retenção é maior que ele porque incide sobre o
+                    valor já com juro — por isso o depósito não bate com nenhum dos outros números.
+                  </p>
+                </div>
+              )}
+
               {/* O QUE FOI COMBINADO NA VENDA, na frente de quem vai liberar.
                   Liberar manda cortar bobina; o financeiro decide, mas com o
                   acordo à vista — não de memória. */}
@@ -871,6 +931,9 @@ export async function DetalheDocumento({
               valorEstimado: neg.valor_estimado != null ? Number(neg.valor_estimado) : null,
               previsaoFechamento: neg.previsao_fechamento,
               comNf: neg.com_nf !== false,
+              tabelaPreco: neg.tabela_preco,
+              cartaoParcelas: neg.cartao_parcelas,
+              entradaCombinada: neg.entrada_valor != null ? Number(neg.entrada_valor) : null,
             }}
             produtos={produtosCrm}
             catalogo={catalogoCrm}

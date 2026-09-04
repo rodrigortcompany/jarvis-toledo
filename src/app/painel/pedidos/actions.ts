@@ -16,6 +16,7 @@ import {
   prepararItens,
 } from '@/app/painel/pedidos/shared'
 import { somaPagamentos, statusPagamento, saldoAReceber, liberaComORecebimento } from '@/domain/pagamento'
+import { dispararNotificacao } from '@/app/painel/notificacoes/enviar'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { podeLiberarProducao } from '@/domain/fechamento-venda'
 import { etapaAoOrcar, type EtapaFunil } from '@/domain/crm'
@@ -741,6 +742,21 @@ async function liberarEProduzir(
     antes: { liberado_em: null },
     depois: { liberado_em: 'agora', por: perfil.user_id, motivo },
   })
+
+  // 🔴 O CLIENTE SABE QUE A COMPRA ESTÁ CONFIRMADA (Rodrigo, 31/08/2026).
+  //
+  // Aqui, e não no Ganho: Ganho é a vendedora dizendo que fechou; liberação é o
+  // dinheiro tendo entrado. "Pedido aprovado" mandado antes do pagamento é
+  // promessa que a empresa não tem como sustentar.
+  //
+  // ⚠️ DEPOIS DO CLAIM ATÔMICO, de propósito — só quem de fato liberou avisa, e
+  // o cliente nunca recebe a mensagem duas vezes numa corrida entre o botão do
+  // financeiro e um recebimento chegando junto.
+  //
+  // ⚠️ ANTES de gerar as OPs, e best-effort: `dispararNotificacao` nunca lança
+  // (ver a nota no topo de notificacoes/enviar). Um WhatsApp fora do ar não pode
+  // impedir a fábrica de produzir uma venda já paga.
+  await dispararNotificacao('VENDA_FECHADA', pedido_id, { usuarioId: perfil.user_id })
 
   // ⚠️ `override: true` NÃO É ATALHO. O portão automático do PCP exige PAGO; a
   // liberação É a autorização que dispensa isso — pelo botão do financeiro ou

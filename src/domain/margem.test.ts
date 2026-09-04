@@ -208,6 +208,7 @@ describe('⚠️ o que muda ao virar a chave — os números que o Kaique precis
     const maisFolga: Margens = {
       com_papel: { ACIMA_100: 89, ACIMA_50: 117, ABAIXO_50: 146 },
       sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
+      revenda: null,
       adicional_limpeza: 12,
     }
     expect(espacoDeNegociacaoPct(TERMO, maisFolga, 'ACIMA_100')).toBeGreaterThan(14)
@@ -327,6 +328,7 @@ describe('🔴 a ordem entre as tabelas NÃO é garantida — é uma escolha de 
     const tetos: Margens = {
       com_papel: { ACIMA_100: 50, ACIMA_50: 60, ABAIXO_50: 70 },
       sem_papel: { ACIMA_100: 12, ACIMA_50: 20, ABAIXO_50: 27 },
+      revenda: null,
       adicional_limpeza: 12,
     }
     const PIOR: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }
@@ -353,6 +355,7 @@ describe('🔴 a ordem entre as tabelas NÃO é garantida — é uma escolha de 
     const invertidoDeProposito: Margens = {
       com_papel: { ACIMA_100: 20, ACIMA_50: 20, ABAIXO_50: 20 },
       sem_papel: { ACIMA_100: 90, ACIMA_50: 90, ABAIXO_50: 90 },
+      revenda: null,
       adicional_limpeza: 0,
     }
     const p = precoCalculado(TERMO, invertidoDeProposito, 150, 'COM_NF')
@@ -426,6 +429,7 @@ describe('extrato de conferência do preço', () => {
   const M: Margens = {
     com_papel: { ACIMA_100: 89, ACIMA_50: 117.35, ABAIXO_50: 145.7 },
     sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
+    revenda: null,
     adicional_limpeza: 12,
   }
 
@@ -483,7 +487,7 @@ describe('extrato de conferência do preço', () => {
   })
 
   it('markup zero aparece como ×1 e preço igual ao custo', () => {
-    const zerado: Margens = { com_papel: { ACIMA_100: 0, ACIMA_50: 0, ABAIXO_50: 0 }, sem_papel: { ACIMA_100: 0, ACIMA_50: 0, ABAIXO_50: 0 }, adicional_limpeza: 0 }
+    const zerado: Margens = { com_papel: { ACIMA_100: 0, ACIMA_50: 0, ABAIXO_50: 0 }, sem_papel: { ACIMA_100: 0, ACIMA_50: 0, ABAIXO_50: 0 }, revenda: null, adicional_limpeza: 0 }
     const e = extratoDoPreco(CUSTO, zerado, 300, 'COM_NF')
     expect(e.multiplicador).toBe(1)
     expect(e.preco).toBe(e.custoUsado)
@@ -512,7 +516,7 @@ describe('tetoDoMarkupSemPapel', () => {
     const custo: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 22.96, totalBruto: 30.53 }
     const razao = custo.totalBruto / custo.totalLiquido
     const teto = tetoDoMarkupSemPapel(50, razao)
-    const com = (m: number) => ({ com_papel: { ACIMA_100: 50, ACIMA_50: 60, ABAIXO_50: 70 }, sem_papel: { ACIMA_100: m, ACIMA_50: m, ABAIXO_50: m }, adicional_limpeza: 0 })
+    const com = (m: number) => ({ com_papel: { ACIMA_100: 50, ACIMA_50: 60, ABAIXO_50: 70 }, sem_papel: { ACIMA_100: m, ACIMA_50: m, ABAIXO_50: m }, revenda: null, adicional_limpeza: 0 })
     const noTeto = precosNaFaixa(custo, com(teto), 'ACIMA_100')
     expect(noTeto.semPapel).toBeLessThanOrEqual(noTeto.comPapel)
     expect(precosNaFaixa(custo, com(teto + 1), 'ACIMA_100').semPapel).toBeGreaterThan(
@@ -548,5 +552,126 @@ describe('piorRazaoDeCusto', () => {
     expect(piorRazaoDeCusto([], M)).toBe(0)
     // …e a tela não desenha o bloco nesse caso — o teto viraria ruído.
     expect(tetoDoMarkupSemPapel(50, piorRazaoDeCusto([], M))).toBe(50)
+  })
+})
+
+// ─── A TERCEIRA TABELA: REVENDA (migration 067) ─────────────────────────────
+//
+// Rodrigo, 31/08/2026: "crie o markup para REVENDA, a 3ª tabela."
+//
+// O que estes testes protegem é a decisão de que revenda NÃO CONFIGURADA é
+// `null` e não zero — zero é markup válido e venderia a telha pelo custo.
+
+describe('markup de revenda', () => {
+  const CUSTO_REV = { totalLiquido: 20, totalBruto: 26, itens: [], custoUsado: 20 } as never
+  const COM_REVENDA: Margens = {
+    com_papel: { ACIMA_100: 50, ACIMA_50: 60, ABAIXO_50: 70 },
+    sem_papel: { ACIMA_100: 25, ACIMA_50: 32, ABAIXO_50: 40 },
+    revenda: { ACIMA_100: 30, ACIMA_50: 33, ABAIXO_50: 35 },
+    adicional_limpeza: 0,
+  }
+  const SEM_REVENDA: Margens = { ...COM_REVENDA, revenda: null }
+
+  it('🔴 a revenda sai do custo LÍQUIDO, como o com papel', () => {
+    // 20 × 1,30 = 26. Se saísse do bruto (26), daria 33,80.
+    const p = precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100')
+    expect(p.revenda).toBe(26)
+    expect(p.revenda).not.toBe(33.8)
+  })
+
+  it('cada faixa usa o seu markup', () => {
+    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100').revenda).toBe(26) // 20 × 1,30
+    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_50').revenda).toBe(26.6) // 20 × 1,33
+    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ABAIXO_50').revenda).toBe(27) // 20 × 1,35
+  })
+
+  it('🔴 revenda sai MAIS BARATA que o varejo com papel', () => {
+    // É o desenho do negócio: quem revende compra melhor porque revende.
+    const p = precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100')
+    expect(p.revenda!).toBeLessThan(p.comPapel)
+  })
+
+  it('⚠️ contra o SEM PAPEL a ordem não é garantida — e o motivo é conhecido', () => {
+    // Neste custo o bruto é 1,30× o líquido, e 1,25 × 1,30 > 1,30: o sem papel
+    // (32,50) passa a revenda (26,00) e até o com papel (30,00).
+    //
+    // NÃO É BUG DESTE MÓDULO. É a mesma inversão que atinge 98 dos 371 produtos
+    // do catálogo, documentada em `precoCalculado` e em
+    // docs/PRECO_COM_E_SEM_NOTA.md, e que só se resolve quando o Kaique ajustar
+    // as margens. Este teste existe para que ninguém "conserte" a revenda
+    // tentando forçar uma ordem que as margens de hoje não produzem.
+    const p = precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100')
+    expect(p.semPapel).toBe(32.5)
+    expect(p.semPapel).toBeGreaterThan(p.comPapel)
+  })
+
+  it('🔴 sem configuração, a revenda é NULL — nunca zero', () => {
+    const p = precosNaFaixa(CUSTO_REV, SEM_REVENDA, 'ACIMA_100')
+    expect(p.revenda).toBeNull()
+    // Zero teria virado preço = custo, sem nada avisar.
+    expect(p.revenda).not.toBe(0)
+    expect(p.revenda).not.toBe(20)
+  })
+
+  it('🔴 escolher REVENDA sem ela configurada cai no COM PAPEL, não no custo', () => {
+    // Erra para o lado que alguém percebe: o cliente reclama do preço alto.
+    const p = precoCalculado(CUSTO_REV, SEM_REVENDA, 300, 'REVENDA')
+    expect(p.cheio).toBe(30) // = com papel (20 × 1,50)
+    expect(p.cheio).not.toBe(20)
+  })
+
+  it('com revenda configurada, precoCalculado usa ela', () => {
+    const p = precoCalculado(CUSTO_REV, COM_REVENDA, 300, 'REVENDA')
+    expect(p.cheio).toBe(26)
+  })
+
+  it('a margem do TIPO herda a revenda do padrão quando o tipo não tem', () => {
+    const doTipo = margensDoTipo(COM_REVENDA, {
+      TERMO: {
+        com_papel: { ACIMA_100: 40, ACIMA_50: 40, ABAIXO_50: 40 },
+        sem_papel: { ACIMA_100: 20, ACIMA_50: 20, ABAIXO_50: 20 },
+        revenda: null,
+      },
+    }, 'TERMO')
+    // O tipo mandou nas duas primeiras; a revenda veio do padrão da casa.
+    expect(doTipo.com_papel.ACIMA_100).toBe(40)
+    expect(doTipo.revenda).toEqual({ ACIMA_100: 30, ACIMA_50: 33, ABAIXO_50: 35 })
+  })
+
+  it('o tipo pode ter revenda PRÓPRIA, e ela vence', () => {
+    const doTipo = margensDoTipo(COM_REVENDA, {
+      TERMO: {
+        com_papel: { ACIMA_100: 40, ACIMA_50: 40, ABAIXO_50: 40 },
+        sem_papel: { ACIMA_100: 20, ACIMA_50: 20, ABAIXO_50: 20 },
+        revenda: { ACIMA_100: 28, ACIMA_50: 28, ABAIXO_50: 28 },
+      },
+    }, 'TERMO')
+    expect(doTipo.revenda!.ACIMA_100).toBe(28)
+  })
+})
+
+describe('🔴 o formulário só liga a revenda com as TRÊS faixas preenchidas', () => {
+  const base = { cp_100: 50, cp_50: 60, cp_0: 70, sp_100: 25, sp_50: 32, sp_0: 40 }
+
+  it('as três preenchidas viram a tabela', () => {
+    const m = margensDeFormulario({ ...base, rv_100: 30, rv_50: 33, rv_0: 35 })
+    expect(m.revenda).toEqual({ ACIMA_100: 30, ACIMA_50: 33, ABAIXO_50: 35 })
+  })
+
+  it('🔴 uma faixa faltando desliga a tabela inteira — meio preenchido é não preenchido', () => {
+    // Sem esta regra, a faixa vazia viraria 0 e aquela metragem sairia pelo custo.
+    expect(margensDeFormulario({ ...base, rv_100: 30, rv_50: 33, rv_0: null }).revenda).toBeNull()
+    expect(margensDeFormulario({ ...base, rv_100: null, rv_50: 33, rv_0: 35 }).revenda).toBeNull()
+  })
+
+  it('nenhuma preenchida, tabela desligada', () => {
+    expect(margensDeFormulario(base).revenda).toBeNull()
+  })
+
+  it('🔴 zero nas três é CONFIGURAÇÃO, não ausência — o Kaique zera para testar', () => {
+    // Mesma razão da nota em `margensDeFormulario`: foi zerando os campos que
+    // ele descobriu o bug de 17/08. Zero tem que continuar sendo um valor.
+    const m = margensDeFormulario({ ...base, rv_100: 0, rv_50: 0, rv_0: 0 })
+    expect(m.revenda).toEqual({ ACIMA_100: 0, ACIMA_50: 0, ABAIXO_50: 0 })
   })
 })

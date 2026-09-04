@@ -107,7 +107,7 @@ interface DadosPedido {
 async function montarDadosPedido(pedidoId: string): Promise<DadosPedido | null> {
   const { data: ped } = await db()
     .from('toledo_pedidos')
-    .select('id, numero, valor_total, previsao_entrega, previsao_producao, cliente:cliente_id(id, nome, telefones), vendedor:vendedor_id(nome)')
+    .select('id, numero, valor_total, previsao_entrega, previsao_producao, contrato_url, cliente:cliente_id(id, nome, telefones), vendedor:vendedor_id(nome)')
     .eq('id', pedidoId)
     .maybeSingle()
   if (!ped) return null
@@ -123,6 +123,12 @@ async function montarDadosPedido(pedidoId: string): Promise<DadosPedido | null> 
       previsao_entrega: (ped as { previsao_entrega: string | null }).previsao_entrega ? fmtData((ped as { previsao_entrega: string }).previsao_entrega) : '',
       previsao_producao: (ped as { previsao_producao: string | null }).previsao_producao ? fmtData((ped as { previsao_producao: string }).previsao_producao) : '',
       valor_total: (ped as { valor_total: number | null }).valor_total != null ? `R$ ${fmtNum(Number((ped as { valor_total: number }).valor_total), 2)}` : '',
+      // 🔴 VAZIO QUANDO NÃO HÁ CONTRATO, nunca `{link_assinatura}` cru.
+      // `renderTemplate` só troca chaves que existem em `dados`; omitir a chave
+      // faria a variável aparecer literal no WhatsApp do cliente. Presente e
+      // vazia, a frase sai sem o link — o template pode ser escrito hoje e
+      // ganha o link no dia em que a assinatura for ligada.
+      link_assinatura: (ped as { contrato_url: string | null }).contrato_url ?? '',
       vendedor: vendedor?.nome ?? '',
       telefone: telefone ?? '',
     },

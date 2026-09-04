@@ -176,6 +176,11 @@ export interface ProdutoNegocioRow {
    * nunca existiu só porque o custo da bobina mudou hoje de manhã.
    */
   preco_cheio: number | null
+  /**
+   * Custo congelado por metro na hora em que o item foi salvo (migration 063).
+   * Nulo em item anterior à migration — e nulo quer dizer "não sei", nunca zero.
+   */
+  custo_liquido_m: number | null
   subtotal: number
   /** Pintura eletrostática por face — descrita no orçamento do cliente. */
   eletrostatica_superior: string | null
@@ -200,7 +205,7 @@ export interface ProdutoNegocioRow {
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, preco_cheio, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, espessura_mm, cor_interna, cor_externa, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, preco_cheio, custo_liquido_m, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, espessura_mm, cor_interna, cor_externa, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -216,6 +221,7 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     preco_metro: r.preco_metro != null ? Number(r.preco_metro) : null,
     desconto_pct: Number(r.desconto_pct),
     preco_cheio: r.preco_cheio != null ? Number(r.preco_cheio) : null,
+    custo_liquido_m: r.custo_liquido_m != null ? Number(r.custo_liquido_m) : null,
     subtotal: Number(r.subtotal),
     eletrostatica_superior: r.eletrostatica_superior ?? null,
     eletrostatica_inferior: r.eletrostatica_inferior ?? null,

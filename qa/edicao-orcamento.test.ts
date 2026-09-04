@@ -107,6 +107,7 @@ beforeAll(async () => {
   margens = {
     com_papel: { ACIMA_100: n(k.markup_com_papel_acima_100), ACIMA_50: n(k.markup_com_papel_acima_50), ABAIXO_50: n(k.markup_com_papel_abaixo_50) },
     sem_papel: { ACIMA_100: n(k.markup_sem_papel_acima_100), ACIMA_50: n(k.markup_sem_papel_acima_50), ABAIXO_50: n(k.markup_sem_papel_abaixo_50) },
+    revenda: null,
     adicional_limpeza: n(k.adicional_limpeza),
   }
   produtoTermo = prods.find((p) => String(p.matriz_tipo) === 'TELHA TERMO') as Record<string, unknown>

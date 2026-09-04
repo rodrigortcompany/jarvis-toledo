@@ -29,6 +29,8 @@ const NEGOCIO = {
   origem: null, cidade: null, contatoNome: 'Contato', contatoTelefone: null,
   clienteNome: 'Cliente de teste', clienteTelefone: null, valorEstimado: null,
   previsaoFechamento: null, comNf: true,
+  // Sem condição de cartão: estes testes andam a cascata de produto.
+  tabelaPreco: null, cartaoParcelas: null, entradaCombinada: null,
 }
 
 function montar() {

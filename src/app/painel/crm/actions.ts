@@ -22,6 +22,8 @@ import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
 import { validarFechamento } from '@/domain/fechamento-venda'
+import { condicaoCartao, PARCELAS_MAXIMAS } from '@/domain/taxa-cartao'
+import { margemDoCartao, somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
@@ -329,6 +331,7 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
         forma_pagamento: payload.forma_pagamento,
         entrada_valor: payload.entrada_valor,
         valor_total: doc?.valor_total != null ? Number(doc.valor_total) : null,
+        cartao_parcelas: payload.cartao_parcelas,
       })
       if (!v.ok) return { ok: false, msg: v.motivo }
 
@@ -346,11 +349,112 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       // CONDIÇÕES comerciais que saem impressas na proposta ("50% de entrada,
       // saldo em 30/60") — gravar "PIX" ali apagaria o que a vendedora
       // negociou por escrito com o cliente. Ver migration 052.
-      patch.fechamento_forma_pagamento = String(payload.forma_pagamento).trim()
+      const formaFechamento = String(payload.forma_pagamento).trim()
+      patch.fechamento_forma_pagamento = formaFechamento
       patch.entrada_valor = Number(payload.entrada_valor ?? 0)
       patch.fechado_em = agora
       patch.fechado_por = perfil.user_id
-      textoAtiv = `Venda GANHA — ${patch.fechamento_forma_pagamento}, entrada R$ ${Number(patch.entrada_valor).toFixed(2)}. Aguardando aprovação para produzir.`
+      textoAtiv = `Venda GANHA — ${formaFechamento}, entrada R$ ${Number(patch.entrada_valor).toFixed(2)}. Aguardando aprovação para produzir.`
+
+      // 🔴 A CONDIÇÃO DE CARTÃO É CALCULADA AQUI, NUNCA RECEBIDA PRONTA.
+      //
+      // A tela mostra o mesmo cálculo para a vendedora conferir antes de
+      // confirmar, mas quem grava é o servidor: valor de dinheiro que chega pelo
+      // navegador é palpite do cliente sobre o próprio preço. O que atravessa a
+      // rede é só a ESCOLHA (em quantas vezes) — o resto sai da tabela da
+      // operadora e do total do orçamento, que o servidor já tem na mão.
+      //
+      // ⚠️ A TAXA NÃO MEXE NO VALOR DA VENDA (Rodrigo, 31/08/2026: "não repassa
+      // taxas para o cliente final"). `toledo_pedidos.valor_total` fica intocado
+      // e o cliente paga o preço de tabela; o que gravamos aqui é o CUSTO que a
+      // operadora vai reter da Toledo.
+      //
+      // A taxa fica CONGELADA na linha (migrations 064/065): quando a Pagar.me
+      // repreciificar, esta venda continua registrando o custo que ela de fato
+      // teve.
+      const totalVenda = doc?.valor_total != null ? Number(doc.valor_total) : 0
+      if (formaFechamento.toUpperCase() === 'CARTAO') {
+        const entradaPct = totalVenda > 0 ? (Number(patch.entrada_valor) / totalVenda) * 100 : 0
+        const cond = condicaoCartao({
+          total: totalVenda,
+          parcelas: Number(payload.cartao_parcelas),
+          entradaPct,
+        })
+        // `validarFechamento` já barrou parcelamento fora da tabela; se ainda
+        // assim não vier condição, é melhor gravar nada do que gravar zero —
+        // zero diria "cartão sem taxa", que é uma afirmação falsa.
+        if (cond) {
+          patch.cartao_parcelas = cond.parcelas
+          patch.cartao_taxa_pct = cond.taxaPct
+          patch.cartao_acrescimo = cond.acrescimoDoCliente
+          patch.cartao_saldo_no_link = cond.saldoNoLink
+          patch.cartao_retencao = cond.retencaoDaOperadora
+          textoAtiv =
+            `Venda GANHA — Cartão, entrada R$ ${cond.entrada.toFixed(2)} em PIX ` +
+            `(${cond.entradaPct.toFixed(0)}%) + R$ ${cond.saldoNoLink.toFixed(2)} no link em ${cond.parcelas}x ` +
+            `(saldo R$ ${cond.saldoBase.toFixed(2)} + juro de ${cond.taxaPct.toFixed(2)}% = ` +
+            `R$ ${cond.acrescimoDoCliente.toFixed(2)}, por conta do comprador). ` +
+            `Retenção da operadora R$ ${cond.retencaoDaOperadora.toFixed(2)}, líquido ` +
+            `R$ ${cond.liquidoTotal.toFixed(2)}. Aguardando aprovação para produzir.`
+
+          // 🔴 A REDE DE SEGURANÇA DA MARGEM, E ELA MORA AQUI DE PROPÓSITO.
+          //
+          // O desconto é dado no ORÇAMENTO e a forma de pagamento só no GANHO:
+          // as duas travas existentes aprovam cada uma no seu momento, e a taxa
+          // entra depois das duas. Uma venda no piso em 12x entrega MENOS que o
+          // piso, e até aqui nada somava os dois números.
+          //
+          // ⚠️ NO SERVIDOR, e não só na tela: o Ganho tem DUAS portas, e o modal
+          // do kanban não carrega os produtos do negócio — lá o custo nem existe
+          // para ser mostrado. Deixar a checagem só no painel do negócio faria o
+          // alerta sumir justamente pelo caminho mais rápido, que é o mais usado.
+          //
+          // ⚠️ REGISTRA, NÃO TRAVA. Mesma escolha de `conferirEntrada`: quem
+          // decide continua sendo gente, e vender no vermelho para não perder o
+          // cliente é uma decisão comercial legítima. O que não pode é ser
+          // tomada sem saber. O aviso vai para a atividade do negócio, que é
+          // onde a aprovação vai ser lida.
+          const { data: itensDaVenda } = await db()
+            .from('toledo_negocio_produtos')
+            .select('quantidade_m, custo_liquido_m, preco_cheio')
+            .eq('negocio_id', neg.id)
+
+          const itens = (itensDaVenda ?? []).map((i) => ({
+            quantidade_m: Number(i.quantidade_m) || 0,
+            custo_liquido_m: i.custo_liquido_m == null ? null : Number(i.custo_liquido_m),
+            preco_cheio: i.preco_cheio == null ? null : Number(i.preco_cheio),
+          }))
+
+          const margem = margemDoCartao({
+            totalVenda: totalVenda,
+            liquidoRecebido: cond.liquidoTotal,
+            custoTotal: somarCustoCongelado(itens),
+            totalCheio: somarPrecoCheio(itens),
+          })
+
+          if (margem.nivel === 'PREJUIZO') {
+            textoAtiv +=
+              ` 🔴 ATENÇÃO: com a taxa de ${cond.parcelas}x, esta venda entrega ` +
+              `R$ ${margem.liquidoRecebido.toFixed(2)} contra um custo de ` +
+              `R$ ${margem.custoTotal!.toFixed(2)} — PREJUÍZO de ` +
+              `R$ ${Math.abs(margem.sobra!).toFixed(2)}.` +
+              (margem.descontoEfetivoPct != null
+                ? ` O abatimento sobre a tabela vira ${margem.descontoEfetivoPct.toFixed(2)}%` +
+                  ` (desconto de ${margem.descontoDePrecoPct?.toFixed(2)}% + a taxa).`
+                : '')
+          }
+        }
+      } else {
+        // ⚠️ LIMPA A CONDIÇÃO ANTIGA ao trocar a forma. Um negócio reaberto que
+        // era cartão e virou PIX ficaria com parcelamento e taxa de uma condição
+        // que não existe mais — e o financeiro cobraria um link que ninguém vai
+        // enviar.
+        patch.cartao_parcelas = null
+        patch.cartao_taxa_pct = null
+        patch.cartao_acrescimo = null
+        patch.cartao_saldo_no_link = null
+        patch.cartao_retencao = null
+      }
     }
 
     if (payload.para === 'PERDIDO') {
@@ -1142,12 +1246,12 @@ async function precosEletrostatica(
  *   · produto sem preço na tabela nova — TERMOPIR TM40/1100 só existe com nota
  * Silenciar isso deixaria um orçamento misto passando por homogêneo.
  */
-export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolean): Promise<ResultadoCRM> {
+export async function definirTabelaPrecoNegocio(negocioId: string, escolha: TabelaPreco): Promise<ResultadoCRM> {
   try {
     const perfil = await guard()
     const { data: neg } = await db()
       .from('toledo_negocios')
-      .select('vendedor_id, com_nf')
+      .select('vendedor_id, com_nf, tabela_preco')
       .eq('id', negocioId)
       .maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
@@ -1157,12 +1261,24 @@ export async function definirTabelaPrecoNegocio(negocioId: string, comNf: boolea
     const trancado = await travaDaVenda(negocioId)
     if (trancado) return { ok: false, erro: trancado }
 
-    const tabela = tabelaDe(comNf)
-    const anterior = tabelaDe(neg.com_nf as boolean | null)
+    const tabela = escolha
+    const anterior = tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null)
+
+    // 🔴 REVENDA SÓ SE ELA EXISTIR. A tela esconde o botão quando os markups não
+    // estão configurados, mas esconder não é impedir — esta action é chamável
+    // por qualquer request. Sem a guarda, marcar revenda cairia no preço com
+    // papel (ver `precoCalculado`) e a venda ficaria registrada como revenda
+    // cobrando varejo: número certo na tabela errada, que ninguém confere.
+    if (tabela === 'REVENDA') {
+      const cat = await carregarCatalogo()
+      if (!cat.margens.revenda) {
+        return { ok: false, erro: 'A tabela Revenda ainda não tem markup configurado — defina em Cadastros → Margens.' }
+      }
+    }
 
     const { error: errNeg } = await db()
       .from('toledo_negocios')
-      .update({ com_nf: comNfDe(tabela), atualizado_em: new Date().toISOString() })
+      .update({ com_nf: comNfDe(tabela), tabela_preco: tabela, atualizado_em: new Date().toISOString() })
       .eq('id', negocioId)
     if (errNeg) return { ok: false, erro: `Erro ao trocar a tabela: ${errNeg.message}` }
 
@@ -1443,6 +1559,130 @@ async function precoDaMatriz(
  * entrega", e o impresso sairia sem a linha. A vendedora que apaga o texto está
  * voltando ao padrão, não removendo a condição.
  */
+/**
+ * A CONDIÇÃO DE CARTÃO DO ORÇAMENTO — em quantas vezes e com quanto de entrada.
+ *
+ * Rodrigo, 31/08/2026: a escolha do cartão passa a ser feita DENTRO do orçamento,
+ * durante a negociação, e não só na hora de marcar Ganho.
+ *
+ * 🔴 O SERVIDOR REFAZ A CONTA. Do navegador vêm só as duas ESCOLHAS — em quantas
+ * vezes e quanto de entrada. Juro, valor do link e retenção saem da tabela da
+ * operadora e do total do orçamento, que o servidor busca aqui. Valor de dinheiro
+ * calculado no cliente é palpite dele sobre o próprio preço.
+ *
+ * ⚠️ O TOTAL DO ORÇAMENTO É LIDO DO PEDIDO, não do formulário. Aceitar o total
+ * pela rede deixaria o juro ser calculado sobre um número escolhido por quem
+ * envia o request.
+ */
+export async function salvarCondicaoCartao(formData: FormData): Promise<void> {
+  const negocioId = String(formData.get('negocio_id') ?? '')
+  if (!negocioId) redirect(ROTA)
+
+  let perfil: Perfil
+  try {
+    perfil = await guard()
+  } catch {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('Sem permissão.')}`)
+  }
+
+  const { data: neg } = await db()
+    .from('toledo_negocios')
+    .select('vendedor_id, pedido_id')
+    .eq('id', negocioId)
+    .maybeSingle()
+  if (!neg || !ehDono(perfil, neg.vendedor_id)) {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('Negócio não encontrado.')}`)
+  }
+
+  const noCartao = String(formData.get('no_cartao') ?? '') === '1'
+
+  // Desmarcar o cartão limpa TUDO. Deixar parcelamento e juro de uma condição
+  // que não existe mais faria o orçamento impresso anunciar um parcelamento que
+  // ninguém combinou, e o Ganho pré-carregar a condição errada.
+  if (!noCartao) {
+    await db()
+      .from('toledo_negocios')
+      .update({
+        cartao_parcelas: null,
+        cartao_taxa_pct: null,
+        cartao_acrescimo: null,
+        cartao_saldo_no_link: null,
+        cartao_retencao: null,
+        atualizado_em: new Date().toISOString(),
+      })
+      .eq('id', negocioId)
+    await auditar({
+      usuario_id: perfil.user_id,
+      acao: 'negocio.condicao_cartao',
+      entidade: 'negocio',
+      entidade_id: negocioId,
+      depois: { no_cartao: false },
+    })
+    revalidatePath(`${ROTA}/${negocioId}`)
+    redirect(`${ROTA}/${negocioId}?ok=${encodeURIComponent('Condição de cartão removida.')}`)
+  }
+
+  const parcelas = Number(formData.get('cartao_parcelas'))
+  const entrada = Number(formData.get('entrada_valor') ?? 0)
+
+  const { data: doc } = neg.pedido_id
+    ? await db().from('toledo_pedidos').select('valor_total').eq('id', neg.pedido_id).maybeSingle()
+    : { data: null }
+  const total = doc?.valor_total != null ? Number(doc.valor_total) : 0
+
+  if (total <= 0) {
+    redirect(
+      `${ROTA}/${negocioId}?erro=${encodeURIComponent('Anexe os produtos antes de definir a condição de cartão.')}`,
+    )
+  }
+  if (!Number.isFinite(entrada) || entrada < 0 || entrada > total) {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('A entrada não pode passar do total do orçamento.')}`)
+  }
+
+  const cond = condicaoCartao({ total, parcelas, entradaPct: (entrada / total) * 100 })
+  if (!cond) {
+    redirect(
+      `${ROTA}/${negocioId}?erro=${encodeURIComponent(
+        `Parcelamento inválido — a Toledo vende em até ${PARCELAS_MAXIMAS}x.`,
+      )}`,
+    )
+  }
+
+  const { error } = await db()
+    .from('toledo_negocios')
+    .update({
+      cartao_parcelas: cond.parcelas,
+      cartao_taxa_pct: cond.taxaPct,
+      cartao_acrescimo: cond.acrescimoDoCliente,
+      cartao_saldo_no_link: cond.saldoNoLink,
+      cartao_retencao: cond.retencaoDaOperadora,
+      entrada_valor: cond.entrada,
+      atualizado_em: new Date().toISOString(),
+    })
+    .eq('id', negocioId)
+  if (error) redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent(`Erro ao salvar: ${error.message}`)}`)
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'negocio.condicao_cartao',
+    entidade: 'negocio',
+    entidade_id: negocioId,
+    depois: {
+      parcelas: cond.parcelas,
+      entrada: cond.entrada,
+      juro: cond.acrescimoDoCliente,
+      total_cliente: cond.totalCliente,
+    },
+  })
+
+  revalidatePath(`${ROTA}/${negocioId}`)
+  redirect(
+    `${ROTA}/${negocioId}?ok=${encodeURIComponent(
+      `Cartão em ${cond.parcelas}x — cliente paga R$ ${cond.totalCliente.toFixed(2)}.`,
+    )}`,
+  )
+}
+
 export async function salvarCondicoesOrcamento(formData: FormData): Promise<void> {
   const negocioId = String(formData.get('negocio_id') ?? '')
   if (!negocioId) redirect(ROTA)

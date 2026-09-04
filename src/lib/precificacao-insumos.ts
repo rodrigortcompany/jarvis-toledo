@@ -20,6 +20,7 @@ import {
   MARGENS_DA_CALCULADORA,
   origemDe,
   margensDoTipo,
+  type MarkupPorFaixa,
   precoCalculado,
   precosNaFaixa,
   type Margens,
@@ -175,6 +176,7 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
         ACIMA_50: n(l.markup_sem_papel_acima_50),
         ABAIXO_50: n(l.markup_sem_papel_abaixo_50),
       },
+      revenda: revendaDaLinha(l),
     }
   }
 
@@ -185,6 +187,24 @@ export async function carregarCatalogo(): Promise<CatalogoInsumos> {
     margensPorTipo,
     origem: origemDe(cfg?.origem_preco),
     coresBobina: cores.filter((c) => c.tipo === 'NATURAL' || c.tipo === 'PP').map((c) => ({ nome: c.nome, tipo: c.tipo })),
+  }
+}
+
+/**
+ * A revenda de uma linha de configuração — as três faixas, ou `null`.
+ *
+ * 🔴 `n()` NÃO SERVE AQUI. Ele transforma nulo em zero, e zero é um markup
+ * válido que venderia a telha pelo custo. A revenda precisa distinguir "não
+ * configurado" de "configurado como zero", então lê os três campos crus e só
+ * devolve objeto quando os TRÊS existem. Meio preenchido é não preenchido.
+ */
+function revendaDaLinha(l: Record<string, unknown>): MarkupPorFaixa | null {
+  const brutos = [l.markup_revenda_acima_100, l.markup_revenda_acima_50, l.markup_revenda_abaixo_50]
+  if (brutos.some((v) => v == null || !Number.isFinite(Number(v)))) return null
+  return {
+    ACIMA_100: Number(brutos[0]),
+    ACIMA_50: Number(brutos[1]),
+    ABAIXO_50: Number(brutos[2]),
   }
 }
 
@@ -200,6 +220,7 @@ export function margensDaLinha(cfg: Record<string, unknown>): Margens {
       ACIMA_50: n(cfg.markup_sem_papel_acima_50),
       ABAIXO_50: n(cfg.markup_sem_papel_abaixo_50),
     },
+    revenda: revendaDaLinha(cfg),
     adicional_limpeza: n(cfg.adicional_limpeza),
   }
 }

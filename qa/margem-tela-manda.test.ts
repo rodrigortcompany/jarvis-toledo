@@ -50,6 +50,7 @@ async function lerMargens(): Promise<Record<string, MargensDoTipo>> {
   for (const l of linhas) out[String(l.tipo)] = {
     com_papel: { ACIMA_100: n(l.markup_com_papel_acima_100), ACIMA_50: n(l.markup_com_papel_acima_50), ABAIXO_50: n(l.markup_com_papel_abaixo_50) },
     sem_papel: { ACIMA_100: n(l.markup_sem_papel_acima_100), ACIMA_50: n(l.markup_sem_papel_acima_50), ABAIXO_50: n(l.markup_sem_papel_abaixo_50) },
+  revenda: null,
   }
   return out
 }
@@ -74,6 +75,7 @@ const CUSTO: CustoComposicao = { itens: [], pesoPorMetroKg: 0, totalLiquido: 52.
 const PADRAO: Margens = {
   com_papel: { ACIMA_100: 89, ACIMA_50: 117.35, ABAIXO_50: 145.7 },
   sem_papel: { ACIMA_100: 40, ACIMA_50: 61, ABAIXO_50: 82 },
+  revenda: null,
   adicional_limpeza: 12,
 }
 

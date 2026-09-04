@@ -31,6 +31,7 @@ import {
   type CondicoesDaVenda,
   type CondicoesPadrao,
 } from '@/domain/condicoes-orcamento'
+import { condicaoCartao } from '@/domain/taxa-cartao'
 
 const VERDE = '#23803e'
 const CINZA = '#5b6166'
@@ -122,12 +123,15 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
     .select(
       `id, contato_nome, contato_telefone, cidade, criado_em, vendedor_id, pedido_id,
        orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
+       cartao_parcelas, entrada_valor,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
     .eq('id', id)
     .maybeSingle()
-  const negocio = data as unknown as (NegocioRow & { pedido_id: string | null }) | null
+  const negocio = data as unknown as
+    | (NegocioRow & { pedido_id: string | null; cartao_parcelas: number | null; entrada_valor: number | string | null })
+    | null
   if (!negocio) notFound()
 
   // NÚMERO DO DOCUMENTO no cabeçalho da proposta (Rodrigo, 04/08/2026: "abaixo
@@ -185,6 +189,19 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const resumo = resumoDeDesconto(produtos)
   const total = resumo.total
   const metrosTotal = Math.round(produtos.reduce((a, p) => a + p.quantidade_m, 0) * 100) / 100
+
+  // A condição de cartão definida no orçamento. Recalculada aqui a partir do
+  // parcelamento e da entrada gravados — o impresso é gerado toda vez, e ler o
+  // valor congelado seria mostrar um número que pode não corresponder ao total
+  // atual se a vendedora mexeu nos itens depois de salvar a condição.
+  const condCartao =
+    negocio.cartao_parcelas != null
+      ? condicaoCartao({
+          total,
+          parcelas: negocio.cartao_parcelas,
+          entradaPct: total > 0 ? (Number(negocio.entrada_valor ?? 0) / total) * 100 : 0,
+        })
+      : null
 
   const clienteNome = negocio.cliente?.nome ?? negocio.contato_nome ?? '—'
   const clienteTel = negocio.cliente?.telefones?.[0] ?? negocio.contato_telefone ?? null
@@ -418,9 +435,47 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                 borderTop: `2px solid ${VERDE}`,
               }}
             >
-              <span style={{ fontSize: '12pt', fontWeight: 700 }}>TOTAL</span>
+              <span style={{ fontSize: '12pt', fontWeight: 700 }}>
+                {condCartao ? 'TOTAL À VISTA' : 'TOTAL'}
+              </span>
               <span style={{ fontSize: '20pt', fontWeight: 800, color: VERDE }}>{reais(total)}</span>
             </div>
+
+            {/* 🔴 A CONDIÇÃO DE CARTÃO, PARA O CLIENTE DECIDIR.
+                Rodrigo (31/08/2026): a escolha do cartão é feita no orçamento, e
+                o juro "acrescenta no preço". Os dois valores ficam lado a lado —
+                mostrar só o do cartão esconderia quanto custa parcelar, e mostrar
+                só o à vista faria o cliente descobrir o juro no link.
+
+                ⚠️ O TOTAL À VISTA CONTINUA SENDO O DA VENDA. O juro é condição de
+                pagamento; `toledo_pedidos.valor_total` alimenta receita, CMV e a
+                base da nota, e não muda por causa da forma de pagamento. */}
+            {condCartao && (
+              <div style={{ marginTop: '3mm', paddingTop: '2.5mm', borderTop: `1px solid ${VERDE}` }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', color: CINZA }}>
+                  <span>No cartão, em {condCartao.parcelas}x</span>
+                  <span style={{ fontWeight: 700, color: '#14181a' }}>{reais(condCartao.totalCliente)}</span>
+                </div>
+                {condCartao.entrada > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10pt', color: CINZA, marginTop: '1mm' }}>
+                    <span>Entrada em PIX</span>
+                    <span>{reais(condCartao.entrada)}</span>
+                  </div>
+                )}
+                {condCartao.saldoNoLink > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10pt', color: CINZA, marginTop: '1mm' }}>
+                    <span>
+                      {condCartao.entrada > 0 ? 'Saldo no cartão' : 'No cartão'}
+                      {condCartao.parcelas > 1 && ` — ${condCartao.parcelas}× de ${reais(condCartao.valorParcela)}`}
+                    </span>
+                    <span>{reais(condCartao.saldoNoLink)}</span>
+                  </div>
+                )}
+                <div style={{ fontSize: '8.5pt', color: CINZA, marginTop: '1.5mm' }}>
+                  Juro de {condCartao.taxaPct.toFixed(2).replace('.', ',')}% sobre o valor parcelado, já incluso acima.
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

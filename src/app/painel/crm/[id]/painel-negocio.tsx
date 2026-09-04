@@ -43,6 +43,9 @@ import { precoCalculado, type Margens, type OrigemPreco } from '@/domain/margem'
 import { precoPraticado } from '@/domain/desconto-orcamento'
 import { validarFechamento } from '@/domain/fechamento-venda'
 import { FORMAS, type FormaPagamento } from '@/domain/forma-pagamento'
+import { ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
+import { CamposCartao } from '@/app/painel/crm/campos-cartao'
+import { somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 
 /**
  * O MOTOR DE PREÇO POR INSUMO, do jeito que chega no client.
@@ -141,6 +144,17 @@ interface NegocioResumo {
   previsaoFechamento: string | null
   /** COM PAPEL (true) × SEM PAPEL (false) — qual tabela da planilha precifica. */
   comNf: boolean
+  /**
+   * A condição de cartão JÁ DEFINIDA no orçamento (Rodrigo, 31/08/2026).
+   *
+   * 🔴 O Ganho CONFIRMA o que foi combinado, não pergunta de novo. Dois
+   * controles para a mesma condição divergem no dia em que alguém mexe num só —
+   * e aí o link enviado ao cliente não bate com o que o financeiro espera.
+   */
+  /** `tabela_preco` do banco (migration 068). Nulo cai no `comNf`. */
+  tabelaPreco: string | null
+  cartaoParcelas: number | null
+  entradaCombinada: number | null
 }
 
 /** Produto anexado ao negócio (view client — espelha ProdutoNegocioRow do shared). */
@@ -155,6 +169,10 @@ export interface ProdutoNegocioView {
   preco_metro: number | null
   desconto_pct: number
   subtotal: number
+  /** Preço de TABELA congelado — a régua do desconto. `null` em item livre. */
+  preco_cheio: number | null
+  /** Custo congelado por metro (migration 063). `null` = item anterior a ela. */
+  custo_liquido_m: number | null
   /**
    * 🔴 A CASCATA INTEIRA, para a EDIÇÃO conseguir se resemear.
    *
@@ -276,7 +294,9 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
   const bloqueioGanho = validacaoOrcamento.ok ? null : validacaoOrcamento.motivo
 
   // Tabela de preço deste orçamento (planilha do Kaique tem as duas colunas).
-  const tabela = tabelaDe(negocio.comNf)
+  const tabela = tabelaDe(negocio.comNf, negocio.tabelaPreco)
+  // A terceira tabela só existe se o Kaique tiver preenchido os três markups.
+  const temRevenda = motor.margens.revenda != null
 
   function aplicar(fn: () => Promise<{ ok: boolean; texto: string }>) {
     iniciar(async () => {
@@ -293,10 +313,22 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
     })
   }
 
-  /** Confirma o Ganho com forma de pagamento + entrada (o servidor exige os dois — validarFechamento). */
-  function ganhar(forma: FormaPagamento, entrada: number) {
+  /**
+   * Confirma o Ganho com forma de pagamento + entrada (o servidor exige os dois
+   * — validarFechamento), e o parcelamento quando a forma é cartão.
+   *
+   * ⚠️ Sobe só a ESCOLHA do parcelamento. A taxa e o valor do link o servidor
+   * recalcula da tabela da operadora, em `moverEtapa`.
+   */
+  function ganhar(forma: FormaPagamento, entrada: number, parcelas: number | null) {
     aplicar(async () => {
-      const r = await moverEtapa({ negocio_id: negocio.id, para: 'VENDIDO', forma_pagamento: forma, entrada_valor: entrada })
+      const r = await moverEtapa({
+        negocio_id: negocio.id,
+        para: 'VENDIDO',
+        forma_pagamento: forma,
+        entrada_valor: entrada,
+        cartao_parcelas: parcelas,
+      })
       return { ok: r.ok, texto: r.msg }
     })
   }
@@ -368,7 +400,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
   function trocarTabela(nova: TabelaPreco) {
     if (nova === tabela) return
     aplicar(async () => {
-      const r = await definirTabelaPrecoNegocio(negocio.id, nova !== 'SEM_NF')
+      const r = await definirTabelaPrecoNegocio(negocio.id, nova)
       return r.ok
         ? { ok: true, texto: r.aviso ?? `Tabela: ${ROTULO_TABELA[nova]}.` }
         : { ok: false, texto: r.erro }
@@ -554,7 +586,12 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
         <div className="mb-4 flex items-center gap-2.5">
           <span className="text-[11px] font-semibold text-gray-400">Selecione a Tabela</span>
           <div className="inline-flex overflow-hidden rounded-lg border border-gray-200">
-            {(['COM_NF', 'SEM_NF'] as const).map((t) => (
+            {/* ⚠️ REVENDA SÓ APARECE QUANDO CONFIGURADA. Um botão que existe e
+                recusa ao ser clicado ensina a vendedora a desconfiar da tela;
+                ausente, ela pergunta — e a resposta é "o Kaique precisa
+                preencher as margens". A action tem a mesma guarda, para o caso
+                de a escolha chegar por outro caminho. */}
+            {(temRevenda ? (['COM_NF', 'SEM_NF', 'REVENDA'] as const) : (['COM_NF', 'SEM_NF'] as const)).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -562,10 +599,12 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
                 onClick={() => trocarTabela(t)}
                 aria-pressed={tabela === t}
                 title={
-                  t === 'COM_NF'
+                  (t === 'COM_NF'
                     ? 'Tabela de valor maior'
-                    : 'Tabela de valor menor' +
-                      (temProdutos ? ` · trocar reprecifica os ${produtos.length} produto(s) abaixo` : '')
+                    : t === 'REVENDA'
+                      ? 'Tabela de quem revende'
+                      : 'Tabela de valor menor') +
+                  (temProdutos ? ` · trocar reprecifica os ${produtos.length} produto(s) abaixo` : '')
                 }
                 className={cls(
                   'px-3 py-1 text-[11px] font-semibold transition disabled:opacity-50',
@@ -702,11 +741,13 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
       {ganhando && (
         <ModalGanho
           total={negocio.valorEstimado ?? 0}
+          produtos={produtos}
+          condicaoDoOrcamento={{ parcelas: negocio.cartaoParcelas, entrada: negocio.entradaCombinada }}
           pendente={pendente}
           onFechar={() => setGanhando(false)}
-          onConfirmar={(forma, entrada) => {
+          onConfirmar={(forma, entrada, parcelas) => {
             setGanhando(false)
-            ganhar(forma, entrada)
+            ganhar(forma, entrada, parcelas)
           }}
         />
       )}
@@ -1120,17 +1161,35 @@ function ModalPerda({
  */
 function ModalGanho({
   total,
+  produtos,
+  condicaoDoOrcamento,
   pendente,
   onFechar,
   onConfirmar,
 }: {
   total: number
+  /**
+   * Os itens da venda, para medir o que a taxa faz com a margem ANTES de
+   * confirmar. Esta tela tem o dado; o modal do kanban não — lá a rede é a do
+   * servidor, em `moverEtapa`.
+   */
+  produtos: ProdutoNegocioView[]
+  /** O que a vendedora já combinou no orçamento. */
+  condicaoDoOrcamento: { parcelas: number | null; entrada: number | null }
   pendente: boolean
   onFechar: () => void
-  onConfirmar: (forma: FormaPagamento, entrada: number) => void
+  onConfirmar: (forma: FormaPagamento, entrada: number, parcelas: number | null) => void
 }) {
-  const [forma, setForma] = useState<FormaPagamento | ''>('')
-  const [entradaTxt, setEntradaTxt] = useState('')
+  // ⚠️ NASCE COM O QUE O ORÇAMENTO JÁ DIZ. Quando a vendedora definiu cartão em
+  // 5x na proposta, o Ganho abre nessa condição — ela confirma, não redigita. O
+  // campo continua editável: a negociação pode mudar na hora de fechar.
+  const [forma, setForma] = useState<FormaPagamento | ''>(condicaoDoOrcamento.parcelas != null ? 'CARTAO' : '')
+  const [entradaTxt, setEntradaTxt] = useState(
+    condicaoDoOrcamento.entrada != null && condicaoDoOrcamento.entrada > 0
+      ? condicaoDoOrcamento.entrada.toFixed(2)
+      : '',
+  )
+  const [parcelas, setParcelas] = useState<number | null>(condicaoDoOrcamento.parcelas)
   const entradaNum = entradaTxt.trim() === '' ? 0 : Number(entradaTxt.replace(',', '.'))
   // Texto que não vira número não pode virar 0 silenciosamente — deixaria
   // passar uma entrada inválida como se fosse "sem entrada".
@@ -1141,7 +1200,36 @@ function ModalGanho({
     forma_pagamento: forma || null,
     entrada_valor: entradaEhNumero ? entradaNum : -1,
     valor_total: total,
+    cartao_parcelas: parcelas,
   })
+
+  // As duas somas devolvem `null` se UM item faltar — ver a nota em
+  // `somarCustoCongelado`. Nulo chega ao componente como "não sei", que é
+  // diferente de não passar o dado.
+  const custoTotal = somarCustoCongelado(produtos)
+  const totalCheio = somarPrecoCheio(produtos)
+
+  /**
+   * Ao escolher Cartão, o campo de entrada nasce com os 40% da regra da casa —
+   * e SÓ quando está vazio, para não apagar um valor que a vendedora já digitou
+   * conferindo com o cliente.
+   *
+   * ⚠️ Isto NÃO contradiz o campo vazio do registro de recebimento. Lá o campo é
+   * FATO (dinheiro que caiu, conferido no comprovante) e pré-preencher viraria
+   * clique de confirmação sobre dinheiro que ninguém viu. Aqui é o PADRÃO
+   * COMERCIAL declarado pelo dono — a mesma lógica de `condicoes-orcamento.ts`,
+   * onde a casa tem uma palavra e a venda pode sobrescrevê-la.
+   */
+  function trocarForma(nova: FormaPagamento | '') {
+    setForma(nova)
+    if (nova !== 'CARTAO') {
+      setParcelas(null)
+      return
+    }
+    if (entradaTxt.trim() === '' && total > 0) {
+      setEntradaTxt((Math.round(((total * ENTRADA_PADRAO_PCT) / 100) * 100) / 100).toFixed(2))
+    }
+  }
 
   return (
     <Modal
@@ -1151,7 +1239,7 @@ function ModalGanho({
     >
       <label className="mt-4 block">
         <Label>Forma de pagamento</Label>
-        <Select value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento | '')}>
+        <Select value={forma} onChange={(e) => trocarForma(e.target.value as FormaPagamento | '')}>
           <option value="">Escolha a forma…</option>
           {FORMAS.map((f) => (
             <option key={f.valor} value={f.valor}>
@@ -1161,7 +1249,7 @@ function ModalGanho({
         </Select>
       </label>
       <label className="mt-3 block">
-        <Label>Valor de entrada (opcional)</Label>
+        <Label>{forma === 'CARTAO' ? 'Entrada em PIX' : 'Valor de entrada (opcional)'}</Label>
         <Input
           type="number"
           inputMode="decimal"
@@ -1175,6 +1263,16 @@ function ModalGanho({
           Total do orçamento: {reais(total)} — a entrada não pode passar disso.
         </span>
       </label>
+      {forma === 'CARTAO' && (
+        <CamposCartao
+          total={total}
+          entrada={entradaEhNumero ? entradaNum : 0}
+          parcelas={parcelas}
+          onParcelas={setParcelas}
+          custoTotal={custoTotal}
+          totalCheio={totalCheio}
+        />
+      )}
       <div className="mt-4 flex justify-end gap-2">
         <Btn type="button" variante="fantasma" onClick={onFechar}>
           Voltar
@@ -1182,7 +1280,7 @@ function ModalGanho({
         <Btn
           type="button"
           disabled={pendente || forma === '' || !validacao.ok}
-          onClick={() => forma !== '' && onConfirmar(forma, entradaEhNumero ? entradaNum : 0)}
+          onClick={() => forma !== '' && onConfirmar(forma, entradaEhNumero ? entradaNum : 0, parcelas)}
         >
           Confirmar Ganho
         </Btn>

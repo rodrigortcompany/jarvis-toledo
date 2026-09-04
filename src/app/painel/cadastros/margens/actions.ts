@@ -65,9 +65,23 @@ async function salvarMargemDoTipo(formData: FormData, tipo: string): Promise<voi
     sp_100: num(formData.get(`${tipo}__sp_100`)) ?? 0,
     sp_50: num(formData.get(`${tipo}__sp_50`)) ?? 0,
     sp_0: num(formData.get(`${tipo}__sp_0`)) ?? 0,
+    // ⚠️ `?? null`, e NÃO `?? 0`. Campo de revenda vazio precisa chegar nulo em
+    // `margensDeFormulario` para desligar a tabela — zerado, ele viraria markup
+    // zero e venderia a telha pelo custo. É a diferença entre "não configurei"
+    // e "configurei como zero", e as duas existem.
+    rv_100: num(formData.get(`${tipo}__rv_100`)) ?? null,
+    rv_50: num(formData.get(`${tipo}__rv_50`)) ?? null,
+    rv_0: num(formData.get(`${tipo}__rv_0`)) ?? null,
   })
   // A escada de faixa vale por tipo: quem compra menos paga mais por metro.
-  for (const [rot, t] of [['Com papel', campos.com_papel], ['Sem papel', campos.sem_papel]] as const) {
+  const escadas: [string, { ACIMA_100: number; ACIMA_50: number; ABAIXO_50: number }][] = [
+    ['Com papel', campos.com_papel],
+    ['Sem papel', campos.sem_papel],
+  ]
+  // A revenda só entra na conferência quando existe — tabela desligada não tem
+  // escada a validar.
+  if (campos.revenda) escadas.push(['Revenda', campos.revenda])
+  for (const [rot, t] of escadas) {
     if (t.ABAIXO_50 < t.ACIMA_50 || t.ACIMA_50 < t.ACIMA_100) {
       ir('erro', `${tipo} · ${rot}: o markup precisa CRESCER conforme o pedido diminui.`)
     }
@@ -80,6 +94,10 @@ async function salvarMargemDoTipo(formData: FormData, tipo: string): Promise<voi
     markup_sem_papel_acima_100: campos.sem_papel.ACIMA_100,
     markup_sem_papel_acima_50: campos.sem_papel.ACIMA_50,
     markup_sem_papel_abaixo_50: campos.sem_papel.ABAIXO_50,
+    // Nulo apaga a revenda do tipo — é como o Kaique desliga a tabela.
+    markup_revenda_acima_100: campos.revenda?.ACIMA_100 ?? null,
+    markup_revenda_acima_50: campos.revenda?.ACIMA_50 ?? null,
+    markup_revenda_abaixo_50: campos.revenda?.ABAIXO_50 ?? null,
     atualizado_em: new Date().toISOString(),
   }, { onConflict: 'tipo' })
 }
@@ -90,6 +108,17 @@ export async function salvarMargens(formData: FormData): Promise<void> {
   // Cada tipo primeiro — é o que o preço usa de verdade.
   for (const tipo of TIPOS_COM_MARGEM) await salvarMargemDoTipo(formData, tipo)
 
+  const revendaGlobal = margensDeFormulario({
+    cp_100: 0, cp_50: 0, cp_0: 0, sp_100: 0, sp_50: 0, sp_0: 0,
+    rv_100: num(formData.get('rv_100')) ?? null,
+    rv_50: num(formData.get('rv_50')) ?? null,
+    rv_0: num(formData.get('rv_0')) ?? null,
+  }).revenda
+
+  if (revendaGlobal && (revendaGlobal.ABAIXO_50 < revendaGlobal.ACIMA_50 || revendaGlobal.ACIMA_50 < revendaGlobal.ACIMA_100)) {
+    ir('erro', 'Revenda: o markup precisa CRESCER conforme o pedido diminui.')
+  }
+
   const campos = {
     markup_com_papel_acima_100: pct('Com papel, acima de 100 m', num(formData.get('cp_100'))),
     markup_com_papel_acima_50: pct('Com papel, de 50 a 100 m', num(formData.get('cp_50'))),
@@ -97,6 +126,12 @@ export async function salvarMargens(formData: FormData): Promise<void> {
     markup_sem_papel_acima_100: pct('Sem papel, acima de 100 m', num(formData.get('sp_100'))),
     markup_sem_papel_acima_50: pct('Sem papel, de 50 a 100 m', num(formData.get('sp_50'))),
     markup_sem_papel_abaixo_50: pct('Sem papel, abaixo de 50 m', num(formData.get('sp_0'))),
+    // Revenda: nulo quando qualquer uma das três estiver vazia (ver
+    // `margensDeFormulario`). Não passa por `pct()` porque nulo é resposta
+    // válida aqui, e `pct()` existe para recusar ausência.
+    markup_revenda_acima_100: revendaGlobal?.ACIMA_100 ?? null,
+    markup_revenda_acima_50: revendaGlobal?.ACIMA_50 ?? null,
+    markup_revenda_abaixo_50: revendaGlobal?.ABAIXO_50 ?? null,
     adicional_limpeza: num(formData.get('limpeza')) ?? 0,
   }
 

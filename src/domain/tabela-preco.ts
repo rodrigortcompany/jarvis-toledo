@@ -36,7 +36,7 @@
 
 import type { BasePreco } from '@/domain/precificacao'
 
-export type TabelaPreco = 'COM_NF' | 'SEM_NF'
+export type TabelaPreco = 'COM_NF' | 'SEM_NF' | 'REVENDA'
 
 export const TABELA_PADRAO: TabelaPreco = 'COM_NF'
 
@@ -47,6 +47,9 @@ export const TABELA_PADRAO: TabelaPreco = 'COM_NF'
 export const ROTULO_TABELA: Record<TabelaPreco, string> = {
   COM_NF: 'Com papel',
   SEM_NF: 'Sem papel',
+  // ⚠️ "Revenda" pode ser dito por extenso — diferente de "com/sem papel", não
+  // é eufemismo de nada. É o nome do negócio: venda para quem revende.
+  REVENDA: 'Revenda',
 }
 
 /**
@@ -64,21 +67,43 @@ export const ROTULO_TABELA: Record<TabelaPreco, string> = {
 export const ROTULO_CURTO_TABELA: Record<TabelaPreco, string> = {
   COM_NF: 'C/ Papel',
   SEM_NF: 'S/ Papel',
+  REVENDA: 'Revenda',
 }
 
-/** `com_nf` do banco (boolean) → tabela. Nulo cai no padrão: com papel. */
-export function tabelaDe(comNf: boolean | null | undefined): TabelaPreco {
+/**
+ * A tabela da venda, a partir do que o banco guarda.
+ *
+ * 🔴 DOIS CAMPOS, E A ORDEM IMPORTA. `tabela_preco` (migration 068) é a fonte
+ * da verdade e comporta os três estados; `com_nf` é o boolean antigo, que só
+ * distingue dois. Ler o boolean primeiro faria toda REVENDA voltar como COM_NF
+ * — o preço sairia certo por acaso na tabela errada, e a venda perderia o
+ * registro de que era revenda.
+ *
+ * Registro anterior à 068 tem `tabela_preco` nulo e cai no boolean, que é
+ * exatamente o que ele sabe responder.
+ */
+export function tabelaDe(comNf: boolean | null | undefined, tabelaPreco?: string | null): TabelaPreco {
+  const t = String(tabelaPreco ?? '').trim().toUpperCase()
+  if (t === 'COM_NF' || t === 'SEM_NF' || t === 'REVENDA') return t
   return comNf === false ? 'SEM_NF' : 'COM_NF'
 }
 
-/** Volta para o boolean que o banco guarda. */
+/**
+ * Volta para o boolean que o banco guarda.
+ *
+ * ⚠️ REVENDA É `true`. Quem revende é lojista, e lojista precisa da nota para
+ * creditar o imposto na entrada — não existe revenda sem documento. É isso que
+ * permite os 40 pontos do código que perguntam "tem nota?" continuarem certos
+ * sem saber que existe uma terceira tabela.
+ */
 export function comNfDe(tabela: TabelaPreco): boolean {
   return tabela !== 'SEM_NF'
 }
 
 /** Aceita o que vier de um `<form>` sem confiar no formato. */
 export function tabelaDoFormulario(valor: unknown): TabelaPreco {
-  return String(valor ?? '').trim().toUpperCase() === 'SEM_NF' ? 'SEM_NF' : 'COM_NF'
+  const t = String(valor ?? '').trim().toUpperCase()
+  return t === 'SEM_NF' || t === 'REVENDA' ? t : 'COM_NF'
 }
 
 /** Linha da matriz, com as duas tabelas ainda sob os nomes antigos do banco. */

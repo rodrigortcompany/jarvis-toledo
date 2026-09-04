@@ -50,6 +50,12 @@ typography:
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: "0.025em"
+  micro:
+    fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.625rem"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "0.025em"
 rounded:
   selo: "4px"
   controle: "8px"
@@ -391,3 +397,25 @@ board cheio. É a única animação infinita autorizada no sistema, e ela respei
   e tamanho dentro da Archivo.
 - **Don't** adicionar animação infinita. A tag de liberação é exceção pedida pelo
   cliente, não precedente.
+
+## O step `micro` (10px) — por que ele existe
+
+Documentado em 01/09/2026, depois de uma varredura: `text-[10px]` aparece **31
+vezes em 13 arquivos**, sempre com a mesma intenção, e não como desleixo.
+
+Ele cobre dois usos, e só estes dois:
+
+| Uso | Assinatura |
+|---|---|
+| **Selo** | `rounded px-1.5 py-0.5 uppercase font-bold` — o chip de status do card, a tarja de atraso, o selo do documento |
+| **Microlegenda** | a sublinha de um campo, o multiplicador embaixo do markup, o rótulo de faixa |
+
+**Por que não subir tudo para `label` (11px):** o detector apontava os 10px como
+fora da rampa, e a saída óbvia seria trocar os 31. Isso engordaria todo selo do
+sistema e mudaria a densidade de treze telas — uma mudança visual real, feita
+para satisfazer um documento incompleto. O degrau existia no código e faltava
+aqui; o documento é que estava atrasado.
+
+**Onde NÃO usar:** qualquer texto que a pessoa precise LER para decidir. 10px é
+tamanho de etiqueta, não de informação. Valor em reais, nome de cliente,
+mensagem de erro e qualquer número que entre numa conta usam `body` ou acima.

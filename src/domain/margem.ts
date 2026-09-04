@@ -37,6 +37,20 @@ export type MarkupPorFaixa = Record<FaixaMetragem, number>
 export interface Margens {
   com_papel: MarkupPorFaixa
   sem_papel: MarkupPorFaixa
+  /**
+   * A TERCEIRA TABELA — venda para quem revende (Rodrigo, 31/08/2026).
+   *
+   * 🔴 `null` = NÃO CONFIGURADA, e a tabela fica indisponível na venda. Não é o
+   * mesmo que markup zero: zero é um número válido que venderia a telha pelo
+   * custo, sem nada avisar. A planilha antiga trazia ~1,28–1,35, mas isso é de
+   * outra época e o Kaique não confirmou — semear aquele número seria inventar
+   * preço (Art. IV).
+   *
+   * ⚠️ TRÊS FAIXAS, como as outras duas. Ficou aberto na call de 18/08 se a
+   * revenda varia por volume ou tem multiplicador único; três faixas comportam
+   * o único (basta repetir o número) e o contrário não.
+   */
+  revenda: MarkupPorFaixa | null
   /** R$/m cobrados quando uma Telha Simples é pintada nos dois lados. */
   adicional_limpeza: number
 }
@@ -51,11 +65,14 @@ export interface Margens {
 export const MARGENS_DA_CALCULADORA: Margens = {
   com_papel: { ACIMA_100: 50, ACIMA_50: 60, ABAIXO_50: 70 },
   sem_papel: { ACIMA_100: 25, ACIMA_50: 32, ABAIXO_50: 40 },
+  // 🔴 A calculadora do Kaique não tem coluna de revenda — a planilha ANTIGA
+  // tinha, com outro modelo. Nasce nula, e o Kaique preenche na tela.
+  revenda: null,
   adicional_limpeza: 12,
 }
 
 /** Markup de um tipo específico de telha — só as duas tabelas, sem o adicional. */
-export type MargensDoTipo = Pick<Margens, 'com_papel' | 'sem_papel'>
+export type MargensDoTipo = Pick<Margens, 'com_papel' | 'sem_papel' | 'revenda'>
 
 /**
  * A margem que vale para ESTE tipo de telha.
@@ -82,13 +99,22 @@ export function margensDoTipo(
 ): Margens {
   const dele = porTipo?.[String(tipo ?? '')]
   if (!dele) return padrao
-  return { com_papel: dele.com_papel, sem_papel: dele.sem_papel, adicional_limpeza: padrao.adicional_limpeza }
+  return {
+    com_papel: dele.com_papel,
+    sem_papel: dele.sem_papel,
+    // ⚠️ A revenda do tipo só sobrepõe quando o tipo TEM uma. Sem isso, um tipo
+    // com margens próprias e sem revenda apagaria a revenda do padrão da casa.
+    revenda: dele.revenda ?? padrao.revenda,
+    adicional_limpeza: padrao.adicional_limpeza,
+  }
 }
 
 /** Os seis campos da tela de Margens, como o formulário os nomeia. */
 export interface CamposMargem {
   cp_100: number; cp_50: number; cp_0: number
   sp_100: number; sp_50: number; sp_0: number
+  /** Revenda: `null` em qualquer um dos três desliga a tabela. */
+  rv_100?: number | null; rv_50?: number | null; rv_0?: number | null
 }
 
 /**
@@ -106,9 +132,18 @@ export interface CamposMargem {
  */
 export function margensDeFormulario(c: CamposMargem): MargensDoTipo {
   const n = (v: number) => (Number.isFinite(v) ? v : 0)
+  // 🔴 A REVENDA SÓ EXISTE COM AS TRÊS FAIXAS PREENCHIDAS. Uma faixa vazia
+  // viraria zero pelo `n()` acima e venderia aquela metragem pelo custo — o
+  // erro que a coluna nula existe para impedir. Meio preenchido é não
+  // preenchido.
+  const rv = [c.rv_100, c.rv_50, c.rv_0]
+  const revendaCompleta = rv.every((v) => v != null && Number.isFinite(Number(v)))
   return {
     com_papel: { ACIMA_100: n(c.cp_100), ACIMA_50: n(c.cp_50), ABAIXO_50: n(c.cp_0) },
     sem_papel: { ACIMA_100: n(c.sp_100), ACIMA_50: n(c.sp_50), ABAIXO_50: n(c.sp_0) },
+    revenda: revendaCompleta
+      ? { ACIMA_100: Number(c.rv_100), ACIMA_50: Number(c.rv_50), ABAIXO_50: Number(c.rv_0) }
+      : null,
   }
 }
 
@@ -123,6 +158,8 @@ export interface PrecosDaFaixa {
   faixa: FaixaMetragem
   comPapel: number
   semPapel: number
+  /** `null` quando a revenda não está configurada. */
+  revenda: number | null
 }
 
 /**
@@ -165,6 +202,16 @@ export function precosNaFaixa(custo: CustoComposicao, m: Margens, faixa: FaixaMe
     faixa,
     comPapel: arredondar(markup(custo.totalLiquido, m.com_papel[faixa])),
     semPapel: arredondar(markup(custo.totalBruto, m.sem_papel[faixa])),
+    // 🔴 REVENDA SAI DO CUSTO LÍQUIDO, como o com papel.
+    //
+    // Quem revende é lojista, e lojista precisa de nota para creditar o imposto
+    // na entrada — não existe revenda sem documento. Partir do bruto cobraria do
+    // revendedor um custo de imposto que a Toledo credita, e o preço sairia alto
+    // pelo motivo errado.
+    //
+    // ⚠️ Isto é raciocínio, não instrução do Kaique. Se a revenda dele for sem
+    // nota, a base muda aqui — e só aqui.
+    revenda: m.revenda ? arredondar(markup(custo.totalLiquido, m.revenda[faixa])) : null,
   }
 }
 
@@ -194,12 +241,23 @@ export function precoCalculado(
   tabela: TabelaPreco,
 ): PrecoItem {
   const faixa = faixaDeMetragem(metros)
-  const { comPapel, semPapel } = precosNaFaixa(custo, m, faixa)
+  const { comPapel, semPapel, revenda } = precosNaFaixa(custo, m, faixa)
 
   // SEM PAPEL já parte do menor preço: não existe um segundo degrau abaixo dele.
   // Mesma regra de `tabela-preco.baseNaTabela`, para as duas origens de preço se
   // comportarem igual na hora de negociar.
-  const cheio = tabela === 'SEM_NF' ? semPapel : comPapel
+  //
+  // 🔴 REVENDA NÃO CONFIGURADA CAI NO COM PAPEL, nunca em zero nem em nulo.
+  //
+  // Se alguém marcar revenda numa venda antes de o Kaique preencher os três
+  // markups, o preço tem que sair — e tem que sair pelo mais CARO dos que
+  // existem, não pelo mais barato. Cair no com papel erra para o lado que o
+  // vendedor percebe (o cliente reclama do preço alto); cair em zero erraria
+  // para o lado que ninguém percebe até o fim do mês.
+  //
+  // A tela não oferece a opção enquanto a revenda for nula — isto é a rede
+  // debaixo dela, para o caso de a escolha chegar por importação ou script.
+  const cheio = tabela === 'SEM_NF' ? semPapel : tabela === 'REVENDA' ? (revenda ?? comPapel) : comPapel
 
   // 🔴 O MÍNIMO NUNCA PODE FICAR ACIMA DO IDEAL.
   //

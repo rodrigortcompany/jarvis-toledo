@@ -16,6 +16,7 @@
  * SEM I/O: recebe valores e devolve decisão.
  */
 
+import { taxaDoParcelamento } from '@/domain/taxa-cartao'
 
 export type ResultadoFechamento = { ok: true } | { ok: false; motivo: string }
 
@@ -24,6 +25,11 @@ export interface DadosDoFechamento {
   entrada_valor: number | null | undefined
   /** Total do orçamento — é contra ele que a entrada é conferida. */
   valor_total: number | null | undefined
+  /**
+   * Em quantas vezes o saldo vai no link. Obrigatório quando a forma é CARTAO —
+   * é dele que sai a taxa. Ver `domain/taxa-cartao.ts`.
+   */
+  cartao_parcelas?: number | null
 }
 
 const n = (v: unknown): number => {
@@ -55,6 +61,24 @@ export function validarFechamento(d: DadosDoFechamento): ResultadoFechamento {
   const total = n(d.valor_total)
   if (entrada > total) {
     return { ok: false, motivo: `Entrada de R$ ${entrada.toFixed(2)} é maior que o total da venda (R$ ${total.toFixed(2)}).` }
+  }
+
+  // 🔴 CARTÃO SEM PARCELAMENTO NÃO É CONDIÇÃO, É METADE DE UMA.
+  //
+  // A taxa da operadora sai do número de vezes (domain/taxa-cartao). Fechar sem
+  // ele deixaria a venda sem o valor do link, e alguém teria que arbitrar depois
+  // — provavelmente na hora de cobrar, com o cliente esperando.
+  //
+  // ⚠️ A comparação é com o enum de `forma-pagamento.ts`, que grava 'CARTAO' sem
+  // acento. O que chega aqui vem do Select da tela, não de texto livre.
+  if (forma.toUpperCase() === 'CARTAO') {
+    const parcelas = d.cartao_parcelas
+    if (parcelas == null) {
+      return { ok: false, motivo: 'No cartão, informe em quantas vezes o saldo será parcelado.' }
+    }
+    if (taxaDoParcelamento(Number(parcelas)) == null) {
+      return { ok: false, motivo: `Não há taxa cadastrada para ${parcelas}x — a tabela da operadora vai de 1x a 12x.` }
+    }
   }
 
   return { ok: true }

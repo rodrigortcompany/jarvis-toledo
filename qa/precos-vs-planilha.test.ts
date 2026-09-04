@@ -142,6 +142,7 @@ beforeAll(async () => {
       ACIMA_50: n(k.markup_sem_papel_acima_50),
       ABAIXO_50: n(k.markup_sem_papel_abaixo_50),
     },
+    revenda: null,
     adicional_limpeza: n(k.adicional_limpeza),
   }
 
@@ -161,6 +162,7 @@ beforeAll(async () => {
         ACIMA_50: n(l.markup_sem_papel_acima_50),
         ABAIXO_50: n(l.markup_sem_papel_abaixo_50),
       },
+    revenda: null,
     }
   }
 })
@@ -234,7 +236,11 @@ function selDoItem(item: ItemGabarito): SelecaoTelha {
 // `faixaDeMetragem` no describe de sanidade abaixo, não presumido.
 const METROS_DA_FAIXA: Record<FaixaMetragem, number> = { ACIMA_100: 300, ACIMA_50: 60, ABAIXO_50: 10 }
 
-const CAMPO_PRECO: Record<TabelaPreco, Record<FaixaMetragem, keyof ItemGabarito>> = {
+// ⚠️ SÓ AS DUAS TABELAS DA PLANILHA. O gabarito é o CSV do Kaique, que tem
+// coluna de com NF e de sem NF — REVENDA (migration 067) nasceu depois e não tem
+// contraparte ali. Incluí-la no tipo obrigaria a inventar um campo de gabarito
+// que não existe, e o teste passaria a conferir o sistema contra nada.
+const CAMPO_PRECO: Record<Exclude<TabelaPreco, 'REVENDA'>, Record<FaixaMetragem, keyof ItemGabarito>> = {
   COM_NF: {
     ACIMA_100: 'preco_com_nf_mais_100m',
     ACIMA_50: 'preco_com_nf_50_100m',
@@ -248,7 +254,9 @@ const CAMPO_PRECO: Record<TabelaPreco, Record<FaixaMetragem, keyof ItemGabarito>
 }
 
 const FAIXAS: FaixaMetragem[] = ['ACIMA_100', 'ACIMA_50', 'ABAIXO_50']
-const TABELAS: TabelaPreco[] = ['COM_NF', 'SEM_NF']
+// As duas que o gabarito da planilha cobre. REVENDA fica fora por não ter
+// contraparte no CSV do Kaique — ver a nota em CAMPO_PRECO.
+const TABELAS: Exclude<TabelaPreco, 'REVENDA'>[] = ['COM_NF', 'SEM_NF']
 
 // Tolerância de arredondamento para CUSTO (Step 3 do brief). `somarComposicao`
 // arredonda o custo em 2 casas UMA vez, sem markup nenhum aplicado depois — o

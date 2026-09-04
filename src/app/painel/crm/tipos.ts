@@ -41,6 +41,13 @@ export interface MoverEtapaPayload {
    */
   forma_pagamento?: string | null
   entrada_valor?: number | null
+  /**
+   * Em quantas vezes o SALDO foi parcelado no link do cartão. Só faz sentido
+   * quando `forma_pagamento` é CARTAO — em qualquer outra forma o servidor
+   * ignora, porque parcelamento de PIX não existe e gravá-lo criaria uma
+   * condição que ninguém combinou. Ver `domain/taxa-cartao.ts`.
+   */
+  cartao_parcelas?: number | null
 }
 
 /** Cadastro de vendedora (cria auth user + perfil). Admin-only. */
