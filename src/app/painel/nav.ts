@@ -119,6 +119,24 @@ export const SETORES: SetorNav[] = [
     ],
   },
   {
+    // 🔴 SETOR PRÓPRIO, e não um item dentro de Configurações (Rodrigo,
+    // 07/09/2026: "criar um SETOR DE RH completo"). Pessoal não é cadastro
+    // auxiliar: é ponto batido todo dia, falta que precisa de justificativa e
+    // custo que entra no DRE. Enterrado em Configurações, ninguém abriria.
+    //
+    // ⚠️ `Equipe & Permissões` continua em Configurações de propósito: aquilo é
+    // quem LOGA no sistema, e é outra pergunta. O operário da perfiladeira está
+    // no RH e não tem login.
+    key: 'rh',
+    label: 'Pessoas & RH',
+    icon: IC.users,
+    itens: [
+      { href: '/painel/rh', label: 'Funcionários', icon: IC.users, papeis: ['admin'] },
+      { href: '/painel/rh/ponto', label: 'Ponto & Jornada', icon: IC.tarefa, papeis: ['admin'] },
+      { href: '/painel/rh/custo', label: 'Custo de pessoal', icon: IC.dinheiro, papeis: ['admin'] },
+    ],
+  },
+  {
     key: 'config',
     label: 'Configurações',
     icon: IC.config,
