@@ -5,6 +5,7 @@
 // quem não) e só grava depois de um segundo clique explícito — ver o porquê
 // do fluxo de dois passos em `importar.tsx` e `actions.ts`.
 
+import Link from 'next/link'
 import { PageHeader } from '@/components/ui'
 import { guardaRh } from '../shared'
 import { ImportarAFD } from './importar'
@@ -22,6 +23,14 @@ export default async function PontoPage() {
       <PageHeader
         titulo="Importação de ponto (AFD)"
         sub="Sobe o arquivo que o relógio exporta, mostra o que vai acontecer e só grava com confirmação."
+        acoes={
+          <Link
+            href="/painel/rh/ponto/espelho"
+            className="rounded-lg bg-verde px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-verde-escuro"
+          >
+            Espelho de ponto
+          </Link>
+        }
       />
       <ImportarAFD />
     </div>
