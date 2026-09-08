@@ -26,17 +26,44 @@ export interface HorarioDoDia {
   saida?: string | null
 }
 
+/**
+ * `FOLGA` — a jornada existe e ESCOLHE não ter nada neste dia da semana
+ * (nenhum dos 4 campos preenchido). Previsto zero é a resposta CERTA.
+ *
+ * `INCOMPLETO` — alguém preencheu o dia pela metade (1 ou 3 campos, ou 2
+ * campos que não formam o par limpo entrada+saída). 🔴 NÃO existe tela de
+ * CRUD de jornada neste sistema (só leitura) — cadastro assim só chega ao
+ * banco por script ou update manual, e É plausível na prática. Isto NÃO é
+ * folga: é dado furado, e a tela precisa dizer isso, não tratar como zero.
+ *
+ * `PREVISTO` — turno corrido (entrada+saída limpos, sem os dois campos de
+ * almoço) ou jornada completa (os 4 campos): `previstoMin` é um número em que
+ * dá para confiar.
+ */
+export type StatusPrevisto = 'FOLGA' | 'INCOMPLETO' | 'PREVISTO'
+
 export interface PrevistoDoDia {
+  status: StatusPrevisto
   previstoMin: number
   intervaloPrevistoMin: number
-  /** Os 4 horários contratuais em minutos, na ordem das marcações — só quando TODOS existem. */
+  /** Os 4 horários contratuais em minutos, na ordem das marcações — só quando `status === 'PREVISTO'` com os 4 campos. */
   previstas: number[] | null
 }
 
 /**
  * Converte o horário cadastrado do dia da semana no que `apurarDia` precisa.
  *
- * 🔴 `previstas` SÓ SAI PREENCHIDO COM OS QUATRO HORÁRIOS. `apurarDia` usa
+ * 🔴 `FOLGA` E `INCOMPLETO` NÃO PODEM SAIR INDISTINGUÍVEIS. Os dois carregam
+ * `previstoMin: 0` porque `apurarDia` exige um número e 0 é o único valor que
+ * não inventa uma jornada que ninguém confirmou — mas são estados DIFERENTES,
+ * e quem usa este retorno (a tela) tem que tratar cada um do seu jeito: folga
+ * é normal; incompleto é defeito de cadastro que precisa aparecer como tal,
+ * nunca como "folga" nem virar "hora extra" fabricada quando a pessoa
+ * trabalhou normalmente naquele dia (achado da revisão, 07/09/2026 — antes
+ * disso os dois caíam no mesmo retorno, e um dia bem trabalhado com jornada
+ * mal cadastrada aparecia como "folga" e "Extra: 8h00" ao mesmo tempo).
+ *
+ * `previstas` SÓ SAI PREENCHIDO COM OS QUATRO HORÁRIOS. `apurarDia` usa
  * `previstas` para checar o teto de 5 min POR MARCAÇÃO (art. 58 §1º), e isso
  * exige saber o horário contratual de CADA batida. Um dia de turno corrido
  * (só entrada e saída cadastradas, sem intervalo) não tem de onde tirar as
@@ -49,29 +76,29 @@ export function previstoDoDia(h: HorarioDoDia | undefined): PrevistoDoDia {
   const saidaAlmoco = minutosDoRelogio(h?.saidaAlmoco)
   const voltaAlmoco = minutosDoRelogio(h?.voltaAlmoco)
   const saida = minutosDoRelogio(h?.saida)
+  const preenchidos = [entrada, saidaAlmoco, voltaAlmoco, saida].filter((v) => v != null).length
 
-  if (entrada != null && saidaAlmoco != null && voltaAlmoco != null && saida != null) {
+  if (preenchidos === 4) {
     return {
-      previstoMin: saidaAlmoco - entrada + (saida - voltaAlmoco),
-      intervaloPrevistoMin: voltaAlmoco - saidaAlmoco,
-      previstas: [entrada, saidaAlmoco, voltaAlmoco, saida],
+      status: 'PREVISTO',
+      previstoMin: saidaAlmoco! - entrada! + (saida! - voltaAlmoco!),
+      intervaloPrevistoMin: voltaAlmoco! - saidaAlmoco!,
+      previstas: [entrada!, saidaAlmoco!, voltaAlmoco!, saida!],
     }
   }
-  // Turno corrido: dá para saber quanto se espera trabalhar, mas não o teto
-  // por marcação — só há 2 horários contratuais, não 4. Só conta como turno
-  // corrido quando os DOIS campos de almoço estão limpos (nenhum dos dois
-  // preenchido) — um só dos dois presente é cadastro incompleto, não turno
-  // corrido, e daria para inventar a metade que falta calculando às cegas.
-  if (entrada != null && saida != null && saidaAlmoco == null && voltaAlmoco == null) {
-    return { previstoMin: saida - entrada, intervaloPrevistoMin: 0, previstas: null }
+  // Turno corrido: só conta como tal quando os DOIS campos de almoço estão
+  // limpos (nenhum preenchido) — combinado com `preenchidos === 4` acima e
+  // `preenchidos === 0` abaixo, sobra exatamente o par entrada+saída puro.
+  if (preenchidos === 2 && entrada != null && saida != null) {
+    return { status: 'PREVISTO', previstoMin: saida - entrada, intervaloPrevistoMin: 0, previstas: null }
   }
-  // Sem horário nenhum para este dia da semana (folga dentro da jornada), OU
-  // cadastro incompleto (só 1 ou 3 dos 4 campos preenchidos): nos dois casos
-  // o previsto é desconhecido, e `previstoMin: 0` é o que `apurarDia` espera
-  // para folga (ver o comentário do parâmetro em jornada.ts) — para o
-  // cadastro incompleto, é honesto o bastante: zero não afirma nada que o
-  // cadastro não confirma.
-  return { previstoMin: 0, intervaloPrevistoMin: 0, previstas: null }
+  if (preenchidos === 0) {
+    return { status: 'FOLGA', previstoMin: 0, intervaloPrevistoMin: 0, previstas: null }
+  }
+  // Sobrou 1 ou 3 campos preenchidos, ou 2 que não são o par entrada+saída
+  // (ex.: só os dois horários de almoço, sem entrada nem saída) — cadastro
+  // FURADO, nunca folga.
+  return { status: 'INCOMPLETO', previstoMin: 0, intervaloPrevistoMin: 0, previstas: null }
 }
 
 /**
@@ -137,4 +164,71 @@ export function horas(min: number): string {
  */
 export function suspeitaTurnoVirado(apurado: DiaApurado, marcacoes: number[]): boolean {
   return apurado.pendente && marcacoes.some((m) => m >= NOTURNO_INICIO_MIN || m < NOTURNO_FIM_MIN)
+}
+
+/**
+ * Como a Situação do dia deve rotular a tolerância do art. 58 §1º.
+ *
+ * `FORA` — pelo menos um dos dois tetos furou. O teto DIÁRIO (10 min) é
+ * verificado SEMPRE, com ou sem os horários contratuais; o teto POR MARCAÇÃO
+ * (5 min) só quando `apurarDia` recebeu `previstas`. `dentroDaTolerancia`
+ * falso já significa que um dos dois — no mínimo o diário, que é sempre
+ * checado — furou. Por isso `FORA` vem ANTES de olhar `porMarcacaoVerificado`.
+ *
+ * `PARCIAL` — o dia passou no que deu para checar (o teto diário), mas o teto
+ * por marcação não pôde ser verificado (sem os 4 horários contratuais do
+ * dia). É uma resposta HONESTA, não "tudo certo".
+ *
+ * `DENTRO` — os dois tetos foram checados e os dois passaram.
+ *
+ * 🔴 ACHADO DA REVISÃO (07/09/2026): a primeira versão desta regra mostrava
+ * `PARCIAL` sempre que `porMarcacaoVerificado` era falso, mesmo com o dia já
+ * fora da tolerância — rebaixando uma violação CONFIRMADA (o teto diário,
+ * sempre verificado, já tinha furado) para um "talvez". `!dentroDaTolerancia`
+ * checado primeiro fecha essa saída.
+ */
+export function situacaoTolerancia(
+  apurado: Pick<DiaApurado, 'dentroDaTolerancia' | 'porMarcacaoVerificado'>,
+): 'FORA' | 'PARCIAL' | 'DENTRO' {
+  if (!apurado.dentroDaTolerancia) return 'FORA'
+  if (!apurado.porMarcacaoVerificado) return 'PARCIAL'
+  return 'DENTRO'
+}
+
+export interface ResumoMensal {
+  trabalhadoMin: number
+  extraMin: number
+  atrasoMin: number
+  noturnoMin: number
+  faltas: number
+  pendentes: number
+}
+
+/**
+ * Soma o mês inteiro para o rodapé da tela.
+ *
+ * `contaExtraAtraso` decide, LINHA A LINHA, se o extra/atraso daquele dia
+ * entra na soma. Precisa ser `false` sempre que a tela também esconde o
+ * número na linha — sem jornada, ou jornada `INCOMPLETO` naquele dia — senão
+ * o total do rodapé mostraria minutos que NENHUMA linha da tabela confirma:
+ * o mesmo defeito de "número errado com cara de número certo" que motivou a
+ * task inteira, só que no total em vez de na linha.
+ *
+ * Trabalhado, noturno, faltas e pendentes NÃO dependem do previsto — vêm só
+ * das marcações — e por isso somam sempre, mesmo em dias sem jornada
+ * conhecida (ver `DiaApurado`: `trabalhadoMin`/`noturnoMin`/`falta`/
+ * `pendente` são aritmética pura sobre as marcações).
+ */
+export function resumoMensal(linhas: { apurado: DiaApurado; contaExtraAtraso: boolean }[]): ResumoMensal {
+  return linhas.reduce<ResumoMensal>(
+    (acc, l) => ({
+      trabalhadoMin: acc.trabalhadoMin + l.apurado.trabalhadoMin,
+      extraMin: acc.extraMin + (l.contaExtraAtraso ? l.apurado.extraMin : 0),
+      atrasoMin: acc.atrasoMin + (l.contaExtraAtraso ? l.apurado.atrasoMin : 0),
+      noturnoMin: acc.noturnoMin + l.apurado.noturnoMin,
+      faltas: acc.faltas + (l.apurado.falta ? 1 : 0),
+      pendentes: acc.pendentes + (l.apurado.pendente ? 1 : 0),
+    }),
+    { trabalhadoMin: 0, extraMin: 0, atrasoMin: 0, noturnoMin: 0, faltas: 0, pendentes: 0 },
+  )
 }

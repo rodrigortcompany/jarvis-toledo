@@ -7,7 +7,11 @@
 // 🔴 QUEM JULGA É `apurarDia` (jornada.ts). Esta página só busca marcação e
 // jornada no banco, monta o que aquela função pede (ver `espelho-ponto.ts`) e
 // desenha o resultado — nenhuma conta de tolerância, extra ou atraso é feita
-// aqui de novo.
+// aqui de novo. A decisão de "o que essa linha SABE" (badge de tolerância, e
+// se o rodapé pode contar o extra/atraso do dia) também mora em
+// `espelho-ponto.ts` (`situacaoTolerancia`, `resumoMensal`), pelo mesmo motivo
+// do achado da revisão de 07/09: essa lógica decide o que a tela AFIRMA, e sem
+// teste versionado ela quebra em silêncio na próxima mudança.
 
 import Link from 'next/link'
 import { Badge, Card, Kpi, PageHeader, Vazio, cls } from '@/components/ui'
@@ -20,7 +24,10 @@ import {
   horas,
   previstasParaApurar,
   previstoDoDia,
+  resumoMensal,
+  situacaoTolerancia,
   suspeitaTurnoVirado,
+  type PrevistoDoDia,
 } from '@/domain/rh/espelho-ponto'
 import { diaSP } from '@/app/painel/estoque/apoio'
 
@@ -31,6 +38,13 @@ const MES_NOME = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ]
+
+// 🔴 VALIDA O MÊS DE VERDADE, NÃO SÓ O FORMATO. `\d{2}` sozinho aceita "13",
+// "00", "99" — um `mes=2026-13` passaria no regex antigo e viraria uma data
+// ISO que não existe em lugar nenhum do sistema. `(0[1-9]|1[0-2])` restringe
+// ao 01–12 real; qualquer coisa fora disso cai no mês corrente, como já
+// acontece com formato inválido.
+const MES_VALIDO = /^\d{4}-(0[1-9]|1[0-2])$/
 
 function rotuloMes(mes: string): string {
   const [ano, mesNum] = mes.split('-')
@@ -58,15 +72,11 @@ export interface LinhaEspelho {
    * `DiaApurado` não devolve o previsto de volta (só a diferença já aplicada
    * a tolerância, em extra/atraso) — por isso ele viaja aqui, calculado à
    * parte pelo mesmo `previstoDoDia` que alimentou `apurarDia` com a MESMA
-   * jornada. Tentar reconstruir a partir de `trabalhado - extra + atraso`
-   * daria o previsto ERRADO em todo dia dentro da tolerância: extra e atraso
-   * saem zerados mesmo havendo alguns minutos de diferença, e a conta voltaria
-   * "previsto = trabalhado" — sem diferença nenhuma, quando pode ter havido
-   * até 10 minutos de folga legal.
+   * jornada. Guardar o objeto inteiro (não só `previstoMin`) é o que permite
+   * distinguir FOLGA de INCOMPLETO na hora de desenhar a linha — os dois têm
+   * `previstoMin: 0`, mas só um deles é "normal" (ver `espelho-ponto.ts`).
    */
-  previstoMin: number
-  /** A jornada do funcionário não previa NADA para este dia da semana (jornada existe, mas sem horário nele). */
-  folga: boolean
+  previsto: PrevistoDoDia
   suspeitaTurnoVirado: boolean
 }
 
@@ -81,7 +91,7 @@ export default async function EspelhoPontoPage({
   await guardaRh()
 
   const sp = await searchParams
-  const mes = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : diaSP().slice(0, 7)
+  const mes = sp.m && MES_VALIDO.test(sp.m) ? sp.m : diaSP().slice(0, 7)
   const funcionarioId = sp.f ?? null
 
   const pessoal = await funcionarios()
@@ -145,28 +155,25 @@ export default async function EspelhoPontoPage({
       diaSemana,
       marcacoes,
       apurado,
-      previstoMin: previsto.previstoMin,
-      folga: previsto.previstoMin === 0 && previsto.previstas === null,
+      previsto,
       suspeitaTurnoVirado: suspeitaTurnoVirado(apurado, marcacoes),
     }
   })
 
-  // 🔴 SEM JORNADA CADASTRADA, `previstoMin` sai zero em TODO dia — o mesmo
-  // valor de uma folga de verdade. A tela não pode deixar isso passar batido:
-  // o aviso é global (uma vez, no topo) porque o problema é do funcionário
-  // inteiro, não de um dia específico.
+  // 🔴 SEM JORNADA CADASTRADA, `previstoDoDia` devolve FOLGA em TODO dia —
+  // tecnicamente correto (é o que `jornada?.horarios[...]` sempre resolve
+  // quando `jornada` é `null`), mas enganoso se a tela chamar isso de "folga"
+  // sem dizer que é o funcionário inteiro que não tem jornada, não um dia de
+  // descanso de verdade. O aviso é global (uma vez, no topo) porque o
+  // problema é do funcionário inteiro.
   const semJornada = funcionario.jornadaId == null || jornada == null
 
-  const somas = linhas.reduce(
-    (acc, l) => ({
-      trabalhado: acc.trabalhado + l.apurado.trabalhadoMin,
-      extra: acc.extra + l.apurado.extraMin,
-      atraso: acc.atraso + l.apurado.atrasoMin,
-      noturno: acc.noturno + l.apurado.noturnoMin,
-      faltas: acc.faltas + (l.apurado.falta ? 1 : 0),
-      pendentes: acc.pendentes + (l.apurado.pendente ? 1 : 0),
-    }),
-    { trabalhado: 0, extra: 0, atraso: 0, noturno: 0, faltas: 0, pendentes: 0 },
+  // Extra/Atraso só entram na soma do rodapé quando a LINHA também os mostra
+  // — ver a nota grande em `resumoMensal`. `INCOMPLETO` é jornada mal
+  // cadastrada NAQUELE dia (achado da revisão); `semJornada` é o funcionário
+  // inteiro sem jornada.
+  const somas = resumoMensal(
+    linhas.map((l) => ({ apurado: l.apurado, contaExtraAtraso: !semJornada && l.previsto.status !== 'INCOMPLETO' })),
   )
 
   return (
@@ -214,10 +221,10 @@ export default async function EspelhoPontoPage({
       )}
 
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Kpi titulo="Trabalhado no mês" valor={horas(somas.trabalhado)} />
-        <Kpi titulo="Extra" valor={semJornada ? '—' : horas(somas.extra)} v={!semJornada && somas.extra > 0 ? 'amarelo' : 'cinza'} />
-        <Kpi titulo="Atraso" valor={semJornada ? '—' : horas(somas.atraso)} v={!semJornada && somas.atraso > 0 ? 'amarelo' : 'cinza'} />
-        <Kpi titulo="Noturno" valor={horas(somas.noturno)} />
+        <Kpi titulo="Trabalhado no mês" valor={horas(somas.trabalhadoMin)} />
+        <Kpi titulo="Extra" valor={semJornada ? '—' : horas(somas.extraMin)} v={!semJornada && somas.extraMin > 0 ? 'amarelo' : 'cinza'} />
+        <Kpi titulo="Atraso" valor={semJornada ? '—' : horas(somas.atrasoMin)} v={!semJornada && somas.atrasoMin > 0 ? 'amarelo' : 'cinza'} />
+        <Kpi titulo="Noturno" valor={horas(somas.noturnoMin)} />
         <Kpi titulo="Faltas" valor={String(somas.faltas)} v={somas.faltas > 0 ? 'vermelho' : 'verde'} />
         <Kpi titulo="Dias pendentes" valor={String(somas.pendentes)} v={somas.pendentes > 0 ? 'amarelo' : 'verde'} />
       </div>
@@ -257,24 +264,33 @@ export default async function EspelhoPontoPage({
 
 export function LinhaDia({ l, semJornada }: { l: LinhaEspelho; semJornada: boolean }) {
   const a = l.apurado
-  // Cor de atenção nas 3 condições que o brief exige destacar — falta e
-  // pendência competem por atenção diferente (falta é definitivo, pendência
-  // é "alguém esqueceu de bater"), o resto (intervalo irregular) empata com
-  // pendência porque os dois pedem a mesma ação: alguém olhar o dia.
-  const bgAtencao = a.falta ? 'bg-red-50/60' : a.pendente || a.intervaloIrregular ? 'bg-amber-50/60' : undefined
+
+  // 🔴 `INCOMPLETO` (jornada mal cadastrada NESTE dia) é diferente de
+  // `semJornada` (o funcionário inteiro sem jornada), mas os dois têm o
+  // MESMO efeito na linha: o previsto é desconhecido, então Extra/Atraso e o
+  // badge de tolerância (que comparam contra um previsto de verdade) não
+  // podem aparecer — mostrariam um número calculado contra um previsto
+  // fabricado (achado da revisão: "folga" + "Extra: 8h00" na mesma linha).
+  const previstoConhecido = !semJornada && l.previsto.status !== 'INCOMPLETO'
+  const cadastroIncompleto = !semJornada && l.previsto.status === 'INCOMPLETO'
 
   // Só faz sentido qualificar "dentro/fora da tolerância" quando houve
   // marcação de verdade para julgar — falta e pendência já têm seu próprio
   // badge, e folga sem marcação nenhuma não tem tolerância nenhuma para medir.
   const houveApuracaoNormal = l.marcacoes.length > 0 && !a.falta && !a.pendente
+  const situacao = houveApuracaoNormal && previstoConhecido ? situacaoTolerancia(a) : null
 
-  // 🔴 "SÓ TETO DIÁRIO CONFERIDO" SÓ VALE QUANDO O DIA PASSOU. O teto diário
-  // (10 min) é verificado SEMPRE, com ou sem os horários contratuais — só o
-  // teto POR MARCAÇÃO (5 min) depende deles. Se `dentroDaTolerancia` já é
-  // `false`, o dia furou pelo menos o teto diário, que É verificado — dizer
-  // "só teto diário conferido" aí rebaixaria uma violação confirmada para um
-  // "talvez", quando na verdade já se sabe que está fora.
-  const verificacaoParcial = a.dentroDaTolerancia && !a.porMarcacaoVerificado
+  // Cor de atenção nas condições que o brief exige destacar — falta e
+  // pendência competem por atenção diferente (falta é definitivo, pendência
+  // é "alguém esqueceu de bater"); intervalo irregular e cadastro incompleto
+  // empatam com pendência porque as três pedem a mesma ação: alguém olhar o
+  // dia (a última é o cadastro da JORNADA, não o ponto batido, mas quem
+  // resolve é a mesma pessoa).
+  const bgAtencao = a.falta
+    ? 'bg-red-50/60'
+    : a.pendente || a.intervaloIrregular || (houveApuracaoNormal && cadastroIncompleto)
+      ? 'bg-amber-50/60'
+      : undefined
 
   return (
     <tr className={cls('border-b border-gray-100 last:border-0 align-top', bgAtencao)}>
@@ -286,22 +302,25 @@ export function LinhaDia({ l, semJornada }: { l: LinhaEspelho; semJornada: boole
       <Td className="text-right tabular-nums">
         {semJornada ? (
           <span className="text-amber-700">sem jornada</span>
-        ) : l.folga ? (
+        ) : l.previsto.status === 'INCOMPLETO' ? (
+          <span className="text-amber-700">cadastro incompleto</span>
+        ) : l.previsto.status === 'FOLGA' ? (
           <span className="text-gray-400">folga</span>
         ) : (
-          horas(l.previstoMin)
+          horas(l.previsto.previstoMin)
         )}
       </Td>
       <Td className="text-right tabular-nums font-semibold text-grafite">{horas(a.trabalhadoMin)}</Td>
       <Td className="text-right tabular-nums text-grafite/80">{a.intervaloMin > 0 ? horas(a.intervaloMin) : '—'}</Td>
-      {/* 🔴 SEM JORNADA, "extra" seria o trabalhado inteiro contra um previsto
-          zerado que não existe de verdade — não é hora extra, é ausência de
-          dado. Por isso não mostra número nenhum aqui, só nos dias com jornada. */}
+      {/* 🔴 SEM PREVISTO CONHECIDO, "extra"/"atraso" seriam calculados contra
+          um previsto zerado que não existe de verdade — não é hora extra, é
+          ausência de dado. Por isso "—" tanto sem jornada quanto com a
+          jornada incompleta NESTE dia. */}
       <Td className="text-right tabular-nums text-grafite/80">
-        {semJornada ? '—' : a.extraMin > 0 ? horas(a.extraMin) : '—'}
+        {!previstoConhecido ? '—' : a.extraMin > 0 ? horas(a.extraMin) : '—'}
       </Td>
       <Td className="text-right tabular-nums text-grafite/80">
-        {semJornada ? '—' : a.atrasoMin > 0 ? horas(a.atrasoMin) : '—'}
+        {!previstoConhecido ? '—' : a.atrasoMin > 0 ? horas(a.atrasoMin) : '—'}
       </Td>
       <Td className="text-right tabular-nums text-grafite/80">{a.noturnoMin > 0 ? horas(a.noturnoMin) : '—'}</Td>
       <Td>
@@ -309,24 +328,24 @@ export function LinhaDia({ l, semJornada }: { l: LinhaEspelho; semJornada: boole
           {a.falta && <Badge v="vermelho">falta</Badge>}
           {a.pendente && <Badge v="amarelo">pendente</Badge>}
           {a.intervaloIrregular && <Badge v="amarelo">intervalo irregular</Badge>}
-          {houveApuracaoNormal && !semJornada && (
-            !a.dentroDaTolerancia ? (
-              <Badge v="amarelo">fora da tolerância</Badge>
-            ) : verificacaoParcial ? (
-              <Badge v="cinza">só teto diário conferido</Badge>
-            ) : (
-              <Badge v="verde">dentro da tolerância</Badge>
-            )
-          )}
+          {houveApuracaoNormal && cadastroIncompleto && <Badge v="amarelo">cadastro incompleto</Badge>}
+          {situacao === 'FORA' && <Badge v="amarelo">fora da tolerância</Badge>}
+          {situacao === 'PARCIAL' && <Badge v="cinza">só teto diário conferido</Badge>}
+          {situacao === 'DENTRO' && <Badge v="verde">dentro da tolerância</Badge>}
         </div>
+        {houveApuracaoNormal && cadastroIncompleto && (
+          <p className="mt-1 text-[11px] leading-snug text-amber-700">
+            O horário deste dia da semana está cadastrado pela metade na jornada — faltam campos. O previsto não pôde
+            ser calculado, por isso Extra e Atraso não aparecem nesta linha.
+          </p>
+        )}
         {/* 🔴 SEM ISSO, "só teto diário conferido" é jargão sem explicação —
             metade da lei do art. 58 §1º (5 min POR MARCAÇÃO) não foi checada
             porque a jornada deste dia não tem os 4 horários contratuais
-            cadastrados (turno corrido ou cadastro incompleto). Só aparece
-            quando o dia PASSOU no que deu para checar — se já furou o teto
-            diário, `verificacaoParcial` é falso e a mensagem certa é o badge
-            "fora da tolerância" acima, sem hedge nenhum. */}
-        {houveApuracaoNormal && !semJornada && verificacaoParcial && (
+            cadastrados (turno corrido). Só aparece quando o dia PASSOU no que
+            deu para checar — se já furou o teto diário, `situacao` é `FORA` e
+            a mensagem certa é o badge "fora da tolerância" acima, sem hedge. */}
+        {situacao === 'PARCIAL' && (
           <p className="mt-1 text-[11px] leading-snug text-gray-400">
             Sem os 4 horários contratuais do dia, só o teto de 10 min no dia foi conferido — o de 5 min por marcação
             (art. 58 §1º) não deu para checar.

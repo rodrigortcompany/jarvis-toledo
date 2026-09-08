@@ -6,39 +6,64 @@ import {
   formatarMarcacoes,
   horas,
   suspeitaTurnoVirado,
+  situacaoTolerancia,
+  resumoMensal,
 } from './espelho-ponto'
 import { apurarDia, minutosDoRelogio } from './jornada'
 
 const bat = (...horas: string[]) => horas.map((h) => minutosDoRelogio(h)!)
 
 describe('previstoDoDia', () => {
-  it('com os 4 horários, monta previsto + previstas na ordem das marcações', () => {
+  it('com os 4 horários, monta previsto + previstas na ordem das marcações — status PREVISTO', () => {
     const p = previstoDoDia({ entrada: '08:00', saidaAlmoco: '12:00', voltaAlmoco: '13:00', saida: '17:00' })
+    expect(p.status).toBe('PREVISTO')
     expect(p.previstoMin).toBe(480)
     expect(p.intervaloPrevistoMin).toBe(60)
     expect(p.previstas).toEqual(bat('08:00', '12:00', '13:00', '17:00'))
   })
 
-  it('🔴 turno corrido (só entrada/saída) NÃO inventa o meio — previstas fica null', () => {
+  it('🔴 turno corrido (só entrada/saída) NÃO inventa o meio — previstas fica null, mas status ainda é PREVISTO', () => {
     const p = previstoDoDia({ entrada: '08:00', saida: '14:00' })
+    expect(p.status).toBe('PREVISTO')
     expect(p.previstoMin).toBe(360)
     expect(p.intervaloPrevistoMin).toBe(0)
     expect(p.previstas).toBeNull()
   })
 
-  it('dia sem horário nenhum (folga dentro da jornada) é previsto zero', () => {
+  it('dia sem horário nenhum (folga dentro da jornada) é status FOLGA, previsto zero', () => {
     const p = previstoDoDia(undefined)
+    expect(p.status).toBe('FOLGA')
     expect(p.previstoMin).toBe(0)
     expect(p.intervaloPrevistoMin).toBe(0)
     expect(p.previstas).toBeNull()
   })
 
-  it('um horário faltando no meio (ex.: sem volta do almoço) já não fecha os 4', () => {
-    const p = previstoDoDia({ entrada: '08:00', saidaAlmoco: '12:00', saida: '17:00' })
-    expect(p.previstas).toBeNull()
-    // Sem os 4, também não sobra par entrada+saída simples (saidaAlmoco não é saida) —
-    // este dia fica sem previsto nenhum, o que é mais honesto que chutar.
-    expect(p.previstoMin).toBe(0)
+  it('objeto de horário presente mas com os 4 campos vazios também é FOLGA, igual a `undefined`', () => {
+    const p = previstoDoDia({ entrada: null, saidaAlmoco: null, voltaAlmoco: null, saida: null })
+    expect(p.status).toBe('FOLGA')
+  })
+
+  it('🔴 ACHADO DA REVISÃO: cadastro incompleto (1 ou 3 dos 4 campos) é status INCOMPLETO, NUNCA FOLGA', () => {
+    // Falta só a volta do almoço — 3 de 4 campos.
+    const tres = previstoDoDia({ entrada: '08:00', saidaAlmoco: '12:00', saida: '17:00' })
+    expect(tres.status).toBe('INCOMPLETO')
+    expect(tres.previstoMin).toBe(0)
+    expect(tres.previstas).toBeNull()
+
+    // Só a entrada — 1 de 4 campos.
+    const um = previstoDoDia({ entrada: '08:00' })
+    expect(um.status).toBe('INCOMPLETO')
+
+    // Prova que FOLGA e INCOMPLETO não saem indistinguíveis, apesar do mesmo
+    // previstoMin: 0 — é exatamente o bug que a revisão pegou (dia bem
+    // trabalhado com cadastro furado aparecia como "folga" + "Extra: 8h00").
+    const folga = previstoDoDia(undefined)
+    expect(tres.status).not.toBe(folga.status)
+  })
+
+  it('2 campos que não formam o par entrada+saída (ex.: só os horários de almoço) é INCOMPLETO, não turno corrido', () => {
+    const p = previstoDoDia({ saidaAlmoco: '12:00', voltaAlmoco: '13:00' })
+    expect(p.status).toBe('INCOMPLETO')
   })
 })
 
@@ -120,6 +145,15 @@ describe('horas', () => {
     expect(horas(480)).toBe('8h00')
   })
 
+  it('🔴 minuto de um dígito não perde o zero à esquerda', () => {
+    // Achado da revisão: a implementação já estava certa por inspeção
+    // (`padStart(2, '0')`), mas não tinha teste — `horas(485)` tem que dar
+    // "8h05", nunca "8h5" (que pareceria "8 horas e 5 minutos" lido rápido,
+    // mas quebra qualquer comparação de string ou parsing posterior).
+    expect(horas(485)).toBe('8h05')
+    expect(horas(60 * 3 + 2)).toBe('3h02')
+  })
+
   it('preserva o sinal do atraso/negativo', () => {
     expect(horas(-15)).toBe('-0h15')
   })
@@ -145,5 +179,70 @@ describe('suspeitaTurnoVirado', () => {
     const apurado = apurarDia({ marcacoes, previstoMin: 0, intervaloPrevistoMin: 0 })
     expect(apurado.pendente).toBe(false)
     expect(suspeitaTurnoVirado(apurado, marcacoes)).toBe(false)
+  })
+})
+
+describe('situacaoTolerancia', () => {
+  it('DENTRO quando os dois tetos foram checados e passaram', () => {
+    expect(situacaoTolerancia({ dentroDaTolerancia: true, porMarcacaoVerificado: true })).toBe('DENTRO')
+  })
+
+  it('PARCIAL quando passou no teto diário mas o teto por marcação não pôde ser checado', () => {
+    expect(situacaoTolerancia({ dentroDaTolerancia: true, porMarcacaoVerificado: false })).toBe('PARCIAL')
+  })
+
+  it('🔴 ACHADO DA REVISÃO: violação CONFIRMADA nunca vira "PARCIAL", mesmo sem porMarcacaoVerificado', () => {
+    // O teto diário (10 min) é verificado SEMPRE, com ou sem os 4 horários
+    // contratuais. Se `dentroDaTolerancia` já é falso, pelo menos esse teto
+    // furou de verdade — rebaixar para "só teto diário conferido" (como a
+    // primeira versão fazia) mentiria que a situação está em aberto quando já
+    // se sabe que está fora.
+    expect(situacaoTolerancia({ dentroDaTolerancia: false, porMarcacaoVerificado: false })).toBe('FORA')
+    expect(situacaoTolerancia({ dentroDaTolerancia: false, porMarcacaoVerificado: true })).toBe('FORA')
+  })
+})
+
+describe('resumoMensal', () => {
+  const diaBase = (over: Partial<Parameters<typeof apurarDia>[0]> = {}) =>
+    apurarDia({ marcacoes: bat('08:00', '12:00', '13:00', '19:00'), previstoMin: 480, intervaloPrevistoMin: 60, ...over })
+
+  it('soma trabalhado, extra, atraso, noturno, faltas e pendentes do mês', () => {
+    const dia1 = diaBase() // 2h de extra
+    const dia2 = apurarDia({ marcacoes: [], previstoMin: 480, intervaloPrevistoMin: 60 }) // falta
+    const dia3 = apurarDia({ marcacoes: bat('08:00', '12:00', '13:00'), previstoMin: 480, intervaloPrevistoMin: 60 }) // pendente
+
+    const somas = resumoMensal([
+      { apurado: dia1, contaExtraAtraso: true },
+      { apurado: dia2, contaExtraAtraso: true },
+      { apurado: dia3, contaExtraAtraso: true },
+    ])
+
+    expect(somas.trabalhadoMin).toBe(dia1.trabalhadoMin + dia2.trabalhadoMin + dia3.trabalhadoMin)
+    expect(somas.extraMin).toBe(120)
+    expect(somas.faltas).toBe(1)
+    expect(somas.pendentes).toBe(1)
+  })
+
+  it('🔴 ACHADO DA REVISÃO: `contaExtraAtraso: false` tira o dia da soma de Extra/Atraso, mas NÃO do trabalhado/noturno', () => {
+    // Simula um dia com jornada INCOMPLETA: `apurarDia` foi chamado com
+    // previstoMin 0 (porque não há previsto confiável), então `extraMin` sai
+    // igual ao trabalhado inteiro — exatamente o número que a linha da tabela
+    // esconde. O rodapé tem que escondê-lo também, senão o total mostra um
+    // minuto que nenhuma linha confirma.
+    const diaIncompleto = apurarDia({ marcacoes: bat('08:00', '17:00'), previstoMin: 0, intervaloPrevistoMin: 0 })
+    expect(diaIncompleto.extraMin).toBeGreaterThan(0) // confirma a premissa do teste
+
+    const comContagem = resumoMensal([{ apurado: diaIncompleto, contaExtraAtraso: true }])
+    const semContagem = resumoMensal([{ apurado: diaIncompleto, contaExtraAtraso: false }])
+
+    expect(comContagem.extraMin).toBe(diaIncompleto.extraMin)
+    expect(semContagem.extraMin).toBe(0)
+    // Trabalhado não depende do previsto — continua batendo nos dois casos.
+    expect(comContagem.trabalhadoMin).toBe(diaIncompleto.trabalhadoMin)
+    expect(semContagem.trabalhadoMin).toBe(diaIncompleto.trabalhadoMin)
+  })
+
+  it('mês vazio soma tudo zero', () => {
+    expect(resumoMensal([])).toEqual({ trabalhadoMin: 0, extraMin: 0, atrasoMin: 0, noturnoMin: 0, faltas: 0, pendentes: 0 })
   })
 })
