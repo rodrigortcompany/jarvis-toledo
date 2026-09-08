@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { marcacoesParaGravar } from './marcacoes-para-gravar'
+import { contarMarcacoesAGravar, marcacoesParaGravar } from './marcacoes-para-gravar'
 import type { LeituraAFD, MarcacaoLida } from './afd'
 import type { Casamento } from './casar-funcionarios'
 
@@ -126,5 +126,42 @@ describe('marcacoesParaGravar', () => {
 
     expect(linhas.map((x) => x.funcionario_id).sort()).toEqual(['func-1', 'func-2'])
     expect(linhas.every((x) => x.importacao_id === 'imp-9' && x.origem === 'IMPORTADA')).toBe(true)
+  })
+})
+
+describe('contarMarcacoesAGravar', () => {
+  it('🔴 ACHADO DA REVISÃO FINAL (08/09/2026): conta o MESMO dedupe de `marcacoesParaGravar`, não o bruto por documento', () => {
+    // A prévia (`previsualizarAFD`) usa este número para prometer "X
+    // marcações serão gravadas" — se ele não deduplicasse, a promessa não
+    // bateria com `gravadas + jaExistiam` do card de resultado.
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480, dia: '2026-09-07' }),
+      marcacao({ documento: '012345678901', minuto: 480, dia: '2026-09-07' }), // idêntica
+      marcacao({ documento: '012345678901', minuto: 1020, dia: '2026-09-07' }),
+    ])
+    const casamentos = [casado('012345678901', 'func-1', 3)]
+
+    expect(contarMarcacoesAGravar(l, casamentos)).toBe(2)
+    expect(contarMarcacoesAGravar(l, casamentos)).toBe(marcacoesParaGravar(l, casamentos, 'qualquer').length)
+  })
+
+  it('documento NAO_ENCONTRADO/AMBIGUO não entra na contagem, igual a `marcacoesParaGravar`', () => {
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480 }),
+      marcacao({ documento: '999999999999', minuto: 500 }),
+    ])
+    const casamentos = [casado('012345678901', 'func-1', 1), orfao('999999999999', 'NAO_ENCONTRADO', 1)]
+
+    expect(contarMarcacoesAGravar(l, casamentos)).toBe(1)
+  })
+
+  it('arquivo sem duplicata: a contagem bate com o total de marcações casadas', () => {
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480 }),
+      marcacao({ documento: '012345678901', minuto: 1020 }),
+    ])
+    const casamentos = [casado('012345678901', 'func-1', 2)]
+
+    expect(contarMarcacoesAGravar(l, casamentos)).toBe(2)
   })
 })

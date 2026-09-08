@@ -246,9 +246,20 @@ export function ImportarAFD() {
           )}
 
           <div className="flex items-center justify-between gap-3">
+            {/* 🔴 `marcacoesAGravar` (deduplicado), NÃO `resumo.marcacoesCasadas`
+                (bruto) — achado da revisão final (08/09/2026). O bruto soma por
+                documento sem olhar duplicata; com o arquivo repetindo a mesma
+                batida, ele prometia mais linha do que o card de resultado
+                (`gravadas + jaExistiam`) fechava depois, sem nada explicar a
+                diferença. Avisar aqui QUANTAS eram duplicata do próprio
+                arquivo fecha os dois números sem esconder o desconto. */}
             <p className="text-[11px] leading-snug text-gray-400">
               {previa.resumo.podeImportar
-                ? `${previa.resumo.marcacoesCasadas} marcações serão gravadas. ${previa.resumo.marcacoesOrfas} ficam de fora, dos documentos acima.`
+                ? `${previa.marcacoesAGravar} marcações serão gravadas${
+                    previa.marcacoesDuplicadas > 0
+                      ? ` (${previa.marcacoesDuplicadas} ${previa.marcacoesDuplicadas === 1 ? 'era duplicata' : 'eram duplicatas'} da mesma batida dentro do próprio arquivo e contam uma vez só)`
+                      : ''
+                  }. ${previa.resumo.marcacoesOrfas} ficam de fora, dos documentos acima.`
                 : 'Nenhum documento do arquivo bate com o cadastro — não há o que importar.'}
             </p>
             <Btn type="button" onClick={confirmar} disabled={!podeConfirmar} className="shrink-0">

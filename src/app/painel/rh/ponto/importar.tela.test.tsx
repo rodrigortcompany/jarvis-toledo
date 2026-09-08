@@ -58,6 +58,9 @@ const PREVIA_BASE: PreviaImportacao = {
     },
   ],
   resumo: { casados: 2, naoEncontrados: 1, ambiguos: 1, marcacoesCasadas: 178, marcacoesOrfas: 16, podeImportar: true },
+  // Base sem duplicata — `marcacoesAGravar` bate com `resumo.marcacoesCasadas`.
+  marcacoesAGravar: 178,
+  marcacoesDuplicadas: 0,
   problemas: ['Linha 214: NSR 190 vem depois de 210 — o arquivo não está ordenado.'],
 }
 
@@ -119,6 +122,37 @@ describe('escolher o arquivo só mostra a prévia — não grava nada', () => {
     expect(lido()).toMatch(/Linha 214: NSR 190 vem depois de 210/)
   })
 
+  it('🔴 sem duplicata no arquivo, a promessa usa o número deduplicado e não menciona duplicata', async () => {
+    // `marcacoesAGravar` bate com `resumo.marcacoesCasadas` — não há o que avisar.
+    previsualizarAFD.mockResolvedValueOnce(PREVIA_BASE)
+    render(<ImportarAFD />)
+    await escolherArquivo()
+    await waitFor(() => botaoConfirmar())
+
+    const t = lido()
+    expect(t).toMatch(/178 marcações serão gravadas/)
+    expect(t).not.toMatch(/duplicata/)
+  })
+
+  it('🔴 ACHADO DA REVISÃO FINAL: arquivo com duplicata anuncia o número JÁ DEDUPLICADO, não o bruto de `resumo.marcacoesCasadas`', async () => {
+    // Sem isto, a prévia prometia 178 (bruto) e o card de resultado, depois de
+    // confirmar, só fechava 175 (`gravadas + jaExistiam`) — os dois números
+    // nunca se falavam, e nada na tela explicava a diferença.
+    previsualizarAFD.mockResolvedValueOnce({
+      ...PREVIA_BASE,
+      marcacoesAGravar: 175,
+      marcacoesDuplicadas: 3,
+    })
+    render(<ImportarAFD />)
+    await escolherArquivo()
+    await waitFor(() => botaoConfirmar())
+
+    const t = lido()
+    expect(t).toMatch(/175 marcações serão gravadas/)
+    expect(t).not.toMatch(/178 marcações serão gravadas/)
+    expect(t).toMatch(/3 eram duplicatas da mesma batida dentro do próprio arquivo/)
+  })
+
   it('previsualizarAFD recebe FormData com o arquivo no campo "arquivo"', async () => {
     previsualizarAFD.mockResolvedValueOnce(PREVIA_BASE)
     render(<ImportarAFD />)
@@ -137,6 +171,8 @@ describe('🔴 o botão de confirmar reflete `podeImportar`, não só ter uma pr
       ...PREVIA_BASE,
       casamentos: PREVIA_BASE.casamentos.map((c) => ({ ...c, status: 'NAO_ENCONTRADO', funcionarioId: null, funcionarioNome: null })),
       resumo: { casados: 0, naoEncontrados: 4, ambiguos: 0, marcacoesCasadas: 0, marcacoesOrfas: 194, podeImportar: false },
+      marcacoesAGravar: 0,
+      marcacoesDuplicadas: 0,
     })
     render(<ImportarAFD />)
     await escolherArquivo()
@@ -158,6 +194,8 @@ describe('🔴 o botão de confirmar reflete `podeImportar`, não só ter uma pr
       totalMarcacoes: 0,
       casamentos: [],
       resumo: { casados: 0, naoEncontrados: 0, ambiguos: 0, marcacoesCasadas: 0, marcacoesOrfas: 0, podeImportar: false },
+      marcacoesAGravar: 0,
+      marcacoesDuplicadas: 0,
       problemas: [],
     } satisfies PreviaImportacao)
     render(<ImportarAFD />)

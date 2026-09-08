@@ -196,8 +196,14 @@ export function suspeitaTurnoVirado(apurado: DiaApurado, marcacoes: number[]): b
  * checado — furou. Por isso `FORA` vem ANTES de olhar `porMarcacaoVerificado`.
  *
  * `PARCIAL` — o dia passou no que deu para checar (o teto diário), mas o teto
- * por marcação não pôde ser verificado (sem os 4 horários contratuais do
- * dia). É uma resposta HONESTA, não "tudo certo".
+ * por marcação não pôde ser verificado. `previstasParaApurar` só entrega
+ * `previstas` a `apurarDia` quando `previstas.length === totalMarcacoes`, e
+ * isso falha por duas causas independentes: (1) a jornada não tem os 4
+ * horários contratuais do dia (turno corrido, cadastro pela metade), ou
+ * (2) a jornada TEM os quatro horários, mas quem bateu o ponto usou um número
+ * de marcações diferente do esperado (esqueceu o intervalo, por exemplo). Nos
+ * dois casos não dá para casar cada marcação com o horário que ela deveria
+ * cumprir — é uma resposta HONESTA, não "tudo certo".
  *
  * `DENTRO` — os dois tetos foram checados e os dois passaram.
  *

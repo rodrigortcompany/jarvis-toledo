@@ -17,7 +17,7 @@ import { AcessoNegado, auditar, db } from '@/lib/data'
 import { funcionarios, guardaRh, type FuncionarioRow } from '@/app/painel/rh/shared'
 import { lerAFD, type Leiaute, type MarcacaoLida, type TipoDocumento } from '@/domain/rh/afd'
 import { casarDocumentos, resumoDoCasamento, type Casamento, type PessoaDoCadastro } from '@/domain/rh/casar-funcionarios'
-import { marcacoesParaGravar } from '@/domain/rh/marcacoes-para-gravar'
+import { contarMarcacoesAGravar, marcacoesParaGravar } from '@/domain/rh/marcacoes-para-gravar'
 
 export interface PreviaImportacao {
   ok: boolean
@@ -30,6 +30,19 @@ export interface PreviaImportacao {
   totalMarcacoes: number
   casamentos: Casamento[]
   resumo: ReturnType<typeof resumoDoCasamento>
+  /**
+   * Quantas marcações CASADAS vão de fato virar linha no banco.
+   *
+   * 🔴 NÃO É `resumo.marcacoesCasadas` — achado da revisão final (08/09/2026).
+   * Aquele número é bruto (soma `c.marcacoes` por documento) e não sabe de
+   * duplicata; este vem do MESMO dedupe que `marcacoesParaGravar` usa para
+   * gravar (`contarMarcacoesAGravar`), então é o número que
+   * `gravadas + jaExistiam` do card de resultado sempre fecha — mesmo com o
+   * arquivo trazendo a mesma batida duas vezes.
+   */
+  marcacoesAGravar: number
+  /** `resumo.marcacoesCasadas - marcacoesAGravar` — repetição da MESMA marcação DENTRO do arquivo enviado agora, não "já existia no banco" (isso só se sabe depois de confirmar, em `resultado.jaExistiam`). */
+  marcacoesDuplicadas: number
   problemas: string[]
 }
 
@@ -86,6 +99,8 @@ function previaComErro(erro: string, arquivoNome: string): PreviaImportacao {
     totalMarcacoes: 0,
     casamentos: [],
     resumo: resumoDoCasamento([]),
+    marcacoesAGravar: 0,
+    marcacoesDuplicadas: 0,
     problemas: [],
   }
 }
@@ -129,6 +144,8 @@ export async function previsualizarAFD(formData: FormData): Promise<PreviaImport
     cadastro: await cadastroParaCasar(),
     tipoDocumento: leitura.tipoDocumento,
   })
+  const resumo = resumoDoCasamento(casamentos)
+  const marcacoesAGravar = contarMarcacoesAGravar(leitura, casamentos)
 
   return {
     ok: true,
@@ -139,7 +156,11 @@ export async function previsualizarAFD(formData: FormData): Promise<PreviaImport
     ultimoDia: leitura.ultimoDia,
     totalMarcacoes: leitura.marcacoes.length,
     casamentos,
-    resumo: resumoDoCasamento(casamentos),
+    resumo,
+    marcacoesAGravar,
+    // Nunca negativo: `contarMarcacoesAGravar` é subconjunto de
+    // `resumo.marcacoesCasadas` (o mesmo filtro CASADO, só que deduplicado).
+    marcacoesDuplicadas: resumo.marcacoesCasadas - marcacoesAGravar,
     problemas: leitura.problemas,
   }
 }
