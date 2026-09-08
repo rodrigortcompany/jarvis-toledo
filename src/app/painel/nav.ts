@@ -131,6 +131,10 @@ export const SETORES: SetorNav[] = [
     label: 'Pessoas & RH',
     icon: IC.users,
     itens: [
+      // Jornadas ANTES de Funcionários: o cadastro de funcionário aponta para
+      // uma jornada, e cadastrar pessoa sem jornada pronta obriga a voltar
+      // depois — a ordem do menu segue a ordem do trabalho.
+      { href: '/painel/rh/jornadas', label: 'Jornadas', icon: IC.tarefa, papeis: ['admin'] },
       { href: '/painel/rh', label: 'Funcionários', icon: IC.users, papeis: ['admin'] },
       { href: '/painel/rh/ponto', label: 'Ponto & Jornada', icon: IC.tarefa, papeis: ['admin'] },
       { href: '/painel/rh/custo', label: 'Custo de pessoal', icon: IC.dinheiro, papeis: ['admin'] },
