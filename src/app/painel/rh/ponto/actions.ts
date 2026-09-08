@@ -63,13 +63,15 @@ function paraCadastro(fs: FuncionarioRow[]): PessoaDoCadastro[] {
 /**
  * O cadastro para casar contra o arquivo.
  *
- * 🔴 INCLUI INATIVO DE PROPÓSITO. O AFD pode trazer ponto de um período em que
- * a pessoa ainda trabalhava aqui — ela foi desligada DEPOIS. Buscar só quem
- * está ativo hoje faria um demitido recente virar NAO_ENCONTRADO por engano:
- * ele existe no cadastro, só não está mais ativo, e a marcação é real.
+ * ⚠️ SÓ ATIVO, POR ORA — é o mesmo default usado no resto do sistema (ex.:
+ * `rh/page.tsx`). Ponto de gente desligada no meio do mês existe de verdade
+ * (o AFD pode trazer marcação de um período em que a pessoa ainda trabalhava
+ * aqui) e viraria NAO_ENCONTRADO por engano com este default — mas incluir
+ * inativo é decisão de política que muda comportamento além do pedido nesta
+ * task, e fica pendente de confirmação com o Rodrigo antes de mudar aqui.
  */
 async function cadastroParaCasar(): Promise<PessoaDoCadastro[]> {
-  return paraCadastro(await funcionarios(true))
+  return paraCadastro(await funcionarios())
 }
 
 function previaComErro(erro: string, arquivoNome: string): PreviaImportacao {
