@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest'
+import { marcacoesParaGravar } from './marcacoes-para-gravar'
+import type { LeituraAFD, MarcacaoLida } from './afd'
+import type { Casamento } from './casar-funcionarios'
+
+const marcacao = (p: Partial<MarcacaoLida> & { documento: string; minuto: number }): MarcacaoLida => ({
+  nsr: 1,
+  dia: '2026-09-07',
+  linha: 2,
+  ...p,
+})
+
+const leitura = (marcacoes: MarcacaoLida[]): LeituraAFD => ({
+  leiaute: 'P671',
+  tipoDocumento: 'CPF',
+  empregador: '12345678000199',
+  marcacoes,
+  documentos: new Set(marcacoes.map((m) => m.documento)),
+  primeiroDia: marcacoes[0]?.dia ?? null,
+  ultimoDia: marcacoes[marcacoes.length - 1]?.dia ?? null,
+  problemas: [],
+})
+
+const casado = (documento: string, funcionarioId: string, marcacoes: number): Casamento => ({
+  documento,
+  status: 'CASADO',
+  funcionarioId,
+  funcionarioNome: 'Alguém',
+  marcacoes,
+  candidatos: [],
+})
+
+const orfao = (documento: string, status: 'NAO_ENCONTRADO' | 'AMBIGUO', marcacoes: number): Casamento => ({
+  documento,
+  status,
+  funcionarioId: null,
+  funcionarioNome: null,
+  marcacoes,
+  candidatos: [],
+})
+
+describe('marcacoesParaGravar', () => {
+  it('monta uma linha por marcação de documento CASADO, com origem IMPORTADA e o id da importação', () => {
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480, dia: '2026-09-07' }),
+      marcacao({ documento: '012345678901', minuto: 1020, dia: '2026-09-07' }),
+    ])
+    const casamentos = [casado('012345678901', 'func-1', 2)]
+
+    const linhas = marcacoesParaGravar(l, casamentos, 'imp-1')
+
+    expect(linhas).toEqual([
+      { funcionario_id: 'func-1', dia: '2026-09-07', minuto: 480, origem: 'IMPORTADA', importacao_id: 'imp-1' },
+      { funcionario_id: 'func-1', dia: '2026-09-07', minuto: 1020, origem: 'IMPORTADA', importacao_id: 'imp-1' },
+    ])
+  })
+
+  it('🔴 marcação de documento NAO_ENCONTRADO ou AMBIGUO fica de fora — gravar sem funcionário certo poria ponto de uma pessoa na ficha de outra', () => {
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480 }), // casado
+      marcacao({ documento: '999999999999', minuto: 500 }), // não encontrado
+      marcacao({ documento: '111111111111', minuto: 510 }), // ambíguo
+    ])
+    const casamentos = [
+      casado('012345678901', 'func-1', 1),
+      orfao('999999999999', 'NAO_ENCONTRADO', 1),
+      orfao('111111111111', 'AMBIGUO', 1),
+    ]
+
+    const linhas = marcacoesParaGravar(l, casamentos, 'imp-1')
+
+    expect(linhas).toHaveLength(1)
+    expect(linhas[0].funcionario_id).toBe('func-1')
+    expect(linhas[0].minuto).toBe(480)
+  })
+
+  it('arquivo sem nenhum CASADO devolve lista vazia, não lança', () => {
+    const l = leitura([marcacao({ documento: '999999999999', minuto: 480 })])
+    const casamentos = [orfao('999999999999', 'NAO_ENCONTRADO', 1)]
+
+    expect(marcacoesParaGravar(l, casamentos, 'imp-1')).toEqual([])
+  })
+
+  it('duas pessoas casadas no mesmo arquivo geram linhas com o funcionario_id de cada uma', () => {
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480 }),
+      marcacao({ documento: '022222222222', minuto: 490 }),
+    ])
+    const casamentos = [casado('012345678901', 'func-1', 1), casado('022222222222', 'func-2', 1)]
+
+    const linhas = marcacoesParaGravar(l, casamentos, 'imp-9')
+
+    expect(linhas.map((x) => x.funcionario_id).sort()).toEqual(['func-1', 'func-2'])
+    expect(linhas.every((x) => x.importacao_id === 'imp-9' && x.origem === 'IMPORTADA')).toBe(true)
+  })
+})
