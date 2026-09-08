@@ -42,12 +42,20 @@ export default async function RhPage() {
         titulo="Pessoas & RH"
         sub="Quem trabalha na Toledo — jornada, férias e o que a folha custa."
         acoes={
-          <Link
-            href="/painel/rh/ponto"
-            className="rounded-lg bg-verde px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-verde-escuro"
-          >
-            Ponto & Jornada
-          </Link>
+          <>
+            <Link
+              href="/painel/rh/funcionarios/novo"
+              className="rounded-lg bg-verde px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-verde-escuro"
+            >
+              + Cadastrar funcionário
+            </Link>
+            <Link
+              href="/painel/rh/ponto"
+              className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-grafite transition hover:bg-gray-50"
+            >
+              Ponto & Jornada
+            </Link>
+          </>
         }
       />
 
@@ -137,7 +145,10 @@ export default async function RhPage() {
                   return (
                     <tr key={f.id} className="border-b border-gray-100 last:border-0">
                       <Td>
-                        <Link href={`/painel/rh/${f.id}`} className="font-semibold text-verde-escuro hover:underline">
+                        {/* A tela de edição mora em rh/funcionarios/[id], não em
+                            rh/[id] — este era um link morto antes da task-2
+                            (cadastro de funcionário) criar a rota. */}
+                        <Link href={`/painel/rh/funcionarios/${f.id}`} className="font-semibold text-verde-escuro hover:underline">
                           {f.nome}
                         </Link>
                         {f.matricula && <span className="ml-2 text-[11px] text-gray-400">#{f.matricula}</span>}

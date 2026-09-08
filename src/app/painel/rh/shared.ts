@@ -131,6 +131,109 @@ export async function encargos(): Promise<EncargosPct> {
   }
 }
 
+export interface FuncionarioCompleto {
+  id: string
+  nome: string
+  cpf: string | null
+  matricula: string | null
+  cargoId: string | null
+  cargoTexto: string | null
+  setor: string | null
+  admissao: string
+  demissao: string | null
+  salario: number | null
+  jornadaId: string | null
+  feriasInicioAquisitivo: string | null
+  telefone: string | null
+  observacao: string | null
+  profileId: string | null
+  ativo: boolean
+}
+
+/**
+ * UM funcionário, com os campos CRUS que a tela de edição precisa e a
+ * listagem (`funcionarios()`) não traz.
+ *
+ * `funcionarios()` já resolve `cargo_id`/`cargo_texto` num único `cargo` de
+ * exibição — ótimo para a tabela, mas a edição precisa saber QUAL das duas
+ * fontes está preenchida para pré-marcar o campo certo do formulário. Por
+ * isso este é um SELECT à parte, não um filtro sobre a lista.
+ */
+export async function funcionario(id: string): Promise<FuncionarioCompleto | null> {
+  const { data } = await db()
+    .from('toledo_rh_funcionarios')
+    .select(
+      'id, nome, cpf, matricula, cargo_id, cargo_texto, setor, admissao, demissao, salario, jornada_id, ferias_inicio_aquisitivo, telefone, observacao, profile_id, ativo',
+    )
+    .eq('id', id)
+    .maybeSingle()
+  if (!data) return null
+  const r = data as unknown as Record<string, unknown>
+  return {
+    id: String(r.id),
+    nome: String(r.nome),
+    cpf: (r.cpf as string) ?? null,
+    matricula: (r.matricula as string) ?? null,
+    cargoId: (r.cargo_id as string) ?? null,
+    cargoTexto: (r.cargo_texto as string) ?? null,
+    setor: (r.setor as string) ?? null,
+    admissao: String(r.admissao),
+    demissao: (r.demissao as string) ?? null,
+    salario: num(r.salario),
+    jornadaId: (r.jornada_id as string) ?? null,
+    feriasInicioAquisitivo: (r.ferias_inicio_aquisitivo as string) ?? null,
+    telefone: (r.telefone as string) ?? null,
+    observacao: (r.observacao as string) ?? null,
+    profileId: (r.profile_id as string) ?? null,
+    ativo: r.ativo !== false,
+  }
+}
+
+export interface CargoOpcao {
+  id: string
+  nome: string
+  ativo: boolean
+}
+
+/**
+ * TODOS os cargos do cadastro `toledo_cargos` — a lista do seletor de cargo
+ * do funcionário.
+ *
+ * ⚠️ INCLUI INATIVO, DE PROPÓSITO (mesma escolha de `jornadas()` acima).
+ * Filtrar por ativo aqui faria o cargo de um funcionário já cadastrado
+ * SUMIR do próprio formulário de edição dele quando alguém desativasse esse
+ * cargo depois — a tela mostraria uma opção vazia sem explicar por quê. Quem
+ * decide o que aparece marcado como inativo é a tela, não a consulta.
+ */
+export async function cargos(): Promise<CargoOpcao[]> {
+  const { data } = await db().from('toledo_cargos').select('id, nome, ativo').order('nome')
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    nome: String(r.nome),
+    ativo: r.ativo !== false,
+  }))
+}
+
+export interface PerfilOpcao {
+  id: string
+  nome: string
+}
+
+/**
+ * Usuários do sistema (login) para ligar a `profile_id`.
+ *
+ * ⚠️ SÓ ATIVO. Vincular um funcionário a um login já desativado não ajuda
+ * ninguém a decidir nada — some da lista do jeito que a pessoa já sumiu do
+ * acesso.
+ */
+export async function perfisParaVincular(): Promise<PerfilOpcao[]> {
+  const { data } = await db().from('toledo_profiles').select('user_id, nome').eq('ativo', true).order('nome')
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
+    id: String(r.user_id),
+    nome: String(r.nome),
+  }))
+}
+
 /** Benefícios de cada funcionário, somados — o que a empresa banca por pessoa. */
 export async function beneficiosPorFuncionario(): Promise<Record<string, number>> {
   const { data } = await db()

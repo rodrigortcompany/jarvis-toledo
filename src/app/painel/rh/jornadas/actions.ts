@@ -8,7 +8,7 @@
 // tela gravava nela — a tabela ficava vazia e todo funcionário aparecia sem
 // jornada. Isto é a porta que faltava.
 //
-// CONVENTIONS (equipe/actions.ts, cadastros/margens/actions.ts): guardaRh() no
+// PADRÃO DA CASA (equipe/actions.ts, cadastros/margens/actions.ts): guardaRh() no
 // topo de toda action; auditar() em toda mutação; quem valida de verdade é o
 // SERVIDOR (validarHorarios), a tela só usa o mesmo domínio para o preview.
 
