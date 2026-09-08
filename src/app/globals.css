@@ -10,6 +10,14 @@
   --color-grafite-950: #121416;
   --color-ouro: #ffd974;
   --color-ouro-escuro: #e0a92e;
+  /* 🔴 SEM ISTO, `text-perigo`/`border-l-perigo` NÃO EXISTEM PARA O TAILWIND —
+     viram classe desconhecida e o navegador ignora, sem erro nenhum (achado
+     medindo cor computada na bancada, 07/09/2026: o texto de erro saía
+     grafite, não vermelho). `rh/page.tsx` (férias vencidas) e
+     `condicao-cartao-orcamento.tsx` (entrada acima do total) já usam esta
+     classe pensando que ela pintava — o valor é o mesmo `perigo: "#b91c1c"` do
+     DESIGN.md, nunca conectado ao tema real. */
+  --color-perigo: #b91c1c;
 
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
