@@ -10,31 +10,48 @@ import Link from 'next/link'
 import { Badge, Card, Kpi, PageHeader, Vazio } from '@/components/ui'
 import { fmtNum } from '@/lib/data'
 import { guardaRh, funcionarios, encargos, beneficiosPorFuncionario } from './shared'
-import { custoDaFolha, situacaoFerias } from '@/domain/rh/custo-pessoal'
+import { custoDaFolha, custoMensal, situacaoFerias } from '@/domain/rh/custo-pessoal'
 
 export const dynamic = 'force-dynamic'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 2)}`
 const dataBR = (iso: string) => iso.split('-').reverse().join('/')
 
-export default async function RhPage() {
+export default async function RhPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ erro?: string; ok?: string }>
+}) {
   await guardaRh()
-  const [pessoal, enc, benef] = await Promise.all([funcionarios(), encargos(), beneficiosPorFuncionario()])
+  const sp = await searchParams
+  const [todos, enc, benef] = await Promise.all([funcionarios(true), encargos(), beneficiosPorFuncionario()])
+
+  // 🔴 A LISTA MOSTRA TODO MUNDO (achado da revisão final, 08/09/2026) — antes
+  // só vinham os ativos, e desativar alguém tirava a pessoa da ÚNICA lista que
+  // existe: o botão "Reativar funcionário" (em funcionarios/[id]) ficava numa
+  // página que ninguém mais conseguia abrir a partir daqui. KPI e custo da
+  // folha continuam só com quem está ATIVO — contar quem saiu infla a folha
+  // com gente que não recebe mais.
+  const ativos = todos.filter((f) => f.ativo)
 
   const hoje = new Date().toISOString().slice(0, 10)
   const folha = custoDaFolha(
-    pessoal.map((f) => ({ salario: f.salario ?? 0, beneficios: benef[f.id] ?? 0 })),
+    ativos.map((f) => ({ salario: f.salario ?? 0, beneficios: benef[f.id] ?? 0 })),
     enc,
   )
 
   // 🔴 FÉRIAS VENCIDAS CUSTAM EM DOBRO (art. 137). É o prazo que ninguém vê
   // passar, e por isso vira KPI em vez de coluna no fim da tabela.
-  const situacoes = pessoal.map((f) => ({
+  const situacoes = todos.map((f) => ({
     f,
     ferias: situacaoFerias({ inicioAquisitivo: f.feriasInicioAquisitivo ?? f.admissao, hoje }),
+    // Custo por pessoa só existe para quem está ativo — é exatamente quem
+    // entra na soma de `folha` acima. Calcular um número para quem já saiu
+    // sugeriria que ele pesa no total, e não pesa.
+    custo: f.ativo ? custoMensal({ salario: f.salario ?? 0, encargos: enc, beneficios: benef[f.id] ?? 0 }) : null,
   }))
-  const vencidas = situacoes.filter((s) => s.ferias?.vencidas)
-  const semSalario = pessoal.filter((f) => f.salario == null || f.salario <= 0)
+  const vencidas = situacoes.filter((s) => s.f.ativo && s.ferias?.vencidas)
+  const semSalario = ativos.filter((f) => f.salario == null || f.salario <= 0)
 
   return (
     <div className="p-4 sm:p-6">
@@ -59,8 +76,11 @@ export default async function RhPage() {
         }
       />
 
+      {sp.erro && <Card className="mb-4 border-l-4 border-l-perigo p-3 text-sm text-perigo">{sp.erro}</Card>}
+      {sp.ok && <Card className="mb-4 border-l-4 border-l-verde p-3 text-sm text-verde-escuro">{sp.ok}</Card>}
+
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi titulo="Funcionários ativos" valor={String(pessoal.length)} />
+        <Kpi titulo="Funcionários ativos" valor={String(ativos.length)} />
         <Kpi
           titulo="Custo mensal da folha"
           valor={reais(folha.total)}
@@ -85,7 +105,7 @@ export default async function RhPage() {
           Sem encargo configurado a folha sai só com salário e provisões — pode
           faltar mais de um terço. Um número desses no DRE, sem aviso, é pior que
           número nenhum: ele parece apurado. */}
-      {folha.encargosNaoConfigurados && pessoal.length > 0 && (
+      {folha.encargosNaoConfigurados && ativos.length > 0 && (
         <Card className="mb-5 border-l-4 border-l-amber-500 p-4">
           <p className="text-sm font-semibold text-amber-900">Os encargos patronais ainda não foram configurados</p>
           <p className="mt-1 text-sm leading-snug text-grafite/80">
@@ -121,7 +141,7 @@ export default async function RhPage() {
       )}
 
       <Card className="p-0">
-        {pessoal.length === 0 ? (
+        {todos.length === 0 ? (
           <div className="p-6">
             <Vazio msg="Nenhum funcionário cadastrado ainda." />
           </div>
@@ -140,10 +160,9 @@ export default async function RhPage() {
                 </tr>
               </thead>
               <tbody>
-                {situacoes.map(({ f, ferias }, i) => {
-                  const custo = folha.porPessoa[i]
+                {situacoes.map(({ f, ferias, custo }) => {
                   return (
-                    <tr key={f.id} className="border-b border-gray-100 last:border-0">
+                    <tr key={f.id} className={`border-b border-gray-100 last:border-0${f.ativo ? '' : ' opacity-60'}`}>
                       <Td>
                         {/* A tela de edição mora em rh/funcionarios/[id], não em
                             rh/[id] — este era um link morto antes da task-2
@@ -151,6 +170,11 @@ export default async function RhPage() {
                         <Link href={`/painel/rh/funcionarios/${f.id}`} className="font-semibold text-verde-escuro hover:underline">
                           {f.nome}
                         </Link>
+                        {!f.ativo && (
+                          <Badge v="vermelho" className="ml-2">
+                            Inativo
+                          </Badge>
+                        )}
                         {f.matricula && <span className="ml-2 text-[11px] text-gray-400">#{f.matricula}</span>}
                       </Td>
                       <Td className="text-grafite/80">
@@ -170,13 +194,21 @@ export default async function RhPage() {
                       </Td>
                       {/* O custo REAL é o que vai para o DRE: salário + 13º + férias
                           + encargos + benefícios. O fator ao lado é o farejador de
-                          erro de configuração. */}
+                          erro de configuração. Quem está inativo não entra na soma
+                          de `folha` acima — mostrar um número aqui inventaria um
+                          custo que não é contado em lugar nenhum. */}
                       <Td className="text-right tabular-nums font-semibold text-grafite">
-                        {reais(custo.custoTotal)}
-                        {custo.fatorSobreSalario > 0 && (
-                          <span className="ml-1 text-[11px] font-normal text-gray-400">
-                            ×{fmtNum(custo.fatorSobreSalario, 2)}
-                          </span>
+                        {custo ? (
+                          <>
+                            {reais(custo.custoTotal)}
+                            {custo.fatorSobreSalario > 0 && (
+                              <span className="ml-1 text-[11px] font-normal text-gray-400">
+                                ×{fmtNum(custo.fatorSobreSalario, 2)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-gray-400">—</span>
                         )}
                       </Td>
                       <Td>

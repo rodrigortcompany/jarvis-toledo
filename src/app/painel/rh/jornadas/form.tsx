@@ -127,7 +127,8 @@ export function FormJornada({ jornada }: { jornada?: { id: string; nome: string;
 
           <p className="text-xs leading-snug text-gray-500">
             Deixe os quatro campos de um dia vazios para folga. O almoço é os dois horários (saída e volta) ou nenhum dos
-            dois. Turno que vira o dia (ex.: 22:00 → 06:00) é calculado atravessando a meia-noite.
+            dois. Turno que vira o dia (ex.: 22:00 → 06:00) ainda não é suportado — cadastre a saída num horário igual ou
+            depois da entrada.
           </p>
 
           <div className="flex items-center gap-3 pt-1">

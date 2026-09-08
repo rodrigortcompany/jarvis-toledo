@@ -29,8 +29,13 @@ describe('minutosPrevistos (preview enquanto a pessoa digita)', () => {
     expect(minutosPrevistos(undefined)).toBe(0)
   })
 
-  it('🔴 turno virado 22:00→06:00 soma através da meia-noite: 480min, nunca negativo', () => {
-    expect(minutosPrevistos(dia('22:00', undefined, undefined, '06:00'))).toBe(480)
+  it('🔴 turno virado (saída antes da entrada) vira 0 no preview — a recusa mora em validarHorarios', () => {
+    // Até 08/09/2026 isto dava 480 (soma atravessando a meia-noite). A conta
+    // estava certa; quem quebrava era o lado que LÊ (`previstoDoDia`, em
+    // espelho-ponto.ts, subtrai cru) e a falta de remontagem das marcações da
+    // madrugada. A decisão foi recusar turno virado no cadastro — ver o
+    // cabeçalho de `minutosDoTurno`.
+    expect(minutosPrevistos(dia('22:00', undefined, undefined, '06:00'))).toBe(0)
   })
 
   it('só entrada preenchida (dado pela metade) não produz carga', () => {
@@ -107,28 +112,37 @@ describe('validarHorarios', () => {
     expect(r.problemas[0].erro).toMatch(/inválid/i)
   })
 
-  it('🔴 saída antes da entrada é turno virado válido — soma atravessando a meia-noite (22:00→06:00 = 480min)', () => {
+  it('🔴 saída antes da entrada é turno que vira o dia — RECUSADO, não soma mais atravessando a meia-noite', () => {
+    // Até 08/09/2026 isto era aceito e dava 480min (a conta de atravessar a
+    // meia-noite estava certa). Quebrava do outro lado: `previstoDoDia`
+    // (espelho-ponto.ts) lê o que foi gravado aqui e SUBTRAI CRU, sem
+    // atravessar — 22:00→06:00 virava "previsto: -16h00", e cada noite
+    // trabalhada inteira aparecia como 8h de hora extra. Falta também
+    // remontar as marcações da madrugada, gravadas sob a data seguinte (ver
+    // `suspeitaTurnoVirado` em espelho-ponto.ts) — por isso a recusa, e não um
+    // conserto pela metade.
     const r = validarHorarios({ '1': dia('22:00', undefined, undefined, '06:00') })
-    expect(r.ok).toBe(true)
-    if (!r.ok) throw new Error('esperava ok')
-    expect(r.cargaSemanalMin).toBe(480)
+    expect(r.ok).toBe(false)
+    if (r.ok) throw new Error('esperava erro')
+    expect(r.problemas[0].erro).toMatch(/vira o dia/i)
   })
 
-  it('turno virado com almoço no meio soma certo pelas quatro pontas (4h + 3h = 7h)', () => {
+  it('turno virado com almoço no meio também é recusado — a recusa olha só entrada×saída, nem chega no almoço', () => {
     const r = validarHorarios({ '1': dia('22:00', '02:00', '03:00', '06:00') })
-    expect(r.ok).toBe(true)
-    if (!r.ok) throw new Error('esperava ok')
-    expect(r.cargaSemanalMin).toBe(420)
-    expect(r.horarios['1']).toEqual({ entrada: '22:00', saidaAlmoco: '02:00', voltaAlmoco: '03:00', saida: '06:00' })
+    expect(r.ok).toBe(false)
+    if (r.ok) throw new Error('esperava erro')
+    expect(r.problemas[0].erro).toMatch(/vira o dia/i)
   })
 
-  it('🔴 volta do almoço antes da saída para o almoço é erro SEMPRE, mesmo com entrada/saída em turno virado', () => {
-    // volta (02:00) vem antes da saída para o almoço (03:00) — um intervalo de
-    // almoço não atravessa a meia-noite, mesmo que o turno inteiro atravesse.
+  it('🔴 turno virado com o almoço também invertido: a recusa do turno vem primeiro, sozinha já basta', () => {
+    // Até 08/09/2026 este cenário testava que o almoço invertido (volta antes
+    // da saída) barrava mesmo dentro de um turno virado "válido". Turno
+    // virado deixou de ser válido em qualquer combinação — a recusa dispara
+    // antes mesmo de olhar o almoço.
     const r = validarHorarios({ '1': dia('22:00', '03:00', '02:00', '06:00') })
     expect(r.ok).toBe(false)
     if (r.ok) throw new Error('esperava erro')
-    expect(r.problemas[0].erro).toMatch(/volta.*almoço/i)
+    expect(r.problemas[0].erro).toMatch(/vira o dia/i)
   })
 
   it('volta do almoço antes da saída do almoço é erro também num dia comum, sem virada', () => {

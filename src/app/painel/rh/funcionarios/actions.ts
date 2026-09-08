@@ -40,6 +40,56 @@ function paraLinha(d: FuncionarioValidado) {
 }
 
 /**
+ * As mesmas colunas que `paraLinha` grava — nunca `select('*')` para ler o
+ * "antes" da auditoria: `*` também traria `id`, `ativo`, `criado_em`..., que
+ * ninguém compara nem lê no log.
+ */
+const COLUNAS_AUDITADAS =
+  'nome, cpf, matricula, cargo_id, cargo_texto, setor, admissao, demissao, salario, jornada_id, ferias_inicio_aquisitivo, telefone, observacao, profile_id'
+
+interface LinhaFuncionarioAuditavel {
+  salario?: unknown
+  cpf?: unknown
+  [k: string]: unknown
+}
+
+function numeroOuNulo(v: unknown): number | null {
+  return v == null ? null : Number(v)
+}
+
+/**
+ * 🔴 SALÁRIO E CPF NUNCA GRAVAM O VALOR EM `toledo_auditoria` (achado da
+ * revisão final, 08/09/2026). `guardaRh()` garante que só admin executa ESTA
+ * action — mas quem LÊ o log depois é outra guarda: a tela /painel/log chama
+ * `exigirTelaDaRota('admin')` (lib/data.ts), e essa função deixa um cargo
+ * NÃO-admin abrir uma tela do catálogo quando o dono concede (o mesmo
+ * mecanismo que dá "Orçamentos" para uma vendedora). Sem isto, conceder o Log
+ * a alguém passaria, sem ninguém decidir isso, a mostrar a folha inteira.
+ * Registra QUE o campo mudou — o número e o CPF em si não saem desta função.
+ */
+function semSalarioECpf(depois: FuncionarioValidado, antes: LinhaFuncionarioAuditavel | null): Record<string, unknown> {
+  const { salario, cpf, ...resto } = depois
+  const salarioMudou = numeroOuNulo(salario) !== numeroOuNulo(antes ? antes.salario : null)
+  const cpfMudou = (cpf ?? null) !== (antes ? (antes.cpf ?? null) : null)
+  const marcador = antes == null ? '(definido)' : '(alterado)'
+
+  const resultado: Record<string, unknown> = { ...resto }
+  if (salarioMudou) resultado.salario = marcador
+  if (cpfMudou) resultado.cpf = marcador
+  return resultado
+}
+
+/** Mesmo corte do lado "antes" — sem isto o `select` explícito acima (em vez
+ * de `*`) não adiantaria nada: salário e CPF crus continuariam indo para
+ * `toledo_auditoria.antes`. */
+function antesSemSalarioECpf(antes: LinhaFuncionarioAuditavel): Record<string, unknown> {
+  const copia: Record<string, unknown> = { ...antes }
+  delete copia.salario
+  delete copia.cpf
+  return copia
+}
+
+/**
  * Quem já tem este CPF, se alguém tiver.
  *
  * 🔴 SEM ISTO A MENSAGEM SERIA "erro ao salvar". O índice único da migration
@@ -87,7 +137,7 @@ export async function criarFuncionario(payload: PayloadFuncionario): Promise<Res
       acao: 'rh.funcionario.criar',
       entidade: 'toledo_rh_funcionarios',
       entidade_id: data.id,
-      depois: dados,
+      depois: semSalarioECpf(dados, null),
     })
     revalidatePath(ROTA)
     return { ok: true, id: data.id }
@@ -105,8 +155,9 @@ export async function atualizarFuncionario(id: string, payload: PayloadFuncionar
     const dados = v.dados
 
     const svc = db()
-    const { data: antes } = await svc.from('toledo_rh_funcionarios').select('*').eq('id', id).maybeSingle()
-    if (!antes) return { ok: false, erro: 'Funcionário não encontrado.' }
+    const { data: antesRaw } = await svc.from('toledo_rh_funcionarios').select(COLUNAS_AUDITADAS).eq('id', id).maybeSingle()
+    if (!antesRaw) return { ok: false, erro: 'Funcionário não encontrado.' }
+    const antes = antesRaw as unknown as LinhaFuncionarioAuditavel
 
     if (dados.cpf) {
       const dono = await quemTemEsteCpf(dados.cpf, id)
@@ -129,8 +180,8 @@ export async function atualizarFuncionario(id: string, payload: PayloadFuncionar
       acao: 'rh.funcionario.atualizar',
       entidade: 'toledo_rh_funcionarios',
       entidade_id: id,
-      antes,
-      depois: dados,
+      antes: antesSemSalarioECpf(antes),
+      depois: semSalarioECpf(dados, antes),
     })
     revalidatePath(ROTA)
     revalidatePath(`${ROTA}/funcionarios/${id}`)

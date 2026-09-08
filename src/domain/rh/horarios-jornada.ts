@@ -42,39 +42,38 @@ function preenchido(v: string | null | undefined): boolean {
 }
 
 /**
- * Põe entrada→saída do almoço→volta do almoço→saída na mesma linha do tempo,
- * somando 1440 (24h) a cada campo que ficou ATRÁS do anterior — é como um
- * turno vira o dia (22:00→06:00) sem os minutos ficarem negativos.
- */
-function ajustarLinhaDoTempo(valores: number[]): number[] {
-  const ajustados = [valores[0]]
-  for (let i = 1; i < valores.length; i++) {
-    let v = valores[i]
-    while (v < ajustados[i - 1]) v += 1440
-    ajustados.push(v)
-  }
-  return ajustados
-}
-
-/**
  * Minutos trabalhados no dia, a partir dos quatro horários já em minutos.
  *
- * `null` quando o par de almoço está invertido (volta antes da saída para o
- * almoço). 🔴 ISSO NUNCA SE RESOLVE SOMANDO 1440: um intervalo de almoço não
- * atravessa a meia-noite — diferente da entrada/saída do turno, que pode.
- * "Consertar" a conta aqui esconderia um horário digitado errado atrás de um
- * número que parece normal. Quem chama decide o que fazer com o `null`:
- * `validarDia` vira erro; `minutosPrevistos` vira 0 (é só o preview enquanto a
- * pessoa ainda está digitando, a validação de verdade é a outra função).
+ * `null` quando o dia não é um turno válido dentro do MESMO dia civil:
+ *
+ * - a saída vem antes da entrada — turno que vira a noite (22:00→06:00). 🔴
+ *   ATÉ 08/09/2026 esta função RESOLVIA isso somando 1440 (a conta de
+ *   atravessar a meia-noite estava certa, e dava 480min para 22:00→06:00).
+ *   Quem quebrava era o lado que LÊ o horário gravado: `previstoDoDia`
+ *   (espelho-ponto.ts) faz a subtração crua, sem atravessar, e devolvia
+ *   -960min — cada noite trabalhada inteira virava 8h de hora extra. Pior:
+ *   as marcações batidas de um turno assim ficam gravadas sob DUAS datas
+ *   civis (a entrada na véspera, a saída no dia seguinte — ver
+ *   `suspeitaTurnoVirado` em espelho-ponto.ts), e nada no sistema remonta
+ *   esse par. Consertar só a conta daqui deixaria a outra metade quebrada
+ *   com um número plausível — por isso a decisão foi RECUSAR no cadastro
+ *   (`validarDia`, abaixo), não consertar pela metade. Para reativar:
+ *   (1) `previstoDoDia` atravessando a meia-noite também, e (2) a
+ *   remontagem das marcações da madrugada com o turno da véspera.
+ * - o par de almoço está invertido (volta antes da saída para o almoço).
+ *   Isto NUNCA se resolve somando 1440: um intervalo de almoço não atravessa
+ *   a meia-noite, diferente do turno inteiro.
+ *
+ * Quem chama decide o que fazer com o `null`: `validarDia` vira erro (com a
+ * mensagem certa pra cada causa); `minutosPrevistos` vira 0 — é só o preview
+ * enquanto a pessoa ainda está digitando, a validação de verdade é a outra
+ * função.
  */
 function minutosDoTurno(entrada: number, saidaAlmoco: number | null, voltaAlmoco: number | null, saida: number): number | null {
-  if (saidaAlmoco == null || voltaAlmoco == null) {
-    const saidaAjustada = saida < entrada ? saida + 1440 : saida
-    return saidaAjustada - entrada
-  }
+  if (saida < entrada) return null
+  if (saidaAlmoco == null || voltaAlmoco == null) return saida - entrada
   if (voltaAlmoco < saidaAlmoco) return null
-  const [e, sa, va, s] = ajustarLinhaDoTempo([entrada, saidaAlmoco, voltaAlmoco, saida])
-  return sa - e + (s - va)
+  return saidaAlmoco - entrada + (saida - voltaAlmoco)
 }
 
 /**
@@ -140,6 +139,24 @@ function validarDia(h: HorarioDoFormulario | undefined): DiaValidado {
   const saidaAlmoco = temSaidaAlmoco ? minutosDoRelogio(saidaAlmocoTxt)! : null
   const voltaAlmoco = temVoltaAlmoco ? minutosDoRelogio(voltaAlmocoTxt)! : null
 
+  // 🔴 TURNO QUE VIRA O DIA (saída antes da entrada) É RECUSADO, NÃO
+  // ATRAVESSADO — achado da revisão final (08/09/2026). O espelho de ponto lê
+  // o que este formulário grava (`previstoDoDia`, em espelho-ponto.ts) fazendo
+  // a conta SEM atravessar a meia-noite: um turno 22:00→06:00 salvo aqui
+  // virava "previsto: -16h00" lá, e cada noite trabalhada inteira aparecia
+  // como 8h de hora extra. Consertar só a leitura não bastaria — as marcações
+  // de um turno assim ficam gravadas sob DUAS datas civis (entrada na
+  // véspera, saída no dia seguinte) e nada remonta esse par (ver
+  // `suspeitaTurnoVirado` em espelho-ponto.ts). Por isso a recusa acontece
+  // AQUI, antes de gravar, em vez de um conserto pela metade do outro lado.
+  if (saida < entrada) {
+    return {
+      ok: false,
+      erro:
+        'Turno que vira o dia (ex.: 22:00 → 06:00) ainda não é suportado: o espelho de ponto grava a marcação da madrugada sob a data seguinte, e o sistema ainda não remonta esse par com o turno da véspera. Cadastre a saída num horário igual ou depois da entrada.',
+    }
+  }
+
   const minutos = minutosDoTurno(entrada, saidaAlmoco, voltaAlmoco, saida)
   if (minutos == null) {
     return { ok: false, erro: 'A volta do almoço não pode ser antes da saída para o almoço.' }
@@ -164,9 +181,11 @@ function validarDia(h: HorarioDoFormulario | undefined): DiaValidado {
  * - entrada e saída são obrigatórias juntas;
  * - o almoço é os dois horários ou nenhum;
  * - hora inválida é erro, nunca vira meia-noite (`minutosDoRelogio`);
- * - saída antes da entrada só é válida como turno virado (soma 1440 min);
- * - volta do almoço antes da saída do almoço é erro SEMPRE, mesmo em dia de
- *   turno virado — um intervalo de almoço não atravessa a meia-noite;
+ * - 🔴 saída antes da entrada é turno que vira o dia — RECUSADO (ver o
+ *   cabeçalho de `minutosDoTurno`: o espelho de ponto não remonta a
+ *   marcação da madrugada, gravada sob a data seguinte);
+ * - volta do almoço antes da saída do almoço é erro SEMPRE, inclusive quando
+ *   o dia já seria recusado por outro motivo;
  * - `cargaSemanalMin` é a soma dos sete dias;
  * - jornada sem NENHUM dia preenchido é erro.
  */

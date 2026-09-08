@@ -32,7 +32,9 @@ export default async function EditarFuncionarioPage({ params }: { params: Promis
 
   const hoje = new Date().toISOString().slice(0, 10)
   const ferias = situacaoFerias({ inicioAquisitivo: f.feriasInicioAquisitivo ?? f.admissao, hoje })
-  const custo = custoMensal({ salario: f.salario ?? 0, encargos: enc, beneficios: benef[f.id] ?? 0 })
+  // `null` sem salário — 0 aqui afirmaria um custo que ninguém calculou (a
+  // constraint #3 do plano: zero é uma AFIRMAÇÃO, não ausência de dado).
+  const custo = f.salario != null ? custoMensal({ salario: f.salario, encargos: enc, beneficios: benef[f.id] ?? 0 }) : null
 
   return (
     <div className="p-4 sm:p-6">
@@ -41,9 +43,6 @@ export default async function EditarFuncionarioPage({ params }: { params: Promis
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Card className="p-4">
           <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Situação de férias</p>
-          {f.salario == null && (
-            <p className="mt-1.5 text-sm text-gray-400">Sem salário, o cálculo de custo abaixo fica zerado.</p>
-          )}
           {ferias == null ? (
             <p className="mt-1.5 text-sm text-gray-400">Sem data válida para calcular.</p>
           ) : (
@@ -66,16 +65,25 @@ export default async function EditarFuncionarioPage({ params }: { params: Promis
 
         <Card className="p-4">
           <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Custo mensal real</p>
-          <p className="mt-1 text-lg font-extrabold tabular-nums text-grafite">
-            {reais(custo.custoTotal)}
-            {custo.fatorSobreSalario > 0 && (
-              <span className="ml-1 text-[11px] font-normal text-gray-400">×{fmtNum(custo.fatorSobreSalario, 2)}</span>
-            )}
-          </p>
-          <p className="mt-1 text-[11px] leading-snug text-gray-400">
-            Salário + 1/12 de 13º e férias + encargos + benefícios.
-            {custo.encargosNaoConfigurados && ' Encargos patronais ainda não configurados — este número está subestimado.'}
-          </p>
+          {custo == null ? (
+            <>
+              <p className="mt-1 text-lg font-extrabold text-gray-400">—</p>
+              <p className="mt-1 text-[11px] leading-snug text-gray-400">Sem salário cadastrado, não há custo para calcular.</p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-lg font-extrabold tabular-nums text-grafite">
+                {reais(custo.custoTotal)}
+                {custo.fatorSobreSalario > 0 && (
+                  <span className="ml-1 text-[11px] font-normal text-gray-400">×{fmtNum(custo.fatorSobreSalario, 2)}</span>
+                )}
+              </p>
+              <p className="mt-1 text-[11px] leading-snug text-gray-400">
+                Salário + 1/12 de 13º e férias + encargos + benefícios.
+                {custo.encargosNaoConfigurados && ' Encargos patronais ainda não configurados — este número está subestimado.'}
+              </p>
+            </>
+          )}
         </Card>
       </div>
 
