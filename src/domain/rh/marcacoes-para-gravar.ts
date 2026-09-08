@@ -37,12 +37,26 @@ export function marcacoesParaGravar(
     if (c.status === 'CASADO' && c.funcionarioId) funcionarioPorDocumento.set(c.documento, c.funcionarioId)
   }
 
+  // 🔴 DEDUP AQUI, NÃO SÓ NO ÍNDICE ÚNICO DO BANCO — achado da revisão final
+  // (08/09/2026). Duas marcações IDÊNTICAS no MESMO arquivo (o relógio
+  // exportou a mesma batida duas vezes, ou o AFD é cumulativo e uma linha se
+  // repete) fariam o banco gravar só a primeira (`ON CONFLICT DO NOTHING` do
+  // índice único de `funcionario_id,dia,minuto`) e a segunda virar "já
+  // existia" no retorno de `confirmarImportacao` — mentira: ela nunca existiu
+  // antes desta importação, é duplicata do MESMO upload. O índice do banco
+  // resolve a gravação sem erro, mas quem decide o NÚMERO que a tela mostra é
+  // a lista que sai daqui — duas linhas pedindo a mesma marcação só deveriam
+  // contar como UM pedido.
+  const vistos = new Set<string>()
   const linhas: MarcacaoParaGravar[] = []
   for (const m of leitura.marcacoes) {
     const funcionarioId = funcionarioPorDocumento.get(m.documento)
     // Documento sem funcionário certo (órfã) fica de fora — é o que o resumo
     // da tela conta como `marcacoesOrfas`.
     if (!funcionarioId) continue
+    const chave = `${funcionarioId}|${m.dia}|${m.minuto}`
+    if (vistos.has(chave)) continue
+    vistos.add(chave)
     linhas.push({
       funcionario_id: funcionarioId,
       dia: m.dia,

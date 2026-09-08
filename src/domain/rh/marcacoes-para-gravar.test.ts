@@ -81,6 +81,40 @@ describe('marcacoesParaGravar', () => {
     expect(marcacoesParaGravar(l, casamentos, 'imp-1')).toEqual([])
   })
 
+  it('🔴 ACHADO DA REVISÃO FINAL: duas marcações IDÊNTICAS no mesmo arquivo (mesmo funcionário, dia e minuto) viram UMA linha só', () => {
+    // Simula o relógio exportando a mesma batida duas vezes (ou um AFD
+    // cumulativo repetindo uma linha) — sem dedup, `confirmarImportacao`
+    // contaria a segunda como "já existia" quando ela nunca existiu antes
+    // deste upload (mesmo defeito do achado 5, contagem de gravadas/jaExistiam).
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480, dia: '2026-09-07' }),
+      marcacao({ documento: '012345678901', minuto: 480, dia: '2026-09-07' }), // idêntica
+      marcacao({ documento: '012345678901', minuto: 1020, dia: '2026-09-07' }),
+    ])
+    const casamentos = [casado('012345678901', 'func-1', 3)]
+
+    const linhas = marcacoesParaGravar(l, casamentos, 'imp-1')
+
+    expect(linhas).toHaveLength(2)
+    expect(linhas).toEqual([
+      { funcionario_id: 'func-1', dia: '2026-09-07', minuto: 480, origem: 'IMPORTADA', importacao_id: 'imp-1' },
+      { funcionario_id: 'func-1', dia: '2026-09-07', minuto: 1020, origem: 'IMPORTADA', importacao_id: 'imp-1' },
+    ])
+  })
+
+  it('mesma marcação (dia+minuto) de PESSOAS diferentes não é duplicata — a chave inclui o funcionário', () => {
+    const l = leitura([
+      marcacao({ documento: '012345678901', minuto: 480, dia: '2026-09-07' }),
+      marcacao({ documento: '022222222222', minuto: 480, dia: '2026-09-07' }),
+    ])
+    const casamentos = [casado('012345678901', 'func-1', 1), casado('022222222222', 'func-2', 1)]
+
+    const linhas = marcacoesParaGravar(l, casamentos, 'imp-1')
+
+    expect(linhas).toHaveLength(2)
+    expect(linhas.map((x) => x.funcionario_id).sort()).toEqual(['func-1', 'func-2'])
+  })
+
   it('duas pessoas casadas no mesmo arquivo geram linhas com o funcionario_id de cada uma', () => {
     const l = leitura([
       marcacao({ documento: '012345678901', minuto: 480 }),

@@ -245,3 +245,40 @@ describe('confirmar refaz a pergunta ao servidor — o navegador não manda o ca
     expect(lido()).not.toMatch(/Importação concluída/)
   })
 })
+
+describe('🔴 ACHADO DA REVISÃO FINAL: a promise da server action REJEITAR não pode travar a tela para sempre', () => {
+  it('previsualizarAFD rejeitando sai de "Lendo…", mostra erro de conexão e libera escolher outro arquivo', async () => {
+    previsualizarAFD.mockRejectedValueOnce(new Error('Failed to fetch'))
+    render(<ImportarAFD />)
+    await escolherArquivo()
+
+    // Sem o try/catch, a tela ficaria presa aqui para sempre.
+    await waitFor(() => expect(lido()).toMatch(/Não consegui falar com o servidor/))
+    expect(lido()).not.toMatch(/Lendo/)
+    expect(screen.queryByRole('button', { name: /confirmar importação/i })).toBeNull()
+    // O input volta a ficar habilitado — nada ficou "carregando" escondido.
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input.disabled).toBe(false)
+  })
+
+  it('confirmarImportacao rejeitando sai de "Importando…" com mensagem que não afirma sucesso nem fracasso da gravação', async () => {
+    previsualizarAFD.mockResolvedValueOnce(PREVIA_BASE)
+    confirmarImportacao.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const u = userEvent.setup()
+    render(<ImportarAFD />)
+    await escolherArquivo()
+    await waitFor(() => expect(botaoConfirmar().disabled).toBe(false))
+
+    await u.click(botaoConfirmar())
+
+    await waitFor(() => expect(lido()).toMatch(/Não recebi confirmação do servidor/))
+    expect(lido()).not.toMatch(/Importando/)
+    expect(lido()).not.toMatch(/Importação concluída/)
+    // A tela avisa para CONFERIR, nunca finge saber se a gravação aconteceu.
+    expect(lido()).toMatch(/Confira a lista de importações/)
+    // `resultado` continua `null` (nunca chegou resposta) — o botão volta a
+    // ficar disponível para tentar de novo, em vez de sumir como sumiria se a
+    // tela achasse (sem provas) que a importação tinha terminado.
+    expect(botaoConfirmar().disabled).toBe(false)
+  })
+})

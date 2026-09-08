@@ -131,6 +131,26 @@ export function diasDoMes(mes: string): { data: string; diaSemana: number }[] {
   return dias
 }
 
+/**
+ * Os dias do mês que já podem ter acontecido — do dia 1 até `hoje` (inclusive),
+ * nunca além.
+ *
+ * 🔴 ACHADO DA REVISÃO FINAL (08/09/2026): sem este corte, um mês CORRENTE
+ * aberto no dia 8 mostrava linha (e falta) para o dia 30 também — `diasDoMes`
+ * devolve o mês inteiro de propósito (é usado para desenhar a tabela toda de
+ * um mês JÁ FECHADO), e `apurarDia` com zero marcações e `previstoMin > 0`
+ * devolve `falta: true` sem saber que aquele dia é amanhã. Cortar a LISTA
+ * aqui — em vez de esconder a falta linha a linha depois — evita a tabela ter
+ * uma linha para um dia que ainda não existiu.
+ *
+ * Comparação por string funciona porque as duas datas chegam no mesmo formato
+ * "AAAA-MM-DD" (zero à esquerda) — mesmo truque já usado nas queries de
+ * `.gte('dia', ...)` da página.
+ */
+export function diasAteHoje(mes: string, hoje: string): { data: string; diaSemana: number }[] {
+  return diasDoMes(mes).filter((d) => d.data <= hoje)
+}
+
 /** "08:00–12:00, 13:00–17:05" — pareia as marcações; a última sobra sozinha se o total for ímpar. */
 export function formatarMarcacoes(marcacoes: number[]): string {
   if (marcacoes.length === 0) return '—'
@@ -195,6 +215,55 @@ export function situacaoTolerancia(
   return 'DENTRO'
 }
 
+/** Mesmos tipos do check da migration 071 (`toledo_rh_ocor_tipo_ck`). */
+export type TipoOcorrencia = 'FALTA' | 'ATESTADO' | 'FERIAS' | 'LICENCA' | 'SUSPENSAO' | 'FOLGA' | 'AFASTAMENTO'
+
+/** Mesmo período de `toledo_rh_ocorrencias` — "AAAA-MM-DD", fechado nas duas pontas (`fim` incluso). */
+export interface OcorrenciaPeriodo {
+  tipo: TipoOcorrencia
+  inicio: string
+  fim: string
+}
+
+/** A ocorrência (se houver) que cobre este dia — `null` quando nenhuma bate. */
+export function ocorrenciaDoDia(dia: string, ocorrencias: OcorrenciaPeriodo[]): OcorrenciaPeriodo | null {
+  return ocorrencias.find((o) => dia >= o.inicio && dia <= o.fim) ?? null
+}
+
+/** Dia fora do período em que a pessoa estava empregada — antes da admissão, ou depois do desligamento. */
+export function foraDoVinculo(dia: string, admissao: string, demissao: string | null): boolean {
+  return dia < admissao || (demissao != null && dia > demissao)
+}
+
+/**
+ * A `falta` que `apurarDia` derivou de "zero marcação, previsto > 0" merece
+ * mesmo contar no KPI e no badge da linha?
+ *
+ * 🔴 ACHADO DA REVISÃO FINAL (08/09/2026): aquela heurística não sabe de
+ * vínculo nem de ocorrência registrada — um funcionário admitido dia 15
+ * aparecia com falta nos 14 dias antes de existir na empresa, e quem tirou
+ * férias o mês inteiro aparecia com uma falta por dia de férias. As duas
+ * causas (fora do vínculo, ocorrência) competem pela mesma pergunta — "esse
+ * dia é contável?" — e por isso são checadas juntas aqui: resolver só uma
+ * deixaria a outra furando pela porta ao lado.
+ *
+ * Ocorrência tipo `FALTA` NÃO vira "não conta": é o próprio RH registrando que
+ * a pessoa faltou, e escondê-la do total inverteria o defeito (uma falta de
+ * verdade sumindo do KPI). A tela mostra o rótulo da ocorrência em qualquer
+ * caso — inclusive quando é `FALTA` — então nada fica escondido; só o
+ * DUPLICADO (badge genérico "falta" por cima do badge da ocorrência) é que não
+ * aparece duas vezes — isso é decisão de render, não desta função.
+ */
+export function contaComoFalta(
+  falta: boolean,
+  ctx: { foraDoVinculo: boolean; ocorrencia: OcorrenciaPeriodo | null },
+): boolean {
+  if (!falta) return false
+  if (ctx.foraDoVinculo) return false
+  if (ctx.ocorrencia && ctx.ocorrencia.tipo !== 'FALTA') return false
+  return true
+}
+
 export interface ResumoMensal {
   trabalhadoMin: number
   extraMin: number
@@ -214,19 +283,28 @@ export interface ResumoMensal {
  * o mesmo defeito de "número errado com cara de número certo" que motivou a
  * task inteira, só que no total em vez de na linha.
  *
- * Trabalhado, noturno, faltas e pendentes NÃO dependem do previsto — vêm só
- * das marcações — e por isso somam sempre, mesmo em dias sem jornada
- * conhecida (ver `DiaApurado`: `trabalhadoMin`/`noturnoMin`/`falta`/
- * `pendente` são aritmética pura sobre as marcações).
+ * Trabalhado, noturno e pendentes NÃO dependem do previsto — vêm só das
+ * marcações — e por isso somam sempre, mesmo em dias sem jornada conhecida
+ * (ver `DiaApurado`: `trabalhadoMin`/`noturnoMin`/`pendente` são aritmética
+ * pura sobre as marcações).
+ *
+ * `contaFalta` segue o MESMO padrão de `contaExtraAtraso` — decidido linha a
+ * linha por quem chama (`contaComoFalta`, acima), nunca lido direto de
+ * `apurado.falta` aqui dentro. 🔴 ACHADO DA REVISÃO FINAL: `apurado.falta` é
+ * só "zero marcação, previsto > 0" — não sabe de dia futuro, de vínculo nem de
+ * ocorrência (férias, atestado…), e somar ele cru contava dia que ainda não
+ * aconteceu e mês inteiro de férias como falta.
  */
-export function resumoMensal(linhas: { apurado: DiaApurado; contaExtraAtraso: boolean }[]): ResumoMensal {
+export function resumoMensal(
+  linhas: { apurado: DiaApurado; contaExtraAtraso: boolean; contaFalta: boolean }[],
+): ResumoMensal {
   return linhas.reduce<ResumoMensal>(
     (acc, l) => ({
       trabalhadoMin: acc.trabalhadoMin + l.apurado.trabalhadoMin,
       extraMin: acc.extraMin + (l.contaExtraAtraso ? l.apurado.extraMin : 0),
       atrasoMin: acc.atrasoMin + (l.contaExtraAtraso ? l.apurado.atrasoMin : 0),
       noturnoMin: acc.noturnoMin + l.apurado.noturnoMin,
-      faltas: acc.faltas + (l.apurado.falta ? 1 : 0),
+      faltas: acc.faltas + (l.contaFalta ? 1 : 0),
       pendentes: acc.pendentes + (l.apurado.pendente ? 1 : 0),
     }),
     { trabalhadoMin: 0, extraMin: 0, atrasoMin: 0, noturnoMin: 0, faltas: 0, pendentes: 0 },

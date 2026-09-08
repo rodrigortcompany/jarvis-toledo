@@ -19,15 +19,20 @@ import { db } from '@/lib/data'
 import { funcionarios, guardaRh, jornadas, type FuncionarioRow } from '@/app/painel/rh/shared'
 import { apurarDia, type DiaApurado } from '@/domain/rh/jornada'
 import {
-  diasDoMes,
+  contaComoFalta,
+  diasAteHoje,
+  foraDoVinculo,
   formatarMarcacoes,
   horas,
+  ocorrenciaDoDia,
   previstasParaApurar,
   previstoDoDia,
   resumoMensal,
   situacaoTolerancia,
   suspeitaTurnoVirado,
+  type OcorrenciaPeriodo,
   type PrevistoDoDia,
+  type TipoOcorrencia,
 } from '@/domain/rh/espelho-ponto'
 import { diaSP } from '@/app/painel/estoque/apoio'
 
@@ -38,6 +43,17 @@ const MES_NOME = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ]
+
+/** Rótulo em português de cada tipo de `toledo_rh_ocorrencias` (migration 071) — nunca a sigla crua na tela. */
+const ROTULO_OCORRENCIA: Record<TipoOcorrencia, string> = {
+  FALTA: 'falta',
+  ATESTADO: 'atestado',
+  FERIAS: 'férias',
+  LICENCA: 'licença',
+  SUSPENSAO: 'suspensão',
+  FOLGA: 'folga registrada',
+  AFASTAMENTO: 'afastamento',
+}
 
 // 🔴 VALIDA O MÊS DE VERDADE, NÃO SÓ O FORMATO. `\d{2}` sozinho aceita "13",
 // "00", "99" — um `mes=2026-13` passaria no regex antigo e viraria uma data
@@ -78,6 +94,10 @@ export interface LinhaEspelho {
    */
   previsto: PrevistoDoDia
   suspeitaTurnoVirado: boolean
+  /** Ocorrência do RH (férias, atestado, ...) que cobre este dia — `null` quando nenhuma bate (`ocorrenciaDoDia`). */
+  ocorrencia: OcorrenciaPeriodo | null
+  /** Dia antes da admissão ou depois do desligamento — não é falta, é a pessoa não estar na empresa (`foraDoVinculo`). */
+  foraDoVinculo: boolean
 }
 
 export default async function EspelhoPontoPage({
@@ -120,18 +140,76 @@ export default async function EspelhoPontoPage({
 
   const jornada = funcionario.jornadaId ? (await jornadas()).find((j) => j.id === funcionario.jornadaId) ?? null : null
 
-  const dias = diasDoMes(mes)
+  const hoje = diaSP()
+  const dias = diasAteHoje(mes, hoje)
+
+  // Mês que ainda não começou (ex.: clicou "próximo mês" repetidas vezes) —
+  // `diasAteHoje` devolve lista vazia, e `dias[0]` abaixo quebraria. Isto só
+  // existe PORQUE agora cortamos o futuro (achado da revisão final); antes,
+  // `diasDoMes` sempre devolvia o mês inteiro e este caso não existia.
+  if (dias.length === 0) {
+    return (
+      <div className="p-4 sm:p-6">
+        <PageHeader titulo={`Espelho de ponto — ${funcionario.nome}`} sub={`${rotuloMes(mes)} ainda não começou.`} />
+        <Card className="border-l-4 border-l-amber-500 p-4">
+          <p className="text-sm text-grafite/80">
+            Não há nada para mostrar num mês no futuro.{' '}
+            <Link
+              href={`/painel/rh/ponto/espelho?f=${funcionarioId}&m=${hoje.slice(0, 7)}`}
+              className="font-semibold underline"
+            >
+              Ver o mês atual
+            </Link>
+            .
+          </p>
+        </Card>
+      </div>
+    )
+  }
+
   const primeiroDia = dias[0].data
   const ultimoDia = dias[dias.length - 1].data
 
-  const { data } = await db()
-    .from('toledo_rh_marcacoes')
-    .select('dia, minuto')
-    .eq('funcionario_id', funcionarioId)
-    .gte('dia', primeiroDia)
-    .lte('dia', ultimoDia)
-    .order('dia')
-    .order('minuto')
+  const [{ data, error: erroMarcacoes }, { data: ocorrenciasData, error: erroOcorrencias }] = await Promise.all([
+    db()
+      .from('toledo_rh_marcacoes')
+      .select('dia, minuto')
+      .eq('funcionario_id', funcionarioId)
+      .gte('dia', primeiroDia)
+      .lte('dia', ultimoDia)
+      .order('dia')
+      .order('minuto'),
+    // Período OBRIGATORIAMENTE por sobreposição (`inicio <= ultimoDia AND fim
+    // >= primeiroDia`), nunca por igualdade — férias de 20 dias que começam
+    // no mês anterior e terminam neste ainda cobre os dias deste mês, mesmo
+    // com `inicio` fora da janela.
+    db()
+      .from('toledo_rh_ocorrencias')
+      .select('tipo, inicio, fim')
+      .eq('funcionario_id', funcionarioId)
+      .lte('inicio', ultimoDia)
+      .gte('fim', primeiroDia),
+  ])
+
+  // 🔴 ACHADO DA REVISÃO FINAL: `error` era descartado aqui — `data` vira
+  // `null` em QUALQUER falha (migration não aplicada, PostgREST fora do ar),
+  // `?? []` transforma isso em "nenhuma marcação", e cada dia do mês vira
+  // falta com toda a confiança visual de um dado real. A tela para e AVISA em
+  // vez de desenhar um mês inteiro de faltas que pode não existir.
+  if (erroMarcacoes || erroOcorrencias) {
+    return (
+      <div className="p-4 sm:p-6">
+        <PageHeader titulo={`Espelho de ponto — ${funcionario.nome}`} sub={rotuloMes(mes)} />
+        <Card className="border-l-4 border-l-perigo p-4">
+          <p className="text-sm font-semibold text-perigo">Não consegui carregar os dados deste mês.</p>
+          <p className="mt-1 text-sm leading-snug text-grafite/80">
+            {(erroMarcacoes ?? erroOcorrencias)?.message} — nenhum número desta tela é confiável enquanto isto não for
+            corrigido. Tente de novo; se persistir, avise o suporte.
+          </p>
+        </Card>
+      </div>
+    )
+  }
 
   const marcacoesPorDia = new Map<string, number[]>()
   for (const r of (data ?? []) as unknown as { dia: string; minuto: number }[]) {
@@ -139,6 +217,10 @@ export default async function EspelhoPontoPage({
     arr.push(Number(r.minuto))
     marcacoesPorDia.set(r.dia, arr)
   }
+
+  const ocorrencias: OcorrenciaPeriodo[] = (
+    (ocorrenciasData ?? []) as unknown as { tipo: TipoOcorrencia; inicio: string; fim: string }[]
+  ).map((o) => ({ tipo: o.tipo, inicio: o.inicio, fim: o.fim }))
 
   const linhas: LinhaEspelho[] = dias.map(({ data: diaISO, diaSemana }) => {
     const marcacoes = marcacoesPorDia.get(diaISO) ?? []
@@ -157,6 +239,8 @@ export default async function EspelhoPontoPage({
       apurado,
       previsto,
       suspeitaTurnoVirado: suspeitaTurnoVirado(apurado, marcacoes),
+      ocorrencia: ocorrenciaDoDia(diaISO, ocorrencias),
+      foraDoVinculo: foraDoVinculo(diaISO, funcionario.admissao, funcionario.demissao),
     }
   })
 
@@ -173,7 +257,11 @@ export default async function EspelhoPontoPage({
   // cadastrada NAQUELE dia (achado da revisão); `semJornada` é o funcionário
   // inteiro sem jornada.
   const somas = resumoMensal(
-    linhas.map((l) => ({ apurado: l.apurado, contaExtraAtraso: !semJornada && l.previsto.status !== 'INCOMPLETO' })),
+    linhas.map((l) => ({
+      apurado: l.apurado,
+      contaExtraAtraso: !semJornada && l.previsto.status !== 'INCOMPLETO',
+      contaFalta: contaComoFalta(l.apurado.falta, { foraDoVinculo: l.foraDoVinculo, ocorrencia: l.ocorrencia }),
+    })),
   )
 
   return (
@@ -280,13 +368,21 @@ export function LinhaDia({ l, semJornada }: { l: LinhaEspelho; semJornada: boole
   const houveApuracaoNormal = l.marcacoes.length > 0 && !a.falta && !a.pendente
   const situacao = houveApuracaoNormal && previstoConhecido ? situacaoTolerancia(a) : null
 
+  // 🔴 `a.falta` CRU NÃO BASTA — achado da revisão final (08/09/2026):
+  // `apurarDia` só sabe "zero marcação, previsto > 0"; não sabe que o dia é
+  // antes da admissão, depois do desligamento, ou coberto por uma ocorrência
+  // do RH (férias, atestado…). `contaComoFalta` é a MESMA função que decide o
+  // KPI do rodapé (`resumoMensal`, na página) — se a linha usasse outro
+  // critério, o número do rodapé e o badge de cada linha poderiam discordar.
+  const falta = contaComoFalta(a.falta, { foraDoVinculo: l.foraDoVinculo, ocorrencia: l.ocorrencia })
+
   // Cor de atenção nas condições que o brief exige destacar — falta e
   // pendência competem por atenção diferente (falta é definitivo, pendência
   // é "alguém esqueceu de bater"); intervalo irregular e cadastro incompleto
   // empatam com pendência porque as três pedem a mesma ação: alguém olhar o
   // dia (a última é o cadastro da JORNADA, não o ponto batido, mas quem
   // resolve é a mesma pessoa).
-  const bgAtencao = a.falta
+  const bgAtencao = falta
     ? 'bg-red-50/60'
     : a.pendente || a.intervaloIrregular || (houveApuracaoNormal && cadastroIncompleto)
       ? 'bg-amber-50/60'
@@ -325,7 +421,17 @@ export function LinhaDia({ l, semJornada }: { l: LinhaEspelho; semJornada: boole
       <Td className="text-right tabular-nums text-grafite/80">{a.noturnoMin > 0 ? horas(a.noturnoMin) : '—'}</Td>
       <Td>
         <div className="flex flex-wrap gap-1">
-          {a.falta && <Badge v="vermelho">falta</Badge>}
+          {/* Ocorrência (se houver) SUBSTITUI o badge genérico "falta" — não
+              soma a ele. `contaComoFalta` já deixa `falta` verdadeiro quando a
+              ocorrência é do tipo FALTA (é o próprio RH confirmando a falta);
+              mostrar os dois badges juntos duplicaria a mesma informação. */}
+          {l.ocorrencia ? (
+            <Badge v={l.ocorrencia.tipo === 'FALTA' ? 'vermelho' : 'cinza'}>{ROTULO_OCORRENCIA[l.ocorrencia.tipo]}</Badge>
+          ) : l.foraDoVinculo ? (
+            <Badge v="cinza">fora do vínculo</Badge>
+          ) : (
+            falta && <Badge v="vermelho">falta</Badge>
+          )}
           {a.pendente && <Badge v="amarelo">pendente</Badge>}
           {a.intervaloIrregular && <Badge v="amarelo">intervalo irregular</Badge>}
           {houveApuracaoNormal && cadastroIncompleto && <Badge v="amarelo">cadastro incompleto</Badge>}
@@ -339,16 +445,23 @@ export function LinhaDia({ l, semJornada }: { l: LinhaEspelho; semJornada: boole
             ser calculado, por isso Extra e Atraso não aparecem nesta linha.
           </p>
         )}
-        {/* 🔴 SEM ISSO, "só teto diário conferido" é jargão sem explicação —
-            metade da lei do art. 58 §1º (5 min POR MARCAÇÃO) não foi checada
-            porque a jornada deste dia não tem os 4 horários contratuais
-            cadastrados (turno corrido). Só aparece quando o dia PASSOU no que
+        {/* 🔴 A CAUSA NÃO É SÓ "CADASTRO SEM OS 4 HORÁRIOS" — achado da revisão
+            final (08/09/2026). `previstasParaApurar` só entrega `previstas` a
+            `apurarDia` quando `previstas.length === totalMarcacoes`
+            (espelho-ponto.ts): mesmo com a jornada 100% cadastrada, quem bate
+            só 2 vezes no dia (esqueceu o intervalo) cai em PARCIAL — a
+            mensagem antiga mandava mexer no cadastro da jornada, que estava
+            certo, escondendo que o problema era a PRÓPRIA marcação do dia.
+            Turno corrido (sem os 2 horários de almoço) é a OUTRA causa, e essa
+            sim é sobre cadastro — por isso o texto cobre as duas, sem apontar
+            uma como se fosse a única. Só aparece quando o dia PASSOU no que
             deu para checar — se já furou o teto diário, `situacao` é `FORA` e
             a mensagem certa é o badge "fora da tolerância" acima, sem hedge. */}
         {situacao === 'PARCIAL' && (
           <p className="mt-1 text-[11px] leading-snug text-gray-400">
-            Sem os 4 horários contratuais do dia, só o teto de 10 min no dia foi conferido — o de 5 min por marcação
-            (art. 58 §1º) não deu para checar.
+            Só o teto de 10 min no dia foi conferido — o de 5 min por marcação (art. 58 §1º) só dá para checar com os
+            4 horários contratuais cadastrados E o mesmo número de batidas do dia; turno corrido, ou uma batida a
+            mais ou a menos, deixam esse teto sem verificação.
           </p>
         )}
         {a.pendente && (

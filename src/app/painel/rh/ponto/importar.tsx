@@ -46,6 +46,16 @@ export function ImportarAFD() {
   const [nomeEscolhido, setNomeEscolhido] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState(false)
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null)
+  // 🔴 SÓ PARA A PROMISE REJEITAR — achado da revisão final (08/09/2026).
+  // `previsualizarAFD`/`confirmarImportacao` já devolvem `{ ok:false, erro }`
+  // quando o SERVIDOR recusa (arquivo inválido, sem permissão) — isso a tela
+  // já mostrava. O que faltava era a promise REJEITAR (nunca chegar resposta
+  // nenhuma): sem `try/catch`, nem `setLendo(false)` nem `setConfirmando(false)`
+  // rodavam (são código depois de um `await` que nunca resolve), e a tela
+  // ficava em "Lendo…"/"Importando…" para sempre, sem nada explicar. Mensagem
+  // separada dos outros dois erros porque a causa é outra: "não recebi
+  // resposta" ≠ "recebi e foi recusado".
+  const [erroFalhaServidor, setErroFalhaServidor] = useState<string | null>(null)
 
   async function selecionarArquivo(e: ChangeEvent<HTMLInputElement>) {
     const arquivo = e.target.files?.[0]
@@ -58,29 +68,55 @@ export function ImportarAFD() {
     setResultado(null)
     setPrevia(null)
     setConteudo(null)
+    setErroFalhaServidor(null)
     setNomeEscolhido(arquivo.name)
     setLendo(true)
 
-    // 🔴 ISO-8859-1, IGUAL AO SERVIDOR. Decodificar aqui como UTF-8 corromperia
-    // acento no texto e, pior, faria o `conteudo` guardado divergir do que o
-    // servidor lê em `previsualizarAFD` — a prévia mostraria uma coisa e a
-    // gravação, feita a partir deste texto, seria outra.
-    const texto = new TextDecoder('iso-8859-1').decode(await arquivo.arrayBuffer())
-    setConteudo(texto)
+    try {
+      // 🔴 ISO-8859-1, IGUAL AO SERVIDOR. Decodificar aqui como UTF-8 corromperia
+      // acento no texto e, pior, faria o `conteudo` guardado divergir do que o
+      // servidor lê em `previsualizarAFD` — a prévia mostraria uma coisa e a
+      // gravação, feita a partir deste texto, seria outra.
+      const texto = new TextDecoder('iso-8859-1').decode(await arquivo.arrayBuffer())
+      setConteudo(texto)
 
-    const formData = new FormData()
-    formData.append('arquivo', arquivo)
-    const r = await previsualizarAFD(formData)
-    setPrevia(r)
-    setLendo(false)
+      const formData = new FormData()
+      formData.append('arquivo', arquivo)
+      const r = await previsualizarAFD(formData)
+      setPrevia(r)
+    } catch {
+      // Gatilho mais provável: `next.config.ts` não define
+      // `experimental.serverActions.bodySizeLimit`, e o default do Next é
+      // 1 MB — um AFD com dezenas de milhares de marcações (export cumulativo
+      // do relógio) passa disso fácil e a server action rejeita antes de
+      // devolver qualquer `{ ok, erro }` estruturado.
+      setErroFalhaServidor(
+        'Não consegui falar com o servidor para ler este arquivo. Ele pode ser grande demais, ou a conexão caiu — tente de novo, ou um arquivo menor.',
+      )
+    } finally {
+      setLendo(false)
+    }
   }
 
   async function confirmar() {
     if (!previa?.ok || conteudo == null) return
     setConfirmando(true)
-    const r = await confirmarImportacao({ arquivoNome: previa.arquivoNome, conteudo })
-    setResultado(r)
-    setConfirmando(false)
+    setErroFalhaServidor(null)
+    try {
+      const r = await confirmarImportacao({ arquivoNome: previa.arquivoNome, conteudo })
+      setResultado(r)
+    } catch {
+      // 🔴 AQUI É PIOR QUE NO PASSO ANTERIOR: esta chamada GRAVA. Se a promise
+      // rejeitar depois que o servidor já escreveu (a resposta que não voltou,
+      // não a gravação que não aconteceu), a tela travada em "Importando…"
+      // não diria se a marcação entrou no banco ou não — por isso a mensagem
+      // manda CONFERIR em vez de afirmar qualquer um dos dois lados.
+      setErroFalhaServidor(
+        'Não recebi confirmação do servidor sobre esta importação — ela pode ter acontecido ou não. Confira a lista de importações antes de subir o arquivo de novo.',
+      )
+    } finally {
+      setConfirmando(false)
+    }
   }
 
   function novoArquivo() {
@@ -88,6 +124,7 @@ export function ImportarAFD() {
     setConteudo(null)
     setResultado(null)
     setNomeEscolhido(null)
+    setErroFalhaServidor(null)
   }
 
   const naoCasados = previa?.casamentos.filter((c) => c.status !== 'CASADO') ?? []
@@ -122,6 +159,15 @@ export function ImportarAFD() {
           </p>
         )}
       </Card>
+
+      {/* Distinto do card de `previa.erro`/`resultado.erro` abaixo: aquele é o
+          SERVIDOR respondendo "recusei" (arquivo inválido, sem permissão);
+          este é a promise nunca voltar com resposta nenhuma. */}
+      {erroFalhaServidor && (
+        <Card className="border-l-4 border-l-perigo p-4">
+          <p className="text-sm font-semibold text-perigo">{erroFalhaServidor}</p>
+        </Card>
+      )}
 
       {previa && !previa.ok && (
         <Card className="border-l-4 border-l-perigo p-4">

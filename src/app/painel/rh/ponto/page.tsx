@@ -7,7 +7,7 @@
 
 import Link from 'next/link'
 import { PageHeader } from '@/components/ui'
-import { guardaRh } from '../shared'
+import { guardaRh } from '@/app/painel/rh/shared'
 import { ImportarAFD } from './importar'
 
 export const dynamic = 'force-dynamic'

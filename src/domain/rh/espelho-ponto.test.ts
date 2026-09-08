@@ -3,11 +3,16 @@ import {
   previstoDoDia,
   previstasParaApurar,
   diasDoMes,
+  diasAteHoje,
+  ocorrenciaDoDia,
+  foraDoVinculo,
+  contaComoFalta,
   formatarMarcacoes,
   horas,
   suspeitaTurnoVirado,
   situacaoTolerancia,
   resumoMensal,
+  type OcorrenciaPeriodo,
 } from './espelho-ponto'
 import { apurarDia, minutosDoRelogio } from './jornada'
 
@@ -120,6 +125,100 @@ describe('diasDoMes', () => {
   })
 })
 
+describe('diasAteHoje', () => {
+  it('🔴 ACHADO DA REVISÃO FINAL: mês corrente corta no dia de hoje, nunca mostra o mês inteiro', () => {
+    const dias = diasAteHoje('2026-09', '2026-09-08')
+    expect(dias).toHaveLength(8)
+    expect(dias[dias.length - 1]).toEqual({ data: '2026-09-08', diaSemana: 2 })
+  })
+
+  it('mês inteiramente no passado não perde nenhum dia', () => {
+    expect(diasAteHoje('2026-08', '2026-09-08')).toHaveLength(31)
+  })
+
+  it('mês inteiramente no futuro devolve lista vazia, nunca quebra', () => {
+    expect(diasAteHoje('2026-12', '2026-09-08')).toEqual([])
+  })
+
+  it('hoje é o último dia do mês: devolve o mês inteiro', () => {
+    expect(diasAteHoje('2026-09', '2026-09-30')).toHaveLength(30)
+  })
+})
+
+describe('ocorrenciaDoDia', () => {
+  const ferias: OcorrenciaPeriodo = { tipo: 'FERIAS', inicio: '2026-09-01', fim: '2026-09-20' }
+
+  it('dia dentro do período (inclusive nas duas pontas) encontra a ocorrência', () => {
+    expect(ocorrenciaDoDia('2026-09-01', [ferias])).toEqual(ferias)
+    expect(ocorrenciaDoDia('2026-09-20', [ferias])).toEqual(ferias)
+    expect(ocorrenciaDoDia('2026-09-10', [ferias])).toEqual(ferias)
+  })
+
+  it('dia fora do período não encontra nada', () => {
+    expect(ocorrenciaDoDia('2026-08-31', [ferias])).toBeNull()
+    expect(ocorrenciaDoDia('2026-09-21', [ferias])).toBeNull()
+  })
+
+  it('🔴 período que atravessa a virada do mês ainda cobre os dias deste mês', () => {
+    // Simula uma ocorrência que começou em agosto — a query da página busca
+    // por SOBREPOSIÇÃO (inicio <= ultimoDia AND fim >= primeiroDia), então
+    // uma ocorrência assim já chega aqui, mesmo com `inicio` fora do mês
+    // sendo exibido. Esta função só confere se o DIA cai dentro do período.
+    const atravessaMes: OcorrenciaPeriodo = { tipo: 'ATESTADO', inicio: '2026-08-25', fim: '2026-09-05' }
+    expect(ocorrenciaDoDia('2026-09-01', [atravessaMes])).toEqual(atravessaMes)
+  })
+
+  it('sem ocorrência nenhuma, devolve null', () => {
+    expect(ocorrenciaDoDia('2026-09-10', [])).toBeNull()
+  })
+})
+
+describe('foraDoVinculo', () => {
+  it('🔴 ACHADO DA REVISÃO FINAL: dia antes da admissão é fora do vínculo', () => {
+    expect(foraDoVinculo('2026-09-01', '2026-09-15', null)).toBe(true)
+  })
+
+  it('dia da própria admissão já conta como dentro do vínculo', () => {
+    expect(foraDoVinculo('2026-09-15', '2026-09-15', null)).toBe(false)
+  })
+
+  it('dia depois do desligamento é fora do vínculo', () => {
+    expect(foraDoVinculo('2026-09-21', '2026-01-01', '2026-09-20')).toBe(true)
+  })
+
+  it('dia do próprio desligamento ainda conta como dentro do vínculo', () => {
+    expect(foraDoVinculo('2026-09-20', '2026-01-01', '2026-09-20')).toBe(false)
+  })
+
+  it('sem demissão (segue empregado), qualquer dia depois da admissão está dentro do vínculo', () => {
+    expect(foraDoVinculo('2027-01-01', '2026-01-01', null)).toBe(false)
+  })
+})
+
+describe('contaComoFalta', () => {
+  it('falta que apurarDia não marcou nunca vira falta, mesmo fora do vínculo ou com ocorrência', () => {
+    expect(contaComoFalta(false, { foraDoVinculo: true, ocorrencia: null })).toBe(false)
+    expect(contaComoFalta(false, { foraDoVinculo: false, ocorrencia: { tipo: 'FALTA', inicio: 'x', fim: 'x' } })).toBe(false)
+  })
+
+  it('🔴 ACHADO DA REVISÃO FINAL: falta fora do vínculo (antes da admissão/depois da demissão) não conta', () => {
+    expect(contaComoFalta(true, { foraDoVinculo: true, ocorrencia: null })).toBe(false)
+  })
+
+  it('🔴 ACHADO DA REVISÃO FINAL: dia coberto por ocorrência (férias, atestado...) não conta como falta', () => {
+    expect(contaComoFalta(true, { foraDoVinculo: false, ocorrencia: { tipo: 'FERIAS', inicio: 'x', fim: 'x' } })).toBe(false)
+    expect(contaComoFalta(true, { foraDoVinculo: false, ocorrencia: { tipo: 'ATESTADO', inicio: 'x', fim: 'x' } })).toBe(false)
+  })
+
+  it('ocorrência tipo FALTA não esconde a falta do KPI — é o próprio RH confirmando', () => {
+    expect(contaComoFalta(true, { foraDoVinculo: false, ocorrencia: { tipo: 'FALTA', inicio: 'x', fim: 'x' } })).toBe(true)
+  })
+
+  it('sem vínculo furado e sem ocorrência, segue a apuração normal', () => {
+    expect(contaComoFalta(true, { foraDoVinculo: false, ocorrencia: null })).toBe(true)
+  })
+})
+
 describe('formatarMarcacoes', () => {
   it('pareia entrada e saída', () => {
     expect(formatarMarcacoes(bat('08:00', '12:00', '13:00', '17:05'))).toBe('08:00–12:00, 13:00–17:05')
@@ -212,9 +311,9 @@ describe('resumoMensal', () => {
     const dia3 = apurarDia({ marcacoes: bat('08:00', '12:00', '13:00'), previstoMin: 480, intervaloPrevistoMin: 60 }) // pendente
 
     const somas = resumoMensal([
-      { apurado: dia1, contaExtraAtraso: true },
-      { apurado: dia2, contaExtraAtraso: true },
-      { apurado: dia3, contaExtraAtraso: true },
+      { apurado: dia1, contaExtraAtraso: true, contaFalta: dia1.falta },
+      { apurado: dia2, contaExtraAtraso: true, contaFalta: dia2.falta },
+      { apurado: dia3, contaExtraAtraso: true, contaFalta: dia3.falta },
     ])
 
     expect(somas.trabalhadoMin).toBe(dia1.trabalhadoMin + dia2.trabalhadoMin + dia3.trabalhadoMin)
@@ -232,14 +331,25 @@ describe('resumoMensal', () => {
     const diaIncompleto = apurarDia({ marcacoes: bat('08:00', '17:00'), previstoMin: 0, intervaloPrevistoMin: 0 })
     expect(diaIncompleto.extraMin).toBeGreaterThan(0) // confirma a premissa do teste
 
-    const comContagem = resumoMensal([{ apurado: diaIncompleto, contaExtraAtraso: true }])
-    const semContagem = resumoMensal([{ apurado: diaIncompleto, contaExtraAtraso: false }])
+    const comContagem = resumoMensal([{ apurado: diaIncompleto, contaExtraAtraso: true, contaFalta: false }])
+    const semContagem = resumoMensal([{ apurado: diaIncompleto, contaExtraAtraso: false, contaFalta: false }])
 
     expect(comContagem.extraMin).toBe(diaIncompleto.extraMin)
     expect(semContagem.extraMin).toBe(0)
     // Trabalhado não depende do previsto — continua batendo nos dois casos.
     expect(comContagem.trabalhadoMin).toBe(diaIncompleto.trabalhadoMin)
     expect(semContagem.trabalhadoMin).toBe(diaIncompleto.trabalhadoMin)
+  })
+
+  it('🔴 ACHADO DA REVISÃO FINAL: `contaFalta` é decidido por quem chama, não lido de `apurado.falta` — dia futuro/fora do vínculo/de férias não conta mesmo com `apurado.falta` true', () => {
+    const diaSemMarcacao = apurarDia({ marcacoes: [], previstoMin: 480, intervaloPrevistoMin: 60 })
+    expect(diaSemMarcacao.falta).toBe(true) // confirma a premissa: a heurística crua marcaria falta
+
+    const semContagem = resumoMensal([{ apurado: diaSemMarcacao, contaExtraAtraso: true, contaFalta: false }])
+    const comContagem = resumoMensal([{ apurado: diaSemMarcacao, contaExtraAtraso: true, contaFalta: true }])
+
+    expect(semContagem.faltas).toBe(0)
+    expect(comContagem.faltas).toBe(1)
   })
 
   it('mês vazio soma tudo zero', () => {

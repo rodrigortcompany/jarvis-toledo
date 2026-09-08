@@ -217,10 +217,20 @@ export async function confirmarImportacao(payload: {
     // migration 072 é quem garante que subir o MESMO arquivo de novo não
     // duplica marcação nenhuma; aqui só evitamos que isso apareça como erro
     // na tela.
-    const { data, error } = await db()
+    //
+    // 🔴 SEM `.select()` DE PROPÓSITO — achado da revisão final (08/09/2026).
+    // O PostgREST deste projeto CORTA qualquer resposta em 1.000 linhas
+    // (testado direto contra o Supabase do Toledo: 1.500 linhas reais numa
+    // tabela devolveram `content-range: 0-999/1500` — ver
+    // `fix-final-report.md`). Um mês com ~20 funcionários passa de 1.700
+    // marcações na primeira importação: se `gravadas` viesse do tamanho do
+    // ECO do `upsert().select('id')`, sobrariam ~700 linhas gravadas de
+    // verdade contadas como "já existiam" — o mesmo defeito do incidente do
+    // RastreIA (R$502k contra R$1.029k real), só que aqui na trilha de
+    // auditoria e no contador de importação em vez de faturamento.
+    const { error } = await db()
       .from('toledo_rh_marcacoes')
       .upsert(linhas, { onConflict: 'funcionario_id,dia,minuto', ignoreDuplicates: true })
-      .select('id')
 
     if (error) {
       // A linha-mãe já existe (com 0 gravadas) — fica como registro de que a
@@ -234,10 +244,37 @@ export async function confirmarImportacao(payload: {
         importacaoId,
       }
     }
-    gravadas = data?.length ?? 0
+
+    // CONTAR NO BANCO, NUNCA PELO ECO DO POSTGREST. Filtrar por
+    // `importacao_id` (só esta importação) é seguro porque `ON CONFLICT DO
+    // NOTHING` nunca reescreve o `importacao_id` de uma linha que já existia
+    // de um upload anterior — só a linha REALMENTE inserida agora carrega
+    // este id.
+    const { count, error: erroContagem } = await db()
+      .from('toledo_rh_marcacoes')
+      .select('id', { count: 'exact', head: true })
+      .eq('importacao_id', importacaoId)
+
+    if (erroContagem) {
+      // A gravação em si já rodou (chegamos aqui sem erro do upsert) — o que
+      // falhou foi só CONTAR o resultado. Não inventamos um número: a tela
+      // avisa que a importação pode ter funcionado, mas o card não confirma.
+      return {
+        ok: false,
+        erro: `As marcações podem ter sido gravadas, mas não consegui confirmar quantas: ${erroContagem.message}`,
+        gravadas: 0,
+        jaExistiam: 0,
+        orfas: resumo.marcacoesOrfas,
+        importacaoId,
+      }
+    }
+    gravadas = count ?? 0
   }
-  // O que foi enviado e não voltou como gravado bateu no `DO NOTHING`: já
-  // existia (mesmo funcionário, dia e minuto de uma importação anterior).
+  // O que foi enviado e não está contado como gravado bateu no `DO NOTHING`:
+  // já existia (mesmo funcionário, dia e minuto de uma importação anterior).
+  // `linhas` já vem sem duplicata interna (`marcacoesParaGravar` dedupa por
+  // funcionario_id+dia+minuto) — sem isso, uma duplicata do PRÓPRIO arquivo
+  // também cairia aqui como "já existia" sem nunca ter existido antes.
   const jaExistiam = linhas.length - gravadas
 
   if (gravadas > 0) {
