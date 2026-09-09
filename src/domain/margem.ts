@@ -257,7 +257,30 @@ export function precoCalculado(
   //
   // A tela não oferece a opção enquanto a revenda for nula — isto é a rede
   // debaixo dela, para o caso de a escolha chegar por importação ou script.
-  const cheio = tabela === 'SEM_NF' ? semPapel : tabela === 'REVENDA' ? (revenda ?? comPapel) : comPapel
+  const daTabela = tabela === 'SEM_NF' ? semPapel : tabela === 'REVENDA' ? (revenda ?? comPapel) : comPapel
+
+  // 🔴 SEM PAPEL É MAIS BARATO QUE COM PAPEL. SEMPRE. É REGRA DE NEGÓCIO.
+  //
+  // Rodrigo, 09/09/2026: "SEM NF precisa ser mais barato". Não é preferência
+  // nem meta — é o que a venda sem nota SIGNIFICA. Nenhuma combinação de custo
+  // e markup pode produzir o contrário na tela da vendedora.
+  //
+  // O que acontecia sem esta linha: com a razão bruto/líquido em 1,33 (bobina
+  // com ICMS de 18%), `1,25 × 1,33 = 1,66` contra `1,50` do com papel, e a
+  // Telha Termo saía a R$ 93,65 sem papel contra R$ 85,86 com papel. Sem erro,
+  // sem aviso, com cara de preço apurado.
+  //
+  // ⚠️ O GRAMPO ANTIGO NÃO PEGAVA ISSO. `Math.min(semPapel, cheio)`, logo
+  // abaixo, protege o PISO — e na tabela SEM_NF o `cheio` JÁ ERA o sem papel,
+  // então ele se comparava consigo mesmo e passava reto. A trava do piso e a
+  // ordem entre as tabelas são duas perguntas diferentes.
+  //
+  // ⚠️ E O TETO NÃO É SILENCIOSO. `tetoDoComPapel` sobe junto para a tela poder
+  // dizer que grampeou: quando ele é `true`, o cadastro está furado (custo ou
+  // markup), e esconder isso trocaria um preço errado por um preço certo com a
+  // causa enterrada. Quem vê o aviso vai consertar a origem.
+  const cheio = Math.min(daTabela, comPapel)
+  const tetoDoComPapel = cheio < daTabela
 
   // 🔴 O MÍNIMO NUNCA PODE FICAR ACIMA DO IDEAL.
   //
@@ -282,6 +305,7 @@ export function precoCalculado(
     cheio,
     piso,
     descontoMaximoPct: cheio <= 0 ? null : arredondar(100 * (1 - piso / cheio)),
+    tetoDoComPapel,
   }
 }
 

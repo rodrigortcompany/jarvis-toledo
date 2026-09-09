@@ -117,6 +117,12 @@ export default async function RhPage({
             Nasceram zerados de propósito: o regime tributário da Toledo é <code>PEND-002</code> e não está
             confirmado por documento. Um percentual chutado entraria no DRE com cara de apurado.
           </p>
+          <Link
+            href="/painel/rh/encargos"
+            className="mt-3 inline-flex items-center rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700"
+          >
+            Configurar encargos
+          </Link>
         </Card>
       )}
 

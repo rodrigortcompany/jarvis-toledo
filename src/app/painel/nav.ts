@@ -138,6 +138,10 @@ export const SETORES: SetorNav[] = [
       { href: '/painel/rh', label: 'Funcionários', icon: IC.users, papeis: ['admin'] },
       { href: '/painel/rh/ponto', label: 'Ponto & Jornada', icon: IC.tarefa, papeis: ['admin'] },
       { href: '/painel/rh/custo', label: 'Custo de pessoal', icon: IC.dinheiro, papeis: ['admin'] },
+      // O parâmetro que faltava para o número de "Custo de pessoal" acima sair
+      // certo — INSS patronal, RAT, terceiros e FGTS nascem zerados e só davam
+      // para preencher por SQL (task-1, plano 09/09/2026).
+      { href: '/painel/rh/encargos', label: 'Encargos patronais', icon: IC.dinheiro, papeis: ['admin'] },
     ],
   },
   {
