@@ -36,6 +36,7 @@ import { carregarCatalogo, maquinasAtivas } from '@/lib/precificacao-insumos'
 import { CondicoesOrcamento } from './condicoes-orcamento'
 import { CondicaoCartaoOrcamento } from './condicao-cartao-orcamento'
 import { somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
+import { tabelaDe } from '@/domain/tabela-preco'
 import { BlocoLigacoes, BotaoLigar } from './bloco-ligacoes'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
@@ -471,6 +472,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
         <CondicaoCartaoOrcamento
           negocioId={neg.id}
           total={neg.valor_estimado != null ? Number(neg.valor_estimado) : 0}
+          tabela={tabelaDe(neg.com_nf, neg.tabela_preco)}
           inicial={{
             parcelas: neg.cartao_parcelas,
             entrada: neg.entrada_valor != null ? Number(neg.entrada_valor) : null,

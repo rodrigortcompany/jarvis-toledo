@@ -9,6 +9,7 @@ import {
   parcelamentoPermitido,
   condicaoCartao,
   rotuloParcelamento,
+  cartaoAceitaTabela,
 } from './taxa-cartao'
 
 /**
@@ -22,6 +23,19 @@ function cond(v: Parameters<typeof condicaoCartao>[0]) {
   if (!c) throw new Error(`condicaoCartao devolveu null para ${JSON.stringify(v)}`)
   return c
 }
+
+// Kaique, call de 18/08/2026 (35:16): cartão "sempre vai ser quando é com
+// papel". Revenda é com papel — lojista precisa da nota para creditar o imposto.
+describe('🔴 cartão é sempre com papel', () => {
+  it('com papel e revenda aceitam cartão', () => {
+    expect(cartaoAceitaTabela('COM_NF')).toBe(true)
+    expect(cartaoAceitaTabela('REVENDA')).toBe(true)
+  })
+
+  it('🔴 sem papel NÃO aceita cartão', () => {
+    expect(cartaoAceitaTabela('SEM_NF')).toBe(false)
+  })
+})
 
 // A tabela é o Custo Efetivo Total da proposta Pagar.me D2 (TOLEDO METAIS,
 // CNPJ 31.648.689/0001-99). Se algum destes números mudar sem alguém ter

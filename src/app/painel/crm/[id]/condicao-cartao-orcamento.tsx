@@ -33,7 +33,8 @@ import { Card, Input, Label } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
 import { salvarCondicaoCartao } from '@/app/painel/crm/actions'
 import { CamposCartao } from '@/app/painel/crm/campos-cartao'
-import { ENTRADA_PADRAO_PCT, condicaoCartao } from '@/domain/taxa-cartao'
+import { AVISO_CARTAO_SEM_PAPEL, ENTRADA_PADRAO_PCT, cartaoAceitaTabela, condicaoCartao } from '@/domain/taxa-cartao'
+import type { TabelaPreco } from '@/domain/tabela-preco'
 
 const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -45,6 +46,7 @@ export interface CondicaoCartaoGravada {
 export function CondicaoCartaoOrcamento({
   negocioId,
   total,
+  tabela,
   inicial,
   custoTotal,
   totalCheio,
@@ -52,6 +54,8 @@ export function CondicaoCartaoOrcamento({
   negocioId: string
   /** Total do orçamento à vista — a base sobre a qual o juro é calculado. */
   total: number
+  /** A tabela do orçamento. 🔴 Cartão é sempre com papel: em SEM_NF o bloco não oferece a condição. */
+  tabela: TabelaPreco
   inicial: CondicaoCartaoGravada
   custoTotal?: number | null
   totalCheio?: number | null
@@ -84,6 +88,22 @@ export function CondicaoCartaoOrcamento({
       setComEntrada(true)
       setEntradaTxt((Math.round(((total * ENTRADA_PADRAO_PCT) / 100) * 100) / 100).toFixed(2))
     }
+  }
+
+  // 🔴 CARTÃO É SEMPRE COM PAPEL (Kaique, call de 18/08/2026). Em orçamento sem
+  // papel o bloco não monta conta nenhuma — só diz a regra e o que fazer.
+  // Mostrar os campos e barrar só no salvar deixaria a vendedora dizer ao
+  // cliente quanto fica em 5x antes de descobrir que a condição não vale.
+  if (!cartaoAceitaTabela(tabela)) {
+    return (
+      <Card className="p-4">
+        <p>
+          <span className="text-sm font-semibold uppercase tracking-wide text-gray-500">Cartão de crédito</span>
+          <span className="ml-2 text-xs text-gray-400">só com papel</span>
+        </p>
+        <p className="mt-1.5 text-sm leading-snug text-grafite/80">{AVISO_CARTAO_SEM_PAPEL}</p>
+      </Card>
+    )
   }
 
   return (

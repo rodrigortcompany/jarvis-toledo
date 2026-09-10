@@ -4,6 +4,7 @@
 // exige motivo). Datas em America/Sao_Paulo via helpers do kanban.
 
 import { diffDias, dataCurta } from './kanban'
+import type { TabelaPreco } from '@/domain/tabela-preco'
 
 /**
  * Etapas do funil — as mesmas 7 do relatório de avanço que a RT já usa
@@ -275,6 +276,12 @@ export interface CardNegocio {
   produtoResumo?: string | null
   atualizadoISO: string
   temPedido: boolean
+  /**
+   * A tabela do orçamento. O modal de Ganho do kanban precisa dela: cartão é
+   * sempre com papel, e sem este campo ele fecharia no cartão uma venda sem
+   * papel sem ninguém conferir.
+   */
+  tabela: TabelaPreco
   /** id do documento (orçamento/pedido), quando já existe. */
   pedidoId?: string | null
   /** Liberação financeira do pedido vinculado (mapa mental 1.2). */

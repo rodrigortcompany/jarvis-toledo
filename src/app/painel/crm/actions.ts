@@ -22,7 +22,7 @@ import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
 import { validarFechamento } from '@/domain/fechamento-venda'
-import { condicaoCartao, PARCELAS_MAXIMAS } from '@/domain/taxa-cartao'
+import { AVISO_CARTAO_SEM_PAPEL, cartaoAceitaTabela, condicaoCartao, PARCELAS_MAXIMAS } from '@/domain/taxa-cartao'
 import { margemDoCartao, somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
@@ -286,7 +286,7 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
 
     const { data: neg } = await db()
       .from('toledo_negocios')
-      .select('id, etapa, pedido_id, vendedor_id')
+      .select('id, etapa, pedido_id, vendedor_id, com_nf, tabela_preco')
       .eq('id', payload.negocio_id)
       .maybeSingle()
     if (!neg) return { ok: false, msg: 'Negócio não encontrado.' }
@@ -332,6 +332,7 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
         entrada_valor: payload.entrada_valor,
         valor_total: doc?.valor_total != null ? Number(doc.valor_total) : null,
         cartao_parcelas: payload.cartao_parcelas,
+        tabela: tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null),
       })
       if (!v.ok) return { ok: false, msg: v.motivo }
 
@@ -364,10 +365,12 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       // rede é só a ESCOLHA (em quantas vezes) — o resto sai da tabela da
       // operadora e do total do orçamento, que o servidor já tem na mão.
       //
-      // ⚠️ A TAXA NÃO MEXE NO VALOR DA VENDA (Rodrigo, 31/08/2026: "não repassa
-      // taxas para o cliente final"). `toledo_pedidos.valor_total` fica intocado
-      // e o cliente paga o preço de tabela; o que gravamos aqui é o CUSTO que a
-      // operadora vai reter da Toledo.
+      // ⚠️ O JURO É DO COMPRADOR, MAS NÃO MEXE NO VALOR DA VENDA. O Kaique
+      // confirmou em 31/08/2026 que "isso acrescenta no preço" — a versão "não
+      // repassa taxas" que este comentário descrevia viveu algumas horas e
+      // morreu. `toledo_pedidos.valor_total` continua intocado porque alimenta
+      // receita, CMV e a base da nota; o juro cobrado fica em `cartao_acrescimo`
+      // e o que a operadora retém, em `cartao_retencao`.
       //
       // A taxa fica CONGELADA na linha (migrations 064/065): quando a Pagar.me
       // repreciificar, esta venda continua registrando o custo que ela de fato
@@ -1251,7 +1254,7 @@ export async function definirTabelaPrecoNegocio(negocioId: string, escolha: Tabe
     const perfil = await guard()
     const { data: neg } = await db()
       .from('toledo_negocios')
-      .select('vendedor_id, com_nf, tabela_preco')
+      .select('vendedor_id, com_nf, tabela_preco, cartao_parcelas')
       .eq('id', negocioId)
       .maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
@@ -1263,6 +1266,19 @@ export async function definirTabelaPrecoNegocio(negocioId: string, escolha: Tabe
 
     const tabela = escolha
     const anterior = tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null)
+
+    // 🔴 CARTÃO É SEMPRE COM PAPEL. Ir para sem papel com a condição de cartão
+    // gravada deixaria o orçamento anunciando parcelamento sobre o preço sem
+    // nota. BARRA em vez de apagar a condição sozinha: quem combinou 5x com o
+    // cliente precisa decidir tirar o cartão, não descobrir depois que sumiu. A
+    // constraint da migration 073 recusaria o update de qualquer forma — aqui a
+    // vendedora recebe a frase em vez do erro do banco.
+    if (tabela === 'SEM_NF' && neg.cartao_parcelas != null) {
+      return {
+        ok: false,
+        erro: `Este orçamento está no cartão em ${neg.cartao_parcelas}x, e cartão é sempre com papel. Tire o cartão antes de trocar para S/ Papel.`,
+      }
+    }
 
     // 🔴 REVENDA SÓ SE ELA EXISTIR. A tela esconde o botão quando os markups não
     // estão configurados, mas esconder não é impedir — esta action é chamável
@@ -1587,7 +1603,7 @@ export async function salvarCondicaoCartao(formData: FormData): Promise<void> {
 
   const { data: neg } = await db()
     .from('toledo_negocios')
-    .select('vendedor_id, pedido_id')
+    .select('vendedor_id, pedido_id, com_nf, tabela_preco')
     .eq('id', negocioId)
     .maybeSingle()
   if (!neg || !ehDono(perfil, neg.vendedor_id)) {
@@ -1620,6 +1636,14 @@ export async function salvarCondicaoCartao(formData: FormData): Promise<void> {
     })
     revalidatePath(`${ROTA}/${negocioId}`)
     redirect(`${ROTA}/${negocioId}?ok=${encodeURIComponent('Condição de cartão removida.')}`)
+  }
+
+  // 🔴 CARTÃO É SEMPRE COM PAPEL. A tela já não oferece a condição em orçamento
+  // sem papel, mas esconder não é impedir — esta action é alcançável por
+  // qualquer request. Desmarcar (acima) continua livre de propósito: tirar o
+  // cartão é o caminho para trocar de tabela.
+  if (!cartaoAceitaTabela(tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null))) {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent(AVISO_CARTAO_SEM_PAPEL)}`)
   }
 
   const parcelas = Number(formData.get('cartao_parcelas'))

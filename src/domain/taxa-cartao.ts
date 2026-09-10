@@ -21,7 +21,8 @@
  * O resto da condição vem da mesma call:
  *
  * 1. **Cartão implica preço COM NOTA.** Não há venda no cartão sem nota — o
- *    dinheiro entra rastreado pela operadora.
+ *    dinheiro entra rastreado pela operadora. Quem confere é
+ *    `cartaoAceitaTabela` — até 10/09 isto era só texto (ver a nota lá).
  * 2. **Sempre 40% de entrada em PIX**, na conta da Toledo, e o saldo no link.
  * 3. **O juro incide sobre o SALDO**, não sobre o total: a entrada é PIX e não
  *    passa pela operadora, então não há custo a repassar sobre ela.
@@ -47,6 +48,8 @@
  *
  * ⚠️ SEM I/O. Recebe números, devolve a condição.
  */
+
+import { comNfDe, type TabelaPreco } from '@/domain/tabela-preco'
 
 /**
  * CUSTO EFETIVO TOTAL da proposta Pagar.me **D2**, emitida para TOLEDO METAIS
@@ -128,6 +131,27 @@ export function taxaDoParcelamento(parcelas: number): number | null {
 export function parcelamentoPermitido(parcelas: number): boolean {
   return Number.isInteger(parcelas) && parcelas >= 1 && parcelas <= PARCELAS_MAXIMAS
 }
+
+/**
+ * 🔴 CARTÃO É SEMPRE COM PAPEL — Kaique, call de 18/08/2026 (`35:16`): "para
+ * cartão, a regra é, ela sempre vai ser quando é com papel, quando é fiscal,
+ * quando tem que tirar nota". Rodrigo confirmou em 10/09/2026.
+ *
+ * A regra estava no topo deste arquivo desde 31/08 e NINGUÉM a conferia: a
+ * condição de cartão aparecia em orçamento sem papel e o juro saía calculado
+ * sobre o preço sem nota. Agora ela tem quem pergunte — a tela do orçamento, as
+ * duas portas do Ganho, a action que salva a condição, a troca de tabela e uma
+ * constraint no banco (migration 073).
+ *
+ * Revenda passa: é com papel (ver `comNfDe`).
+ */
+export function cartaoAceitaTabela(tabela: TabelaPreco): boolean {
+  return comNfDe(tabela)
+}
+
+/** A mesma frase em todo lugar que barra: diz a regra e o que fazer. */
+export const AVISO_CARTAO_SEM_PAPEL =
+  'Cartão é sempre com papel. Para parcelar, troque a tabela do orçamento para C/ Papel.'
 
 /** "5x — 8,56%", para a vendedora ler o juro da escolha sem abrir tabela. */
 export function rotuloParcelamento(parcelas: number): string {

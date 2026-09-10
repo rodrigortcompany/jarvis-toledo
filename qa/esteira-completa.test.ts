@@ -52,6 +52,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { etapaAoOrcar, podeMoverEtapa, subtotalProdutoCRM, type EtapaFunil } from '@/domain/crm'
 import { validarFechamento } from '@/domain/fechamento-venda'
+import { tabelaDe } from '@/domain/tabela-preco'
 import { ehRetirada, chaveCidade, pedidoProntoParaCarga } from '@/domain/carga'
 import { podeEntrarFilaPCP, podeTransicionarOP, type StatusOP } from '@/domain/status'
 import { podeAvancarRomaneio, proximoStatus, type StatusRomaneio } from '@/domain/romaneio'
@@ -258,7 +259,7 @@ describe('ESTEIRA COMPLETA — comercial → PCP → logística, ENTREGA e RETIR
 
   it('5 · move para Ganho, informando forma de pagamento e entrada (mudança de hoje #3, ida)', async () => {
     for (const f of fluxos) {
-      const [neg] = await get('toledo_negocios', `select=etapa&id=eq.${f.negocioId}`)
+      const [neg] = await get('toledo_negocios', `select=etapa,com_nf,tabela_preco&id=eq.${f.negocioId}`)
       // Orçamento NÃO trava o funil — mudança de hoje #2. `pedidoLiberado` é
       // false (ainda não passou pela liberação financeira do passo 7).
       const regra = podeMoverEtapa(neg.etapa as EtapaFunil, 'VENDIDO', false)
@@ -268,7 +269,12 @@ describe('ESTEIRA COMPLETA — comercial → PCP → logística, ENTREGA e RETIR
       const formaPagamento = 'PIX'
       const entrada = 100
       // `validarFechamento` é a REGRA DE DOMÍNIO real da mudança de hoje #3.
-      const v = validarFechamento({ forma_pagamento: formaPagamento, entrada_valor: entrada, valor_total: n(ped.valor_total) })
+      const v = validarFechamento({
+        forma_pagamento: formaPagamento,
+        entrada_valor: entrada,
+        valor_total: n(ped.valor_total),
+        tabela: tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null),
+      })
       expect(v.ok).toBe(true)
 
       const agora = new Date().toISOString()

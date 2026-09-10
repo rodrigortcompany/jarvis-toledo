@@ -138,9 +138,9 @@ describe('tarefas — fila do dia', () => {
 
 describe('agrupamento do funil', () => {
   const cards: CardNegocio[] = [
-    { id: 'a', etapa: 'LEAD', cliente: 'A', telefone: null, cidade: null, vendedor: 'Maria', origem: null, valorEstimado: 1000, atualizadoISO: '2026-07-19T00:00:00Z', temPedido: false },
-    { id: 'b', etapa: 'LEAD', cliente: 'B', telefone: null, cidade: null, vendedor: 'Maria', origem: null, valorEstimado: 500, atualizadoISO: '2026-07-10T00:00:00Z', temPedido: false },
-    { id: 'c', etapa: 'VENDIDO', cliente: 'C', telefone: null, cidade: null, vendedor: 'Ana', origem: null, valorEstimado: 3000, atualizadoISO: '2026-07-20T00:00:00Z', temPedido: true },
+    { id: 'a', etapa: 'LEAD', cliente: 'A', telefone: null, cidade: null, vendedor: 'Maria', origem: null, valorEstimado: 1000, atualizadoISO: '2026-07-19T00:00:00Z', temPedido: false, tabela: 'COM_NF' },
+    { id: 'b', etapa: 'LEAD', cliente: 'B', telefone: null, cidade: null, vendedor: 'Maria', origem: null, valorEstimado: 500, atualizadoISO: '2026-07-10T00:00:00Z', temPedido: false, tabela: 'COM_NF' },
+    { id: 'c', etapa: 'VENDIDO', cliente: 'C', telefone: null, cidade: null, vendedor: 'Ana', origem: null, valorEstimado: 3000, atualizadoISO: '2026-07-20T00:00:00Z', temPedido: true, tabela: 'COM_NF' },
   ]
   it('agrupa por etapa com totais e ordena mais parado no topo', () => {
     const colunas = agruparFunil(cards, '2026-07-20')

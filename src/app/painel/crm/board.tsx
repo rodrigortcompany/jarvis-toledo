@@ -40,7 +40,7 @@ import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { validarFechamento } from '@/domain/fechamento-venda'
 import { FORMAS, type FormaPagamento } from '@/domain/forma-pagamento'
-import { ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
+import { AVISO_CARTAO_SEM_PAPEL, ENTRADA_PADRAO_PCT, cartaoAceitaTabela } from '@/domain/taxa-cartao'
 import { CamposCartao } from '@/app/painel/crm/campos-cartao'
 import { BuscaCliente } from '@/components/busca-cliente'
 // Apelido: este arquivo já tem um `type Aviso` local (a mensagem em si).
@@ -97,6 +97,7 @@ function bloqueioParaGanhar(card: CardNegocio): string | null {
     forma_pagamento: 'x',
     entrada_valor: 0,
     valor_total: card.temPedido ? card.valorEstimado : null,
+    tabela: card.tabela,
   })
   return v.ok ? null : v.motivo
 }
@@ -888,7 +889,9 @@ function ModalGanho({
     entrada_valor: entradaEhNumero ? entradaNum : -1,
     valor_total: total,
     cartao_parcelas: parcelas,
+    tabela: card.tabela,
   })
+  const cartaoLiberado = cartaoAceitaTabela(card.tabela)
 
   /**
    * Cartão traz os 40% da regra da casa para o campo de entrada — e só se ele
@@ -917,12 +920,18 @@ function ModalGanho({
         <Label>Forma de pagamento</Label>
         <Select value={forma} onChange={(e) => trocarForma(e.target.value as FormaPagamento | '')}>
           <option value="">Escolha a forma…</option>
-          {FORMAS.map((f) => (
-            <option key={f.valor} value={f.valor}>
-              {f.rotulo}
-            </option>
-          ))}
+          {FORMAS.map((f) => {
+            // Mesma decisão do modal do painel do negócio: cartão visível e
+            // desabilitado, com a regra no rótulo, em vez de sumir da lista.
+            const barrada = f.valor === 'CARTAO' && !cartaoLiberado
+            return (
+              <option key={f.valor} value={f.valor} disabled={barrada}>
+                {barrada ? `${f.rotulo} — só com papel` : f.rotulo}
+              </option>
+            )
+          })}
         </Select>
+        {!cartaoLiberado && <span className="mt-1 block text-[11px] text-gray-400">{AVISO_CARTAO_SEM_PAPEL}</span>}
       </label>
       <label className="mt-3 block">
         <Label>{forma === 'CARTAO' ? 'Entrada em PIX' : 'Valor de entrada (opcional)'}</Label>

@@ -7,14 +7,14 @@ describe('o que a vendedora precisa informar para marcar GANHO', () => {
    * qual é a forma de pagamento, quanto que é o valor de entrada".
    */
   it('forma de pagamento é obrigatória', () => {
-    const r = validarFechamento({ forma_pagamento: '', entrada_valor: 0, valor_total: 10_000 })
+    const r = validarFechamento({ forma_pagamento: '', entrada_valor: 0, valor_total: 10_000, tabela: 'COM_NF' })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.motivo).toContain('forma de pagamento')
   })
 
   it('com forma de pagamento e sem entrada, fecha', () => {
     // Entrada zero é resposta válida: tem venda que não tem entrada.
-    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: 10_000 }).ok).toBe(true)
+    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: 10_000, tabela: 'COM_NF' }).ok).toBe(true)
   })
 
   /**
@@ -23,22 +23,22 @@ describe('o que a vendedora precisa informar para marcar GANHO', () => {
    * ele já pagou a mais.
    */
   it('entrada não pode passar do total da venda', () => {
-    const r = validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 15_000, valor_total: 10_000 })
+    const r = validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 15_000, valor_total: 10_000, tabela: 'COM_NF' })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.motivo).toContain('maior que o total')
   })
 
   it('entrada igual ao total é venda à vista, e vale', () => {
-    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 10_000, valor_total: 10_000 }).ok).toBe(true)
+    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 10_000, valor_total: 10_000, tabela: 'COM_NF' }).ok).toBe(true)
   })
 
   it('entrada negativa não existe', () => {
-    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: -1, valor_total: 10_000 }).ok).toBe(false)
+    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: -1, valor_total: 10_000, tabela: 'COM_NF' }).ok).toBe(false)
   })
 
   /** Sem documento não há total contra o que conferir a entrada. */
   it('venda sem orçamento não pode ser fechada', () => {
-    const r = validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: null })
+    const r = validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: null, tabela: 'COM_NF' })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.motivo).toContain('orçamento')
   })
@@ -51,34 +51,77 @@ describe('o que a vendedora precisa informar para marcar GANHO', () => {
 // o número que forma o valor do link — e alguém teria que adivinhar depois.
 describe('cartão exige o parcelamento', () => {
   it('🔴 cartão sem parcelamento não fecha', () => {
-    const r = validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000 })
+    const r = validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, tabela: 'COM_NF' })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.motivo).toContain('quantas vezes')
   })
 
   it('cartão com parcelamento da tabela fecha', () => {
     expect(
-      validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 5 }).ok,
+      validarFechamento({
+        forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 5, tabela: 'COM_NF',
+      }).ok,
     ).toBe(true)
   })
 
   it('🔴 parcelamento fora da tabela da operadora não fecha — não há taxa para ele', () => {
-    const r = validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 18 })
+    const r = validarFechamento({
+      forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 18, tabela: 'COM_NF',
+    })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.motivo).toContain('taxa')
   })
 
   it('PIX e dinheiro não exigem parcelamento — e nem aceitam', () => {
-    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: 10_000 }).ok).toBe(true)
-    expect(validarFechamento({ forma_pagamento: 'DINHEIRO', entrada_valor: 0, valor_total: 10_000 }).ok).toBe(true)
+    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: 10_000, tabela: 'COM_NF' }).ok).toBe(true)
+    expect(validarFechamento({ forma_pagamento: 'DINHEIRO', entrada_valor: 0, valor_total: 10_000, tabela: 'COM_NF' }).ok).toBe(true)
   })
 
   it('entrada de 100% no cartão continua exigindo o parcelamento declarado', () => {
     // Venda quitada na entrada não tem saldo no link, mas a forma segue sendo
     // cartão e o acordo precisa dizer qual era a condição.
     expect(
-      validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 10_000, valor_total: 10_000, cartao_parcelas: 3 }).ok,
+      validarFechamento({
+        forma_pagamento: 'CARTAO', entrada_valor: 10_000, valor_total: 10_000, cartao_parcelas: 3, tabela: 'COM_NF',
+      }).ok,
     ).toBe(true)
+  })
+})
+
+// ── CARTÃO É SEMPRE COM PAPEL ────────────────────────────────────────────────
+//
+// Kaique, call de 18/08/2026 (35:16): "para cartão, a regra é, ela sempre vai
+// ser quando é com papel, quando é fiscal, quando tem que tirar nota". Rodrigo,
+// 10/09/2026: "cartão é sempre com NF". A regra estava escrita desde 31/08 e
+// nada a conferia — o Ganho fechava no cartão um orçamento sem papel.
+describe('🔴 cartão é sempre com papel', () => {
+  it('🔴 cartão em orçamento sem papel não fecha', () => {
+    const r = validarFechamento({
+      forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 5, tabela: 'SEM_NF',
+    })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.motivo).toContain('sempre com papel')
+  })
+
+  it('sem papel e sem parcelamento, a trava fala da TABELA — é ela que precisa mudar', () => {
+    // Pedir o parcelamento primeiro faria a vendedora escolher 5x para só então
+    // descobrir que cartão não vale neste orçamento.
+    const r = validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 0, valor_total: 10_000, tabela: 'SEM_NF' })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.motivo).toContain('sempre com papel')
+  })
+
+  it('revenda é com papel, e fecha no cartão', () => {
+    expect(
+      validarFechamento({
+        forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 3, tabela: 'REVENDA',
+      }).ok,
+    ).toBe(true)
+  })
+
+  it('sem papel continua fechando em PIX e dinheiro — a regra é só do cartão', () => {
+    expect(validarFechamento({ forma_pagamento: 'PIX', entrada_valor: 0, valor_total: 10_000, tabela: 'SEM_NF' }).ok).toBe(true)
+    expect(validarFechamento({ forma_pagamento: 'DINHEIRO', entrada_valor: 0, valor_total: 10_000, tabela: 'SEM_NF' }).ok).toBe(true)
   })
 })
 

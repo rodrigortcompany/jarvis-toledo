@@ -16,7 +16,8 @@
  * SEM I/O: recebe valores e devolve decisão.
  */
 
-import { taxaDoParcelamento } from '@/domain/taxa-cartao'
+import { AVISO_CARTAO_SEM_PAPEL, cartaoAceitaTabela, taxaDoParcelamento } from '@/domain/taxa-cartao'
+import type { TabelaPreco } from '@/domain/tabela-preco'
 
 export type ResultadoFechamento = { ok: true } | { ok: false; motivo: string }
 
@@ -30,6 +31,13 @@ export interface DadosDoFechamento {
    * é dele que sai a taxa. Ver `domain/taxa-cartao.ts`.
    */
   cartao_parcelas?: number | null
+  /**
+   * A tabela do orçamento. 🔴 OBRIGATÓRIA de propósito: cartão é sempre com
+   * papel, e um campo opcional deixaria passar sem conferência quem esquecesse
+   * de mandá-la — foi exatamente assim que a regra ficou sem efeito de 31/08 a
+   * 10/09, escrita e sem ninguém que a chamasse.
+   */
+  tabela: TabelaPreco
 }
 
 const n = (v: unknown): number => {
@@ -72,6 +80,10 @@ export function validarFechamento(d: DadosDoFechamento): ResultadoFechamento {
   // ⚠️ A comparação é com o enum de `forma-pagamento.ts`, que grava 'CARTAO' sem
   // acento. O que chega aqui vem do Select da tela, não de texto livre.
   if (forma.toUpperCase() === 'CARTAO') {
+    // 🔴 A TABELA VEM ANTES DO PARCELAMENTO. Em orçamento sem papel o que
+    // precisa mudar é a tabela; pedir as vezes primeiro faria a vendedora
+    // escolher 5x para só então descobrir que cartão não vale ali.
+    if (!cartaoAceitaTabela(d.tabela)) return { ok: false, motivo: AVISO_CARTAO_SEM_PAPEL }
     const parcelas = d.cartao_parcelas
     if (parcelas == null) {
       return { ok: false, motivo: 'No cartão, informe em quantas vezes o saldo será parcelado.' }

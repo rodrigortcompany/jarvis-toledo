@@ -18,6 +18,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PainelNegocio } from './painel-negocio'
+import { rotuloEtapa } from '@/domain/crm'
 import motor from '../__fixtures__/motor.json'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
@@ -73,6 +74,48 @@ const selectsDeCor = () =>
   screen.getAllByRole('combobox').filter((s) =>
     within(s).queryAllByRole('option').some((o) => /natural/i.test(o.textContent ?? '')),
   ) as HTMLSelectElement[]
+
+// ── O GANHO DE UM ORÇAMENTO SEM PAPEL ────────────────────────────────────────
+//
+// 🔴 Cartão é sempre com papel (Kaique, call de 18/08/2026). O modal de Ganho é
+// a porta mais usada para fechar a venda, e até 10/09 ele oferecia cartão em
+// qualquer tabela — a regra estava escrita e ninguém a conferia.
+describe('🔴 Ganho: cartão é sempre com papel', () => {
+  async function abrirGanho(tabela: 'COM_NF' | 'SEM_NF') {
+    const u = userEvent.setup()
+    render(
+      <PainelNegocio
+        negocio={{ ...NEGOCIO, temPedido: true, valorEstimado: 10_000, comNf: tabela !== 'SEM_NF', tabelaPreco: tabela }}
+        produtos={[]} catalogo={[]} matriz={[]}
+        motor={motor as never} eletrostaticas={[]} coresBobina={[]}
+        atividades={[]} ligacoes={[]} hoje="2026-08-18"
+      />,
+    )
+    const ganho = screen.getAllByRole('button').find((b) => (b.textContent ?? '').trim() === rotuloEtapa('VENDIDO'))
+    expect(ganho).toBeDefined()
+    await u.click(ganho!)
+    // O select da forma de pagamento é o único com "Escolha a forma…".
+    const forma = screen
+      .getAllByRole('combobox')
+      .find((s) => within(s).queryByRole('option', { name: 'Escolha a forma…' })) as HTMLSelectElement
+    expect(forma).toBeDefined()
+    return within(forma).getByRole('option', { name: /^Cartão/ }) as HTMLOptionElement
+  }
+
+  it('em orçamento sem papel, Cartão aparece desabilitado e o modal diz a regra', async () => {
+    const cartao = await abrirGanho('SEM_NF')
+    expect(cartao.disabled).toBe(true)
+    expect(cartao.textContent).toBe('Cartão — só com papel')
+    expect(document.body.textContent).toMatch(/Cartão é sempre com papel/)
+  })
+
+  it('em orçamento com papel, Cartão é escolhível e não há aviso', async () => {
+    const cartao = await abrirGanho('COM_NF')
+    expect(cartao.disabled).toBe(false)
+    expect(cartao.textContent).toBe('Cartão')
+    expect(document.body.textContent).not.toMatch(/Cartão é sempre com papel/)
+  })
+})
 
 describe('cascata de cor — Telha Termoacústica (duas faces)', () => {
   it('🔴 as DUAS faces abrem em "Natural 0,40"', async () => {

@@ -12,17 +12,19 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CondicaoCartaoOrcamento } from './condicao-cartao-orcamento'
+import type { TabelaPreco } from '@/domain/tabela-preco'
 
 // A action é server-side; aqui só interessa a tela e o que ela prepara.
 vi.mock('@/app/painel/crm/actions', () => ({ salvarCondicaoCartao: vi.fn() }))
 
 afterEach(cleanup)
 
-function montar(props?: { total?: number; parcelas?: number | null; entrada?: number | null }) {
+function montar(props?: { total?: number; parcelas?: number | null; entrada?: number | null; tabela?: TabelaPreco }) {
   render(
     <CondicaoCartaoOrcamento
       negocioId="neg-1"
       total={props?.total ?? 10_000}
+      tabela={props?.tabela ?? 'COM_NF'}
       inicial={{ parcelas: props?.parcelas ?? null, entrada: props?.entrada ?? null }}
     />,
   )
@@ -134,6 +136,25 @@ describe('a condição já gravada reabre como foi salva', () => {
   it('o resumo do cabeçalho mostra o que o cliente paga', () => {
     montar({ total: 10_000, parcelas: 5, entrada: 4_000 })
     expect(lido()).toMatch(/5x · cliente paga R\$ 10\.513,60/)
+  })
+})
+
+describe('🔴 cartão é sempre com papel', () => {
+  // Kaique, call de 18/08/2026: cartão "sempre vai ser quando é com papel".
+  // Mostrar a conta num orçamento sem papel deixaria a vendedora dizer o valor
+  // em 5x ao cliente antes de descobrir que a condição não vale.
+  it('em orçamento sem papel, não oferece a condição — diz por quê e o que fazer', () => {
+    montar({ tabela: 'SEM_NF' })
+    expect(lido()).toMatch(/Cartão é sempre com papel/)
+    expect(lido()).toMatch(/troque a tabela do orçamento para C\/ Papel/)
+    expect(screen.queryByRole('checkbox', { name: /vai ser paga no cartão/i })).toBeNull()
+    // Sem formulário, nada sobe para o servidor por esta tela.
+    expect(document.querySelector('form')).toBeNull()
+  })
+
+  it('revenda é com papel — a condição aparece', () => {
+    montar({ tabela: 'REVENDA' })
+    expect(caixa(/vai ser paga no cartão/i)).toBeTruthy()
   })
 })
 

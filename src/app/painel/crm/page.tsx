@@ -25,6 +25,7 @@ import {
   type EtapaFunil,
 } from '@/domain/crm'
 import { hojeSP } from '@/domain/kanban'
+import { tabelaDe } from '@/domain/tabela-preco'
 import { guardCRM, escopoVendedor, podeGerirFunil, type VendedoraRow } from './shared'
 import { casaBusca } from '@/domain/busca-cliente'
 import { FunilBoard } from './board'
@@ -43,6 +44,8 @@ interface NegocioBoardRow {
   valor_estimado: number | string | null
   atualizado_em: string
   pedido_id: string | null
+  com_nf: boolean | null
+  tabela_preco: string | null
   cliente: { nome: string; telefones: string[] | null } | null
   vendedor: { nome: string } | null
 }
@@ -65,6 +68,7 @@ function paraCard(r: NegocioBoardRow): CardNegocio {
     valorEstimado: r.valor_estimado != null ? Number(r.valor_estimado) : null,
     atualizadoISO: r.atualizado_em,
     temPedido: Boolean(r.pedido_id),
+    tabela: tabelaDe(r.com_nf, r.tabela_preco),
     pedidoId: r.pedido_id,
     liberacao: 'N_A', // preenchido depois, com a liberação do pedido vinculado
   }
@@ -126,6 +130,7 @@ export default async function CrmPage({
     .from('toledo_negocios')
     .select(
       `id, etapa, contato_nome, contato_telefone, cidade, origem, valor_estimado, atualizado_em, pedido_id,
+       com_nf, tabela_preco,
        cliente:cliente_id(nome, telefones),
        vendedor:vendedor_id(nome)`,
     )
@@ -154,7 +159,9 @@ export default async function CrmPage({
   // números com o mesmo nome na mesma tela — e nenhum dos dois pareceria errado.
   let qPerdidosFunil = db()
     .from('toledo_negocios')
-    .select('id, etapa, contato_nome, contato_telefone, origem, valor_estimado, cliente:cliente_id(nome, telefones)')
+    .select(
+      'id, etapa, contato_nome, contato_telefone, origem, valor_estimado, com_nf, tabela_preco, cliente:cliente_id(nome, telefones)',
+    )
     .eq('etapa', 'PERDIDO')
   if (filtroVendedor) qPerdidosFunil = qPerdidosFunil.eq('vendedor_id', filtroVendedor)
   if (rangeCrm.tipo !== 'tudo') {

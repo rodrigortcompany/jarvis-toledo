@@ -43,7 +43,7 @@ import { precoCalculado, type Margens, type OrigemPreco } from '@/domain/margem'
 import { precoPraticado } from '@/domain/desconto-orcamento'
 import { validarFechamento } from '@/domain/fechamento-venda'
 import { FORMAS, type FormaPagamento } from '@/domain/forma-pagamento'
-import { ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
+import { AVISO_CARTAO_SEM_PAPEL, ENTRADA_PADRAO_PCT, cartaoAceitaTabela } from '@/domain/taxa-cartao'
 import { CamposCartao } from '@/app/painel/crm/campos-cartao'
 import { somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 
@@ -283,6 +283,10 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
   const totalProdutos = somaSubtotais(produtos.map((p) => p.subtotal))
   const nomeDoContato = negocio.clienteNome ?? negocio.contatoNome ?? null
 
+  // Tabela de preço deste orçamento (planilha do Kaique tem as duas colunas).
+  // Vem antes da pré-checagem do Ganho, que a exige: cartão é sempre com papel.
+  const tabela = tabelaDe(negocio.comNf, negocio.tabelaPreco)
+
   // Pré-checagem do botão Ganho: mesma regra do servidor (validarFechamento),
   // só a parte do orçamento — forma/entrada neutras aqui só pra isolar essa
   // checagem; quem decide com os dados reais é o modal.
@@ -290,11 +294,9 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
     forma_pagamento: 'x',
     entrada_valor: 0,
     valor_total: negocio.temPedido ? negocio.valorEstimado : null,
+    tabela,
   })
   const bloqueioGanho = validacaoOrcamento.ok ? null : validacaoOrcamento.motivo
-
-  // Tabela de preço deste orçamento (planilha do Kaique tem as duas colunas).
-  const tabela = tabelaDe(negocio.comNf, negocio.tabelaPreco)
   // A terceira tabela só existe se o Kaique tiver preenchido os três markups.
   const temRevenda = motor.margens.revenda != null
 
@@ -741,6 +743,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
       {ganhando && (
         <ModalGanho
           total={negocio.valorEstimado ?? 0}
+          tabela={tabela}
           produtos={produtos}
           condicaoDoOrcamento={{ parcelas: negocio.cartaoParcelas, entrada: negocio.entradaCombinada }}
           pendente={pendente}
@@ -1161,6 +1164,7 @@ function ModalPerda({
  */
 function ModalGanho({
   total,
+  tabela,
   produtos,
   condicaoDoOrcamento,
   pendente,
@@ -1168,6 +1172,8 @@ function ModalGanho({
   onConfirmar,
 }: {
   total: number
+  /** A tabela do orçamento — cartão é sempre com papel. */
+  tabela: TabelaPreco
   /**
    * Os itens da venda, para medir o que a taxa faz com a margem ANTES de
    * confirmar. Esta tela tem o dado; o modal do kanban não — lá a rede é a do
@@ -1201,7 +1207,9 @@ function ModalGanho({
     entrada_valor: entradaEhNumero ? entradaNum : -1,
     valor_total: total,
     cartao_parcelas: parcelas,
+    tabela,
   })
+  const cartaoLiberado = cartaoAceitaTabela(tabela)
 
   // As duas somas devolvem `null` se UM item faltar — ver a nota em
   // `somarCustoCongelado`. Nulo chega ao componente como "não sei", que é
@@ -1241,12 +1249,18 @@ function ModalGanho({
         <Label>Forma de pagamento</Label>
         <Select value={forma} onChange={(e) => trocarForma(e.target.value as FormaPagamento | '')}>
           <option value="">Escolha a forma…</option>
-          {FORMAS.map((f) => (
-            <option key={f.valor} value={f.valor}>
-              {f.rotulo}
-            </option>
-          ))}
+          {FORMAS.map((f) => {
+            // 🔴 Cartão fica VISÍVEL e desabilitado em vez de sumir: opção
+            // faltando na lista parece defeito da tela, e o rótulo diz a regra.
+            const barrada = f.valor === 'CARTAO' && !cartaoLiberado
+            return (
+              <option key={f.valor} value={f.valor} disabled={barrada}>
+                {barrada ? `${f.rotulo} — só com papel` : f.rotulo}
+              </option>
+            )
+          })}
         </Select>
+        {!cartaoLiberado && <span className="mt-1 block text-[11px] text-gray-400">{AVISO_CARTAO_SEM_PAPEL}</span>}
       </label>
       <label className="mt-3 block">
         <Label>{forma === 'CARTAO' ? 'Entrada em PIX' : 'Valor de entrada (opcional)'}</Label>
