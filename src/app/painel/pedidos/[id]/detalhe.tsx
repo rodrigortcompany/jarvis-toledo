@@ -338,8 +338,10 @@ export async function DetalheDocumento({
   let linhasConferencia: LinhaConferencia[] = []
   if (ehAdminMaster) {
     const cat = await carregarCatalogo()
-    // A tabela do documento vem do negócio: `com_nf` decide com ou sem papel.
-    const tabela = tabelaDe(neg?.com_nf !== false)
+    // A tabela do documento vem do negócio. 🔴 `tabela_preco` junto com o
+    // boolean: só com `com_nf`, toda revenda voltaria como COM_NF e a
+    // conferência acusaria divergência que não existe (ver `tabelaDe`).
+    const tabela = tabelaDe(neg?.com_nf, neg?.tabela_preco)
     linhasConferencia = itens.map((i) => {
       const metros = i.medidas.reduce((a, m) => a + Number(m.quantidade) * Number(m.comprimento_m), 0)
       const tipo = tipoDoNomeDoProduto(i.produto?.nome)

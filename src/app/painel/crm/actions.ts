@@ -706,13 +706,16 @@ async function travaDaVenda(negocioId: string): Promise<string | null> {
 export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): Promise<ResultadoCRM> {
   try {
     const perfil = await guard()
-    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf').eq('id', payload.negocio_id).maybeSingle()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf, tabela_preco').eq('id', payload.negocio_id).maybeSingle()
     if (!neg) return { ok: false, erro: 'Negócio não encontrado.' }
     if (!ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
     const trancado = await travaDaVenda(payload.negocio_id)
     if (trancado) return { ok: false, erro: trancado }
-    // COM PAPEL × SEM PAPEL: a tabela é do NEGÓCIO, não do que o form mandou.
-    const tabela = tabelaDe(neg.com_nf as boolean | null)
+    // COM PAPEL × SEM PAPEL × REVENDA: a tabela é do NEGÓCIO, não do que o
+    // form mandou. 🔴 `tabela_preco` precisa vir junto — só com o boolean,
+    // `tabelaDe` devolve COM_NF para toda revenda, e o item novo sairia a
+    // preço de varejo num orçamento de revenda (ver a nota em `tabelaDe`).
+    const tabela = tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null)
 
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
@@ -921,12 +924,15 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     const perfil = await guard()
     const { data: pn } = await db().from('toledo_negocio_produtos').select('negocio_id').eq('id', produtoNegocioId).maybeSingle()
     if (!pn) return { ok: false, erro: 'Produto não encontrado.' }
-    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf').eq('id', pn.negocio_id).maybeSingle()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, com_nf, tabela_preco').eq('id', pn.negocio_id).maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return { ok: false, erro: 'Negócio não encontrado.' }
     const trancado = await travaDaVenda(pn.negocio_id as string)
     if (trancado) return { ok: false, erro: trancado }
-    // COM PAPEL × SEM PAPEL: a tabela é do NEGÓCIO, não do que o form mandou.
-    const tabela = tabelaDe(neg.com_nf as boolean | null)
+    // COM PAPEL × SEM PAPEL × REVENDA: a tabela é do NEGÓCIO, não do que o
+    // form mandou. 🔴 `tabela_preco` precisa vir junto — só com o boolean,
+    // `tabelaDe` devolve COM_NF para toda revenda, e o item novo sairia a
+    // preço de varejo num orçamento de revenda (ver a nota em `tabelaDe`).
+    const tabela = tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null)
 
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
