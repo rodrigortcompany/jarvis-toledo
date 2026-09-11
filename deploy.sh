@@ -73,13 +73,19 @@ rsync -a --exclude='.git' --exclude='.next' --exclude='node_modules' --exclude='
 
 # ─── 3. Publicar ─────────────────────────────────────────────────────────────
 echo "▸ Publicando…"
-URL="$(cd "$TMP_DIR" && npx vercel deploy --prod --yes --token="$TOKEN" --scope "$SCOPE" 2>/dev/null | grep -oE 'https://[a-z0-9.-]+\.vercel\.app' | tail -1)"
+# 🔴 `npx --yes`: a pasta temporária não tem node_modules e o `vercel` não está
+# instalado globalmente, então o npx PERGUNTA se pode instalar. Num terminal de
+# gente essa pergunta vai para o stderr — que o `2>/dev/null` abaixo esconde —
+# e o script fica esperando uma resposta invisível. Foi o que aconteceu em
+# 11/09/2026: o comando "rodou" e nenhum deploy chegou à Vercel. Sem terminal
+# (sessão do Claude) o npx assume sim sozinho, e por isso aqui sempre funcionou.
+URL="$(cd "$TMP_DIR" && npx --yes vercel deploy --prod --yes --token="$TOKEN" --scope "$SCOPE" 2>/dev/null | grep -oE 'https://[a-z0-9.-]+\.vercel\.app' | tail -1)"
 [[ -n "$URL" ]] || { echo "✗ Deploy não devolveu URL — rode 'motivo_do_bloqueio' abaixo"; exit 1; }
 echo "  $URL"
 
 # ─── 4. Alias em cada domínio ────────────────────────────────────────────────
 for D in "${DOMINIOS[@]}"; do
-  npx vercel alias set "$URL" "$D" --token="$TOKEN" --scope "$SCOPE" >/dev/null 2>&1 \
+  npx --yes vercel alias set "$URL" "$D" --token="$TOKEN" --scope "$SCOPE" >/dev/null 2>&1 \
     && echo "  ✓ $D" || echo "  ✗ $D — apontar à mão"
 done
 
