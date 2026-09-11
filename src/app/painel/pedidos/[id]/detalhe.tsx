@@ -45,6 +45,8 @@ import { fmtDataSo, guardLeituraPedidos, OP_BADGE, ORIGEM_BADGE, PAGAMENTO_BADGE
 import { conferirEntrada, somaPagamentos, percentualPago, saldoAReceber, statusPagamento } from '@/domain/pagamento'
 import PagamentoAcoes from '@/app/painel/pedidos/[id]/pagamento-acoes'
 import RegistrarPagamento from '@/app/painel/pedidos/[id]/registrar-pagamento'
+import { ResumoCartao, type CondicaoCartaoDaVenda } from '@/app/painel/pedidos/[id]/resumo-cartao'
+import { cartaoAceitaTabela } from '@/domain/taxa-cartao'
 import NotaFiscal from '@/app/painel/pedidos/[id]/nota-fiscal'
 import type { StatusNF } from '@/domain/nota-fiscal'
 import { AvisoDeRota } from '@/components/aviso'
@@ -387,6 +389,27 @@ export async function DetalheDocumento({
   const totalPago = somaPagamentos(pagamentos.map((p) => ({ valor: Number(p.valor) })))
   const pctPago = percentualPago(totalPago, totalPed)
   const saldo = saldoAReceber(totalPago, totalPed)
+
+  // O cartão combinado no orçamento, congelado na venda. Nulo quando a venda não
+  // é no cartão — e nulo quer dizer "não se aplica", nunca "sem taxa".
+  const condicaoCartaoDaVenda: CondicaoCartaoDaVenda | null =
+    neg?.cartao_parcelas != null
+      ? {
+          parcelas: neg.cartao_parcelas,
+          taxaPct: Number(neg.cartao_taxa_pct ?? 0),
+          entrada: Number(neg.entrada_valor ?? 0),
+          acrescimo: Number(neg.cartao_acrescimo ?? 0),
+          saldoNoLink: Number(neg.cartao_saldo_no_link ?? 0),
+          retencao: Number(neg.cartao_retencao ?? 0),
+        }
+      : null
+  // 🔴 Cartão é sempre com papel, também no registro do pagamento. Pedido sem
+  // negócio ligado (avulso) não tem tabela a conferir e passa.
+  const cartaoNoPagamento = {
+    permitido: neg == null || cartaoAceitaTabela(tabelaDe(neg.com_nf, neg.tabela_preco)),
+    combinado: condicaoCartaoDaVenda != null,
+    negocioHref: neg ? `/painel/crm/${neg.id}` : null,
+  }
   // Status que o EXTRATO sustenta — comparado ao rótulo gravado logo abaixo.
   const statusDoExtrato = statusPagamento(totalPago, totalPed)
 
@@ -627,6 +650,10 @@ export async function DetalheDocumento({
             </div>
           </div>
 
+          {/* As vezes do cartão, onde o dinheiro é registrado — e visíveis também
+              depois de liberar, que é quando o link cai (D+2). */}
+          {condicaoCartaoDaVenda && <ResumoCartao c={condicaoCartaoDaVenda} />}
+
           {/* Pagamentos registrados */}
           {pagamentos.length > 0 && (
             <ul className="mb-3 divide-y divide-gray-100 text-sm">
@@ -648,7 +675,13 @@ export async function DetalheDocumento({
 
           {podeAgirPagamento ? (
             <>
-              <RegistrarPagamento pedidoId={pedido.id} saldo={saldo} action={registrarPagamento} contas={contas} />
+              <RegistrarPagamento
+                pedidoId={pedido.id}
+                saldo={saldo}
+                action={registrarPagamento}
+                contas={contas}
+                cartao={cartaoNoPagamento}
+              />
               <details className="mt-3">
                 <summary className="cursor-pointer text-xs font-semibold text-gray-500 hover:text-gray-700">
                   Ajustar status manualmente
@@ -760,49 +793,6 @@ export async function DetalheDocumento({
                 ⏳ Aguardando liberação. O pedido só entra na fila do PCP depois que o financeiro
                 confirmar que o dinheiro entrou.
               </p>
-
-              {/* 🔴 A CONDIÇÃO DO CARTÃO, PARA QUEM VAI CONFERIR O EXTRATO.
-                  Sem ela o financeiro procura no extrato um valor que nunca vai
-                  aparecer. No cartão entram DOIS lançamentos, e o segundo não é
-                  nenhum dos números da venda: é o link (saldo + juro) MENOS a
-                  retenção da operadora.
-
-                  🔴 Os três valores são diferentes de propósito. O juro cobrado
-                  do cliente e a retenção da operadora se parecem e não batem —
-                  ela incide sobre o valor já com juro. Conferir por um deles
-                  faria o financeiro achar divergência onde não há.
-
-                  Valores CONGELADOS na venda (migrations 064/066). */}
-              {neg?.cartao_parcelas != null && (
-                <div className="mb-3 rounded-lg border border-verde/30 bg-verde-claro/60 p-3 text-sm">
-                  <p className="font-semibold text-verde-escuro">Venda no cartão — dois lançamentos</p>
-                  <ul className="mt-1.5 space-y-0.5 text-grafite tabular-nums">
-                    <li>
-                      PIX de entrada: <b>R$ {fmtNum(Number(neg.entrada_valor ?? 0))}</b>
-                    </li>
-                    <li>
-                      Link em {neg.cartao_parcelas}x, cobrado do cliente:{' '}
-                      <b>R$ {fmtNum(Number(neg.cartao_saldo_no_link ?? 0))}</b>
-                      {' '}(inclui R$ {fmtNum(Number(neg.cartao_acrescimo ?? 0))} de juro)
-                    </li>
-                    <li className="text-amber-900">
-                      Retenção da operadora ({fmtNum(Number(neg.cartao_taxa_pct ?? 0), 2)}%):{' '}
-                      <b>− R$ {fmtNum(Number(neg.cartao_retencao ?? 0))}</b>
-                    </li>
-                    <li>
-                      No extrato, em D+2:{' '}
-                      <b>
-                        R${' '}
-                        {fmtNum(Number(neg.cartao_saldo_no_link ?? 0) - Number(neg.cartao_retencao ?? 0))}
-                      </b>
-                    </li>
-                  </ul>
-                  <p className="mt-1.5 text-xs text-grafite/70">
-                    O juro do parcelamento é do comprador. A retenção é maior que ele porque incide sobre o
-                    valor já com juro — por isso o depósito não bate com nenhum dos outros números.
-                  </p>
-                </div>
-              )}
 
               {/* O QUE FOI COMBINADO NA VENDA, na frente de quem vai liberar.
                   Liberar manda cortar bobina; o financeiro decide, mas com o

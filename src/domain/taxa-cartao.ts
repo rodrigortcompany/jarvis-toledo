@@ -161,6 +161,22 @@ export function rotuloParcelamento(parcelas: number): string {
   return parcelas === 1 ? `À vista — ${pct}%` : `${parcelas}x — ${pct}%`
 }
 
+/**
+ * As parcelas do link: iguais, arredondadas para BAIXO, e a última absorve o
+ * centavo que sobra.
+ *
+ * 🔴 UMA CONTA SÓ. O orçamento mostra "5x de R$ 1.302,72" ao cliente e o
+ * pagamento do pedido mostra ao financeiro o que conferir — se cada tela
+ * dividisse do seu jeito, os dois números divergiriam no centavo. E dividir
+ * arredondando as duas pontas faria a soma das parcelas não fechar com o link:
+ * números que não batem, e a venda para para explicar centavo.
+ */
+export function dividirNoLink(saldoNoLink: number, parcelas: number): { valorParcela: number; ultimaParcela: number } {
+  if (!(saldoNoLink > 0) || !Number.isInteger(parcelas) || parcelas < 1) return { valorParcela: 0, ultimaParcela: 0 }
+  const valorParcela = Math.floor((saldoNoLink / parcelas) * 100) / 100
+  return { valorParcela, ultimaParcela: round2(saldoNoLink - valorParcela * (parcelas - 1)) }
+}
+
 export interface CondicaoCartao {
   /** Em quantas vezes o saldo foi dividido no link. Sempre ≤ `PARCELAS_MAXIMAS`. */
   parcelas: number
@@ -255,12 +271,8 @@ export function condicaoCartao(v: {
   const acrescimoDoCliente = round2((saldoBase * taxaPct) / 100)
   const saldoNoLink = round2(saldoBase + acrescimoDoCliente)
 
-  // A parcela arredonda para baixo e a ÚLTIMA absorve a sobra. Dividir e
-  // arredondar as duas pontas faria a soma das parcelas não fechar com o total
-  // na tela do cliente — números que não batem, e a venda para para explicar
-  // centavo.
-  const valorParcela = Math.floor((saldoNoLink / v.parcelas) * 100) / 100
-  const ultimaParcela = round2(saldoNoLink - valorParcela * (v.parcelas - 1))
+  // A divisão mora em `dividirNoLink`: é a mesma que o pagamento do pedido mostra.
+  const { valorParcela, ultimaParcela } = dividirNoLink(saldoNoLink, v.parcelas)
 
   // 🔴 A RETENÇÃO É SOBRE O QUE PASSOU NO CARTÃO, não sobre o saldo.
   const retencaoDaOperadora = round2((saldoNoLink * taxaPct) / 100)

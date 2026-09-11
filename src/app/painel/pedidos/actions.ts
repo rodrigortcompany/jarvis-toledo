@@ -22,6 +22,8 @@ import { podeLiberarProducao } from '@/domain/fechamento-venda'
 import { etapaAoOrcar, type EtapaFunil } from '@/domain/crm'
 import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/domain/aprovacao-desconto'
 import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
+import { AVISO_CARTAO_SEM_PAPEL, cartaoAceitaTabela } from '@/domain/taxa-cartao'
+import { tabelaDe } from '@/domain/tabela-preco'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { podeLancarNota, validarNotaFiscal, STATUS_DIGITACAO_MANUAL } from '@/domain/nota-fiscal'
 import { num } from '@/app/painel/cadastros/shared'
@@ -573,6 +575,25 @@ export async function registrarPagamento(formData: FormData): Promise<void> {
   if (!Number.isFinite(valor) || valor <= 0) irCom(pedido_id, 'erro', 'Informe um valor de pagamento maior que zero.')
   const vf = validarFormaEConta(forma, contaEscolhida)
   if (!vf.ok) irCom(pedido_id, 'erro', vf.erro)
+
+  // 🔴 CARTÃO É SEMPRE COM PAPEL — também no dinheiro que entra (Rodrigo,
+  // 11/09/2026: o ORC 10003 era S/ Papel e o formulário aceitava Cartão). A tela
+  // desabilita a opção; esta é a porta que não se contorna, e cobre também o
+  // registro pelo Financeiro → A receber. Pedido avulso, sem negócio, não tem
+  // tabela a conferir e passa.
+  if (forma === 'CARTAO') {
+    const { data: negDoPedido } = await db()
+      .from('toledo_negocios')
+      .select('com_nf, tabela_preco')
+      .eq('pedido_id', pedido_id)
+      .maybeSingle()
+    if (
+      negDoPedido &&
+      !cartaoAceitaTabela(tabelaDe(negDoPedido.com_nf as boolean | null, negDoPedido.tabela_preco as string | null))
+    ) {
+      irCom(pedido_id, 'erro', AVISO_CARTAO_SEM_PAPEL)
+    }
+  }
 
   const { data: pedido } = await db().from('toledo_pedidos').select('id, numero, status_pagamento, valor_total').eq('id', pedido_id).maybeSingle()
   if (!pedido) irCom(pedido_id, 'erro', 'Pedido não encontrado.')

@@ -6,6 +6,7 @@
 import { Input, Label, Select } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
 import { FORMAS } from '@/domain/forma-pagamento'
+import { AVISO_CARTAO_SEM_PAPEL } from '@/domain/taxa-cartao'
 
 const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -19,12 +20,20 @@ export default function RegistrarPagamento({
   saldo,
   action,
   contas,
+  cartao,
 }: {
   pedidoId: string
   saldo: number
   action: (formData: FormData) => void | Promise<void>
   /** Contas ativas do financeiro — o "banco" do PIX. */
   contas: { id: string; nome: string }[]
+  /**
+   * O cartão desta venda. `permitido` é falso em venda S/ Papel (cartão é
+   * sempre com papel); `combinado` quando o orçamento já tem o parcelamento;
+   * `negocioHref` é onde ele se combina. Pedido avulso, sem negócio, passa
+   * livre — não há tabela a conferir.
+   */
+  cartao: { permitido: boolean; combinado: boolean; negocioHref: string | null }
 }) {
   return (
     <form action={action} className="rounded-lg border border-dashed border-gray-200 p-3">
@@ -63,12 +72,32 @@ export default function RegistrarPagamento({
           <Label>Forma</Label>
           <Select name="forma" defaultValue="">
             <option value="">Não informada</option>
-            {FORMAS.map((f) => (
-              <option key={f.valor} value={f.valor}>
-                {f.rotulo}
-              </option>
-            ))}
+            {FORMAS.map((f) => {
+              // 🔴 Cartão é sempre com papel — a mesma trava do Ganho. Visível e
+              // desabilitado em vez de sumir: opção faltando parece defeito da tela.
+              const barrada = f.valor === 'CARTAO' && !cartao.permitido
+              return (
+                <option key={f.valor} value={f.valor} disabled={barrada}>
+                  {barrada ? `${f.rotulo} — só com papel` : f.rotulo}
+                </option>
+              )
+            })}
           </Select>
+          {!cartao.permitido && <p className="mt-1 text-[11px] text-gray-500">{AVISO_CARTAO_SEM_PAPEL}</p>}
+          {/* As vezes do cartão NÃO se escolhem aqui: o parcelamento se combina no
+              orçamento, antes de fechar, porque o juro muda o que o cliente paga
+              (Rodrigo, 31/08/2026 — uma condição só, num lugar só). Aqui só se
+              registra o dinheiro que entrou; quando há condição combinada, a
+              página mostra as vezes logo acima deste formulário. */}
+          {cartao.permitido && !cartao.combinado && cartao.negocioHref && (
+            <p className="mt-1 text-[11px] text-gray-500">
+              Venda no cartão? As vezes e o juro se combinam no orçamento —{' '}
+              <a href={cartao.negocioHref} className="font-semibold text-verde-escuro underline">
+                abrir o negócio
+              </a>
+              .
+            </p>
+          )}
           {/* Sem conta cadastrada o PIX é recusado pela action — e a pessoa
               ficava travada sem saber onde resolver. O caminho fica aqui, na
               hora em que ela tropeça. */}

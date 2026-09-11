@@ -10,6 +10,7 @@ import {
   condicaoCartao,
   rotuloParcelamento,
   cartaoAceitaTabela,
+  dividirNoLink,
 } from './taxa-cartao'
 
 /**
@@ -34,6 +35,35 @@ describe('🔴 cartão é sempre com papel', () => {
 
   it('🔴 sem papel NÃO aceita cartão', () => {
     expect(cartaoAceitaTabela('SEM_NF')).toBe(false)
+  })
+})
+
+// As parcelas do link aparecem em dois lugares — no orçamento e no pagamento do
+// pedido (Rodrigo, 11/09/2026: "cadê as x do cartão?"). Uma conta só, senão o
+// cliente ouve "5x de 1.302,72" num lugar e o financeiro confere outro número.
+describe('as parcelas do link — a mesma divisão em todo lugar', () => {
+  it('divide em partes iguais quando o link fecha no centavo', () => {
+    expect(dividirNoLink(6513.6, 5)).toEqual({ valorParcela: 1302.72, ultimaParcela: 1302.72 })
+  })
+
+  it('🔴 a última absorve o centavo que sobra — a soma fecha com o link', () => {
+    const d = dividirNoLink(10856, 3)
+    expect(d).toEqual({ valorParcela: 3618.66, ultimaParcela: 3618.68 })
+    expect(Math.round((d.valorParcela * 2 + d.ultimaParcela) * 100) / 100).toBe(10856)
+  })
+
+  it('é exatamente a conta de condicaoCartao — orçamento e pagamento não divergem', () => {
+    for (const parcelas of [1, 2, 3, 4, 5]) {
+      const c = cond({ total: 13_377.84, parcelas })
+      expect(dividirNoLink(c.saldoNoLink, c.parcelas)).toEqual({
+        valorParcela: c.valorParcela,
+        ultimaParcela: c.ultimaParcela,
+      })
+    }
+  })
+
+  it('sem saldo no link não há parcela', () => {
+    expect(dividirNoLink(0, 3)).toEqual({ valorParcela: 0, ultimaParcela: 0 })
   })
 })
 
