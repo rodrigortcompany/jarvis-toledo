@@ -7,6 +7,8 @@ import { Input, Label, Select } from '@/components/ui'
 import { BtnSubmit } from '@/components/btn-submit'
 import { FORMAS } from '@/domain/forma-pagamento'
 
+const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
 /** Hoje no fuso da fábrica — default do campo Data (YYYY-MM-DD). */
 function hojeSPISO(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
@@ -30,8 +32,17 @@ export default function RegistrarPagamento({
       <input type="hidden" name="pedido_id" value={pedidoId} />
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
-          <Label>Valor (R$)</Label>
-          <Input name="valor" type="number" inputMode="decimal" min="0" step="0.01" required placeholder={saldo > 0 ? saldo.toFixed(2) : '0,00'} />
+          <Label>Valor recebido (R$)</Label>
+          {/* 🔴 O PLACEHOLDER NÃO PODE SER O SALDO. Com "13377.84" ali, o campo
+              vazio parecia preenchido: a pessoa clicava em Registrar, o
+              `required` barrava no navegador com um balão que some em segundos,
+              e "nada acontecia" (Rodrigo, 11/09/2026, ORC 10003). O campo
+              continua nascendo VAZIO de propósito — pagamento é fato conferido
+              no comprovante, e pré-preencher viraria um clique de confirmação
+              sobre dinheiro que ninguém viu. O saldo fica embaixo, como
+              referência. */}
+          <Input name="valor" type="number" inputMode="decimal" min="0" step="0.01" required placeholder="0,00" />
+          {saldo > 0 && <span className="mt-1 block text-[11px] text-gray-400">Saldo a receber: {reais(saldo)}</span>}
         </label>
         <label className="block">
           <Label>Tipo</Label>
