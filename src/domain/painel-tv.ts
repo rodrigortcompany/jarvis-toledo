@@ -1,0 +1,176 @@
+/**
+ * PAINEL TV — a parede da fábrica que gira sozinha entre telas.
+ *
+ * Este arquivo é o domínio PURO da 1ª de 6 tarefas do Painel TV: catálogo dos
+ * painéis disponíveis, validação da configuração que o dono monta, ordem de
+ * exibição, código de acesso de 6 caracteres e a janela do rate limit. Sem
+ * Next, sem Supabase, sem `Date.now()`/`crypto` — quem lê aqui não sabe que a
+ * TV existe, só que existe uma parede que precisa de configuração válida.
+ *
+ * `estadoDaLeitura` está fora deste arquivo de propósito: é da Task 6.
+ */
+
+/** Chave estável de cada painel — é o que fica salvo na configuração. */
+export type ChavePainelTv = 'VENDAS_MES' | 'PRODUCAO' | 'ENTREGAS' | 'FUNIL' | 'FINANCEIRO' | 'ESTOQUE'
+
+export interface PainelTv {
+  chave: ChavePainelTv
+  rotulo: string
+  /** O que a pessoa que passa na fábrica vai ver — o Kaique decide por esta frase. */
+  descricao: string
+  /** 🔴 Estampa valor em R$. A tela de configuração marca estes com selo. */
+  mostraDinheiro: boolean
+}
+
+/**
+ * Catálogo com os SEIS painéis. A ordem aqui é só a ordem de CADASTRO — quem
+ * decide a ordem de exibição é `telasDaConfig`, a partir do que o dono
+ * escolheu (ver `validarConfigTv`).
+ */
+export const PAINEIS_TV: PainelTv[] = [
+  {
+    chave: 'VENDAS_MES',
+    rotulo: 'Vendas do mês',
+    descricao: 'Quanto a empresa vendeu no mês, contra a meta do time.',
+    mostraDinheiro: true,
+  },
+  {
+    chave: 'PRODUCAO',
+    rotulo: 'Produção',
+    descricao: 'O que saiu da linha de produção hoje.',
+    mostraDinheiro: false,
+  },
+  {
+    chave: 'ENTREGAS',
+    rotulo: 'Entregas',
+    descricao: 'As entregas do dia e o que ainda está a caminho.',
+    mostraDinheiro: false,
+  },
+  {
+    chave: 'FUNIL',
+    rotulo: 'Funil de vendas',
+    descricao: 'Quantos orçamentos estão em cada etapa do funil comercial.',
+    mostraDinheiro: true,
+  },
+  {
+    chave: 'FINANCEIRO',
+    rotulo: 'Financeiro',
+    descricao: 'Contas a pagar e a receber do período.',
+    mostraDinheiro: true,
+  },
+  {
+    chave: 'ESTOQUE',
+    rotulo: 'Estoque',
+    descricao: 'O que está disponível no estoque agora.',
+    mostraDinheiro: false,
+  },
+]
+
+const CHAVES_VALIDAS = new Set<ChavePainelTv>(PAINEIS_TV.map((p) => p.chave))
+
+export interface ConfigTv {
+  paineis: ChavePainelTv[]
+  segundosPorTela: number
+}
+
+/**
+ * Configuração de fábrica: os três painéis operacionais ligados, sem nenhum
+ * que mostre dinheiro (ver teste "não estampa dinheiro sem alguém escolher").
+ * FUNIL, FINANCEIRO e ESTOQUE nascem desligados.
+ */
+export const CONFIG_TV_PADRAO: ConfigTv = {
+  paineis: ['VENDAS_MES', 'PRODUCAO', 'ENTREGAS'],
+  segundosPorTela: 45,
+}
+
+export const SEGUNDOS_MIN = 15
+export const SEGUNDOS_MAX = 600
+
+/**
+ * A entrada vem de formulário/JSON — `unknown` de propósito, o domínio não
+ * confia no shape de quem chama.
+ *
+ * 🔴 Chave desconhecida é DESCARTADA, não rejeitada: alguém pode remover um
+ * painel do catálogo no futuro, e uma config antiga com a chave morta não
+ * pode derrubar a tela — só perde aquela tela da rotação.
+ *
+ * Duplicata mantém a PRIMEIRA ocorrência (a ordem de clique de quem configura
+ * é a ordem que sobra). Lista vazia (ou só chaves inválidas) volta ao padrão:
+ * parede em branco não é configuração, é a TV apagada.
+ */
+export function validarConfigTv(entrada: { paineis?: unknown; segundosPorTela?: unknown }): ConfigTv {
+  const brutos = Array.isArray(entrada.paineis) ? entrada.paineis : []
+  const paineis: ChavePainelTv[] = []
+  for (const chave of brutos) {
+    if (typeof chave === 'string' && CHAVES_VALIDAS.has(chave as ChavePainelTv) && !paineis.includes(chave as ChavePainelTv)) {
+      paineis.push(chave as ChavePainelTv)
+    }
+  }
+
+  const segundosPorTela = normalizarSegundos(entrada.segundosPorTela)
+
+  // 🔴 CÓPIA, não a referência de `CONFIG_TV_PADRAO.paineis`: se devolvesse o
+  // mesmo array, quem reordenar a config retornada reordenaria o padrão da
+  // casa para toda config futura que cair neste fallback.
+  return {
+    paineis: paineis.length > 0 ? paineis : [...CONFIG_TV_PADRAO.paineis],
+    segundosPorTela,
+  }
+}
+
+/** Não numérico (NaN, string vazia, null) cai no padrão da casa; numérico é arredondado e grampeado. */
+function normalizarSegundos(valor: unknown): number {
+  const n = Number(valor)
+  if (!Number.isFinite(n)) return CONFIG_TV_PADRAO.segundosPorTela
+  const inteiro = Math.round(n)
+  return Math.min(SEGUNDOS_MAX, Math.max(SEGUNDOS_MIN, inteiro))
+}
+
+/** A ordem que a TV gira é a ordem que já está salva na configuração — nada a reordenar aqui. */
+export function telasDaConfig(config: ConfigTv): ChavePainelTv[] {
+  return config.paineis
+}
+
+/**
+ * Alfabeto do código de acesso — sem `0`, `O`, `1`, `I`, `L`. Quem digita o
+ * código no controle da TV, de longe e sem teclado, confunde essas letras
+ * com números e vice-versa.
+ *
+ * 🔴 O brief (task-1-brief.md, linha 121) grafou este literal COM `L`
+ * ('...GHJKLMN...'), o que contradiz o próprio teste da linha 59
+ * (`for (const c of '0O1IL') expect(ALFABETO_TV.includes(c)).toBe(false)`)
+ * e a razão de existir do alfabeto. Segui o teste e a descrição, não o
+ * literal da tabela de implementação — ver task-1-report.md.
+ */
+export const ALFABETO_TV = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+
+export const MAX_POR_JANELA = 10
+
+/**
+ * Gera o código de 6 caracteres. Recebe o sorteio por parâmetro porque
+ * domínio puro não conhece `crypto`; quem chama passa `(teto) => randomInt(teto)`.
+ * `sorteio(teto)` devolve um inteiro em `[0, teto)`.
+ */
+export function gerarCodigoTv(sorteio: (teto: number) => number): string {
+  let codigo = ''
+  for (let i = 0; i < 6; i++) {
+    codigo += ALFABETO_TV[sorteio(ALFABETO_TV.length)]
+  }
+  return codigo
+}
+
+const REGEX_CODIGO_TV = new RegExp(`^[${ALFABETO_TV}]{6}$`)
+
+/** Exatamente 6 caracteres, todos do `ALFABETO_TV` — nada de maiúscula/minúscula misturada nem tamanho diferente. */
+export function codigoPlausivel(valor: string): boolean {
+  return REGEX_CODIGO_TV.test(valor)
+}
+
+/**
+ * Janela do rate limit: o minuto cheio, em minutos desde a época. Dois
+ * instantes no mesmo minuto caem na mesma janela e contam juntos contra
+ * `MAX_POR_JANELA`.
+ */
+export function janelaDoRate(agoraMs: number): number {
+  return Math.floor(agoraMs / 60_000)
+}
