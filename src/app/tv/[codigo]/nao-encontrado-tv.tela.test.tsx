@@ -42,4 +42,68 @@ describe('a TV que não abriu tenta de novo sozinha', () => {
     render(<NaoEncontradoPadrao />)
     expect(document.body.textContent).toMatch(/tentando de novo/i)
   })
+
+  it('🔴 Fix round 1 — um rerender no meio do caminho não reseta o relógio: com prop ESTÁVEL, a recarga dispara 60s do MONTAR, não 60s do rerender', () => {
+    vi.useFakeTimers()
+    // A MESMA referência nos dois renders — é o que o chamador controla quando passa a prop.
+    const recarregar = vi.fn()
+    const { rerender } = render(<NaoEncontradoTv recarregar={recarregar} />)
+
+    act(() => {
+      vi.advanceTimersByTime(40_000)
+    })
+    expect(recarregar).not.toHaveBeenCalled()
+
+    rerender(<NaoEncontradoTv recarregar={recarregar} />)
+
+    act(() => {
+      vi.advanceTimersByTime(20_000)
+    })
+    // 40s + 20s = 60s do MONTAR. Se o efeito reagendasse a cada render (mesmo
+    // com identidade estável), isto falharia — o relógio só bateria em 100s.
+    expect(recarregar).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 Fix round 1 — sem prop (o uso real em produção via not-found.tsx), o default precisa ter referência ESTÁVEL entre renders', () => {
+    vi.useFakeTimers()
+    const reload = vi.fn()
+    const localizacaoOriginal = window.location
+    // Duas coisas que o jsdom NÃO deixa: espiar `location.reload` direto (a
+    // propriedade não é configurável — "Cannot redefine property: reload") e
+    // interceptar a chamada interna a `recarregarPadrao` via `vi.spyOn` num
+    // `import * as`: o efeito lê a referência local do módulo, não o objeto
+    // de exports, então o mock nunca é visto por dentro (testado — o mock
+    // ficava com 0 chamadas e o jsdom acusava "Not implemented: navigation to
+    // another Document", provando que a chamada real escapou por baixo).
+    // Troca o `window.location` inteiro por um objeto de mentira em vez disso.
+    // @ts-expect-error -- substitui só para o teste
+    delete window.location
+    // @ts-expect-error -- objeto de mentira, só precisa do `reload`
+    window.location = { ...localizacaoOriginal, reload }
+
+    const { rerender } = render(<NaoEncontradoTv />)
+
+    act(() => {
+      vi.advanceTimersByTime(40_000)
+    })
+    expect(reload).not.toHaveBeenCalled()
+
+    // Força o componente a reavaliar o parâmetro padrão — é exatamente o
+    // gatilho do defeito original (Fast Refresh, um pai que ganhe estado no
+    // futuro, etc.): `recarregar = () => location.reload()` inline criava uma
+    // função NOVA a cada chamada, o `[recarregar]` do efeito via a
+    // identidade mudar, cancelava o `setTimeout` armado e recomeçava os 60s.
+    rerender(<NaoEncontradoTv />)
+
+    act(() => {
+      vi.advanceTimersByTime(20_000)
+    })
+    // 60s do MONTAR. Com o defeito original o `setTimeout` teria sido
+    // reagendado no rerender (t=40) e só dispararia em t=100 — este `expect`
+    // veria 0 chamadas, não 1 (ver "Fix round 1" no report para a mordida).
+    expect(reload).toHaveBeenCalledTimes(1)
+
+    // @ts-expect-error -- devolve o location de verdade para não vazar entre testes
+    window.location = localizacaoOriginal
+  })
 })

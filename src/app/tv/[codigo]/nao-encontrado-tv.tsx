@@ -17,8 +17,9 @@
 // Este arquivo NÃO é `not-found.tsx` — é o componente de verdade. Fica fora
 // dele porque `not-found.tsx` só pode exportar o que o Next aceita (ver o
 // comentário lá): a função de recarga injetável abaixo existe para o teste
-// poder substituí-la sem precisar mexer em `window.location`, que o jsdom não
-// deixa mockar sem gambiarra.
+// poder substituí-la, e é o caminho preferido — mexer em `window.location` no
+// jsdom exige trocar o objeto inteiro (`reload` não é uma propriedade
+// configurável para `vi.spyOn` direto).
 
 import { useEffect } from 'react'
 import { MEDIDA } from '@/app/tv/[codigo]/paineis'
@@ -26,7 +27,22 @@ import { MEDIDA } from '@/app/tv/[codigo]/paineis'
 /** O rate limit da parede (`podePassarTv`) é 10 tentativas/min por IP — um reload por minuto cabe folgado. */
 export const INTERVALO_RECARGA_MS = 60_000
 
-export function NaoEncontradoTv({ recarregar = () => location.reload() }: { recarregar?: () => void } = {}) {
+/**
+ * 🔴 Fix round 1 (revisão da Task 6): PRECISA ser uma constante de módulo, não
+ * uma arrow function inline no parâmetro padrão. Valor padrão de parâmetro é
+ * reavaliado a cada CHAMADA da função — uma função literal ali cria uma
+ * referência NOVA a cada render de `NaoEncontradoTv` sem a prop `recarregar`
+ * (o uso real, via `not-found.tsx`). Como o efeito abaixo depende de
+ * `[recarregar]`, cada render trocava a identidade, cancelava o `setTimeout`
+ * já armado e recomeçava os 60s do zero — na prática resetando o relógio de
+ * auto-recuperação a cada re-render (Fast Refresh, um pai que ganhe estado no
+ * futuro) sem que nada disparasse. Não exportada: `vi.spyOn` num `import *`
+ * não intercepta esta chamada interna (o efeito lê a referência local do
+ * módulo, não o objeto de exports) — testado, ver `nao-encontrado-tv.tela.test.tsx`.
+ */
+const recarregarPadrao = () => location.reload()
+
+export function NaoEncontradoTv({ recarregar = recarregarPadrao }: { recarregar?: () => void } = {}) {
   useEffect(() => {
     const id = setTimeout(recarregar, INTERVALO_RECARGA_MS)
     return () => clearTimeout(id)
