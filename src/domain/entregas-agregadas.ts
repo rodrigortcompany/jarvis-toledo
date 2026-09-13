@@ -2,20 +2,21 @@
  * ENTREGAS AGREGADAS — a conta do painel de entregas da parede da fábrica.
  *
  * Não existia dashboard de entregas para compartilhar: a conta nasce aqui, pura,
- * e as regras que ela usa vêm de onde já moravam — quem retira na fábrica é
- * `ehRetirada` (domain/carga), a régua de status é a de domain/romaneio.
+ * e as regras que ela usa vêm de onde já moravam — "pronto para carregar" é
+ * `pedidosProntosParaCarregar` (domain/carga, a mesma conta da tela de
+ * Carregamento), a régua de status é a de domain/romaneio.
  *
  * A UNIDADE É A CARGA (romaneio) em "em rota", "previstas" e "entregues" —
  * a mesma da tela de Romaneios, que conta "Em rota: cargas a caminho" e
- * "Entregues: cargas concluídas". Só "aguardando carga" conta PEDIDO, porque é
- * o pedido que ainda não tem caminhão.
+ * "Entregues: cargas concluídas". Só "prontos para carregar" conta PEDIDO,
+ * porque é o pedido que ainda não tem caminhão.
  *
  * 🔴 CONTA PELA DATA DO EVENTO (`entregue_em`), NUNCA POR `updated_at`: contar
  * venda por `updated_at` já inflou um KPI em 35% — qualquer edição de
  * observação "re-entregava" a carga no mês da edição.
  */
 
-import { ehRetirada } from '@/domain/carga'
+import { pedidosProntosParaCarregar, type OpDoPedido, type VinculoDeCarga } from '@/domain/carga'
 import { hojeSP } from '@/domain/kanban'
 
 export interface LinhaRomaneio {
@@ -27,13 +28,7 @@ export interface LinhaRomaneio {
   entregue_em: string | null
 }
 
-/** Um pedido numa carga, com o status da carga (embed do PostgREST). */
-export interface VinculoCarga {
-  pedido_id: string
-  romaneio: { status: string } | null
-}
-
-export interface PedidoLiberado {
+export interface PedidoEmAberto {
   id: string
   cliente_retira: boolean | null
   retirada_cliente: boolean | null
@@ -41,15 +36,21 @@ export interface PedidoLiberado {
 
 export interface LinhasEntregas {
   romaneios: LinhaRomaneio[]
-  vinculos: VinculoCarga[]
-  /** Só pedidos LIBERADOS (`liberado_em` preenchido) — o recorte vem da leitura. */
-  pedidos: PedidoLiberado[]
+  /**
+   * Só pedidos EM ABERTO (liberados e ainda não entregues) — o recorte vem da
+   * leitura, para a consulta não crescer com o histórico inteiro.
+   */
+  pedidos: PedidoEmAberto[]
+  /** As OPs desses pedidos — sem as não finalizadas não dá para saber se o pedido terminou. */
+  ops: OpDoPedido[]
+  /** Os vínculos desses pedidos com cargas, com o status da carga. */
+  vinculos: VinculoDeCarga[]
 }
 
 export interface EntregasAgregadas {
   emRota: number
   entreguesNoMes: number
-  aguardandoCarga: number
+  prontosParaCarregar: number
   previstasHoje: number
 }
 
@@ -81,17 +82,10 @@ export function agregarEntregas(linhas: LinhasEntregas, hoje: string): EntregasA
     if (r.data_prevista === hoje && r.status !== 'ENTREGUE' && r.status !== 'CANCELADO') previstasHoje++
   }
 
-  // 🔴 CANCELAR A CARGA NÃO APAGA O VÍNCULO (romaneio-actions.moverStatusRomaneio
-  // só troca o status). Contar "tem vínculo" como "tem caminhão" deixaria o
-  // pedido de uma carga cancelada fora da espera para sempre. Mesmo critério de
-  // `listarPedidosProntos`: só uma carga com status conhecido e não cancelada
-  // segura o pedido — e ENTREGUE segura, porque o pedido já foi entregue.
-  const comCarga = new Set<string>()
-  for (const v of linhas.vinculos) {
-    const status = v.romaneio?.status
-    if (status && status !== 'CANCELADO') comCarga.add(v.pedido_id)
-  }
-  const aguardandoCarga = linhas.pedidos.filter((p) => !ehRetirada(p) && !comCarga.has(p.id)).length
+  // 🔴 A MESMA CONTA DA TELA DE CARREGAMENTO, não uma régua própria. Antes
+  // contava todo pedido liberado sem caminhão — inclusive o que ainda estava na
+  // máquina — e a TV dizia 1 enquanto o Carregamento dizia 0 prontos.
+  const prontosParaCarregar = pedidosProntosParaCarregar({ ops: linhas.ops, vinculos: linhas.vinculos, pedidos: linhas.pedidos }).length
 
-  return { emRota, entreguesNoMes, aguardandoCarga, previstasHoje }
+  return { emRota, entreguesNoMes, prontosParaCarregar, previstasHoje }
 }

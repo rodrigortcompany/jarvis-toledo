@@ -31,6 +31,18 @@ export function materiaisAbaixoDoMinimo(mats: LinhaMaterial[]): MaterialAbaixoDo
 }
 
 /**
+ * Quantos materiais têm mínimo cadastrado — o MESMO critério de
+ * `materiaisAbaixoDoMinimo` (`min_kg` não nulo).
+ *
+ * 🔴 Existe para separar "tudo acima do mínimo" de "ninguém cadastrou mínimo".
+ * Com zero réguas, zero abaixo é verdade vazia, e a parede pintava a frase de
+ * estoque em dia em verde numa fábrica que nunca preencheu um mínimo.
+ */
+export function materiaisComMinimo(mats: LinhaMaterial[]): number {
+  return mats.filter((m) => m.min_kg != null).length
+}
+
+/**
  * A ordem da lista CURTA da parede, onde só cabem alguns nomes: quem tem a
  * menor fração do mínimo primeiro; no empate, quem falta mais quilo.
  *

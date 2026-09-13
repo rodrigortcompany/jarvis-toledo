@@ -2,7 +2,10 @@
 
 import type { ReactNode } from 'react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, MEDIDA, MolduraPainel, Rotulo, moeda } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, ESCALA, MEDIDA, MolduraPainel, Rotulo, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+
+/** Até quantos caracteres o valor fica no tamanho cheio ("R$ 12.345.678" tem 13). Passou, encolhe. */
+const FOLGA_VALOR = 14
 
 /**
  * Financeiro em três faixas deitadas, uma por número.
@@ -58,9 +61,17 @@ function Faixa({ rotulo, apoio, children }: { rotulo: string; apoio: string; chi
   )
 }
 
-function Valor({ cor, children }: { cor: string; children: ReactNode }) {
+/**
+ * 🔴 O valor NUNCA é cortado: o cartão é `overflow-hidden`, e um valor que não
+ * coubesse perdia os últimos dígitos sem aviso. Encolhe pelo comprimento
+ * (`tamanhoQueCabe`) em vez de cortar.
+ */
+function Valor({ cor, children }: { cor: string; children: string }) {
   return (
-    <p className="shrink-0 whitespace-nowrap font-extrabold leading-none tracking-[-0.02em]" style={{ fontSize: MEDIDA.cartao, color: cor }}>
+    <p
+      className="shrink-0 whitespace-nowrap font-extrabold leading-none tracking-[-0.02em]"
+      style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, children, FOLGA_VALOR), color: cor }}
+    >
       {children}
     </p>
   )

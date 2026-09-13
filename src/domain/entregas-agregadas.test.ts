@@ -11,7 +11,7 @@ const carga = (id: string, status: string, extra: Partial<LinhaRomaneio> = {}): 
   ...extra,
 })
 
-const vazio: LinhasEntregas = { romaneios: [], vinculos: [], pedidos: [] }
+const vazio: LinhasEntregas = { romaneios: [], ops: [], vinculos: [], pedidos: [] }
 
 describe('agregarEntregas — o painel de entregas da parede', () => {
   it('em rota é a foto de agora: toda carga com status EM_ROTA, de qualquer dia', () => {
@@ -81,36 +81,44 @@ describe('agregarEntregas — o painel de entregas da parede', () => {
     expect(r.previstasHoje).toBe(2)
   })
 
-  it('🔴 aguardando carga é pedido liberado sem carga ativa — retirada na fábrica não espera caminhão', () => {
+  it('🔴 prontos para carregar é a conta da tela de Carregamento — pedido liberado ainda na máquina NÃO conta', () => {
+    // Era "aguardando carga": todo pedido liberado sem caminhão, inclusive o que
+    // ainda estava em produção. A TV dizia 1 e o Carregamento, 0 prontos.
+    const entrega = (id: string) => ({ id, cliente_retira: false, retirada_cliente: false })
     const r = agregarEntregas(
       {
         romaneios: [],
         pedidos: [
-          { id: 'sem-carga', cliente_retira: false, retirada_cliente: false },
-          { id: 'na-separacao', cliente_retira: false, retirada_cliente: false },
-          { id: 'ja-entregue', cliente_retira: false, retirada_cliente: false },
-          { id: 'carga-cancelada', cliente_retira: false, retirada_cliente: false },
-          { id: 'cancelada-e-remontada', cliente_retira: false, retirada_cliente: false },
+          entrega('pronto-sem-carga'),
+          entrega('na-maquina'),
+          entrega('na-separacao'),
+          entrega('carga-cancelada'),
           // Os dois campos de retirada nascem dessincronizados (domain/carga.ehRetirada):
           // qualquer um dos dois tira o pedido da espera por caminhão.
           { id: 'retira-pela-venda', cliente_retira: true, retirada_cliente: false },
           { id: 'retira-pelo-pcp', cliente_retira: null, retirada_cliente: true },
         ],
+        ops: [
+          { pedido_id: 'pronto-sem-carga', status: 'FINALIZADO' },
+          { pedido_id: 'na-maquina', status: 'FINALIZADO' },
+          { pedido_id: 'na-maquina', status: 'EM_PRODUCAO' },
+          { pedido_id: 'na-separacao', status: 'FINALIZADO' },
+          { pedido_id: 'carga-cancelada', status: 'FINALIZADO' },
+          { pedido_id: 'retira-pela-venda', status: 'FINALIZADO' },
+          { pedido_id: 'retira-pelo-pcp', status: 'FINALIZADO' },
+        ],
         vinculos: [
           { pedido_id: 'na-separacao', romaneio: { status: 'MONTANDO' } },
-          { pedido_id: 'ja-entregue', romaneio: { status: 'ENTREGUE' } },
           // Cancelar a carga não apaga o vínculo: o pedido volta a esperar.
           { pedido_id: 'carga-cancelada', romaneio: { status: 'CANCELADO' } },
-          { pedido_id: 'cancelada-e-remontada', romaneio: { status: 'CANCELADO' } },
-          { pedido_id: 'cancelada-e-remontada', romaneio: { status: 'EM_ROTA' } },
         ],
       },
       HOJE,
     )
-    expect(r.aguardandoCarga).toBe(2)
+    expect(r.prontosParaCarregar).toBe(2)
   })
 
   it('tudo vazio dá zero em tudo — quem diz "não li" é a parede, não esta conta', () => {
-    expect(agregarEntregas(vazio, HOJE)).toEqual({ emRota: 0, entreguesNoMes: 0, aguardandoCarga: 0, previstasHoje: 0 })
+    expect(agregarEntregas(vazio, HOJE)).toEqual({ emRota: 0, entreguesNoMes: 0, prontosParaCarregar: 0, previstasHoje: 0 })
   })
 })

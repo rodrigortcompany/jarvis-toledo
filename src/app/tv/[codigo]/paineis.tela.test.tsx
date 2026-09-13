@@ -47,13 +47,13 @@ describe('painel de produção', () => {
 
 describe('painel de entregas', () => {
   it('dia sem entrega prevista diz isso com palavras — "0" sozinho parece defeito', () => {
-    render(<PainelEntregas d={{ emRota: 2, entreguesNoMes: 14, aguardandoCarga: 5, previstasHoje: 0 }} />)
+    render(<PainelEntregas d={{ emRota: 2, entreguesNoMes: 14, prontosParaCarregar: 5, previstasHoje: 0 }} />)
     expect(document.body.textContent).toMatch(/nenhuma prevista para hoje/i)
     expect(document.body.textContent).toMatch(/em rota/i)
   })
 
   it('com carga prevista para hoje mostra quantas, e cada número diz de quando é', () => {
-    render(<PainelEntregas d={{ emRota: 2, entreguesNoMes: 14, aguardandoCarga: 5, previstasHoje: 3 }} />)
+    render(<PainelEntregas d={{ emRota: 2, entreguesNoMes: 14, prontosParaCarregar: 5, previstasHoje: 3 }} />)
     const texto = document.body.textContent ?? ''
     expect(texto).not.toMatch(/nenhuma prevista/i)
     expect(texto).toMatch(/prevista?s? para hoje/i)
@@ -83,6 +83,50 @@ describe('painel do funil', () => {
   })
 })
 
+describe('🔴 número nunca é cortado, e R$ 0 não finge valor — onda final', () => {
+  // Um valor cortado se lê como OUTRO valor (`DESIGN.md`, Metric): "R$ 1.234.5…"
+  // a 6 metros é "um milhão e pouco" ou "mil e pouco", dependendo de onde corta.
+  const semCorte = (el: HTMLElement) => {
+    expect(el.querySelector('.truncate')).toBeNull()
+    expect(el.textContent).not.toMatch(/…/)
+  }
+
+  it('funil: valor de sete dígitos aparece inteiro, sem truncate', () => {
+    const { container } = render(<PainelFunil d={[{ etapa: 'Em negociação com o cliente final', valor: 1_234_567.89, quantidade: 3 }]} />)
+    expect(container.textContent).toMatch(/R\$\s?1\.234\.568/)
+    semCorte(container)
+  })
+
+  it('🔴 funil: etapa COM negócio mas sem valor mostra "—", nunca "R$ 0"', () => {
+    const { container } = render(<PainelFunil d={[{ etapa: 'Novo lead', valor: 0, quantidade: 4 }]} />)
+    expect(container.textContent).toMatch(/—/)
+    expect(container.textContent).not.toMatch(/R\$\s?0(?![\d.])/)
+  })
+
+  it('financeiro: valor de sete dígitos aparece inteiro, sem truncate', () => {
+    const { container } = render(<PainelFinanceiro d={{ aReceber: 1_234_567.89, vencido: 1_234_567.89, recebidoNoMes: 1_234_567.89 }} />)
+    expect(container.textContent?.match(/R\$\s?1\.234\.568/g)).toHaveLength(3)
+    semCorte(container)
+  })
+
+  it('estoque: nome de material não usa truncate (quebra em até duas linhas)', () => {
+    const { container } = render(
+      <PainelEstoque d={{ abaixoDoMinimo: 1, comMinimo: 1, itens: [{ nome: 'Bobina aço pintado amadeirado escuro 3D importada', atual: 1_234_567, minimo: 2_345_678 }] }} />,
+    )
+    expect(container.textContent).toMatch(/1\.234\.567/)
+    semCorte(container)
+  })
+
+  it('🔴 produção: máquina parada que não cabe vira "+N" — a lista não corta em silêncio', () => {
+    const maquinas = Array.from({ length: 12 }, (_, i) => ({ nome: `Perfiladeira trapezoidal ${i + 1}`, operando: false }))
+    const { container } = render(<PainelProducao d={{ emProducao: 0, naFila: 0, produzidoM2: 0, maquinasFora: 12, maquinas }} />)
+    const listadas = maquinas.filter((m) => new RegExp(`${m.nome}(?!\\d)`).test(container.textContent ?? '')).length
+    const resto = Number(/\+(\d+)/.exec(container.textContent ?? '')?.[1] ?? 0)
+    expect(listadas).toBeLessThan(12)
+    expect(listadas + resto).toBe(12)
+  })
+})
+
 describe('painel financeiro', () => {
   it('🔴 valor vencido aparece em reais e com o nome "vencido"', () => {
     render(<PainelFinanceiro d={{ aReceber: 80_000, vencido: 12_345, recebidoNoMes: 40_000 }} />)
@@ -107,12 +151,20 @@ describe('painel financeiro', () => {
 
 describe('painel de estoque', () => {
   it('estoque sem item abaixo do mínimo comemora em vez de mostrar lista vazia', () => {
-    render(<PainelEstoque d={{ abaixoDoMinimo: 0, itens: [] }} />)
+    render(<PainelEstoque d={{ abaixoDoMinimo: 0, comMinimo: 5, itens: [] }} />)
     expect(document.body.textContent).toMatch(/tudo acima do mínimo/i)
   })
 
+  it('🔴 sem NENHUM mínimo cadastrado não diz "tudo acima do mínimo" — diz que falta cadastrar', () => {
+    // Zero abaixo com zero réguas é verdade vazia: a parede pintava estoque em
+    // dia, em verde, numa fábrica que nunca preencheu um mínimo.
+    render(<PainelEstoque d={{ abaixoDoMinimo: 0, comMinimo: 0, itens: [] }} />)
+    expect(document.body.textContent).not.toMatch(/tudo acima do mínimo/i)
+    expect(document.body.textContent).toMatch(/nenhum mínimo de estoque cadastrado/i)
+  })
+
   it('🔴 item abaixo do mínimo aparece com o nome, o que tem e o mínimo', () => {
-    render(<PainelEstoque d={{ abaixoDoMinimo: 1, itens: [{ nome: 'Bobina aço galvalume', atual: 1_200, minimo: 20_000 }] }} />)
+    render(<PainelEstoque d={{ abaixoDoMinimo: 1, comMinimo: 5, itens: [{ nome: 'Bobina aço galvalume', atual: 1_200, minimo: 20_000 }] }} />)
     const texto = document.body.textContent ?? ''
     expect(texto).toMatch(/Bobina aço galvalume/)
     expect(texto).toMatch(/1\.200/)
@@ -122,7 +174,7 @@ describe('painel de estoque', () => {
 
   it('🔴 lista longa mostra as primeiras e conta o resto — a parede não esconde material faltando', () => {
     const itens = Array.from({ length: 9 }, (_, i) => ({ nome: `Material ${i + 1}`, atual: 0, minimo: 1000 }))
-    render(<PainelEstoque d={{ abaixoDoMinimo: 9, itens }} />)
+    render(<PainelEstoque d={{ abaixoDoMinimo: 9, comMinimo: 12, itens }} />)
     const texto = document.body.textContent ?? ''
     expect(texto).toMatch(/Material 6/)
     expect(texto).not.toMatch(/Material 7/)

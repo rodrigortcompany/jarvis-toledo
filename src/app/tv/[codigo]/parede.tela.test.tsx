@@ -62,10 +62,10 @@ describe('cada painel ligado desenha a sua tela', () => {
   // Nada dá erro: a fábrica só vê um aviso de falha que não é falha.
   const COM_OS_SEIS: DadosTv = {
     ...DADOS,
-    entregas: { emRota: 2, entreguesNoMes: 14, aguardandoCarga: 5, previstasHoje: 0 },
+    entregas: { emRota: 2, entreguesNoMes: 14, prontosParaCarregar: 5, previstasHoje: 0 },
     funil: [{ etapa: 'Novo lead', valor: 50_000, quantidade: 10 }],
     financeiro: { aReceber: 80_000, vencido: 12_345, recebidoNoMes: 40_000 },
-    estoque: { abaixoDoMinimo: 0, itens: [] },
+    estoque: { abaixoDoMinimo: 0, comMinimo: 5, itens: [] },
   }
   const CASOS: [ChavePainelTv, RegExp][] = [
     ['ENTREGAS', /nenhuma prevista para hoje/i],

@@ -59,6 +59,84 @@ export function pedidoProntoParaCarga(statusDasOps: string[]): boolean {
   return ativas.length > 0 && ativas.every((s) => s === 'FINALIZADO')
 }
 
+/** Uma ordem de produção como a leitura de carga precisa dela. */
+export interface OpDoPedido {
+  pedido_id: string | null
+  status: string
+}
+
+/** Um pedido numa carga, com o status da carga (embed `romaneio:romaneio_id(status)` do PostgREST). */
+export interface VinculoDeCarga {
+  pedido_id: string
+  /** Só quem edita uma carga precisa ler; a parede da TV não lê. */
+  romaneio_id?: string | null
+  romaneio: { status: string } | null
+}
+
+/**
+ * Os pedidos cuja produção terminou POR INTEIRO (`pedidoProntoParaCarga`), na
+ * ordem em que aparecem nas OPs.
+ */
+export function pedidosComProducaoPronta(ops: OpDoPedido[]): string[] {
+  const statusPorPedido = new Map<string, string[]>()
+  for (const o of ops) {
+    if (!o.pedido_id) continue
+    const lista = statusPorPedido.get(o.pedido_id) ?? []
+    lista.push(o.status)
+    statusPorPedido.set(o.pedido_id, lista)
+  }
+  return [...statusPorPedido.entries()].filter(([, st]) => pedidoProntoParaCarga(st)).map(([id]) => id)
+}
+
+/**
+ * Os pedidos presos numa carga ATIVA — nem ENTREGUE, nem CANCELADO —, fora a
+ * carga que está sendo editada (`incluirRomaneioId`).
+ *
+ * 🔴 CANCELAR A CARGA NÃO APAGA O VÍNCULO (`moverStatusRomaneio` só troca o
+ * status): contar "tem vínculo" como "tem caminhão" deixaria o pedido de uma
+ * carga cancelada fora da espera para sempre.
+ *
+ * 🔴 `incluirRomaneioId` só solta o vínculo quando FOI informado. Quem lê sem
+ * `romaneio_id` (a parede) teria `undefined === undefined` e soltaria todo
+ * pedido que está num caminhão.
+ */
+export function pedidosPresosEmCarga(vinculos: VinculoDeCarga[], incluirRomaneioId?: string | null): Set<string> {
+  const presos = new Set<string>()
+  for (const v of vinculos) {
+    const st = v.romaneio?.status
+    if (!st || st === 'ENTREGUE' || st === 'CANCELADO') continue
+    if (incluirRomaneioId != null && v.romaneio_id === incluirRomaneioId) continue
+    presos.add(v.pedido_id)
+  }
+  return presos
+}
+
+/**
+ * PRONTOS PARA CARREGAR — a conta única da tela de Carregamento
+ * (`listarPedidosProntos`) e da parede da TV.
+ *
+ * Pronto = a produção terminou por inteiro, não está numa carga ativa e não é
+ * retirada na fábrica. Devolve os `pedidos` que passam, na ordem recebida.
+ *
+ * 🔴 Existe porque a parede contava "aguardando carga" com uma régua própria —
+ * todo pedido liberado sem caminhão, até o que estava na máquina — e dizia 1
+ * enquanto o Carregamento dizia 0 prontos. Duas verdades para a mesma pergunta.
+ *
+ * ⚠️ Carga ENTREGUE não segura o pedido (a regra que `listarPedidosProntos` já
+ * tinha). O que tira o pedido entregue da conta é QUEM LÊ: a parede só lê
+ * pedidos em aberto.
+ */
+export function pedidosProntosParaCarregar<P extends { id: string; cliente_retira?: boolean | null; retirada_cliente?: boolean | null }>(entrada: {
+  ops: OpDoPedido[]
+  vinculos: VinculoDeCarga[]
+  pedidos: P[]
+  incluirRomaneioId?: string | null
+}): P[] {
+  const producaoPronta = new Set(pedidosComProducaoPronta(entrada.ops))
+  const presos = pedidosPresosEmCarga(entrada.vinculos, entrada.incluirRomaneioId)
+  return entrada.pedidos.filter((p) => producaoPronta.has(p.id) && !presos.has(p.id) && !ehRetirada(p))
+}
+
 /**
  * O cliente vem buscar na fábrica?
  *

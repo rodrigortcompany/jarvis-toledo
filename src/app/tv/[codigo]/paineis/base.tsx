@@ -30,6 +30,14 @@ export const MINUTOS_ENTRE_LEITURAS = 3
  * O piso é 14px em tudo que se lê (regra dos 11px do DESIGN.md, promovida a 14
  * para quem está longe).
  */
+/** As medidas que podem precisar encolher para um número não ser cortado (`tamanhoQueCabe`). */
+export const ESCALA = {
+  principal: { piso: 40, vh: 19, vw: 10, teto: 300 },
+  cartao: { piso: 32, vh: 12, vw: 5.6, teto: 200 },
+  linha: { piso: 20, vh: 5.2, vw: 3, teto: 90 },
+  apoio: { piso: 18, vh: 3, vw: 2.1, teto: 48 },
+} as const satisfies Record<string, Escala>
+
 export const MEDIDA = {
   /** Rótulo em caixa alta com tracking largo — o do plano, literal. */
   rotulo: 'clamp(14px, min(1.6vh, 1.2vw), 22px)',
@@ -40,30 +48,63 @@ export const MEDIDA = {
    * painel por vez: o `destaque` (90px em 1080p) foi medido para seis blocos
    * dividindo a tela; sozinho num cartão de 1.800px ele fica perdido.
    */
-  principal: 'clamp(40px, min(19vh, 10vw), 300px)',
+  principal: clampDe(ESCALA.principal),
   /**
    * Número de um cartão que divide a linha com mais dois (produção). O
    * `destaque` deixava metade do cartão vazio em 1080p; este cabe "123.457 m²"
    * num terço da tela sem cortar (medido no navegador, 13/09/2026).
    */
-  cartao: 'clamp(32px, min(12vh, 5.6vw), 200px)',
+  cartao: clampDe(ESCALA.cartao),
   /**
    * Número de uma LINHA de lista, onde até seis linhas dividem a altura de um
    * cartão (funil, estoque). O `destaque` (90px em 1080p) não cabe seis vezes
    * na altura útil com o respiro entre elas; este dá ~56px, lido de longe.
    */
-  linha: 'clamp(20px, min(5.2vh, 3vw), 90px)',
+  linha: clampDe(ESCALA.linha),
   /** Hora do cabeçalho — é o que diz, de longe, que a tela está viva. */
   relogio: 'clamp(28px, min(6.4vh, 4.6vw), 110px)',
   /** Nome do painel no topo esquerdo. */
   titulo: 'clamp(22px, min(4.2vh, 3vw), 72px)',
   /** Texto de apoio que precisa ser LIDO: meta, frase, nome da máquina. */
-  apoio: 'clamp(18px, min(3vh, 2.1vw), 48px)',
+  apoio: clampDe(ESCALA.apoio),
   espaco: 'clamp(10px, 1.6vh, 26px)',
   respiro: 'clamp(14px, 2.6vh, 44px)',
 } as const
 
 const FUSO = 'America/Sao_Paulo'
+
+/** Uma medida da régua em números, para poder ser encolhida (ver `tamanhoQueCabe`). */
+export interface Escala {
+  piso: number
+  vh: number
+  vw: number
+  teto: number
+}
+
+const PISO_LEGIVEL = 14
+
+function clampDe(e: Escala): string {
+  return `clamp(${e.piso}px, min(${e.vh}vh, ${e.vw}vw), ${e.teto}px)`
+}
+
+/**
+ * O tamanho de um NÚMERO que não pode ser cortado: até `folga` caracteres usa a
+ * escala cheia; passando disso, encolhe na proporção do comprimento.
+ *
+ * 🔴 NÚMERO NUNCA É CORTADO. Com `truncate` ou `overflow-hidden`, "R$ 1.234.5…"
+ * a 6 metros é "um milhão e pouco" ou "mil e pouco", dependendo de onde corta —
+ * um valor cortado se lê como OUTRO valor (`DESIGN.md`, Metric). Encolher por
+ * comprimento em vez de medir o DOM: funciona no primeiro render do servidor e
+ * em navegador de TV velho, sem container query nem `ResizeObserver`.
+ *
+ * O piso nunca desce de 14px (a régua da parede).
+ */
+export function tamanhoQueCabe(escala: Escala, texto: string, folga: number): string {
+  const k = Math.min(1, folga / Math.max(1, texto.length))
+  if (k === 1) return clampDe(escala)
+  const r = (n: number) => Math.round(n * k * 100) / 100
+  return clampDe({ piso: Math.max(PISO_LEGIVEL, r(escala.piso)), vh: r(escala.vh), vw: r(escala.vw), teto: Math.max(PISO_LEGIVEL, r(escala.teto)) })
+}
 
 export const moeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 export const inteiro = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 0 })

@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { sugerirVeiculo, chaveCidade, ehRetirada, pedidoProntoParaCarga, motivoDeRecusaNaCarga, type VeiculoCapacidade } from './carga'
+import {
+  sugerirVeiculo,
+  chaveCidade,
+  ehRetirada,
+  pedidoProntoParaCarga,
+  pedidosProntosParaCarregar,
+  motivoDeRecusaNaCarga,
+  type VeiculoCapacidade,
+} from './carga'
 
 const frota: VeiculoCapacidade[] = [
   { id: 'p', identificacao: 'Toco', capacidadeKg: 4000 },
@@ -123,5 +131,170 @@ describe('motivoDeRecusaNaCarga', () => {
     for (const st of [[], ['FINALIZADO'], ['EM_PRODUCAO'], ['FINALIZADO', 'CANCELADO'], ['CANCELADO'], ['FINALIZADO', 'PENDENTE']]) {
       expect(motivoDeRecusaNaCarga(entrega, st) === null).toBe(pedidoProntoParaCarga(st))
     }
+  })
+})
+
+// ── PRONTOS PARA CARREGAR — a conta que a tela de Carregamento e a parede da TV
+// dividem (onda final do Painel TV, 13/09/2026).
+//
+// 🔴 POR QUE EXISTE: a parede contava "aguardando carga" como todo pedido
+// LIBERADO sem caminhão — inclusive o que ainda estava na máquina. No mesmo dia,
+// a TV dizia 1 e a tela de Carregamento dizia 0 prontos. Duas verdades para a
+// mesma pergunta. A regra saiu de dentro de `listarPedidosProntos` (logistica/
+// dados.ts) para cá, e as duas portas passam por ela.
+describe('pedidosProntosParaCarregar — a mesma conta da tela de Carregamento', () => {
+  const entrega = (id: string) => ({ id, cliente_retira: false, retirada_cliente: false })
+  const op = (pedido_id: string, status: string) => ({ pedido_id, status })
+  const vinculo = (pedido_id: string, status: string | null, romaneio_id = `rom-${pedido_id}-${status}`) => ({
+    pedido_id,
+    romaneio_id,
+    romaneio: status ? { status } : null,
+  })
+  const ids = (xs: { id: string }[]) => xs.map((p) => p.id)
+
+  it('🔴 pedido liberado ainda em produção NÃO conta — era o "aguardando carga" que mentia', () => {
+    const r = pedidosProntosParaCarregar({
+      pedidos: [entrega('na-maquina'), entrega('meio-pedido'), entrega('sem-op')],
+      ops: [op('na-maquina', 'EM_PRODUCAO'), op('meio-pedido', 'FINALIZADO'), op('meio-pedido', 'PENDENTE')],
+      vinculos: [],
+    })
+    expect(ids(r)).toEqual([])
+  })
+
+  it('pronto e sem carga conta; OP cancelada não prende o pedido', () => {
+    const r = pedidosProntosParaCarregar({
+      pedidos: [entrega('pronto'), entrega('com-cancelada')],
+      ops: [op('pronto', 'FINALIZADO'), op('com-cancelada', 'FINALIZADO'), op('com-cancelada', 'CANCELADO')],
+      vinculos: [],
+    })
+    expect(ids(r)).toEqual(['pronto', 'com-cancelada'])
+  })
+
+  it('🔴 carga ativa segura o pedido; carga CANCELADA e carga ENTREGUE não seguram (regra de listarPedidosProntos)', () => {
+    const pedidos = ['montando', 'carregando', 'em-rota', 'cancelada', 'entregue', 'cancelada-e-remontada'].map(entrega)
+    const r = pedidosProntosParaCarregar({
+      pedidos,
+      ops: pedidos.map((p) => op(p.id, 'FINALIZADO')),
+      vinculos: [
+        vinculo('montando', 'MONTANDO'),
+        vinculo('carregando', 'CARREGANDO'),
+        vinculo('em-rota', 'EM_ROTA'),
+        // Cancelar a carga não apaga o vínculo: o pedido volta a esperar.
+        vinculo('cancelada', 'CANCELADO'),
+        // ⚠️ ENTREGUE também não segura AQUI — é a regra da tela de Carregamento
+        // desde antes da parede. Quem tira o pedido entregue da conta da TV é a
+        // LEITURA (só pedidos em aberto), não esta função.
+        vinculo('entregue', 'ENTREGUE'),
+        vinculo('cancelada-e-remontada', 'CANCELADO'),
+        vinculo('cancelada-e-remontada', 'EM_ROTA'),
+      ],
+    })
+    expect(ids(r)).toEqual(['cancelada', 'entregue'])
+  })
+
+  it('🔴 retirada na fábrica não conta, por qualquer um dos dois campos', () => {
+    const r = pedidosProntosParaCarregar({
+      pedidos: [
+        { id: 'retira-venda', cliente_retira: true, retirada_cliente: false },
+        { id: 'retira-pcp', cliente_retira: null, retirada_cliente: true },
+        entrega('entrega'),
+      ],
+      ops: [op('retira-venda', 'FINALIZADO'), op('retira-pcp', 'FINALIZADO'), op('entrega', 'FINALIZADO')],
+      vinculos: [],
+    })
+    expect(ids(r)).toEqual(['entrega'])
+  })
+
+  it('a carga que está sendo editada não prende os próprios pedidos', () => {
+    const r = pedidosProntosParaCarregar({
+      pedidos: [entrega('nesta'), entrega('noutra')],
+      ops: [op('nesta', 'FINALIZADO'), op('noutra', 'FINALIZADO')],
+      vinculos: [vinculo('nesta', 'MONTANDO', 'rom-1'), vinculo('noutra', 'MONTANDO', 'rom-2')],
+      incluirRomaneioId: 'rom-1',
+    })
+    expect(ids(r)).toEqual(['nesta'])
+  })
+
+  it('🔴 vínculo lido SEM romaneio_id continua segurando o pedido quando não há carga em edição', () => {
+    // A parede não lê `romaneio_id`. Um `undefined !== undefined` ingênuo
+    // soltaria todo pedido que está num caminhão.
+    const r = pedidosProntosParaCarregar({
+      pedidos: [entrega('em-rota')],
+      ops: [op('em-rota', 'FINALIZADO')],
+      vinculos: [{ pedido_id: 'em-rota', romaneio: { status: 'EM_ROTA' } }],
+    })
+    expect(ids(r)).toEqual([])
+  })
+
+  describe('equivalência com listarPedidosProntos antes da extração', () => {
+    /**
+     * COMO ERA — a decisão de `listarPedidosProntos`
+     * (`src/app/painel/logistica/dados.ts:22-43` e `:68-69` em 68e0cb5), copiada
+     * LETRA POR LETRA. Só as consultas mudam de forma: os dois `.in(...)` do
+     * banco viram `.filter(... includes)`, e o `map` final devolve só o id.
+     * Oráculo da equivalência: a tela de Carregamento não muda de lista por
+     * causa da parede. Não "melhore" esta cópia.
+     */
+    function prontosComoEra(
+      ops: { pedido_id: string; status: string }[],
+      emCarga: { pedido_id: string; romaneio_id: string; romaneio: { status: string } | null }[],
+      peds: { id: string; cliente_retira: boolean | null; retirada_cliente: boolean | null }[],
+      incluirRomaneioId?: string | null,
+    ): string[] {
+      const statusPorPedido = new Map<string, string[]>()
+      for (const o of ops ?? []) {
+        const id = o.pedido_id as string
+        if (!id) continue
+        const lista = statusPorPedido.get(id) ?? []
+        lista.push(o.status as string)
+        statusPorPedido.set(id, lista)
+      }
+      const finalizados = [...statusPorPedido.entries()].filter(([, st]) => pedidoProntoParaCarga(st)).map(([id]) => id)
+      if (finalizados.length === 0) return []
+      const presos = new Set<string>()
+      for (const r of (emCarga ?? []).filter((v) => finalizados.includes(v.pedido_id))) {
+        const st = (r as unknown as { romaneio: { status: string } | null }).romaneio?.status
+        if (st && st !== 'ENTREGUE' && st !== 'CANCELADO' && r.romaneio_id !== incluirRomaneioId) presos.add(r.pedido_id as string)
+      }
+      const livres = finalizados.filter((id) => !presos.has(id))
+      if (livres.length === 0) return []
+      return (peds ?? [])
+        .filter((p) => livres.includes(p.id))
+        .filter((p) => !ehRetirada(p as { cliente_retira?: boolean | null; retirada_cliente?: boolean | null }))
+        .map((p) => p.id)
+    }
+
+    function sorteador(semente: number) {
+      let s = semente >>> 0
+      return () => {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+        return s / 2 ** 32
+      }
+    }
+
+    it('🔴 2.000 cenários sorteados dão a MESMA lista, na mesma ordem', () => {
+      const STATUS_OP = ['PENDENTE', 'EM_PRODUCAO', 'FINALIZADO', 'FINALIZADO', 'CANCELADO']
+      const STATUS_CARGA = ['MONTANDO', 'CARREGANDO', 'EM_ROTA', 'ENTREGUE', 'CANCELADO', null]
+      const BOOL = [true, false, false, null]
+      for (let semente = 1; semente <= 2000; semente++) {
+        const rnd = sorteador(semente)
+        const escolhe = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)]
+        const nPedidos = Math.floor(rnd() * 6)
+        const pedidoIds = Array.from({ length: nPedidos }, (_, i) => `p${i}`)
+        const peds = pedidoIds.map((id) => ({ id, cliente_retira: escolhe(BOOL), retirada_cliente: escolhe(BOOL) }))
+        const ops = pedidoIds.flatMap((id) => Array.from({ length: Math.floor(rnd() * 3) }, () => ({ pedido_id: id, status: escolhe(STATUS_OP) })))
+        const romaneios = ['r1', 'r2', 'r3']
+        const emCarga = pedidoIds.flatMap((id) =>
+          Array.from({ length: Math.floor(rnd() * 3) }, () => {
+            const st = escolhe(STATUS_CARGA)
+            return { pedido_id: id, romaneio_id: escolhe(romaneios), romaneio: st ? { status: st } : null }
+          }),
+        )
+        const incluir = escolhe([undefined, null, 'r1', 'r2'])
+
+        const novo = pedidosProntosParaCarregar({ ops, vinculos: emCarga, pedidos: peds, incluirRomaneioId: incluir }).map((p) => p.id)
+        expect(novo, `semente ${semente}`).toEqual(prontosComoEra(ops, emCarga, peds, incluir))
+      }
+    })
   })
 })

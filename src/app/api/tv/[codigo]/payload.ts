@@ -6,17 +6,12 @@ import { hojeSP } from '@/domain/kanban'
 import { telasDaConfig, type ChavePainelTv, type ConfigTv } from '@/domain/painel-tv'
 import { agregarProducao, type LinhasProducao } from '@/domain/producao-agregada'
 import { linhasOuFalha, type Leitura } from '@/domain/leitura'
-import {
-  agregarEntregas,
-  type LinhaRomaneio,
-  type LinhasEntregas,
-  type PedidoLiberado,
-  type VinculoCarga,
-} from '@/domain/entregas-agregadas'
+import { agregarEntregas, type LinhaRomaneio, type LinhasEntregas, type PedidoEmAberto } from '@/domain/entregas-agregadas'
+import type { OpDoPedido, VinculoDeCarga } from '@/domain/carga'
 import { funilAberto } from '@/domain/funil-agregado'
 import { agingDaCarteira, carteiraAReceber, recebidoNoPeriodo, totalAReceber } from '@/domain/financeiro-agregado'
 import { totalVencido } from '@/domain/recebivel'
-import { maisUrgentesPrimeiro, materiaisAbaixoDoMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
+import { maisUrgentesPrimeiro, materiaisAbaixoDoMinimo, materiaisComMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
 import {
   lerLinhasEstoque,
   lerLinhasFinanceiro,
@@ -48,10 +43,11 @@ export interface DadosTv {
   telas: ChavePainelTv[]
   vendasMes?: { realizado: number; meta: number | null; percentual: number | null; noRitmo: boolean | null; frase: string }
   producao?: { emProducao: number; naFila: number; produzidoM2: number; maquinasFora: number; maquinas: { nome: string; operando: boolean }[] }
-  entregas?: { emRota: number; entreguesNoMes: number; aguardandoCarga: number; previstasHoje: number }
+  entregas?: { emRota: number; entreguesNoMes: number; prontosParaCarregar: number; previstasHoje: number }
   funil?: { etapa: string; valor: number; quantidade: number }[]
   financeiro?: { aReceber: number; vencido: number; recebidoNoMes: number }
-  estoque?: { abaixoDoMinimo: number; itens: { nome: string; atual: number; minimo: number }[] }
+  /** `comMinimo`: quantos materiais têm mínimo cadastrado — zero abaixo com zero réguas não é "tudo em dia". */
+  estoque?: { abaixoDoMinimo: number; comMinimo: number; itens: { nome: string; atual: number; minimo: number }[] }
 }
 
 const EMPRESA = 'Toledo Metais'
@@ -169,8 +165,19 @@ function producaoDaParede(linhas: LinhasProducao, hoje: string): NonNullable<Dad
 
 // ─── Entregas ───────────────────────────────────────────────────────────────
 
-/** As quatro consultas das entregas: cargas ativas, cargas entregues no mês, vínculos pedido↔carga, pedidos liberados. */
-export type LeiturasEntregas = [Leitura<LinhaRomaneio>, Leitura<LinhaRomaneio>, Leitura<VinculoCarga>, Leitura<PedidoLiberado>]
+/**
+ * As cinco consultas das entregas: cargas ativas, cargas entregues no mês,
+ * pedidos em aberto, as OPs deles e os vínculos deles com cargas.
+ */
+export type LeiturasEntregas = [
+  Leitura<LinhaRomaneio>,
+  Leitura<LinhaRomaneio>,
+  Leitura<PedidoEmAberto>,
+  Leitura<OpDoPedido>,
+  Leitura<VinculoDeCarga>,
+]
+
+const NADA_LIDO = { data: [], error: null }
 
 /**
  * Não há dashboard de entregas para compartilhar consulta: ela nasce aqui.
@@ -180,14 +187,20 @@ export type LeiturasEntregas = [Leitura<LinhaRomaneio>, Leitura<LinhaRomaneio>, 
  * cortaria em silêncio justamente as mais novas. O recorte do banco é só um
  * filtro grosso — quem decide o que conta é `agregarEntregas`, com o dia em SP.
  *
- * ⚠️ Vínculos e pedidos liberados ainda vêm inteiros, como o dashboard
- * financeiro já lê pedidos. Passando de mil linhas, o teto do PostgREST corta
- * sem erro: vínculo cortado põe pedido entregue de volta em "aguardando carga".
- * Em 13/09/2026 eram 0 vínculos e 1 pedido liberado — latente, não presente.
+ * 🔴 "PRONTOS PARA CARREGAR" LÊ SÓ PEDIDO EM ABERTO — liberado, sem carga
+ * ENTREGUE e não retirado —, e depois só as OPs e os vínculos DESSES pedidos.
+ * Antes lia todo pedido liberado e todo vínculo da história: passando de mil
+ * linhas, o teto do PostgREST corta sem erro, e o corte cai justo nos mais
+ * novos. O anti-join (`entregas` filtrado por ENTREGUE + `is null`) é do
+ * PostgREST, conferido com a leitura de produção em 13/09/2026 (0 vínculos na
+ * data — a semântica com carga entregue real ainda não teve dado para provar).
+ *
+ * ⚠️ Recorte do banco é filtro grosso: a decisão continua em
+ * `pedidosProntosParaCarregar`, a MESMA conta da tela de Carregamento.
  */
 async function consultarEntregas(hoje: string): Promise<LeiturasEntregas> {
   const { inicio, fim } = intervaloPeriodo('mes_atual', hoje)
-  const [ativas, entreguesNoMes, vinculos, pedidos] = await Promise.all([
+  const [ativas, entreguesNoMes, abertos] = await Promise.all([
     db().from('toledo_romaneios').select('id, status, data_prevista, entregue_em').in('status', ['MONTANDO', 'CARREGANDO', 'EM_ROTA']).limit(1000),
     db()
       .from('toledo_romaneios')
@@ -196,34 +209,56 @@ async function consultarEntregas(hoje: string): Promise<LeiturasEntregas> {
       .gte('entregue_em', `${inicio}T00:00:00-03:00`)
       .lt('entregue_em', `${fim}T00:00:00-03:00`)
       .limit(1000),
-    db().from('toledo_romaneio_pedidos').select('pedido_id, romaneio:romaneio_id(status)').limit(20000),
-    db().from('toledo_pedidos').select('id, cliente_retira, retirada_cliente').not('liberado_em', 'is', null).limit(5000),
+    db()
+      .from('toledo_pedidos')
+      .select('id, cliente_retira, retirada_cliente, entregas:toledo_romaneio_pedidos(romaneio:romaneio_id!inner(status))')
+      .not('liberado_em', 'is', null)
+      .is('retirado_em', null)
+      .eq('entregas.romaneio.status', 'ENTREGUE')
+      .is('entregas', null)
+      .limit(1000),
+  ])
+
+  const pedidos = abertos as unknown as Leitura<PedidoEmAberto>
+  const ids = (pedidos.data ?? []).map((p) => p.id)
+  // Sem pedido em aberto (ou com a leitura deles falhando) não há o que
+  // perguntar: `lerLinhasEntregas` lança pelo erro de `pedidos`, se houver.
+  if (pedidos.error || ids.length === 0) {
+    return [ativas as Leitura<LinhaRomaneio>, entreguesNoMes as Leitura<LinhaRomaneio>, pedidos, NADA_LIDO, NADA_LIDO]
+  }
+
+  const [ops, vinculos] = await Promise.all([
+    db().from('toledo_ordens_producao').select('pedido_id, status').in('pedido_id', ids).limit(5000),
+    db().from('toledo_romaneio_pedidos').select('pedido_id, romaneio:romaneio_id(status)').in('pedido_id', ids).limit(5000),
   ])
   return [
     ativas as Leitura<LinhaRomaneio>,
     entreguesNoMes as Leitura<LinhaRomaneio>,
+    pedidos,
+    ops as Leitura<OpDoPedido>,
     // O PostgREST tipa o embed `romaneio:romaneio_id(...)` como lista; na prática é um objeto.
-    vinculos as unknown as Leitura<VinculoCarga>,
-    pedidos as Leitura<PedidoLiberado>,
+    vinculos as unknown as Leitura<VinculoDeCarga>,
   ]
 }
 
 /**
  * Leitura das entregas que LANÇA quando qualquer consulta volta com erro.
  *
- * 🔴 Pedidos lidos como lista vazia virariam "0 aguardando carga"; cargas lidas
- * como vazio, "Nenhuma prevista para hoje" — a parede afirmando que o pátio
- * está em dia porque o banco não respondeu.
+ * 🔴 Pedidos, OPs ou vínculos lidos como lista vazia virariam "0 prontos para
+ * carregar" (ou, pior, OP sumida faria pedido na máquina parecer pronto);
+ * cargas lidas como vazio, "Nenhuma prevista para hoje" — a parede afirmando
+ * que o pátio está em dia porque o banco não respondeu.
  */
 export async function lerLinhasEntregas(
   hoje: string,
   consultar: (hoje: string) => Promise<LeiturasEntregas> = consultarEntregas,
 ): Promise<LinhasEntregas> {
-  const [ativas, entreguesNoMes, vinculos, pedidos] = await consultar(hoje)
+  const [ativas, entreguesNoMes, pedidos, ops, vinculos] = await consultar(hoje)
   return {
     romaneios: [...linhasOuFalha(ativas, 'as cargas ativas'), ...linhasOuFalha(entreguesNoMes, 'as cargas entregues no mês')],
+    pedidos: linhasOuFalha(pedidos, 'os pedidos em aberto'),
+    ops: linhasOuFalha(ops, 'as ordens de produção dos pedidos em aberto'),
     vinculos: linhasOuFalha(vinculos, 'os pedidos das cargas'),
-    pedidos: linhasOuFalha(pedidos, 'os pedidos liberados'),
   }
 }
 
@@ -262,6 +297,7 @@ function estoqueDaParede(mats: LinhaMaterial[]): NonNullable<DadosTv['estoque']>
   const baixos = materiaisAbaixoDoMinimo(mats)
   return {
     abaixoDoMinimo: baixos.length,
+    comMinimo: materiaisComMinimo(mats),
     itens: maisUrgentesPrimeiro(baixos).map((m) => ({ nome: m.nome, atual: m.estoque, minimo: m.minimo })),
   }
 }

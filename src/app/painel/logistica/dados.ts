@@ -2,7 +2,17 @@
 // CARGA (com OP finalizada e fora de romaneio ativo) para montar/editar romaneios.
 import 'server-only'
 import { db } from '@/lib/data'
-import { ehRetirada, motivoDeRecusaNaCarga, pedidoProntoParaCarga, type MotivoRecusaCarga } from '@/domain/carga'
+import {
+  ehRetirada,
+  motivoDeRecusaNaCarga,
+  pedidoProntoParaCarga,
+  pedidosComProducaoPronta,
+  pedidosPresosEmCarga,
+  pedidosProntosParaCarregar,
+  type MotivoRecusaCarga,
+  type OpDoPedido,
+  type VinculoDeCarga,
+} from '@/domain/carga'
 import { situacaoRetirada, type StatusRetirada } from '@/domain/retirada'
 import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
 
@@ -15,31 +25,27 @@ import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
  * ⚠️ Aqui pedia UMA OP finalizada enquanto a carga automática pedia TODAS —
  * meio pedido subia no caminhão com o peso do pedido inteiro. Agora as duas
  * portas usam a mesma regra.
+ *
+ * 🔴 A DECISÃO mora em `domain/carga.pedidosProntosParaCarregar`, a mesma conta
+ * do "Prontos para carregar" da parede da TV. Aqui só as consultas, em etapas
+ * (cada uma recorta a seguinte); a equivalência com a versão de antes da
+ * extração está travada por teste em `domain/carga.test.ts`.
  */
 export async function listarPedidosProntos(incluirRomaneioId?: string | null): Promise<PedidoProntoOpcao[]> {
   // Traz TODAS as OPs (não só as finalizadas): sem as outras não dá para saber
   // se o pedido terminou por inteiro.
   const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id, status, partes_total')
-  const statusPorPedido = new Map<string, string[]>()
-  for (const o of ops ?? []) {
-    const id = o.pedido_id as string
-    if (!id) continue
-    const lista = statusPorPedido.get(id) ?? []
-    lista.push(o.status as string)
-    statusPorPedido.set(id, lista)
-  }
-  const finalizados = [...statusPorPedido.entries()].filter(([, st]) => pedidoProntoParaCarga(st)).map(([id]) => id)
+  const opsLidas = (ops ?? []) as OpDoPedido[]
+  const finalizados = pedidosComProducaoPronta(opsLidas)
   if (finalizados.length === 0) return []
 
   const { data: emCarga } = await db()
     .from('toledo_romaneio_pedidos')
     .select('pedido_id, romaneio_id, romaneio:romaneio_id(status)')
     .in('pedido_id', finalizados)
-  const presos = new Set<string>()
-  for (const r of emCarga ?? []) {
-    const st = (r as unknown as { romaneio: { status: string } | null }).romaneio?.status
-    if (st && st !== 'ENTREGUE' && st !== 'CANCELADO' && r.romaneio_id !== incluirRomaneioId) presos.add(r.pedido_id as string)
-  }
+  // O PostgREST tipa o embed `romaneio:romaneio_id(...)` como lista; na prática é um objeto.
+  const vinculos = (emCarga ?? []) as unknown as VinculoDeCarga[]
+  const presos = pedidosPresosEmCarga(vinculos, incluirRomaneioId)
   const livres = finalizados.filter((id) => !presos.has(id))
   if (livres.length === 0) return []
 
@@ -65,8 +71,12 @@ export async function listarPedidosProntos(incluirRomaneioId?: string | null): P
     partesPorPedido.set(o.pedido_id, Math.max(partesPorPedido.get(o.pedido_id) ?? 1, Number.isFinite(n) && n > 0 ? n : 1))
   }
 
-  return (peds ?? [])
-    .filter((p) => !ehRetirada(p as { cliente_retira?: boolean | null; retirada_cliente?: boolean | null }))
+  return pedidosProntosParaCarregar({
+    ops: opsLidas,
+    vinculos,
+    pedidos: (peds ?? []) as (NonNullable<typeof peds>[number] & { id: string; cliente_retira: boolean | null; retirada_cliente: boolean | null })[],
+    incluirRomaneioId,
+  })
     .map((p) => ({
     id: p.id as string,
     numero: (p as { numero: number }).numero,

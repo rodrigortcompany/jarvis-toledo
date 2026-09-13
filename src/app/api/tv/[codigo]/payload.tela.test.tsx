@@ -91,8 +91,8 @@ describe('produção na parede quando o banco falha', () => {
 })
 
 describe('🔴 os outros quatro painéis: consulta com erro some do pacote, nunca vira afirmação', () => {
-  it('entregas: pedidos que não foram lidos não viram "0 aguardando carga"', async () => {
-    const { leitores: l, lidos } = leitores({ linhasEntregas: (hoje) => lerLinhasEntregas(hoje, async () => [VAZIO, VAZIO, VAZIO, FALHA]) })
+  it('entregas: pedidos que não foram lidos não viram "0 prontos para carregar"', async () => {
+    const { leitores: l, lidos } = leitores({ linhasEntregas: (hoje) => lerLinhasEntregas(hoje, async () => [VAZIO, VAZIO, FALHA, VAZIO, VAZIO]) })
     const dados = await montarDadosTv(config('ENTREGAS'), l)
 
     expect(dados).not.toHaveProperty('entregas')
@@ -100,6 +100,15 @@ describe('🔴 os outros quatro painéis: consulta com erro some do pacote, nunc
     render(<Parede inicial={dados} codigo="ABC234" />)
     expect(document.body.textContent).toMatch(/não consegui ler/i)
     expect(document.body.textContent).not.toMatch(/nenhuma prevista/i)
+  })
+
+  it('🔴 entregas: OPs que não foram lidas não fazem pedido na máquina parecer pronto (nem zero)', async () => {
+    const { leitores: l } = leitores({
+      linhasEntregas: (hoje) =>
+        lerLinhasEntregas(hoje, async () => [VAZIO, VAZIO, { data: [{ id: 'p1', cliente_retira: false, retirada_cliente: false }], error: null }, FALHA, VAZIO]),
+    })
+    const dados = await montarDadosTv(config('ENTREGAS'), l)
+    expect(dados).not.toHaveProperty('entregas')
   })
 
   it('funil: configuração de etapas que não foi lida não cai nas etapas do código', async () => {
@@ -164,19 +173,30 @@ describe('leitura boa monta os quatro pacotes com as contas do domínio', () => 
             error: null,
           },
           { data: [{ id: 'r3', status: 'ENTREGUE', data_prevista: null, entregue_em: `${mes}-01T15:00:00+00:00` }], error: null },
-          { data: [{ pedido_id: 'p2', romaneio: { status: 'MONTANDO' } }], error: null },
           {
             data: [
               { id: 'p1', cliente_retira: false, retirada_cliente: false },
               { id: 'p2', cliente_retira: false, retirada_cliente: false },
               { id: 'p3', cliente_retira: true, retirada_cliente: false },
+              { id: 'p4', cliente_retira: false, retirada_cliente: false },
             ],
             error: null,
           },
+          {
+            data: [
+              { pedido_id: 'p1', status: 'FINALIZADO' },
+              { pedido_id: 'p2', status: 'FINALIZADO' },
+              { pedido_id: 'p3', status: 'FINALIZADO' },
+              // p4 ainda está na máquina: liberado, sem carga, e NÃO está pronto.
+              { pedido_id: 'p4', status: 'EM_PRODUCAO' },
+            ],
+            error: null,
+          },
+          { data: [{ pedido_id: 'p2', romaneio: { status: 'MONTANDO' } }], error: null },
         ]),
     })
     const dados = await montarDadosTv(config('ENTREGAS'), l)
-    expect(dados.entregas).toEqual({ emRota: 1, entreguesNoMes: 1, aguardandoCarga: 1, previstasHoje: 2 })
+    expect(dados.entregas).toEqual({ emRota: 1, entreguesNoMes: 1, prontosParaCarregar: 1, previstasHoje: 2 })
   })
 
   it('funil', async () => {
@@ -251,6 +271,7 @@ describe('leitura boa monta os quatro pacotes com as contas do domínio', () => 
     const dados = await montarDadosTv(config('ESTOQUE'), l)
     expect(dados.estoque).toEqual({
       abaixoDoMinimo: 2,
+      comMinimo: 2,
       itens: [
         { nome: 'Bobina galvalume', atual: 0, minimo: 20_000 },
         { nome: 'Bobina pintada', atual: 2500, minimo: 5000 },

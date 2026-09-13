@@ -7,8 +7,13 @@ import { Cartao, MEDIDA, MolduraPainel, Numero, Rotulo, inteiro } from '@/app/tv
  * Entregas: três números de cartão em cima, o dia de hoje embaixo.
  *
  * A UNIDADE ESTÁ ESCRITA em cada número — "cargas" em rota, previstas e
- * entregues (a mesma unidade da tela de Romaneios), "pedidos" aguardando carga.
- * Sem ela, "2 em rota" e "5 aguardando" parecem a mesma coisa contada duas vezes.
+ * entregues (a mesma unidade da tela de Romaneios), "pedidos" prontos para
+ * carregar. Sem ela, "2 em rota" e "5 prontos" parecem a mesma coisa contada
+ * duas vezes.
+ *
+ * 🔴 "Prontos para carregar" é a MESMA conta da tela de Carregamento
+ * (`domain/carga.pedidosProntosParaCarregar`). Era "aguardando carga", que
+ * contava pedido liberado ainda na máquina — a TV dizia 1 e o Carregamento, 0.
  *
  * O ouro é do "entregues no mês", o resultado do período — como o m² produzido
  * no painel de produção.
@@ -26,9 +31,9 @@ export function PainelEntregas({ d }: { d: NonNullable<DadosTv['entregas']> }) {
           apoio={d.emRota === 1 ? 'carga a caminho do cliente' : 'cargas a caminho do cliente'}
         />
         <Numero
-          rotulo="Aguardando carga"
-          valor={inteiro(d.aguardandoCarga)}
-          apoio={d.aguardandoCarga === 1 ? 'pedido liberado, ainda sem carga' : 'pedidos liberados, ainda sem carga'}
+          rotulo="Prontos para carregar"
+          valor={inteiro(d.prontosParaCarregar)}
+          apoio={d.prontosParaCarregar === 1 ? 'pedido com a produção terminada, sem carga' : 'pedidos com a produção terminada, sem carga'}
         />
         <Numero
           rotulo="Entregues no mês"

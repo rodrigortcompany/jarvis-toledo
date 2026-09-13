@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { maisUrgentesPrimeiro, materiaisAbaixoDoMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
+import { maisUrgentesPrimeiro, materiaisAbaixoDoMinimo, materiaisComMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
 
 /**
  * COMO ERA — `baixos` de `dashboardEstoque`, copiado LETRA POR LETRA de
@@ -76,5 +76,28 @@ describe('maisUrgentesPrimeiro — a ordem da lista curta da parede', () => {
     const baixos = materiaisAbaixoDoMinimo([mat('b', 5, 10), mat('a', 0, 10)])
     maisUrgentesPrimeiro(baixos)
     expect(baixos.map((m) => m.nome)).toEqual(['b', 'a'])
+  })
+})
+
+describe('materiaisComMinimo — existe régua para "abaixo do mínimo"?', () => {
+  // 🔴 Sem nenhum mínimo cadastrado, "nenhum material abaixo do mínimo" é
+  // verdade vazia: a parede pintava "Tudo acima do mínimo" em verde numa fábrica
+  // que nunca preencheu um mínimo. A contagem é o que separa "tudo em dia" de
+  // "ninguém configurou".
+  it('conta quem tem mínimo cadastrado, pelo MESMO critério de materiaisAbaixoDoMinimo (min_kg não nulo)', () => {
+    expect(materiaisComMinimo([])).toBe(0)
+    expect(materiaisComMinimo([mat('sem', 100, null), mat('outro sem', 0, null)])).toBe(0)
+    expect(materiaisComMinimo([mat('sem', 100, null), mat('com', 100, 50), mat('mínimo zero', 0, 0), mat('string', '1', '0.00')])).toBe(3)
+  })
+
+  it('🔴 todo material abaixo do mínimo tem mínimo — a régua nunca é menor que a lista', () => {
+    const sortear = sorteador(777)
+    const valores = [null, 0, -3, 12.5, '0.000', '4000.00', 'abc', 20000, 3999.99]
+    for (let caso = 0; caso < 300; caso++) {
+      const mats = Array.from({ length: Math.floor(sortear() * 12) }, (_, i) =>
+        mat(`m${i}`, valores[Math.floor(sortear() * valores.length)], valores[Math.floor(sortear() * valores.length)]),
+      )
+      expect(materiaisComMinimo(mats)).toBeGreaterThanOrEqual(materiaisAbaixoDoMinimo(mats).length)
+    }
   })
 })

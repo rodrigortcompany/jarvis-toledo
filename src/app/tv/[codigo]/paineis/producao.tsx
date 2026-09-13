@@ -3,8 +3,31 @@
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
 import { Cartao, MEDIDA, MolduraPainel, Numero, Rotulo, inteiro } from '@/app/tv/[codigo]/paineis/base'
 
-/** Quantos nomes de máquina cabem numa linha lida de longe antes de virar "+N". */
+/** Nunca mais que isto de nomes, por curtos que sejam. */
 const MAX_MAQUINAS_LISTADAS = 8
+/**
+ * Quanto de NOME cabe no cartão das máquinas: duas fileiras de etiquetas, em
+ * "caracteres" (cada etiqueta custa o nome + 3, de borda, respiro e vão). Em
+ * 1920x1080 uma fileira comporta ~92; 150 deixa lugar para o "+N outras".
+ *
+ * 🔴 A lista era `flex-wrap` com `overflow-hidden`: nome que não cabia na altura
+ * sumia EM SILÊNCIO — a parede escondia máquina parada. Agora o que não cabe no
+ * orçamento vira "+N", que é contado.
+ */
+const ORCAMENTO_NOMES = 150
+const CUSTO_ETIQUETA = 3
+
+/** Quantos nomes, na ordem, cabem no orçamento (sempre ao menos um, para a lista nunca vir vazia com máquina parada). */
+function nomesQueCabem(nomes: string[]): number {
+  let gasto = 0
+  let cabem = 0
+  for (const nome of nomes.slice(0, MAX_MAQUINAS_LISTADAS)) {
+    gasto += nome.length + CUSTO_ETIQUETA
+    if (cabem > 0 && gasto > ORCAMENTO_NOMES) break
+    cabem++
+  }
+  return cabem
+}
 
 /**
  * Em produção e na fila são FOTO de agora; o m² é do mês. Os rótulos dizem
@@ -12,7 +35,7 @@ const MAX_MAQUINAS_LISTADAS = 8
  */
 export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
   const paradas = d.maquinas.filter((m) => !m.operando)
-  const listadas = paradas.slice(0, MAX_MAQUINAS_LISTADAS)
+  const listadas = paradas.slice(0, nomesQueCabem(paradas.map((m) => m.nome)))
   // O que passa do limite ainda é contado: a parede não pode esconder máquina parada.
   const resto = Math.max(0, d.maquinasFora - listadas.length)
 
@@ -40,7 +63,7 @@ export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
                   {listadas.map((m, i) => (
                     <li
                       key={`${m.nome}-${i}`}
-                      className="rounded border font-extrabold leading-none"
+                      className="line-clamp-2 break-words rounded border font-extrabold leading-[1.1]"
                       style={{
                         fontSize: MEDIDA.apoio,
                         color: 'var(--tv-perigo)',

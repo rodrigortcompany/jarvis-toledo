@@ -14,6 +14,23 @@ const MAX_ITENS = 6
  * do dashboard de estoque.
  */
 export function PainelEstoque({ d }: { d: NonNullable<DadosTv['estoque']> }) {
+  // 🔴 SEM NENHUM MÍNIMO CADASTRADO, "tudo acima do mínimo" é verdade vazia: não
+  // há régua. A parede pintava estoque em dia, em verde, numa fábrica que nunca
+  // preencheu um mínimo. Neutro de propósito — não é bom nem ruim, é falta de
+  // cadastro.
+  if (d.abaixoDoMinimo === 0 && d.comMinimo === 0) {
+    return (
+      <MolduraPainel chave="ESTOQUE">
+        <Cartao className="h-full justify-center">
+          <Rotulo>Estoque mínimo · agora</Rotulo>
+          <p className="font-extrabold leading-tight" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-suave)' }}>
+            Nenhum mínimo de estoque cadastrado
+          </p>
+        </Cartao>
+      </MolduraPainel>
+    )
+  }
+
   if (d.abaixoDoMinimo === 0) {
     return (
       <MolduraPainel chave="ESTOQUE">
@@ -63,7 +80,7 @@ export function PainelEstoque({ d }: { d: NonNullable<DadosTv['estoque']> }) {
               >
                 {/* 🔴 O NOME, não só a contagem: "7 abaixo" não diz a ninguém
                     o que comprar. */}
-                <p className="min-w-0 truncate font-extrabold leading-tight" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-texto)' }}>
+                <p className="line-clamp-2 min-w-0 break-words font-extrabold leading-[1.1]" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-texto)' }}>
                   {m.nome}
                 </p>
                 <p className="flex items-baseline whitespace-nowrap leading-none" style={{ gap: '0.4em' }}>
