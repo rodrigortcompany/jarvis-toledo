@@ -99,7 +99,12 @@ export const SEGUNDOS_MAX = 600
  * parede em branco não é configuração, é a TV apagada.
  */
 export function validarConfigTv(entrada: { paineis?: unknown; segundosPorTela?: unknown }): ConfigTv {
-  const brutos = Array.isArray(entrada.paineis) ? entrada.paineis : []
+  // 🔴 `Array.isArray` está tipado como `(arg: any) => arg is any[]` na lib
+  // padrão — sobre um `unknown`, ele estreita para `any[]`, não `unknown[]`.
+  // Sem a anotação explícita abaixo, `brutos[0]` viraria `any` e o `typeof`
+  // do loop passaria a "provar" um tipo que ninguém checou de verdade — `any`
+  // entrando pela porta dos fundos mesmo com `tsc --noEmit` limpo.
+  const brutos: unknown[] = Array.isArray(entrada.paineis) ? entrada.paineis : []
   const paineis: ChavePainelTv[] = []
   for (const chave of brutos) {
     if (typeof chave === 'string' && CHAVES_VALIDAS.has(chave as ChavePainelTv) && !paineis.includes(chave as ChavePainelTv)) {

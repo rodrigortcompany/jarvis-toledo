@@ -35,6 +35,17 @@ describe('validação da configuração — o input não é a única porta', () 
     expect(validarConfigTv({ paineis: [], segundosPorTela: 60 }).paineis).toEqual(CONFIG_TV_PADRAO.paineis)
   })
 
+  it('🔴 paineis que não é array cai no padrão — string solta ou null não é lista', () => {
+    expect(validarConfigTv({ paineis: 'PRODUCAO', segundosPorTela: 60 }).paineis).toEqual(CONFIG_TV_PADRAO.paineis)
+    expect(validarConfigTv({ paineis: null, segundosPorTela: 60 }).paineis).toEqual(CONFIG_TV_PADRAO.paineis)
+  })
+
+  it('🔴 segundosPorTela não numérico cai no padrão da casa (45), nunca em NaN', () => {
+    expect(validarConfigTv({ paineis: ['PRODUCAO'], segundosPorTela: 'abc' }).segundosPorTela).toBe(CONFIG_TV_PADRAO.segundosPorTela)
+    expect(validarConfigTv({ paineis: ['PRODUCAO'] }).segundosPorTela).toBe(CONFIG_TV_PADRAO.segundosPorTela)
+    expect(validarConfigTv({ paineis: ['PRODUCAO'], segundosPorTela: NaN }).segundosPorTela).toBe(CONFIG_TV_PADRAO.segundosPorTela)
+  })
+
   it('a ordem escolhida é a ordem que gira', () => {
     const c = validarConfigTv({ paineis: ['ENTREGAS', 'VENDAS_MES'], segundosPorTela: 30 })
     expect(telasDaConfig(c)).toEqual(['ENTREGAS', 'VENDAS_MES'])
