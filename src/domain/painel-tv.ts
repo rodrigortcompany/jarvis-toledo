@@ -16,7 +16,13 @@ export type ChavePainelTv = 'VENDAS_MES' | 'PRODUCAO' | 'ENTREGAS' | 'FUNIL' | '
 export interface PainelTv {
   chave: ChavePainelTv
   rotulo: string
-  /** O que a pessoa que passa na fábrica vai ver — o Kaique decide por esta frase. */
+  /**
+   * O que a pessoa que passa na fábrica vai ver — o Kaique decide por esta frase.
+   *
+   * 🔴 DIZ O PERÍODO DE CADA NÚMERO ("agora", "hoje", "no mês") igual ao painel
+   * desenha. A de produção dizia "hoje" e o painel mostrava o mês: o Kaique
+   * ligaria esperando uma coisa e a fábrica leria outra.
+   */
   descricao: string
   /** 🔴 Estampa valor em R$. A tela de configuração marca estes com selo. */
   mostraDinheiro: boolean
@@ -37,31 +43,31 @@ export const PAINEIS_TV: PainelTv[] = [
   {
     chave: 'PRODUCAO',
     rotulo: 'Produção',
-    descricao: 'O que saiu da linha de produção hoje.',
+    descricao: 'Ordens em produção e na fila e máquinas paradas agora, e os m² produzidos no mês.',
     mostraDinheiro: false,
   },
   {
     chave: 'ENTREGAS',
     rotulo: 'Entregas',
-    descricao: 'As entregas do dia e o que ainda está a caminho.',
+    descricao: 'Cargas em rota agora e previstas para hoje, cargas entregues no mês e pedidos liberados ainda sem carga.',
     mostraDinheiro: false,
   },
   {
     chave: 'FUNIL',
     rotulo: 'Funil de vendas',
-    descricao: 'Quantos orçamentos estão em cada etapa do funil comercial.',
+    descricao: 'Quantos negócios abertos há em cada etapa do funil agora, e quanto valem.',
     mostraDinheiro: true,
   },
   {
     chave: 'FINANCEIRO',
     rotulo: 'Financeiro',
-    descricao: 'Contas a pagar e a receber do período.',
+    descricao: 'Quanto há a receber e quanto já venceu agora, e quanto entrou no caixa no mês.',
     mostraDinheiro: true,
   },
   {
     chave: 'ESTOQUE',
     rotulo: 'Estoque',
-    descricao: 'O que está disponível no estoque agora.',
+    descricao: 'Os materiais abaixo do estoque mínimo agora, com o que tem e o mínimo.',
     mostraDinheiro: false,
   },
 ]

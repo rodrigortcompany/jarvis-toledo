@@ -18,6 +18,10 @@ import type { ChavePainelTv } from '@/domain/painel-tv'
 import {
   MEDIDA,
   MINUTOS_ENTRE_LEITURAS,
+  PainelEntregas,
+  PainelEstoque,
+  PainelFinanceiro,
+  PainelFunil,
   PainelProducao,
   PainelVendasMes,
   SemLeitura,
@@ -209,8 +213,11 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
 }
 
 /**
- * Painel ligado sem pacote = leitura falhou (ver o topo de `payload.ts`). Os
- * quatro painéis que ainda não têm tela caem no mesmo aviso até ganharem a sua.
+ * Painel ligado sem pacote = leitura falhou (ver o topo de `payload.ts`).
+ *
+ * ⚠️ O `default` só pega chave que o catálogo não conhece (resposta de uma
+ * versão mais nova do servidor, por exemplo). Painel novo precisa de um `case`
+ * aqui — sem ele, o pacote chega certo e a parede diz "não consegui ler".
  */
 function Tela({ chave, dados }: { chave: ChavePainelTv; dados: DadosTv }) {
   switch (chave) {
@@ -218,6 +225,14 @@ function Tela({ chave, dados }: { chave: ChavePainelTv; dados: DadosTv }) {
       return dados.vendasMes ? <PainelVendasMes d={dados.vendasMes} /> : <SemLeitura chave={chave} />
     case 'PRODUCAO':
       return dados.producao ? <PainelProducao d={dados.producao} /> : <SemLeitura chave={chave} />
+    case 'ENTREGAS':
+      return dados.entregas ? <PainelEntregas d={dados.entregas} /> : <SemLeitura chave={chave} />
+    case 'FUNIL':
+      return dados.funil ? <PainelFunil d={dados.funil} /> : <SemLeitura chave={chave} />
+    case 'FINANCEIRO':
+      return dados.financeiro ? <PainelFinanceiro d={dados.financeiro} /> : <SemLeitura chave={chave} />
+    case 'ESTOQUE':
+      return dados.estoque ? <PainelEstoque d={dados.estoque} /> : <SemLeitura chave={chave} />
     default:
       return <SemLeitura chave={chave} />
   }

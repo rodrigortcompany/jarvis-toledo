@@ -5,7 +5,26 @@ import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
 import { telasDaConfig, type ChavePainelTv, type ConfigTv } from '@/domain/painel-tv'
 import { agregarProducao, type LinhasProducao } from '@/domain/producao-agregada'
-import { lerLinhasProducao } from '@/app/painel/dashboards/metricas'
+import { linhasOuFalha, type Leitura } from '@/domain/leitura'
+import {
+  agregarEntregas,
+  type LinhaRomaneio,
+  type LinhasEntregas,
+  type PedidoLiberado,
+  type VinculoCarga,
+} from '@/domain/entregas-agregadas'
+import { funilAberto } from '@/domain/funil-agregado'
+import { agingDaCarteira, carteiraAReceber, recebidoNoPeriodo, totalAReceber } from '@/domain/financeiro-agregado'
+import { totalVencido } from '@/domain/recebivel'
+import { maisUrgentesPrimeiro, materiaisAbaixoDoMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
+import {
+  lerLinhasEstoque,
+  lerLinhasFinanceiro,
+  lerLinhasFunil,
+  lerLinhasProducao,
+  type LinhasFinanceiro,
+  type LinhasFunil,
+} from '@/app/painel/dashboards/metricas'
 
 /**
  * O PACOTE DA PAREDE — o que viaja do servidor para a TV.
@@ -148,6 +167,105 @@ function producaoDaParede(linhas: LinhasProducao, hoje: string): NonNullable<Dad
   }
 }
 
+// ─── Entregas ───────────────────────────────────────────────────────────────
+
+/** As quatro consultas das entregas: cargas ativas, cargas entregues no mês, vínculos pedido↔carga, pedidos liberados. */
+export type LeiturasEntregas = [Leitura<LinhaRomaneio>, Leitura<LinhaRomaneio>, Leitura<VinculoCarga>, Leitura<PedidoLiberado>]
+
+/**
+ * Não há dashboard de entregas para compartilhar consulta: ela nasce aqui.
+ *
+ * ⚠️ As cargas vêm em DUAS consultas recortadas (as ativas; as entregues no mês)
+ * em vez de "todas": a tabela só cresce, e o teto de linhas do PostgREST
+ * cortaria em silêncio justamente as mais novas. O recorte do banco é só um
+ * filtro grosso — quem decide o que conta é `agregarEntregas`, com o dia em SP.
+ *
+ * ⚠️ Vínculos e pedidos liberados ainda vêm inteiros, como o dashboard
+ * financeiro já lê pedidos. Passando de mil linhas, o teto do PostgREST corta
+ * sem erro: vínculo cortado põe pedido entregue de volta em "aguardando carga".
+ * Em 13/09/2026 eram 0 vínculos e 1 pedido liberado — latente, não presente.
+ */
+async function consultarEntregas(hoje: string): Promise<LeiturasEntregas> {
+  const { inicio, fim } = intervaloPeriodo('mes_atual', hoje)
+  const [ativas, entreguesNoMes, vinculos, pedidos] = await Promise.all([
+    db().from('toledo_romaneios').select('id, status, data_prevista, entregue_em').in('status', ['MONTANDO', 'CARREGANDO', 'EM_ROTA']).limit(1000),
+    db()
+      .from('toledo_romaneios')
+      .select('id, status, data_prevista, entregue_em')
+      .eq('status', 'ENTREGUE')
+      .gte('entregue_em', `${inicio}T00:00:00-03:00`)
+      .lt('entregue_em', `${fim}T00:00:00-03:00`)
+      .limit(1000),
+    db().from('toledo_romaneio_pedidos').select('pedido_id, romaneio:romaneio_id(status)').limit(20000),
+    db().from('toledo_pedidos').select('id, cliente_retira, retirada_cliente').not('liberado_em', 'is', null).limit(5000),
+  ])
+  return [
+    ativas as Leitura<LinhaRomaneio>,
+    entreguesNoMes as Leitura<LinhaRomaneio>,
+    // O PostgREST tipa o embed `romaneio:romaneio_id(...)` como lista; na prática é um objeto.
+    vinculos as unknown as Leitura<VinculoCarga>,
+    pedidos as Leitura<PedidoLiberado>,
+  ]
+}
+
+/**
+ * Leitura das entregas que LANÇA quando qualquer consulta volta com erro.
+ *
+ * 🔴 Pedidos lidos como lista vazia virariam "0 aguardando carga"; cargas lidas
+ * como vazio, "Nenhuma prevista para hoje" — a parede afirmando que o pátio
+ * está em dia porque o banco não respondeu.
+ */
+export async function lerLinhasEntregas(
+  hoje: string,
+  consultar: (hoje: string) => Promise<LeiturasEntregas> = consultarEntregas,
+): Promise<LinhasEntregas> {
+  const [ativas, entreguesNoMes, vinculos, pedidos] = await consultar(hoje)
+  return {
+    romaneios: [...linhasOuFalha(ativas, 'as cargas ativas'), ...linhasOuFalha(entreguesNoMes, 'as cargas entregues no mês')],
+    vinculos: linhasOuFalha(vinculos, 'os pedidos das cargas'),
+    pedidos: linhasOuFalha(pedidos, 'os pedidos liberados'),
+  }
+}
+
+// ─── Funil, financeiro e estoque ────────────────────────────────────────────
+
+/**
+ * FUNIL — a MESMA conta do funil de `dashboardComercial` e do bloco de funil do
+ * dashboard comercial (`domain/funil-agregado`), com as etapas ABERTAS como a
+ * equipe configurou. É foto de agora: o mês não entra.
+ */
+function funilDaParede(linhas: LinhasFunil): NonNullable<DadosTv['funil']> {
+  return funilAberto(linhas.negocios, linhas.etapas).map((e) => ({ etapa: e.etapa, valor: e.valor, quantidade: e.n }))
+}
+
+/**
+ * FINANCEIRO — a mesma conta do cockpit do financeiro (`financeiro/page.tsx`):
+ * "A receber" e "vencido" são a carteira de agora; "Recebido no mês" é caixa do
+ * mês corrente. Os três nomes são os do cockpit, então os números têm que ser
+ * os dele.
+ */
+function financeiroDaParede(linhas: LinhasFinanceiro, hoje: string): NonNullable<DadosTv['financeiro']> {
+  const carteira = carteiraAReceber(linhas.pedidos, linhas.pagamentos, linhas.recebiveis)
+  return {
+    aReceber: totalAReceber(carteira),
+    vencido: totalVencido(agingDaCarteira(carteira, hoje)),
+    recebidoNoMes: recebidoNoPeriodo(linhas.pagamentos, intervaloPeriodo('mes_atual', hoje)),
+  }
+}
+
+/**
+ * ESTOQUE — os mesmos "abaixo do mínimo" do dashboard de estoque, com os mais
+ * urgentes primeiro: a parede só tem espaço para alguns nomes, e são esses que
+ * têm que estar lá.
+ */
+function estoqueDaParede(mats: LinhaMaterial[]): NonNullable<DadosTv['estoque']> {
+  const baixos = materiaisAbaixoDoMinimo(mats)
+  return {
+    abaixoDoMinimo: baixos.length,
+    itens: maisUrgentesPrimeiro(baixos).map((m) => ({ nome: m.nome, atual: m.estoque, minimo: m.minimo })),
+  }
+}
+
 /**
  * De onde a parede lê cada painel. Injetável só para teste: é assim que se
  * prova, sem banco, que uma leitura que falha não vira número na TV.
@@ -155,11 +273,19 @@ function producaoDaParede(linhas: LinhasProducao, hoje: string): NonNullable<Dad
 export interface LeitoresTv {
   vendasMes: (hoje: string) => Promise<NonNullable<DadosTv['vendasMes']>>
   linhasProducao: () => Promise<LinhasProducao>
+  linhasEntregas: (hoje: string) => Promise<LinhasEntregas>
+  linhasFunil: () => Promise<LinhasFunil>
+  linhasFinanceiro: () => Promise<LinhasFinanceiro>
+  linhasEstoque: () => Promise<LinhaMaterial[]>
 }
 
 const LEITORES: LeitoresTv = {
   vendasMes: lerVendasMes,
   linhasProducao: () => lerLinhasProducao(),
+  linhasEntregas: (hoje) => lerLinhasEntregas(hoje),
+  linhasFunil: () => lerLinhasFunil(),
+  linhasFinanceiro: () => lerLinhasFinanceiro(),
+  linhasEstoque: () => lerLinhasEstoque(),
 }
 
 /** Lê um painel sem deixar a falha dele derrubar a parede inteira — ver o topo do arquivo. */
@@ -182,11 +308,19 @@ export async function montarDadosTv(config: ConfigTv, leitores: LeitoresTv = LEI
   const hoje = hojeSP()
   const ligado = (chave: ChavePainelTv) => telas.includes(chave)
 
-  const [vendasMes, producao] = await Promise.all([
+  const [vendasMes, producao, entregas, funil, financeiro, estoque] = await Promise.all([
     ligado('VENDAS_MES') ? lerIsolado('VENDAS_MES', () => leitores.vendasMes(hoje)) : Promise.resolve(undefined),
     ligado('PRODUCAO')
       ? lerIsolado('PRODUCAO', async () => producaoDaParede(await leitores.linhasProducao(), hoje))
       : Promise.resolve(undefined),
+    ligado('ENTREGAS')
+      ? lerIsolado('ENTREGAS', async () => agregarEntregas(await leitores.linhasEntregas(hoje), hoje))
+      : Promise.resolve(undefined),
+    ligado('FUNIL') ? lerIsolado('FUNIL', async () => funilDaParede(await leitores.linhasFunil())) : Promise.resolve(undefined),
+    ligado('FINANCEIRO')
+      ? lerIsolado('FINANCEIRO', async () => financeiroDaParede(await leitores.linhasFinanceiro(), hoje))
+      : Promise.resolve(undefined),
+    ligado('ESTOQUE') ? lerIsolado('ESTOQUE', async () => estoqueDaParede(await leitores.linhasEstoque())) : Promise.resolve(undefined),
   ])
 
   const dados: DadosTv = {
@@ -197,5 +331,9 @@ export async function montarDadosTv(config: ConfigTv, leitores: LeitoresTv = LEI
   }
   if (vendasMes) dados.vendasMes = vendasMes
   if (producao) dados.producao = producao
+  if (entregas) dados.entregas = entregas
+  if (funil) dados.funil = funil
+  if (financeiro) dados.financeiro = financeiro
+  if (estoque) dados.estoque = estoque
   return dados
 }

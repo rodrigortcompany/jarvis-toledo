@@ -1,33 +1,54 @@
-// A FALHA DE LEITURA DA PRODUÇÃO NÃO PODE VIRAR NÚMERO NA PAREDE.
+// A FALHA DE LEITURA DE UM PAINEL NÃO PODE VIRAR NÚMERO NA PAREDE.
 //
 // 🔴 POR QUE EXISTE (revisão da Task 3, 13/09/2026): o PostgREST devolve falha
 // como `{ data: null, error }`, sem lançar. Lida com `?? []`, a parede desenhava
 // "0 ordens rodando", "0 m²" e — pior — "Nenhuma máquina parada" em verde, a
-// afirmação de segurança, por 3 minutos numa tela que ninguém recarrega.
+// afirmação de segurança, por 3 minutos numa tela que ninguém recarrega. Os
+// outros quatro painéis têm cada um a sua versão do mesmo defeito: "Tudo acima
+// do mínimo", "Nada vencido", "Nenhuma prevista para hoje", funil caindo nas
+// etapas do código porque a configuração "veio vazia".
 //
 // Fica na suíte de TELA porque `payload.ts` é server-only (o alias do stub mora
 // no vitest.tela.config.ts) e porque a prova só fecha quando a parede desenha.
-// A consulta é INJETADA como função — nada de mock do Supabase.
+// As consultas são INJETADAS como função — nada de mock do Supabase.
 
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
-import { montarDadosTv, type LeitoresTv } from '@/app/api/tv/[codigo]/payload'
-import { lerLinhasProducao, type LeiturasProducao } from '@/app/painel/dashboards/metricas'
+import { lerLinhasEntregas, montarDadosTv, type LeitoresTv } from '@/app/api/tv/[codigo]/payload'
+import { lerLinhasEstoque, lerLinhasFinanceiro, lerLinhasFunil, lerLinhasProducao } from '@/app/painel/dashboards/metricas'
+import { hojeSP } from '@/domain/kanban'
+import type { ChavePainelTv } from '@/domain/painel-tv'
 import { Parede } from '@/app/tv/[codigo]/parede'
 
 afterEach(cleanup)
 
-const CONFIG = { paineis: ['PRODUCAO' as const], segundosPorTela: 45 }
-
 const VAZIO = { data: [], error: null }
+const FALHA = { data: null, error: { message: 'canceling statement due to statement timeout' } }
 
-/** Leitores da parede com a consulta de produção trocada. Vendas não é lida (painel desligado). */
-function leitores(consultar: () => Promise<LeiturasProducao>): LeitoresTv {
+const config = (chave: ChavePainelTv) => ({ paineis: [chave], segundosPorTela: 45 })
+
+/**
+ * Leitores que ANOTAM se foram chamados. Painel desligado não pode nem ser
+ * lido: um throw aqui seria engolido pelo `lerIsolado`, e o teste passaria sem
+ * provar nada — por isso a prova é a lista `lidos`, conferida no fim.
+ */
+function leitores(trocar: Partial<LeitoresTv>): { leitores: LeitoresTv; lidos: string[] } {
+  const lidos: string[] = []
+  const anota = (nome: string) => async (): Promise<never> => {
+    lidos.push(nome)
+    throw new Error(`${nome} não devia ser lido com o painel desligado`)
+  }
   return {
-    vendasMes: async () => {
-      throw new Error('vendas não devia ser lida com o painel desligado')
+    lidos,
+    leitores: {
+      vendasMes: anota('vendasMes'),
+      linhasProducao: anota('linhasProducao'),
+      linhasEntregas: anota('linhasEntregas'),
+      linhasFunil: anota('linhasFunil'),
+      linhasFinanceiro: anota('linhasFinanceiro'),
+      linhasEstoque: anota('linhasEstoque'),
+      ...trocar,
     },
-    linhasProducao: () => lerLinhasProducao(consultar),
   }
 }
 
@@ -35,13 +56,12 @@ describe('produção na parede quando o banco falha', () => {
   it('🔴 uma consulta que volta com erro some do pacote e a parede diz que não leu', async () => {
     // Só as máquinas falham: é o pior caso, porque as outras duas listas vêm
     // "boas" e a lista de máquinas vazia leria como "nenhuma parada".
-    const dados = await montarDadosTv(
-      CONFIG,
-      leitores(async () => [VAZIO, { data: null, error: { message: 'canceling statement due to statement timeout' } }, VAZIO]),
-    )
+    const { leitores: l, lidos } = leitores({ linhasProducao: () => lerLinhasProducao(async () => [VAZIO, FALHA, VAZIO]) })
+    const dados = await montarDadosTv(config('PRODUCAO'), l)
 
     expect(dados.telas).toEqual(['PRODUCAO'])
     expect(dados).not.toHaveProperty('producao')
+    expect(lidos).toEqual([])
 
     render(<Parede inicial={dados} codigo="ABC234" />)
     expect(document.body.textContent).toMatch(/não consegui ler/i)
@@ -50,14 +70,15 @@ describe('produção na parede quando o banco falha', () => {
   })
 
   it('leitura boa monta o painel com as contas da produção', async () => {
-    const dados = await montarDadosTv(
-      CONFIG,
-      leitores(async () => [
-        { data: [{ status: 'EM_PRODUCAO' }, { status: 'PENDENTE' }, { status: 'PENDENTE' }], error: null },
-        { data: [{ nome: 'TM40/980', status_operacional: 'PARADA', status_motivo: null }], error: null },
-        VAZIO,
-      ]),
-    )
+    const { leitores: l } = leitores({
+      linhasProducao: () =>
+        lerLinhasProducao(async () => [
+          { data: [{ status: 'EM_PRODUCAO' }, { status: 'PENDENTE' }, { status: 'PENDENTE' }], error: null },
+          { data: [{ nome: 'TM40/980', status_operacional: 'PARADA', status_motivo: null }], error: null },
+          VAZIO,
+        ]),
+    })
+    const dados = await montarDadosTv(config('PRODUCAO'), l)
 
     expect(dados.producao).toEqual({
       emProducao: 1,
@@ -65,6 +86,175 @@ describe('produção na parede quando o banco falha', () => {
       produzidoM2: 0,
       maquinasFora: 1,
       maquinas: [{ nome: 'TM40/980', operando: false }],
+    })
+  })
+})
+
+describe('🔴 os outros quatro painéis: consulta com erro some do pacote, nunca vira afirmação', () => {
+  it('entregas: pedidos que não foram lidos não viram "0 aguardando carga"', async () => {
+    const { leitores: l, lidos } = leitores({ linhasEntregas: (hoje) => lerLinhasEntregas(hoje, async () => [VAZIO, VAZIO, VAZIO, FALHA]) })
+    const dados = await montarDadosTv(config('ENTREGAS'), l)
+
+    expect(dados).not.toHaveProperty('entregas')
+    expect(lidos).toEqual([])
+    render(<Parede inicial={dados} codigo="ABC234" />)
+    expect(document.body.textContent).toMatch(/não consegui ler/i)
+    expect(document.body.textContent).not.toMatch(/nenhuma prevista/i)
+  })
+
+  it('funil: configuração de etapas que não foi lida não cai nas etapas do código', async () => {
+    // Falha lida como lista vazia ativaria o fallback "sem configuração" e a
+    // parede mostraria as etapas que o Kaique DESLIGOU, com nome que ele trocou.
+    const { leitores: l } = leitores({ linhasFunil: () => lerLinhasFunil(async () => [VAZIO, FALHA]) })
+    const dados = await montarDadosTv(config('FUNIL'), l)
+
+    expect(dados).not.toHaveProperty('funil')
+    render(<Parede inicial={dados} codigo="ABC234" />)
+    expect(document.body.textContent).toMatch(/não consegui ler/i)
+  })
+
+  it('financeiro: parcelas que não foram lidas não mudam o vencido em silêncio', async () => {
+    const { leitores: l } = leitores({ linhasFinanceiro: () => lerLinhasFinanceiro(async () => [VAZIO, VAZIO, FALHA]) })
+    const dados = await montarDadosTv(config('FINANCEIRO'), l)
+
+    expect(dados).not.toHaveProperty('financeiro')
+    render(<Parede inicial={dados} codigo="ABC234" />)
+    expect(document.body.textContent).toMatch(/não consegui ler/i)
+    expect(document.body.textContent).not.toMatch(/nada vencido/i)
+  })
+
+  it('estoque: materiais que não foram lidos não viram "tudo acima do mínimo" em verde', async () => {
+    const { leitores: l } = leitores({ linhasEstoque: () => lerLinhasEstoque(async () => FALHA) })
+    const dados = await montarDadosTv(config('ESTOQUE'), l)
+
+    expect(dados).not.toHaveProperty('estoque')
+    render(<Parede inicial={dados} codigo="ABC234" />)
+    expect(document.body.textContent).toMatch(/não consegui ler/i)
+    expect(document.body.textContent).not.toMatch(/tudo acima do mínimo/i)
+  })
+
+  it('um painel que cai não derruba o vizinho', async () => {
+    const { leitores: l } = leitores({
+      linhasEstoque: () => lerLinhasEstoque(async () => FALHA),
+      linhasFinanceiro: () => lerLinhasFinanceiro(async () => [VAZIO, VAZIO, VAZIO]),
+    })
+    const dados = await montarDadosTv({ paineis: ['ESTOQUE', 'FINANCEIRO'], segundosPorTela: 45 }, l)
+
+    expect(dados).not.toHaveProperty('estoque')
+    expect(dados.financeiro).toEqual({ aReceber: 0, vencido: 0, recebidoNoMes: 0 })
+  })
+})
+
+describe('leitura boa monta os quatro pacotes com as contas do domínio', () => {
+  // A parede lê com a data REAL de hoje (`hojeSP()` dentro de `montarDadosTv`);
+  // os dados de exemplo são montados em cima dela para o teste não quebrar na
+  // virada do mês.
+  const hoje = hojeSP()
+  const mes = hoje.slice(0, 7)
+
+  it('entregas', async () => {
+    const { leitores: l } = leitores({
+      linhasEntregas: (dia) =>
+        lerLinhasEntregas(dia, async () => [
+          {
+            data: [
+              { id: 'r1', status: 'EM_ROTA', data_prevista: hoje, entregue_em: null },
+              { id: 'r2', status: 'MONTANDO', data_prevista: hoje, entregue_em: null },
+            ],
+            error: null,
+          },
+          { data: [{ id: 'r3', status: 'ENTREGUE', data_prevista: null, entregue_em: `${mes}-01T15:00:00+00:00` }], error: null },
+          { data: [{ pedido_id: 'p2', romaneio: { status: 'MONTANDO' } }], error: null },
+          {
+            data: [
+              { id: 'p1', cliente_retira: false, retirada_cliente: false },
+              { id: 'p2', cliente_retira: false, retirada_cliente: false },
+              { id: 'p3', cliente_retira: true, retirada_cliente: false },
+            ],
+            error: null,
+          },
+        ]),
+    })
+    const dados = await montarDadosTv(config('ENTREGAS'), l)
+    expect(dados.entregas).toEqual({ emRota: 1, entreguesNoMes: 1, aguardandoCarga: 1, previstasHoje: 2 })
+  })
+
+  it('funil', async () => {
+    const { leitores: l } = leitores({
+      linhasFunil: () =>
+        lerLinhasFunil(async () => [
+          {
+            data: [
+              { etapa: 'LEAD', valor_estimado: 10_000 },
+              { etapa: 'ORCAMENTO', valor_estimado: '2500.50' },
+              { etapa: 'VENDIDO', valor_estimado: 90_000 },
+            ],
+            error: null,
+          },
+          {
+            data: [
+              { chave: 'LEAD', rotulo: 'Novo lead', ordem: 10, ativo: true, sistema: false },
+              { chave: 'ORCAMENTO', rotulo: 'Em orçamento', ordem: 40, ativo: true, sistema: false },
+              { chave: 'NEGOCIACAO', rotulo: 'Em Negociação', ordem: 50, ativo: true, sistema: false },
+              { chave: 'FECHAMENTO', rotulo: 'Fechamento', ordem: 60, ativo: false, sistema: false },
+              { chave: 'VENDIDO', rotulo: 'Ganho', ordem: 70, ativo: true, sistema: true },
+            ],
+            error: null,
+          },
+        ]),
+    })
+    const dados = await montarDadosTv(config('FUNIL'), l)
+    expect(dados.funil).toEqual([
+      { etapa: 'Novo lead', valor: 10_000, quantidade: 1 },
+      { etapa: 'Em orçamento', valor: 2500.5, quantidade: 1 },
+      { etapa: 'Em Negociação', valor: 0, quantidade: 0 },
+    ])
+  })
+
+  it('financeiro', async () => {
+    const { leitores: l } = leitores({
+      linhasFinanceiro: () =>
+        lerLinhasFinanceiro(async () => [
+          {
+            data: [
+              { id: 'a', status_pagamento: 'PARCIAL', valor_total: 1000, prioridade: false, previsao_entrega: '2020-01-01' },
+              { id: 'b', status_pagamento: 'PAGO', valor_total: 500, prioridade: false, previsao_entrega: null },
+            ],
+            error: null,
+          },
+          {
+            data: [
+              { pedido_id: 'a', valor: 300, data: `${mes}-01` },
+              { pedido_id: 'b', valor: '500', data: '2020-01-01' },
+            ],
+            error: null,
+          },
+          VAZIO,
+        ]),
+    })
+    const dados = await montarDadosTv(config('FINANCEIRO'), l)
+    expect(dados.financeiro).toEqual({ aReceber: 700, vencido: 700, recebidoNoMes: 300 })
+  })
+
+  it('estoque — os mais urgentes primeiro', async () => {
+    const { leitores: l } = leitores({
+      linhasEstoque: () =>
+        lerLinhasEstoque(async () => ({
+          data: [
+            { nome: 'Cola PU', categoria: 'COLA', estoque_atual: 10, min_kg: null },
+            { nome: 'Bobina pintada', categoria: 'BOBINA', estoque_atual: '2500.000', min_kg: '5000.00' },
+            { nome: 'Bobina galvalume', categoria: 'BOBINA', estoque_atual: 0, min_kg: 20_000 },
+          ],
+          error: null,
+        })),
+    })
+    const dados = await montarDadosTv(config('ESTOQUE'), l)
+    expect(dados.estoque).toEqual({
+      abaixoDoMinimo: 2,
+      itens: [
+        { nome: 'Bobina galvalume', atual: 0, minimo: 20_000 },
+        { nome: 'Bobina pintada', atual: 2500, minimo: 5000 },
+      ],
     })
   })
 })
