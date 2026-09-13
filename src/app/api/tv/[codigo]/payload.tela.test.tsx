@@ -65,7 +65,7 @@ describe('produção na parede quando o banco falha', () => {
 
     render(<Parede inicial={dados} codigo="ABC234" />)
     expect(document.body.textContent).toMatch(/não consegui ler/i)
-    expect(document.body.textContent).not.toMatch(/nenhuma máquina parada/i)
+    expect(document.body.textContent).not.toMatch(/nenhuma máquina marcada como parada/i)
     expect(document.body.textContent).not.toMatch(/ordens rodando/i)
   })
 

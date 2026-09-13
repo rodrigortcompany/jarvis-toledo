@@ -1,10 +1,15 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, ESCALA, MEDIDA, MolduraPainel, Rotulo, inteiro, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, ESCALA, FraseDeEstado, MEDIDA, MolduraPainel, Rotulo, inteiro, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
 
 /** Quantas etapas cabem, uma por linha, lidas de longe. O funil configurado de hoje tem 4. */
 const MAX_ETAPAS = 6
+/**
+ * Vão entre as linhas. Menor que o `espaco` da parede: sete linhas (seis etapas
+ * e o "+N") dividem ~550px em 1080p, e o nome pode ocupar duas linhas de 32px.
+ */
+const VAO_LISTA = 'clamp(4px, 0.6vh, 12px)'
 /** Até quantos caracteres o valor da etapa fica no tamanho cheio da coluna (medido para "R$ 1.234.568"). */
 const FOLGA_VALOR = 14
 
@@ -29,13 +34,11 @@ export function PainelFunil({ d }: { d: NonNullable<DadosTv['funil']> }) {
         {/* "agora": o funil é foto de onde cada negócio está, não o mês. */}
         <Rotulo>Negócios abertos por etapa · agora</Rotulo>
         {listadas.length === 0 ? (
-          <p className="flex min-h-0 flex-1 items-center font-extrabold leading-tight" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-texto)' }}>
-            Nenhuma etapa aberta no funil
-          </p>
+          <FraseDeEstado bom={false}>Nenhuma etapa aberta no funil</FraseDeEstado>
         ) : (
           <ol
             className="grid min-h-0 flex-1"
-            style={{ gridTemplateRows: `repeat(${linhas}, minmax(0, 1fr))`, gap: MEDIDA.espaco }}
+            style={{ gridTemplateRows: `repeat(${linhas}, minmax(0, 1fr))`, gap: VAO_LISTA }}
           >
             {listadas.map((e, i) => {
               const valor = e.quantidade > 0 && e.valor > 0 ? moeda(e.valor) : null
@@ -57,13 +60,14 @@ export function PainelFunil({ d }: { d: NonNullable<DadosTv['funil']> }) {
                     </span>
                     {/* 🔴 "R$ 0" leria como negócio de valor zero — tanto na etapa
                         vazia quanto na que tem negócio sem valor estimado
-                        preenchido. Sem valor para mostrar, "—". O valor nunca
-                        é cortado: encolhe pelo comprimento. */}
+                        preenchido. Sem valor para mostrar, "—" em cor suave
+                        (era "sem negócio", repetido três vezes numa tela). O
+                        valor nunca é cortado: encolhe pelo comprimento. */}
                     <span
                       className="font-bold"
                       style={{ fontSize: valor ? tamanhoQueCabe(ESCALA.apoio, valor, FOLGA_VALOR) : MEDIDA.apoio, color: 'var(--tv-suave)' }}
                     >
-                      {valor ?? (e.quantidade > 0 ? '—' : 'sem negócio')}
+                      {valor ?? '—'}
                     </span>
                   </p>
                 </li>

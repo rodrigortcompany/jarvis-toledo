@@ -19,12 +19,24 @@ afterEach(() => {
 })
 
 describe('a TV que não abriu tenta de novo sozinha', () => {
-  it('🔴 não diz "código inválido" nem "parede desligada" — resolverCodigoTv responde igual pros três casos, e esta tela cobre um quarto (banco fora do ar)', () => {
+  it('🔴 não diz "código inválido", "parede desligada" nem "sem conexão" — resolverCodigoTv responde igual pros três casos, e esta tela cobre um quarto (erro de servidor)', () => {
     render(<NaoEncontradoTv recarregar={() => {}} />)
     const texto = document.body.textContent ?? ''
-    expect(texto).toMatch(/tentando de novo/i)
+    expect(texto).toMatch(/Não foi possível abrir este painel agora/)
+    expect(texto).toMatch(/Se continuar, avise o responsável pelo Toledo OS/)
     expect(texto).not.toMatch(/código inválido/i)
-    expect(texto).not.toMatch(/parede desligada/i)
+    expect(texto).not.toMatch(/desligad/i)
+    expect(texto).not.toMatch(/sem conexão|internet|rede/i)
+  })
+
+  it('🔴 com o cabeçalho da parede (logo e relógio) e a HORA da próxima tentativa — frase solta no preto lia como TV travada', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-09-13T14:00:10.000Z') })
+    render(<NaoEncontradoTv recarregar={() => {}} />)
+    act(() => {})
+    expect(document.querySelector('img')?.getAttribute('alt')).toBe('Toledo Metais')
+    // Relógio em São Paulo (11:00) e a tentativa um minuto depois (11:01).
+    expect(document.body.textContent).toMatch(/11:00/)
+    expect(document.body.textContent).toMatch(/Nova tentativa às 11:01\./)
   })
 
   it('recarrega sozinha depois de 60 segundos — o rate limit (10/min por IP) aguenta um reload por minuto', async () => {
@@ -67,13 +79,14 @@ describe('a TV que não abriu tenta de novo sozinha', () => {
 
   it('o not-found.tsx que o Next usa é exatamente esta tela — só o `default` sai de lá (export a mais quebra a validação de página)', () => {
     render(<NaoEncontradoPadrao />)
-    expect(document.body.textContent).toMatch(/tentando de novo/i)
+    expect(document.body.textContent).toMatch(/Nova tentativa/)
   })
 
   it('🔴 o error.tsx (banco fora do ar ao abrir a página) é a MESMA tela — erro de banco nunca vira o notFound() de código errado, e a tela não diferencia os casos', async () => {
     const { default: ErroDaParede } = await import('./error')
     render(<ErroDaParede />)
-    expect(document.body.textContent).toMatch(/tentando de novo/i)
+    expect(document.body.textContent).toMatch(/Não foi possível abrir este painel agora/)
+    expect(document.body.textContent).toMatch(/Nova tentativa/)
   })
 
   it('🔴 Fix round 1 — um rerender no meio do caminho não reseta o relógio: com prop ESTÁVEL, a recarga dispara 60s do MONTAR, não 60s do rerender', async () => {

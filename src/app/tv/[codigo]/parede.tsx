@@ -1,21 +1,22 @@
 'use client'
 
-// A PAREDE DA FÁBRICA — cabeçalho com relógio, um painel por tela, rodapé com a
-// rotação.
+// A PAREDE DA FÁBRICA — cabeçalho (logo, aviso de dado velho, rotação, relógio),
+// um painel por tela e a faixa de alarme embaixo.
 //
 // Roda numa TV que ninguém opera: sem login, sem clique, sem scroll. Tudo que
 // numa tela comum seria interação aqui vira TEMPO — a tela troca sozinha, lê de
 // novo sozinha e volta ao começo em laço.
 //
-// Linguagem visual herdada da parede do RastreIA (malha de 48px, rótulo em
-// caixa alta com tracking largo, fio de luz no topo do cartão, barra de
-// progresso no rodapé), com as regras do Toledo: Archivo e só Archivo, paleta
-// grafite/verde/ouro, e nenhuma animação infinita além da barra da rotação.
+// Linguagem visual herdada da parede do RastreIA a pedido do cliente (malha de
+// 48px, fio de luz no topo do cartão), com as regras do Toledo: Archivo e só
+// Archivo, paleta grafite/verde/ouro, régua de cota sob o título, e nenhuma
+// animação infinita além da barra da rotação.
 
 import { useEffect, useRef, useState } from 'react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
 import { SEGUNDOS_MIN, estadoDaLeitura, type ChavePainelTv, type EstadoDaLeitura } from '@/domain/painel-tv'
 import {
+  ESCALA,
   MEDIDA,
   MINUTOS_ENTRE_LEITURAS,
   PainelEntregas,
@@ -25,17 +26,39 @@ import {
   PainelProducao,
   PainelVendasMes,
   SemLeitura,
-  dataPorExtensoSP,
   horaSP,
+  tamanhoQueCabe,
 } from '@/app/tv/[codigo]/paineis'
 import { recarregarSeHouverRede } from '@/app/tv/[codigo]/recarga'
+import { alarmeDaParede } from '@/app/tv/[codigo]/alarmes'
+import { CabecalhoTv, EtiquetaDoDado, RELOGIO_MS } from '@/app/tv/[codigo]/cabecalho'
 
 const LEITURA_MS = MINUTOS_ENTRE_LEITURAS * 60_000
-/** O relógio mostra minutos; 30s é o bastante para ele nunca ficar um minuto inteiro atrasado.
- *  É também o tique que reavalia `estadoDaLeitura` — não existe um terceiro timer só pra isso. */
-const RELOGIO_MS = 30_000
 /** A TV pega deploy novo pelo reload, não porque alguém sobe na escada. */
 const RECARGA_PROGRAMADA_MS = 6 * 60 * 60_000
+
+/** Respiro vertical dentro da faixa de alarme. */
+const PADDING_FAIXA = 'clamp(6px, 1vh, 16px)'
+/**
+ * Altura RESERVADA da faixa de baixo (uma linha de 44px com borda). 🔴 Sempre
+ * reservada, com ou sem alarme: a faixa que aparece e some não pode empurrar o
+ * painel — o número mudaria de lugar a cada leitura, e a 6 m isso lê como tela
+ * piscando.
+ */
+const ALTURA_FAIXA = `calc(${MEDIDA.alarme} * 1.15 + 2 * ${PADDING_FAIXA} + 4px)`
+/** Até quantos caracteres a frase da faixa fica em 44px; passou, encolhe em vez de cortar. */
+const FOLGA_FAIXA = 64
+/**
+ * Opacidade da área do painel com o dado PARADO (mais de 30 min sem leitura boa).
+ *
+ * 🔴 ABAIXO DOS 7:1 DE PROPÓSITO (pedido da crítica de 13/09, B5): com o dado
+ * parado, o número velho não pode continuar falando com a autoridade de um
+ * número de agora. Medido sobre o fundo #121416, com o cartão também a .45:
+ * texto 4,34:1 · ouro 3,47:1 · suave 2,78:1 · perigo 2,47:1. A leitura que
+ * PRECISA ser feita — "Dado parado desde…" — fica na faixa, sem opacidade,
+ * a 7,38:1.
+ */
+const OPACIDADE_PARADO = 0.45
 
 /**
  * O que volta da rota passa por aqui antes de trocar a tela. A rota é nossa,
@@ -149,6 +172,8 @@ export function Parede({
     }
   }, [codigo, recarregar])
 
+  // O relógio e o estado da leitura. 30s é também o tique que reavalia
+  // `estadoDaLeitura` — não existe um terceiro timer só pra isso.
   useEffect(() => {
     // A primeira pintura veio do servidor agora há pouco: é a leitura boa inicial.
     setLidoLocalMs(Date.now())
@@ -225,127 +250,106 @@ export function Parede({
     }
   }, [indice, total, segundos])
 
-  const chave = telas[posicao]
-  const progresso = Math.min(100, (decorrido / segundos) * 100)
+  const chave: ChavePainelTv | undefined = telas[posicao]
   // `agora` e `lidoLocalMs` só existem depois de montar (ver os `useState`
   // acima); antes disso assume FRESCO — é o instante em que o servidor acabou de ler.
   const estado: EstadoDaLeitura = agora && lidoLocalMs != null ? estadoDaLeitura(lidoLocalMs, agora.getTime()) : 'FRESCO'
+  const horaDoDado = horaSP(new Date(lidoEm))
+  const alarme = alarmeDaParede(dados, chave)
 
   return (
     // min-h-0 em CADA nível: item de flex nasce com min-height:auto e não
-    // encolhe abaixo do conteúdo — o número grande empurraria o rodapé para fora.
+    // encolhe abaixo do conteúdo — o número grande empurraria a faixa para fora.
     <div
       className="flex h-full min-h-0 flex-col"
-      style={{ gap: MEDIDA.espaco, padding: 'clamp(14px, 2.6vh, 48px) clamp(16px, 2.6vw, 72px)' }}
+      style={{ gap: MEDIDA.espaco, padding: `${MEDIDA.margemVertical} clamp(16px, 2.6vw, 72px)` }}
     >
-      <header
-        className="tv-cabecalho flex shrink-0 items-center justify-between border-b"
-        style={{ borderColor: 'var(--tv-fio)', paddingBottom: 'clamp(8px, 1.6vh, 26px)', gap: MEDIDA.respiro }}
-      >
-        <div className="flex min-w-0 items-center" style={{ gap: MEDIDA.respiro }}>
-          {/* A logo branca é a mesma que a sidebar escura usa: a do login é
-              verde-escura e some sobre o grafite. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/toledo-logo-branca.png"
-            alt={dados.empresa}
-            className="block shrink-0"
-            style={{ height: 'clamp(28px, 5.4vh, 96px)', width: 'auto' }}
+      <CabecalhoTv
+        empresa={dados.empresa}
+        agora={agora}
+        // 🔴 Dado FRESCO não mostra hora de leitura: era "15:51" duas vezes no
+        // cabeçalho (lido às + relógio), e a hora repetida ensinava a ignorar as
+        // duas. A hora do dado só aparece quando ela é a notícia.
+        aviso={estado === 'ATRASADO' ? <EtiquetaDoDado>Dado das {horaDoDado}</EtiquetaDoDado> : undefined}
+        trilha={total > 1 ? <Trilha telas={telas} posicao={posicao} /> : undefined}
+        rotacao={total > 1 ? { fracao: decorrido / segundos, animar: decorrido > 0 } : undefined}
+      />
+
+      <main className="min-h-0 flex-1" style={{ opacity: estado === 'PARADO' ? OPACIDADE_PARADO : 1 }}>
+        {chave ? <Tela chave={chave} dados={dados} /> : <SemPainel />}
+      </main>
+
+      <div className="shrink-0" style={{ height: ALTURA_FAIXA }}>
+        {estado === 'PARADO' ? (
+          // 🔴 Sem isto a fábrica decide em cima de número de ontem sem ninguém
+          // perceber — é o buraco que a parede do RastreIA tem. Caixa normal, não
+          // caixa alta: frase longa em maiúsculas é lida letra a letra (achado
+          // `all-caps-body` do detector).
+          //
+          // ⚠️ O DADO PARADO TOMA A VEZ DO ALARME. Com mais de 30 min sem leitura,
+          // os próprios alarmes são velhos (a máquina parada pode ter voltado): a
+          // notícia que vale é "não confie nesta tela". O painel apagado continua
+          // desenhando os alarmes dele.
+          <Faixa role="alert">Dado parado desde {horaDoDado} — confira a internet da TV</Faixa>
+        ) : alarme ? (
+          <Faixa role="status" rotulo="Alarmes">
+            {alarme}
+          </Faixa>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A faixa de baixo: `--tv-perigo` sobre `--tv-card` (7,38:1, medido em
+ * `layout.tsx`), borda de 2px, sem fundo vermelho sólido (que não teria
+ * contraste calculado) e sem animação (regra da casa).
+ */
+function Faixa({ children, role, rotulo }: { children: string | string[]; role: 'alert' | 'status'; rotulo?: string }) {
+  const texto = Array.isArray(children) ? children.join('') : children
+  return (
+    <div
+      role={role}
+      aria-label={rotulo}
+      className="flex h-full items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border-2 text-center font-extrabold leading-[1.15]"
+      style={{
+        borderColor: 'var(--tv-perigo)',
+        background: 'var(--tv-card)',
+        color: 'var(--tv-perigo)',
+        fontSize: tamanhoQueCabe(ESCALA.alarme, texto, FOLGA_FAIXA),
+        padding: `${PADDING_FAIXA} 0.6em`,
+      }}
+    >
+      {texto}
+    </div>
+  )
+}
+
+/**
+ * Onde a parede está no ciclo: um ponto por tela e o "2/6". Cromo — ninguém
+ * precisa ler de longe, mas quem chega perto vê que a tela está girando.
+ * Ponto ativo em `--tv-suave`, não verde: verde na parede é resultado bom.
+ */
+function Trilha({ telas, posicao }: { telas: ChavePainelTv[]; posicao: number }) {
+  return (
+    <div className="flex items-center" style={{ gap: MEDIDA.espaco }}>
+      <ol aria-hidden className="flex items-center" style={{ gap: 'clamp(4px, 0.6vh, 10px)' }}>
+        {telas.map((t, i) => (
+          <li
+            key={`${t}-${i}`}
+            className="rounded-full"
+            style={{
+              width: i === posicao ? 'clamp(14px, 2.2vh, 36px)' : 'clamp(5px, 0.8vh, 12px)',
+              height: 'clamp(5px, 0.8vh, 12px)',
+              background: i === posicao ? 'var(--tv-suave)' : 'var(--tv-fraco)',
+            }}
           />
-          <p
-            className="flex min-w-0 items-center font-bold uppercase leading-none tracking-[0.25em]"
-            style={{ fontSize: MEDIDA.rotulo, color: estado === 'ATRASADO' ? 'var(--tv-ouro)' : 'var(--tv-suave)', gap: '0.7em' }}
-          >
-            {/* Parada de propósito: animação infinita é proibida no Toledo
-                (DESIGN.md). A bolinha só diz "esta tela lê sozinha" (ou, em
-                ouro, "essa leitura está atrasada"). */}
-            <span
-              aria-hidden
-              className="inline-block shrink-0 rounded-full"
-              style={{ width: '0.6em', height: '0.6em', background: estado === 'ATRASADO' ? 'var(--tv-ouro)' : 'var(--tv-verde)' }}
-            />
-            {estado === 'ATRASADO' ? `Dado atrasado · lido às ${horaSP(new Date(lidoEm))}` : `Lido às ${horaSP(new Date(lidoEm))}`}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          {/* `min-height` segura a altura antes de o relógio montar — sem ele o
-              cabeçalho pula quando a data aparece. */}
-          <p
-            className="font-bold uppercase leading-none tracking-[0.25em]"
-            style={{ fontSize: MEDIDA.rotulo, color: 'var(--tv-suave)', minHeight: '1em' }}
-          >
-            {agora ? dataPorExtensoSP(agora) : ''}
-          </p>
-          <p
-            className="font-extrabold leading-none"
-            style={{ fontSize: MEDIDA.relogio, color: 'var(--tv-texto)', marginTop: 'clamp(4px, 0.7vh, 12px)' }}
-          >
-            {agora ? horaSP(agora) : '--:--'}
-          </p>
-        </div>
-      </header>
-
-      {estado === 'PARADO' && (
-        // 🔴 Sem isto a fábrica decide em cima de número de ontem sem
-        // ninguém perceber — é o buraco que a parede do RastreIA tem.
-        // `--tv-perigo` sobre `--tv-card` é o par já medido (7,38:1) no
-        // comentário de `layout.tsx`; nada de fundo vermelho sólido, que não
-        // teria contraste calculado. Sem animação (regra da casa).
-        <div
-          role="alert"
-          className="shrink-0 rounded-lg border-2 text-center font-extrabold uppercase tracking-[0.15em]"
-          style={{
-            borderColor: 'var(--tv-perigo)',
-            background: 'var(--tv-card)',
-            color: 'var(--tv-perigo)',
-            fontSize: MEDIDA.apoio,
-            padding: 'clamp(10px, 1.6vh, 24px)',
-          }}
-        >
-          DADO PARADO — última leitura às {horaSP(new Date(lidoEm))}. Confira a internet da TV.
-        </div>
-      )}
-
-      <main className="min-h-0 flex-1">{chave ? <Tela chave={chave} dados={dados} /> : <SemPainel />}</main>
-
-      <footer className="flex shrink-0 items-center" style={{ gap: MEDIDA.espaco }}>
-        {total > 1 ? (
-          <>
-            <div className="flex-1 overflow-hidden rounded-full" style={{ height: 'clamp(4px, 0.55vh, 10px)', background: 'var(--tv-fio)' }}>
-              {/* A ÚNICA animação contínua da parede — é funcional: diz quanto
-                  falta para virar. Sem transição na volta ao zero (senão a barra
-                  "rebobina" de ré a cada virada), e parada para quem pede menos
-                  movimento. */}
-              <div
-                className={`h-full rounded-full ${decorrido > 0 ? 'transition-[width] duration-1000 ease-linear motion-reduce:transition-none' : ''}`}
-                style={{ width: `${progresso}%`, background: 'var(--tv-verde)' }}
-              />
-            </div>
-            {/* Trilha em vez de só "1/6": mostra onde a parede está no ciclo
-                sem esperar a virada. */}
-            <ol aria-hidden className="flex shrink-0 items-center" style={{ gap: 'clamp(4px, 0.6vh, 10px)' }}>
-              {telas.map((t, i) => (
-                <li
-                  key={`${t}-${i}`}
-                  className="rounded-full"
-                  style={{
-                    width: i === posicao ? 'clamp(14px, 2.2vh, 36px)' : 'clamp(5px, 0.8vh, 12px)',
-                    height: 'clamp(5px, 0.8vh, 12px)',
-                    background: i === posicao ? 'var(--tv-verde)' : 'var(--tv-fraco)',
-                  }}
-                />
-              ))}
-            </ol>
-          </>
-        ) : (
-          <div className="flex-1" />
-        )}
-        {total > 0 && (
-          <p className="shrink-0 font-bold leading-none tracking-[0.2em]" style={{ fontSize: MEDIDA.rotulo, color: 'var(--tv-suave)' }}>
-            {posicao + 1}/{total}
-          </p>
-        )}
-      </footer>
+        ))}
+      </ol>
+      <p className="font-bold leading-none tracking-[0.2em]" style={{ fontSize: MEDIDA.cromo, color: 'var(--tv-suave)' }}>
+        {posicao + 1}/{telas.length}
+      </p>
     </div>
   )
 }

@@ -7,6 +7,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 import {
+  MEDIDA,
   PainelEntregas,
   PainelEstoque,
   PainelFinanceiro,
@@ -19,17 +20,137 @@ afterEach(cleanup)
 
 describe('painel de vendas do mês', () => {
   it('🔴 sem meta cadastrada o painel diz que não sabe, não mostra 0%', () => {
-    render(<PainelVendasMes d={{ realizado: 120_000, meta: null, percentual: null, noRitmo: null, frase: '' }} />)
+    render(<PainelVendasMes d={{ realizado: 120_000, meta: null, percentual: null, noRitmo: null, ritmoPct: null, falta: null }} />)
     expect(document.body.textContent).toMatch(/sem meta/i)
     expect(document.body.textContent).not.toMatch(/0%/)
   })
 
   it('com meta mostra o vendido, a meta e o percentual', () => {
-    render(<PainelVendasMes d={{ realizado: 120_000, meta: 200_000, percentual: 60, noRitmo: true, frase: 'Time no ritmo certo' }} />)
+    render(<PainelVendasMes d={{ realizado: 120_000, meta: 200_000, percentual: 60, noRitmo: true, ritmoPct: 43.3, falta: 80_000 }} />)
     expect(document.body.textContent).toMatch(/R\$\s?120\.000/)
     expect(document.body.textContent).toMatch(/R\$\s?200\.000/)
     expect(document.body.textContent).toMatch(/60%/)
-    expect(document.body.textContent).toMatch(/Time no ritmo certo/)
+  })
+})
+
+describe('🔴 vendas: fato no lugar da frase, verde só no ritmo e a marca do ritmo — B3', () => {
+  it('abaixo do ritmo: "Faltam R$ X · Y% do mês já passou", barra branca e marca "ritmo de hoje"', () => {
+    const { container } = render(<PainelVendasMes d={{ realizado: 12_961, meta: 750_000, percentual: 1.7, noRitmo: false, ritmoPct: 43.3, falta: 737_039 }} />)
+    const texto = container.textContent ?? ''
+    expect(texto).toMatch(/Faltam R\$\s?737\.039 · 43% do mês já passou/)
+    expect(texto).not.toMatch(/precisa de você/i)
+    expect(texto).toMatch(/ritmo de hoje/)
+    const preenchimento = container.querySelector<HTMLElement>('[role="presentation"] > div')
+    expect(preenchimento?.style.background).toBe('var(--tv-texto)')
+    // A marca fica onde a barra deveria estar hoje.
+    expect(container.querySelector<HTMLElement>('[aria-hidden][style*="left: 43.3%"]')).not.toBeNull()
+  })
+
+  it('no ritmo, a barra da meta é verde', () => {
+    const { container } = render(<PainelVendasMes d={{ realizado: 400_000, meta: 750_000, percentual: 53.3, noRitmo: true, ritmoPct: 43.3, falta: 350_000 }} />)
+    expect(container.querySelector<HTMLElement>('[role="presentation"] > div')?.style.background).toBe('var(--tv-verde)')
+  })
+
+  it('🔴 meta batida vira "Meta do mês batida" com o valor, e o ouro passa para essa linha (um ouro por tela)', () => {
+    const { container } = render(<PainelVendasMes d={{ realizado: 800_000, meta: 750_000, percentual: 106.7, noRitmo: true, ritmoPct: 43.3, falta: 0 }} />)
+    const bateu = [...container.querySelectorAll<HTMLElement>('p')].find((p) => /Meta do mês batida/.test(p.textContent ?? ''))
+    expect(bateu?.textContent).toMatch(/R\$\s?750\.000/)
+    expect(bateu?.style.color).toBe('var(--tv-ouro)')
+    expect(container.querySelectorAll('[style*="--tv-ouro"]')).toHaveLength(1)
+    expect(container.textContent).not.toMatch(/Faltam/)
+  })
+
+  it('sem meta mantém o comportamento: sem percentual, sem fato, sem marca de ritmo', () => {
+    const { container } = render(<PainelVendasMes d={{ realizado: 120_000, meta: null, percentual: null, noRitmo: null, ritmoPct: null, falta: null }} />)
+    expect(container.textContent).not.toMatch(/Faltam|ritmo de hoje|%/)
+  })
+})
+
+describe('🔴 ouro só quando há resultado — B4', () => {
+  // "0 m²" em ouro, a 6 metros, lia como conquista.
+  const cor = (container: HTMLElement, texto: RegExp) =>
+    [...container.querySelectorAll<HTMLElement>('p')].find((p) => texto.test(p.textContent ?? '') && p.style.color)?.style.color
+
+  it('produção: m² zero em branco, m² produzido em ouro', () => {
+    const zero = render(<PainelProducao d={{ emProducao: 0, naFila: 1, produzidoM2: 0, maquinasFora: 0, maquinas: [] }} />)
+    expect(cor(zero.container, /^0m²$/)).toBe('var(--tv-texto)')
+    zero.unmount()
+    const feito = render(<PainelProducao d={{ emProducao: 0, naFila: 1, produzidoM2: 1_234, maquinasFora: 0, maquinas: [] }} />)
+    expect(cor(feito.container, /^1\.234m²$/)).toBe('var(--tv-ouro)')
+  })
+
+  it('entregas, financeiro e vendas: zero nunca em ouro', () => {
+    const e = render(<PainelEntregas d={{ emRota: 0, entreguesNoMes: 0, prontosParaCarregar: 0, previstasHoje: 0 }} />)
+    expect(e.container.querySelector('[style*="--tv-ouro"]')).toBeNull()
+    e.unmount()
+    const f = render(<PainelFinanceiro d={{ aReceber: 0, vencido: 0, recebidoNoMes: 0 }} />)
+    expect(f.container.querySelector('[style*="--tv-ouro"]')).toBeNull()
+    f.unmount()
+    const v = render(<PainelVendasMes d={{ realizado: 0, meta: null, percentual: null, noRitmo: null, ritmoPct: null, falta: null }} />)
+    expect(v.container.querySelector('[style*="--tv-ouro"]')).toBeNull()
+  })
+
+  it('frase de estado vazio tem o tamanho de linha (56px), nunca o do número — verde se é bom, suave se é neutro', () => {
+    const p = render(<PainelProducao d={{ emProducao: 3, naFila: 7, produzidoM2: 0, maquinasFora: 0, maquinas: [] }} />)
+    const maquinas = [...p.container.querySelectorAll<HTMLElement>('p')].find((x) => /marcada como parada/.test(x.textContent ?? ''))
+    expect(maquinas?.style.color).toBe('var(--tv-verde)')
+    p.unmount()
+    const e = render(<PainelEntregas d={{ emRota: 0, entreguesNoMes: 0, prontosParaCarregar: 0, previstasHoje: 0 }} />)
+    const prevista = [...e.container.querySelectorAll<HTMLElement>('p')].find((x) => /Nenhuma prevista/.test(x.textContent ?? ''))
+    expect(prevista?.style.color).toBe('var(--tv-suave)')
+  })
+
+  it('funil: etapa sem negócio mostra "—" em cor suave, não "sem negócio"', () => {
+    const { container } = render(<PainelFunil d={[{ etapa: 'Novo lead', valor: 50_000, quantidade: 10 }, { etapa: 'Negociação', valor: 0, quantidade: 0 }]} />)
+    expect(container.textContent).not.toMatch(/sem negócio/)
+    const traco = [...container.querySelectorAll<HTMLElement>('span')].find((x) => x.textContent === '—')
+    expect(traco?.style.color).toBe('var(--tv-suave)')
+  })
+})
+
+describe('🔴 a régua da parede em 1920x1080 bate com o que a crítica pediu — B1, B6', () => {
+  // O jsdom descarta `clamp(…min(…)…)` no estilo inline, então o tamanho não dá
+  // para ler do DOM: a prova é resolver a própria régua na TV de referência.
+  // Sem isto, alguém "ajusta" um vh e o rótulo volta para 17px sem nenhum teste
+  // perceber.
+  const em1080p = (medida: string) => {
+    const m = /^clamp\((\d+(?:\.\d+)?)px, (?:min\((\d+(?:\.\d+)?)vh, (\d+(?:\.\d+)?)vw\)|(\d+(?:\.\d+)?)vh), (\d+(?:\.\d+)?)px\)$/.exec(medida)
+    if (!m) throw new Error(`medida fora do formato: ${medida}`)
+    const [, piso, vh, vw, soVh, teto] = m
+    const preferido = soVh ? (Number(soVh) * 1080) / 100 : Math.min((Number(vh) * 1080) / 100, (Number(vw) * 1920) / 100)
+    return Math.min(Number(teto), Math.max(Number(piso), preferido))
+  }
+
+  it('rótulo ≈ 43px, título 64–72px, relógio ≈ 48px, alarme ≈ 44px, frase vazia ≈ 56px, respiro vertical ≥ 5vh', () => {
+    expect(em1080p(MEDIDA.rotulo)).toBeCloseTo(43.2, 1)
+    expect(em1080p(MEDIDA.titulo)).toBeGreaterThanOrEqual(64)
+    expect(em1080p(MEDIDA.titulo)).toBeLessThanOrEqual(72)
+    expect(em1080p(MEDIDA.relogio)).toBeCloseTo(48, 0)
+    expect(em1080p(MEDIDA.alarme)).toBeCloseTo(44, 0)
+    expect(em1080p(MEDIDA.linha)).toBeCloseTo(56, 0)
+    expect(em1080p(MEDIDA.margemVertical)).toBeGreaterThanOrEqual(1080 * 0.05)
+    // O título diz em que tela se está: maior que o relógio, e o rótulo maior que o cromo.
+    expect(em1080p(MEDIDA.titulo)).toBeGreaterThan(em1080p(MEDIDA.relogio))
+    expect(em1080p(MEDIDA.rotulo)).toBeGreaterThan(em1080p(MEDIDA.cromo) * 2)
+  })
+})
+
+describe('🔴 rótulo legível a 6 metros — B1', () => {
+  it('rótulo de cartão em 43px (clamp 24–64), peso 800, tracking curto e cor de texto', () => {
+    const { container } = render(<PainelProducao d={{ emProducao: 3, naFila: 7, produzidoM2: 0, maquinasFora: 0, maquinas: [] }} />)
+    const rotulo = [...container.querySelectorAll<HTMLElement>('p')].find((x) => x.textContent === 'Ordens rodando agora')
+    expect(rotulo?.style.color).toBe('var(--tv-texto)')
+    expect(rotulo?.className).toMatch(/font-extrabold/)
+    expect(rotulo?.className).toMatch(/tracking-\[0\.04em\]/)
+    // Rótulo e apoio que repetiam a ideia viraram uma frase só.
+    expect(container.textContent).not.toMatch(/ordens rodando(?! agora)/i)
+  })
+
+  it('financeiro: rótulo e valor na mesma grade de duas colunas, não nas bordas opostas', () => {
+    const { container } = render(<PainelFinanceiro d={{ aReceber: 80_000, vencido: 0, recebidoNoMes: 40_000 }} />)
+    const grades = [...container.querySelectorAll<HTMLElement>('div')].filter((x) => x.style.gridTemplateColumns === 'minmax(0, 0.8fr) minmax(0, 1.2fr)')
+    expect(grades).toHaveLength(3)
+    expect(container.innerHTML).not.toMatch(/justify-between/)
   })
 })
 
@@ -39,9 +160,9 @@ describe('painel de produção', () => {
     expect(document.body.textContent).toMatch(/TM40\/980/)
   })
 
-  it('nenhuma máquina parada é dito com palavras, não com um "0" solto', () => {
+  it('nenhuma máquina parada é dito com palavras, não com um "0" solto — e diz que é o que foi MARCADO', () => {
     render(<PainelProducao d={{ emProducao: 3, naFila: 7, produzidoM2: 1200, maquinasFora: 0, maquinas: [] }} />)
-    expect(document.body.textContent).toMatch(/nenhuma máquina parada/i)
+    expect(document.body.textContent).toMatch(/nenhuma máquina marcada como parada/i)
   })
 })
 

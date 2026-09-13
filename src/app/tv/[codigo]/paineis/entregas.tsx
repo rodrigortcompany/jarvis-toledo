@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, MEDIDA, MolduraPainel, Numero, Rotulo, inteiro } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, FraseDeEstado, MEDIDA, MolduraPainel, Numero, Rotulo, corDoResultado, inteiro } from '@/app/tv/[codigo]/paineis/base'
 
 /**
  * Entregas: três números de cartão em cima, o dia de hoje embaixo.
@@ -16,7 +16,7 @@ import { Cartao, MEDIDA, MolduraPainel, Numero, Rotulo, inteiro } from '@/app/tv
  * contava pedido liberado ainda na máquina — a TV dizia 1 e o Carregamento, 0.
  *
  * O ouro é do "entregues no mês", o resultado do período — como o m² produzido
- * no painel de produção.
+ * no painel de produção — e só quando há entrega.
  */
 export function PainelEntregas({ d }: { d: NonNullable<DadosTv['entregas']> }) {
   return (
@@ -25,41 +25,30 @@ export function PainelEntregas({ d }: { d: NonNullable<DadosTv['entregas']> }) {
         className="grid h-full min-h-0 grid-cols-3 grid-rows-[minmax(0,1.15fr)_minmax(0,1fr)]"
         style={{ gap: MEDIDA.espaco }}
       >
-        <Numero
-          rotulo="Em rota agora"
-          valor={inteiro(d.emRota)}
-          apoio={d.emRota === 1 ? 'carga a caminho do cliente' : 'cargas a caminho do cliente'}
-        />
+        <Numero rotulo="Cargas em rota agora" valor={inteiro(d.emRota)} />
         <Numero
           rotulo="Prontos para carregar"
           valor={inteiro(d.prontosParaCarregar)}
           apoio={d.prontosParaCarregar === 1 ? 'pedido com a produção terminada, sem carga' : 'pedidos com a produção terminada, sem carga'}
         />
-        <Numero
-          rotulo="Entregues no mês"
-          valor={inteiro(d.entreguesNoMes)}
-          cor="var(--tv-ouro)"
-          apoio={d.entreguesNoMes === 1 ? 'carga entregue' : 'cargas entregues'}
-        />
+        <Numero rotulo="Cargas entregues no mês" valor={inteiro(d.entreguesNoMes)} cor={corDoResultado(d.entreguesNoMes)} />
 
         <Cartao className="col-span-3">
-          <Rotulo>Previstas para hoje</Rotulo>
+          <Rotulo>Cargas previstas para hoje</Rotulo>
           {d.previstasHoje > 0 ? (
             <div className="flex min-h-0 flex-1 items-center" style={{ gap: MEDIDA.respiro }}>
               <p className="shrink-0 font-extrabold leading-none" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-texto)' }}>
                 {inteiro(d.previstasHoje)}
               </p>
               <p className="min-w-0 font-bold leading-tight" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
-                {d.previstasHoje === 1 ? 'carga marcada para hoje, ainda não entregue' : 'cargas marcadas para hoje, ainda não entregues'}
+                {d.previstasHoje === 1 ? 'ainda não entregue' : 'ainda não entregues'}
               </p>
             </div>
           ) : (
             // 🔴 COM PALAVRAS: um "0" sozinho no cartão de baixo, a 6 metros,
             // lê como número que não carregou. Neutro de propósito — dia sem
             // entrega marcada não é bom nem ruim.
-            <p className="flex min-h-0 flex-1 items-center font-extrabold leading-tight" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-texto)' }}>
-              Nenhuma prevista para hoje
-            </p>
+            <FraseDeEstado bom={false}>Nenhuma prevista para hoje</FraseDeEstado>
           )}
         </Cartao>
       </div>

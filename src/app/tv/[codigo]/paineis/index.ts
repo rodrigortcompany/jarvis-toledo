@@ -4,7 +4,16 @@
 // mora no seu arquivo (eram seis num arquivo só, passando de 600 linhas).
 // Os nomes exportados são os mesmos de quando tudo morava em `paineis.tsx`.
 
-export { MEDIDA, MINUTOS_ENTRE_LEITURAS, MolduraPainel, SemLeitura, dataPorExtensoSP, horaSP } from '@/app/tv/[codigo]/paineis/base'
+export {
+  ESCALA,
+  MEDIDA,
+  MINUTOS_ENTRE_LEITURAS,
+  MolduraPainel,
+  SemLeitura,
+  dataPorExtensoSP,
+  horaSP,
+  tamanhoQueCabe,
+} from '@/app/tv/[codigo]/paineis/base'
 export { PainelVendasMes } from '@/app/tv/[codigo]/paineis/vendas-mes'
 export { PainelProducao } from '@/app/tv/[codigo]/paineis/producao'
 export { PainelEntregas } from '@/app/tv/[codigo]/paineis/entregas'

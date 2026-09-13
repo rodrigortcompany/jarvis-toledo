@@ -31,7 +31,8 @@ export const metadata: Metadata = { referrer: 'no-referrer' }
  *   --tv-fraco   branco a 45%           4,54:1 fundo ·  4,41:1 cartão
  *
  * 🔴 `--tv-fraco` NÃO PASSA em 7:1 e por isso NUNCA é cor de texto — só de
- * enfeite que não se lê (ponto inativo da trilha, fundo da barra).
+ * enfeite que não se lê (ponto inativo da trilha, a barra da rotação na borda
+ * do cabeçalho — 3,46:1 sobre o fio, traço de cromo).
  *
  * 🔴 `--tv-perigo` era #ff6b6b no plano: medido, dá 6,04:1 sobre o cartão, e é
  * justamente sobre o cartão que aparece o nome da máquina parada — o texto que

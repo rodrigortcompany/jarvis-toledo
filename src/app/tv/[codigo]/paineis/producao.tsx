@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, MEDIDA, MolduraPainel, Numero, Rotulo, inteiro } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, FraseDeEstado, MEDIDA, MolduraPainel, Numero, Rotulo, corDoResultado, inteiro } from '@/app/tv/[codigo]/paineis/base'
 
 /** Nunca mais que isto de nomes, por curtos que sejam. */
 const MAX_MAQUINAS_LISTADAS = 8
@@ -32,6 +32,10 @@ function nomesQueCabem(nomes: string[]): number {
 /**
  * Em produção e na fila são FOTO de agora; o m² é do mês. Os rótulos dizem
  * isso na tela — número sem período é número que alguém vai comparar errado.
+ *
+ * Rótulo e apoio numa frase só quando repetiam a ideia ("EM PRODUÇÃO AGORA" +
+ * "ordens rodando" virou "Ordens rodando agora"): a 6 m, duas linhas dizendo a
+ * mesma coisa são o dobro de leitura para nenhuma informação a mais.
  */
 export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
   const paradas = d.maquinas.filter((m) => !m.operando)
@@ -45,9 +49,9 @@ export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
         className="grid h-full min-h-0 grid-cols-3 grid-rows-[minmax(0,1.15fr)_minmax(0,1fr)]"
         style={{ gap: MEDIDA.espaco }}
       >
-        <Numero rotulo="Em produção agora" valor={inteiro(d.emProducao)} apoio={d.emProducao === 1 ? 'ordem rodando' : 'ordens rodando'} />
-        <Numero rotulo="Na fila agora" valor={inteiro(d.naFila)} apoio={d.naFila === 1 ? 'ordem esperando' : 'ordens esperando'} />
-        <Numero rotulo="Produzido no mês" valor={inteiro(d.produzidoM2)} unidade="m²" cor="var(--tv-ouro)" apoio="em ordens finalizadas" />
+        <Numero rotulo="Ordens rodando agora" valor={inteiro(d.emProducao)} />
+        <Numero rotulo="Ordens na fila agora" valor={inteiro(d.naFila)} />
+        <Numero rotulo="Produzido no mês" valor={inteiro(d.produzidoM2)} unidade="m²" cor={corDoResultado(d.produzidoM2)} apoio="em ordens finalizadas" />
 
         <Cartao className="col-span-3">
           {d.maquinasFora > 0 ? (
@@ -59,7 +63,7 @@ export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
                 </p>
                 {/* 🔴 O NOME, não só a contagem: "1 fora" não diz a ninguém qual
                     máquina ir olhar. */}
-                <ul className="flex min-h-0 min-w-0 flex-1 flex-wrap content-center overflow-hidden" style={{ gap: MEDIDA.espaco }}>
+                <ul className="flex min-h-0 min-w-0 flex-1 flex-wrap content-center" style={{ gap: MEDIDA.espaco }}>
                   {listadas.map((m, i) => (
                     <li
                       key={`${m.nome}-${i}`}
@@ -85,9 +89,10 @@ export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
           ) : (
             <>
               <Rotulo>Máquinas</Rotulo>
-              <p className="flex min-h-0 flex-1 items-center font-extrabold leading-tight" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-verde)' }}>
-                Nenhuma máquina parada
-              </p>
+              {/* "marcada como parada", não "nenhuma parada": a parede só sabe o
+                  que alguém marcou no cadastro da máquina — com 0 ordens rodando,
+                  "nenhuma máquina parada" em verde afirmava uma fábrica a pleno. */}
+              <FraseDeEstado bom>Nenhuma máquina marcada como parada</FraseDeEstado>
             </>
           )}
         </Cartao>

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, ESCALA, MEDIDA, MolduraPainel, Rotulo, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, ESCALA, MEDIDA, MolduraPainel, Rotulo, corDoResultado, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
 
 /** Até quantos caracteres o valor fica no tamanho cheio ("R$ 12.345.678" tem 13). Passou, encolhe. */
 const FOLGA_VALOR = 14
@@ -30,32 +30,45 @@ export function PainelFinanceiro({ d }: { d: NonNullable<DadosTv['financeiro']> 
             <Valor cor="var(--tv-perigo)">{moeda(d.vencido)}</Valor>
           ) : (
             // 🔴 COM PALAVRAS: "R$ 0" isolado parece valor que não carregou.
-            <Valor cor="var(--tv-verde)">Nada vencido</Valor>
+            // No tamanho de linha (56px), não do valor: a frase de estado vazio
+            // não pode gritar mais que os dois valores de verdade da tela.
+            <p className="font-extrabold leading-tight" style={{ fontSize: MEDIDA.linha, color: 'var(--tv-verde)' }}>
+              Nada vencido
+            </p>
           )}
         </Faixa>
 
-        <Faixa rotulo="Recebido no mês" apoio="entrou no caixa">
-          <Valor cor="var(--tv-ouro)">{moeda(d.recebidoNoMes)}</Valor>
+        {/* "entrou no caixa" saiu: repetia "Recebido". */}
+        <Faixa rotulo="Recebido no mês">
+          <Valor cor={corDoResultado(d.recebidoNoMes)}>{moeda(d.recebidoNoMes)}</Valor>
         </Faixa>
       </div>
     </MolduraPainel>
   )
 }
 
-function Faixa({ rotulo, apoio, children }: { rotulo: string; apoio: string; children: ReactNode }) {
+/**
+ * 🔴 RÓTULO COLADO AO VALOR. Com `justify-between`, o nome ficava na borda
+ * esquerda e o valor na direita — 1.300px de distância em 1080p, e a 6 metros o
+ * olho não liga um ao outro. Agora são duas colunas fixas: o valor começa logo
+ * depois do rótulo, e os três valores continuam alinhados entre si.
+ */
+function Faixa({ rotulo, apoio, children }: { rotulo: string; apoio?: string; children: ReactNode }) {
   return (
-    // A linha mora num div de dentro: o `Cartao` já é `flex-col`, e somar
-    // `flex-row` na mesma lista de classes deixa a direção para a ordem do CSS
-    // gerado decidir.
     <Cartao>
-      <div className="flex min-h-0 min-w-0 flex-1 items-center justify-between" style={{ gap: MEDIDA.respiro }}>
+      <div
+        className="grid min-h-0 min-w-0 flex-1 items-center"
+        style={{ gridTemplateColumns: 'minmax(0, 0.8fr) minmax(0, 1.2fr)', gap: MEDIDA.respiro }}
+      >
         <div className="flex min-w-0 flex-col" style={{ gap: 'clamp(4px, 0.8vh, 12px)' }}>
           <Rotulo>{rotulo}</Rotulo>
-          <p className="font-medium leading-snug" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
-            {apoio}
-          </p>
+          {apoio && (
+            <p className="font-medium leading-snug" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
+              {apoio}
+            </p>
+          )}
         </div>
-        {children}
+        <div className="min-w-0">{children}</div>
       </div>
     </Cartao>
   )
@@ -69,7 +82,7 @@ function Faixa({ rotulo, apoio, children }: { rotulo: string; apoio: string; chi
 function Valor({ cor, children }: { cor: string; children: string }) {
   return (
     <p
-      className="shrink-0 whitespace-nowrap font-extrabold leading-none tracking-[-0.02em]"
+      className="whitespace-nowrap font-extrabold leading-none tracking-[-0.02em]"
       style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, children, FOLGA_VALOR), color: cor }}
     >
       {children}

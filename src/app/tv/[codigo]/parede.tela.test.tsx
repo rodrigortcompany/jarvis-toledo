@@ -9,7 +9,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, cleanup, act } from '@testing-library/react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
 import type { ChavePainelTv } from '@/domain/painel-tv'
-import { horaSP } from '@/app/tv/[codigo]/paineis'
 import { Parede } from './parede'
 
 afterEach(() => {
@@ -23,7 +22,7 @@ const DADOS: DadosTv = {
   lidoEm: '2026-09-13T14:00:00.000Z',
   segundosPorTela: 20,
   telas: ['VENDAS_MES', 'PRODUCAO'],
-  vendasMes: { realizado: 120_000, meta: 200_000, percentual: 60, noRitmo: true, frase: 'No ritmo' },
+  vendasMes: { realizado: 120_000, meta: 200_000, percentual: 60, noRitmo: true, ritmoPct: 43.3, falta: 80_000 },
   producao: { emProducao: 3, naFila: 7, produzidoM2: 1234.5, maquinasFora: 1, maquinas: [{ nome: 'TM40', operando: false }] },
 }
 
@@ -33,7 +32,7 @@ describe('a parede gira sozinha', () => {
     render(<Parede inicial={{ ...DADOS }} codigo="ABC234" />)
     expect(document.body.textContent).toMatch(/VENDAS DO MÊS/i)
     // Sem esta linha o teste passaria à toa se "Produção" aparecesse em
-    // qualquer lugar da primeira tela (rodapé, legenda) — ele não provaria a virada.
+    // qualquer lugar da primeira tela (cabeçalho, faixa, legenda) — ele não provaria a virada.
     expect(document.body.textContent).not.toMatch(/PRODUÇÃO/i)
     act(() => {
       vi.advanceTimersByTime(20_000)
@@ -41,7 +40,7 @@ describe('a parede gira sozinha', () => {
     expect(document.body.textContent).toMatch(/PRODUÇÃO/i)
   })
 
-  it('🔴 o rodapé diz em qual tela está — sem isso ninguém sabe se travou', () => {
+  it('🔴 o cabeçalho diz em qual tela está — sem isso ninguém sabe se travou', () => {
     render(<Parede inicial={{ ...DADOS }} codigo="ABC234" />)
     expect(document.body.textContent).toMatch(/1\s*\/\s*2/)
   })
@@ -99,13 +98,13 @@ describe('a parede lê de novo sem piscar e sem inventar', () => {
       ...DADOS,
       telas: ['VENDAS_MES'],
       lidoEm: '2026-09-13T14:03:00.000Z',
-      vendasMes: { realizado: 345_678, meta: 200_000, percentual: 172.8, noRitmo: true, frase: 'Bateu' },
+      vendasMes: { realizado: 345_678, meta: 200_000, percentual: 172.8, noRitmo: true, ritmoPct: 43.3, falta: 0 },
     }
     // Resposta de mentira em vez de `new Response`: o corpo de um Response de
     // verdade é lido por stream, e com relógio falso a leitura pode nunca terminar.
     const buscar = vi
       .fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => novo })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => novo })
       .mockRejectedValueOnce(new Error('rede caiu'))
     vi.stubGlobal('fetch', buscar)
 
@@ -139,7 +138,7 @@ describe('a parede lê de novo sem piscar e sem inventar', () => {
     const torto = (extra: Partial<DadosTv>): DadosTv => ({
       ...DADOS,
       telas: ['VENDAS_MES'],
-      vendasMes: { realizado: 999_999, meta: 200_000, percentual: 500, noRitmo: true, frase: '' },
+      vendasMes: { realizado: 999_999, meta: 200_000, percentual: 500, noRitmo: true, ritmoPct: 43.3, falta: 0 },
       ...extra,
     })
     const buscar = vi
@@ -192,20 +191,21 @@ describe('a parede lê de novo sem piscar e sem inventar', () => {
     expect(document.body.textContent).toMatch(/120\.000/)
   })
 
-  it('🔴 resposta atrasada da rede não faz o "lido às" regredir', async () => {
+  it('🔴 resposta atrasada da rede não faz o dado regredir', async () => {
     const inicioMs = Date.parse('2026-09-13T14:00:00.000Z')
     vi.useFakeTimers({ now: inicioMs })
 
     // A 1ª resposta (chega no polling dos 3min) já é a MAIS NOVA. A 2ª (chega
     // no polling dos 6min) é uma leitura MAIS VELHA que a rede da fábrica
     // entregou fora de ordem — achado da revisão da Task 3. Sem a checagem de
-    // ordem, ela sobrescreveria a leitura mais nova e o relógio voltaria.
-    const maisNovo: DadosTv = { ...DADOS, telas: ['VENDAS_MES'], lidoEm: new Date(inicioMs + 3 * 60_000).toISOString() }
-    const maisVelho: DadosTv = { ...DADOS, telas: ['VENDAS_MES'], lidoEm: new Date(inicioMs + 1 * 60_000).toISOString() }
+    // ordem, ela sobrescreveria a leitura mais nova e o número voltaria.
+    const vendas = (realizado: number) => ({ realizado, meta: 200_000, percentual: 50, noRitmo: true, ritmoPct: 43.3, falta: 100_000 })
+    const maisNovo: DadosTv = { ...DADOS, telas: ['VENDAS_MES'], lidoEm: new Date(inicioMs + 3 * 60_000).toISOString(), vendasMes: vendas(345_678) }
+    const maisVelho: DadosTv = { ...DADOS, telas: ['VENDAS_MES'], lidoEm: new Date(inicioMs + 1 * 60_000).toISOString(), vendasMes: vendas(111_111) }
     const buscar = vi
       .fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => maisNovo })
-      .mockResolvedValueOnce({ ok: true, json: async () => maisVelho })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => maisNovo })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => maisVelho })
     vi.stubGlobal('fetch', buscar)
 
     render(<Parede inicial={{ ...DADOS, telas: ['VENDAS_MES'], lidoEm: '2026-09-13T14:00:00.000Z' }} codigo="ABC234" />)
@@ -213,57 +213,63 @@ describe('a parede lê de novo sem piscar e sem inventar', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3 * 60_000)
     })
-    expect(document.body.textContent).toContain(horaSP(new Date(maisNovo.lidoEm)))
+    expect(document.body.textContent).toMatch(/345\.678/)
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3 * 60_000)
     })
     expect(buscar).toHaveBeenCalledTimes(2)
-    // Ainda mostra a hora da leitura MAIS NOVA — a atrasada foi descartada, não apagou o relógio.
-    expect(document.body.textContent).toContain(horaSP(new Date(maisNovo.lidoEm)))
+    // Ainda mostra a leitura MAIS NOVA — a atrasada foi descartada.
+    expect(document.body.textContent).toMatch(/345\.678/)
+    expect(document.body.textContent).not.toMatch(/111\.111/)
   })
 })
 
 describe('a parede avisa quando o dado envelhece — Task 6', () => {
-  it('🔴 sem leitura boa por 30 minutos aparece a faixa DADO PARADO — e ela some quando uma leitura boa chega', async () => {
+  it('🔴 sem leitura boa por 30 minutos aparece a faixa "Dado parado desde" e o painel apaga — e os dois somem quando uma leitura boa chega', async () => {
     const inicioMs = Date.parse('2026-09-13T14:00:00.000Z')
     vi.useFakeTimers({ now: inicioMs })
     const buscar = vi.fn().mockRejectedValue(new Error('rede caiu'))
     vi.stubGlobal('fetch', buscar)
 
     render(<Parede inicial={{ ...DADOS, lidoEm: '2026-09-13T14:00:00.000Z' }} codigo="ABC234" />)
-    expect(document.body.textContent).not.toMatch(/DADO PARADO/)
+    expect(document.body.textContent).not.toMatch(/Dado parado/i)
 
     // Passa dos 30 minutos e o fetch mockado só falha — nenhuma leitura boa chega.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(31 * 60_000)
     })
-    expect(document.body.textContent).toMatch(/DADO PARADO/)
+    // Caixa normal, não caixa alta (achado `all-caps-body`), com a hora do dado.
+    expect(document.body.textContent).toMatch(/Dado parado desde 11:00 — confira a internet da TV/)
+    // O número velho perde a autoridade: a área do painel apaga.
+    expect(document.querySelector('main')?.style.opacity).toBe('0.45')
 
     // Agora o fetch volta a responder com uma leitura fresca...
     const fresco: DadosTv = { ...DADOS, lidoEm: new Date(inicioMs + 31 * 60_000).toISOString() }
-    buscar.mockResolvedValue({ ok: true, json: async () => fresco })
+    buscar.mockResolvedValue({ ok: true, status: 200, json: async () => fresco })
 
     // ...e o próximo polling (até 3 minutos depois) traz ela para a tela.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3 * 60_000)
     })
-    expect(document.body.textContent).not.toMatch(/DADO PARADO/)
+    expect(document.body.textContent).not.toMatch(/Dado parado/i)
+    expect(document.querySelector('main')?.style.opacity).toBe('1')
   })
 
-  it('🔴 entre 6 e 30 minutos sem leitura boa, o cabeçalho avisa "Dado atrasado" (sem a faixa vermelha)', async () => {
+  it('🔴 entre 6 e 30 minutos sem leitura boa, o cabeçalho troca por uma etiqueta "DADO DAS HH:MM" (sem a faixa vermelha)', async () => {
     const inicioMs = Date.parse('2026-09-13T14:00:00.000Z')
     vi.useFakeTimers({ now: inicioMs })
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('rede caiu')))
 
     render(<Parede inicial={{ ...DADOS, lidoEm: '2026-09-13T14:00:00.000Z' }} codigo="ABC234" />)
-    expect(document.body.textContent).not.toMatch(/Dado atrasado/)
+    // FRESCO não mostra a hora da leitura: era "15:51" duas vezes no cabeçalho.
+    expect(document.body.textContent).not.toMatch(/Dado das|Lido às/i)
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8 * 60_000)
     })
-    expect(document.body.textContent).toMatch(/Dado atrasado · lido às/i)
-    expect(document.body.textContent).not.toMatch(/DADO PARADO/)
+    expect(document.body.textContent).toMatch(/Dado das 11:00/i)
+    expect(document.body.textContent).not.toMatch(/Dado parado/i)
   })
 })
 
@@ -346,5 +352,81 @@ describe('wake lock não pode derrubar a parede — Task 6', () => {
     expect(avisar).toHaveBeenCalledTimes(1) // um aviso só, não um por tentativa
 
     avisar.mockRestore()
+  })
+})
+
+describe('🔴 a faixa de alarme aparece em QUALQUER tela — B2', () => {
+  // Com seis painéis girando, a máquina parada só aparecia 1/6 do tempo: quem
+  // passava de empilhadeira tinha uma chance em seis de ver.
+  const faixa = () => document.querySelector<HTMLElement>('[role="status"][aria-label="Alarmes"]')
+
+  it('com máquina parada e a tela de Vendas no ar, a faixa mostra a máquina; na tela de Produção, não repete', () => {
+    vi.useFakeTimers()
+    render(<Parede inicial={{ ...DADOS }} codigo="ABC234" />)
+    expect(document.body.textContent).toMatch(/VENDAS DO MÊS/i)
+    expect(faixa()?.textContent).toMatch(/Máquina parada: TM40/)
+
+    act(() => {
+      vi.advanceTimersByTime(20_000)
+    })
+    expect(document.body.textContent).toMatch(/PRODUÇÃO/i)
+    // O painel de produção já desenha a máquina, maior: a faixa não repete.
+    expect(faixa()?.textContent ?? '').not.toMatch(/TM40/)
+  })
+
+  it('junta os alarmes dos painéis ligados: máquinas, materiais e vencido', () => {
+    render(
+      <Parede
+        inicial={{
+          ...DADOS,
+          telas: ['VENDAS_MES', 'PRODUCAO', 'ESTOQUE', 'FINANCEIRO'],
+          producao: { ...DADOS.producao!, maquinasFora: 5, maquinas: ['TM40/980', 'TM25/1020', 'Perfiladeira 3', 'P4', 'P5'].map((nome) => ({ nome, operando: false })) },
+          estoque: { abaixoDoMinimo: 7, comMinimo: 9, itens: [] },
+          financeiro: { aReceber: 80_000, vencido: 12_345, recebidoNoMes: 0 },
+        }}
+        codigo="ABC234"
+      />,
+    )
+    const texto = faixa()?.textContent ?? ''
+    expect(texto).toMatch(/Máquinas paradas: TM40\/980, TM25\/1020/)
+    // Conta pelo total: o que não coube na faixa vira "+N", não some.
+    expect(texto).toMatch(/\+\d/)
+    expect(texto).toMatch(/7 materiais abaixo do mínimo/)
+    expect(texto).toMatch(/R\$\s?12\.345 vencido/)
+  })
+
+  it('🔴 vencido só com o FINANCEIRO ligado — dinheiro não vaza para a faixa de uma parede sem financeiro', () => {
+    render(
+      <Parede
+        inicial={{ ...DADOS, telas: ['VENDAS_MES'], producao: undefined, financeiro: { aReceber: 0, vencido: 99_999, recebidoNoMes: 0 } }}
+        codigo="ABC234"
+      />,
+    )
+    expect(document.body.textContent).not.toMatch(/99\.999/)
+    expect(faixa()).toBeNull()
+  })
+
+  it('sem alarme, a faixa não aparece — mas o espaço dela continua reservado', () => {
+    const { container } = render(<Parede inicial={{ ...DADOS, producao: { ...DADOS.producao!, maquinasFora: 0, maquinas: [] } }} codigo="ABC234" />)
+    expect(faixa()).toBeNull()
+    const reservado = container.querySelector('main')?.nextElementSibling as HTMLElement | null
+    expect(reservado?.style.height).toMatch(/calc/)
+  })
+})
+
+describe('🔴 a barra da rotação é cromo, não barra de meta — B3', () => {
+  it('fica na borda do cabeçalho, em --tv-fraco, e anda por transform (não por width)', () => {
+    vi.useFakeTimers()
+    const { container } = render(<Parede inicial={{ ...DADOS }} codigo="ABC234" />)
+    act(() => {
+      vi.advanceTimersByTime(5_000)
+    })
+    const barra = container.querySelector<HTMLElement>('header [style*="scaleX"]')
+    expect(barra).not.toBeNull()
+    expect(barra?.style.background).toBe('var(--tv-fraco)')
+    expect(barra?.style.transform).toBe('scaleX(0.25)')
+    expect(barra?.style.width).toBe('')
+    // Nenhuma barra verde animando largura sobrou no rodapé.
+    expect(container.querySelector('footer')).toBeNull()
   })
 })

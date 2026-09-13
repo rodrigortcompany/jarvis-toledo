@@ -1,6 +1,6 @@
 import 'server-only'
 import { db } from '@/lib/data'
-import { fraseTime, progressoMeta } from '@/domain/meta'
+import { faltaParaMeta, progressoMeta } from '@/domain/meta'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
 import { telasDaConfig, type ChavePainelTv, type ConfigTv } from '@/domain/painel-tv'
@@ -41,7 +41,19 @@ export interface DadosTv {
   lidoEm: string
   segundosPorTela: number
   telas: ChavePainelTv[]
-  vendasMes?: { realizado: number; meta: number | null; percentual: number | null; noRitmo: boolean | null; frase: string }
+  /**
+   * `ritmoPct`: quanto do mês já passou, de 0 a 100 — onde a barra DEVERIA estar
+   * hoje. `falta`: quanto falta para a meta, nunca negativo. Sem meta, `meta`,
+   * `percentual`, `noRitmo`, `ritmoPct` e `falta` são `null` juntos — nunca 0.
+   */
+  vendasMes?: {
+    realizado: number
+    meta: number | null
+    percentual: number | null
+    noRitmo: boolean | null
+    ritmoPct: number | null
+    falta: number | null
+  }
   producao?: { emProducao: number; naFila: number; produzidoM2: number; maquinasFora: number; maquinas: { nome: string; operando: boolean }[] }
   entregas?: { emRota: number; entreguesNoMes: number; prontosParaCarregar: number; previstasHoje: number }
   funil?: { etapa: string; valor: number; quantidade: number }[]
@@ -113,27 +125,22 @@ async function lerVendasMes(hoje: string): Promise<NonNullable<DadosTv['vendasMe
   const realizado = doTime.reduce((a, v) => a + v.feito, 0)
 
   if (!(metaTime > 0)) {
-    return { realizado: Math.round(ganhoDaEmpresa * 100) / 100, meta: null, percentual: null, noRitmo: null, frase: '' }
+    return { realizado: Math.round(ganhoDaEmpresa * 100) / 100, meta: null, percentual: null, noRitmo: null, ritmoPct: null, falta: null }
   }
 
+  // 🔴 FATO, NÃO FRASE MOTIVACIONAL (crítica de 13/09, B3). A parede usava o
+  // título de `fraseTime` — "O time precisa de você hoje" — que é para o Kaique e
+  // o Jefferson na home, não para quem passa de empilhadeira. O pacote leva o
+  // que a frase escondia: onde a barra deveria estar hoje e quanto falta.
   const prog = progressoMeta(metaTime, realizado, hoje)
-  const progressosTime = doTime.map((v) => progressoMeta(v.meta, v.feito, hoje))
   return {
     realizado: prog.realizado,
     meta: metaTime,
     percentual: prog.percentual,
     noRitmo: prog.noRitmo,
-    frase: semEmoji(fraseTime(progressosTime, hoje, metaTime).titulo),
+    ritmoPct: Math.round(prog.ritmoEsperado * 1000) / 10,
+    falta: faltaParaMeta(prog),
   }
-}
-
-/**
- * As frases de `fraseTime` terminam em emoji (💪, 🏆). Navegador de TV nem
- * sempre tem fonte de emoji, e o que sobra é um quadradinho vazio no meio da
- * frase — de longe, lê como defeito.
- */
-function semEmoji(texto: string): string {
-  return texto.replace(/[\p{Extended_Pictographic}\u200D\uFE0F]/gu, '').replace(/\s+/g, ' ').trim()
 }
 
 /**
