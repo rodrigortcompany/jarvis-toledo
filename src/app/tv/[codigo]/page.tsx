@@ -23,6 +23,8 @@ export default async function ParedeTvPage({ params }: { params: Promise<{ codig
   if (!(await podePassarTv(ip))) notFound()
 
   const { codigo } = await params
+  // 🔴 Erro de banco LANÇA daqui e cai no `error.tsx` deste segmento (a mesma
+  // tela de "tentando de novo"), nunca no `notFound()` — ver `resolverCodigoTv`.
   const config = await resolverCodigoTv(codigo)
   if (!config) notFound()
 

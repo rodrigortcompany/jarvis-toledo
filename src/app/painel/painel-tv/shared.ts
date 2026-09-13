@@ -131,6 +131,16 @@ export async function lerConfigTv(): Promise<ConfigTvGravada> {
   return linha ? paraConfigGravada(linha) : semearConfigTv()
 }
 
+/** A linha da configuração como o banco devolve: os dados, ou o erro. */
+export interface LeituraConfigTv {
+  data: unknown
+  error: { message: string } | null
+}
+
+async function lerPorCodigo(codigo: string): Promise<LeituraConfigTv> {
+  return db().from('toledo_painel_tv').select(CAMPOS_CONFIG_TV).eq('codigo', codigo).maybeSingle()
+}
+
 /**
  * Resolve um código digitado no controle da TV — caminho PÚBLICO, sem login.
  *
@@ -140,13 +150,26 @@ export async function lerConfigTv(): Promise<ConfigTvGravada> {
  * rota viraria um oráculo: bater códigos ao acaso até um responder diferente
  * já revelaria que aquele código É real, antes mesmo de o dono ativá-lo.
  *
+ * 🔴 ERRO DO BANCO LANÇA, não vira esse `null`. Quem chama lê `null` como
+ * "desligaram a parede" — a TV recarrega e cai na tela de não encontrado. Uma
+ * oscilação do Supabase não pode apagar a parede da fábrica como se o Kaique
+ * tivesse apertado "Desligar": a rota responde 503 (a TV mantém o dado) e a
+ * página cai no `error.tsx` (tenta de novo sozinha). O erro não carrega nada
+ * do código — a mensagem sai igual para qualquer um que bata.
+ *
+ * `ler` é injetável só para teste (provar o lançamento sem banco).
+ *
  * NUNCA semeia — ver o comentário do topo do arquivo.
  */
-export async function resolverCodigoTv(codigo: string): Promise<ConfigTvGravada | null> {
+export async function resolverCodigoTv(
+  codigo: string,
+  ler: (codigo: string) => Promise<LeituraConfigTv> = lerPorCodigo,
+): Promise<ConfigTvGravada | null> {
   if (!codigoPlausivel(codigo)) return null
-  const { data } = await db().from('toledo_painel_tv').select(CAMPOS_CONFIG_TV).eq('codigo', codigo).maybeSingle()
+  const { data, error } = await ler(codigo)
+  if (error) throw new Error(`Painel TV: não consegui ler a configuração da parede (${error.message}).`)
   if (!data) return null
-  const linha = data as unknown as LinhaConfigTv
+  const linha = data as LinhaConfigTv
   if (linha.publico !== true) return null
   return paraConfigGravada(linha)
 }

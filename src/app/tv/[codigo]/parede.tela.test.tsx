@@ -131,6 +131,39 @@ describe('a parede lê de novo sem piscar e sem inventar', () => {
     expect(document.body.textContent).toMatch(/345\.678/)
   })
 
+  it('🔴 404 no polling recarrega a página — a parede desligada ou com código trocado sai do ar', async () => {
+    // Antes o 404 era tratado como falha passageira: a TV seguia mostrando os
+    // números por até 6h depois de o Kaique apertar "Desligar", e a tela de
+    // admin prometia "o link não abre".
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) }))
+    const recarregar = vi.fn()
+    render(<Parede inicial={{ ...DADOS, telas: ['VENDAS_MES'] }} codigo="ABC234" recarregar={recarregar} />)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    })
+    expect(recarregar).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 503 e 429 no polling NÃO recarregam e mantêm o dado — falha passageira não é revogação', async () => {
+    vi.useFakeTimers()
+    const buscar = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: false, status: 429, json: async () => ({}) })
+    vi.stubGlobal('fetch', buscar)
+    const recarregar = vi.fn()
+    render(<Parede inicial={{ ...DADOS, telas: ['VENDAS_MES'] }} codigo="ABC234" recarregar={recarregar} />)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6 * 60_000)
+    })
+    expect(buscar).toHaveBeenCalledTimes(2)
+    expect(recarregar).not.toHaveBeenCalled()
+    expect(document.body.textContent).toMatch(/120\.000/)
+  })
+
   it('🔴 resposta atrasada da rede não faz o "lido às" regredir', async () => {
     const inicioMs = Date.parse('2026-09-13T14:00:00.000Z')
     vi.useFakeTimers({ now: inicioMs })

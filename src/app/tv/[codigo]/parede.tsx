@@ -52,7 +52,24 @@ function pareceDadosTv(x: unknown): x is DadosTv {
   )
 }
 
-export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }) {
+/**
+ * 🔴 Constante de módulo, não arrow inline no parâmetro padrão: um valor padrão
+ * de parâmetro é recriado a cada render, e o efeito de polling depende dele —
+ * cada render cancelaria o intervalo (mesmo defeito corrigido no fix round 1 da
+ * Task 6 em `nao-encontrado-tv.tsx`).
+ */
+const recarregarPadrao = () => location.reload()
+
+export function Parede({
+  inicial,
+  codigo,
+  recarregar = recarregarPadrao,
+}: {
+  inicial: DadosTv
+  codigo: string
+  /** Injetável só para teste — o jsdom não deixa espiar `location.reload`. */
+  recarregar?: () => void
+}) {
   // 🔴 A primeira pintura vem do servidor (`inicial`): TV que liga na tomada
   // não pode ficar em tela vazia esperando o primeiro fetch.
   const [dados, setDados] = useState<DadosTv>(inicial)
@@ -77,13 +94,23 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
   const posicao = total > 0 ? indice % total : 0
 
   // Lê de novo SEM PISCAR: o estado só troca quando a resposta chega inteira e
-  // válida. Falha de rede, 404 (parede desligada) ou 429 mantêm o que está na
-  // tela — quem avisa que o dado envelheceu é o "lido às" do cabeçalho.
+  // válida. Falha de rede, 429 e 5xx mantêm o que está na tela — quem avisa que
+  // o dado envelheceu é o cabeçalho.
   useEffect(() => {
     let montado = true
     const ler = async () => {
       try {
         const resposta = await fetch(`/api/tv/${codigo}`, { cache: 'no-store' })
+        // 🔴 404 É REVOGAÇÃO: o Kaique desligou a parede ou trocou o código. Sem
+        // isto a TV seguia mostrando os números por até 6h enquanto a tela de
+        // admin prometia "o link não abre". Recarregar leva ao not-found, que
+        // não revela nada (mesma tela de código errado). 429 e 5xx NÃO entram
+        // aqui: falha passageira não pode apagar a parede — a rota devolve 503
+        // justamente quando é o banco que caiu (ver `route.ts`).
+        if (resposta.status === 404) {
+          if (montado) recarregar()
+          return
+        }
         if (!resposta.ok) return
         const corpo: unknown = await resposta.json()
         if (!montado || !pareceDadosTv(corpo)) return
@@ -105,7 +132,7 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
       montado = false
       clearInterval(intervalo)
     }
-  }, [codigo])
+  }, [codigo, recarregar])
 
   useEffect(() => {
     const tique = () => setAgora(new Date())

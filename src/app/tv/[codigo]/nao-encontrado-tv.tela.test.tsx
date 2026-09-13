@@ -43,6 +43,12 @@ describe('a TV que não abriu tenta de novo sozinha', () => {
     expect(document.body.textContent).toMatch(/tentando de novo/i)
   })
 
+  it('🔴 o error.tsx (banco fora do ar ao abrir a página) é a MESMA tela — erro de banco nunca vira o notFound() de código errado, e a tela não diferencia os casos', async () => {
+    const { default: ErroDaParede } = await import('./error')
+    render(<ErroDaParede />)
+    expect(document.body.textContent).toMatch(/tentando de novo/i)
+  })
+
   it('🔴 Fix round 1 — um rerender no meio do caminho não reseta o relógio: com prop ESTÁVEL, a recarga dispara 60s do MONTAR, não 60s do rerender', () => {
     vi.useFakeTimers()
     // A MESMA referência nos dois renders — é o que o chamador controla quando passa a prop.
