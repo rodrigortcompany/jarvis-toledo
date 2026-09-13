@@ -239,6 +239,33 @@ describe('a parede avisa quando o dado envelhece — Task 6', () => {
   })
 })
 
+describe('🔴 o aviso de dado velho mede pelo relógio DA TV, não pelo do servidor', () => {
+  // `lidoEm` vem do relógio do SERVIDOR. Comparar com o `Date.now()` da TV
+  // mistura dois relógios: TV adiantada 1h mostrava faixa vermelha com a leitura
+  // acabando de chegar; TV atrasada nunca mostrava aviso nenhum.
+  it('TV com o relógio 1h adiantado e leitura que acabou de chegar continua FRESCO', () => {
+    const lidoEmMs = Date.parse('2026-09-13T14:00:00.000Z')
+    vi.useFakeTimers({ now: lidoEmMs + 60 * 60_000 })
+    render(<Parede inicial={{ ...DADOS, lidoEm: new Date(lidoEmMs).toISOString() }} codigo="ABC234" />)
+    act(() => {
+      vi.advanceTimersByTime(30_000)
+    })
+    expect(document.body.textContent).not.toMatch(/Dado parado/i)
+    expect(document.body.textContent).not.toMatch(/Dado atrasado|DADO DAS/i)
+  })
+
+  it('TV com o relógio 1h ATRASADO e 31 minutos locais sem leitura boa vai para PARADO', async () => {
+    const lidoEmMs = Date.parse('2026-09-13T14:00:00.000Z')
+    vi.useFakeTimers({ now: lidoEmMs - 60 * 60_000 })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('rede caiu')))
+    render(<Parede inicial={{ ...DADOS, lidoEm: new Date(lidoEmMs).toISOString() }} codigo="ABC234" />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31 * 60_000)
+    })
+    expect(document.body.textContent).toMatch(/Dado parado/i)
+  })
+})
+
 describe('wake lock não pode derrubar a parede — Task 6', () => {
   afterEach(() => {
     // @ts-expect-error -- devolve o navigator do jsdom (sem wakeLock) para não vazar entre testes

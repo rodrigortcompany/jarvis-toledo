@@ -85,6 +85,12 @@ export function Parede({
   // sempre tem o valor atual — é o que permite descartar resposta atrasada
   // (ver o `ler` abaixo).
   const lidoEmRef = useRef(Date.parse(inicial.lidoEm))
+  // 🔴 QUANDO A ÚLTIMA LEITURA BOA CHEGOU, NO RELÓGIO DA TV. `lidoEm` é do
+  // relógio do SERVIDOR e não pode ser comparado com o `Date.now()` da TV: TV
+  // adiantada 1h mostrava "dado parado" com a leitura acabando de chegar, e TV
+  // atrasada nunca avisava nada. `lidoEm` fica só para exibir a hora e para a
+  // guarda de ordem. `null` até montar, pelo mesmo motivo de `agora`.
+  const [lidoLocalMs, setLidoLocalMs] = useState<number | null>(null)
 
   const telas = dados.telas
   const total = telas.length
@@ -123,6 +129,7 @@ export function Parede({
         lidoEmRef.current = novoLidoEmMs
         setDados(corpo)
         setLidoEm(corpo.lidoEm)
+        setLidoLocalMs(Date.now())
       } catch {
         // Rede caiu: a parede segue com a última leitura boa.
       }
@@ -135,6 +142,8 @@ export function Parede({
   }, [codigo, recarregar])
 
   useEffect(() => {
+    // A primeira pintura veio do servidor agora há pouco: é a leitura boa inicial.
+    setLidoLocalMs(Date.now())
     const tique = () => setAgora(new Date())
     tique()
     const intervalo = setInterval(tique, RELOGIO_MS)
@@ -196,9 +205,9 @@ export function Parede({
 
   const chave = telas[posicao]
   const progresso = Math.min(100, (decorrido / segundos) * 100)
-  // `agora` só existe depois de montar (ver o comentário do `useState` acima);
-  // antes disso assume FRESCO — é o instante em que o servidor acabou de ler.
-  const estado: EstadoDaLeitura = agora ? estadoDaLeitura(Date.parse(lidoEm), agora.getTime()) : 'FRESCO'
+  // `agora` e `lidoLocalMs` só existem depois de montar (ver os `useState`
+  // acima); antes disso assume FRESCO — é o instante em que o servidor acabou de ler.
+  const estado: EstadoDaLeitura = agora && lidoLocalMs != null ? estadoDaLeitura(lidoLocalMs, agora.getTime()) : 'FRESCO'
 
   return (
     // min-h-0 em CADA nível: item de flex nasce com min-height:auto e não

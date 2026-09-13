@@ -12,6 +12,9 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
   title: 'Toledo Metais · Painel TV',
   robots: { index: false, follow: false },
+  // 🔴 A URL desta página carrega a credencial (`/tv/<CÓDIGO>`). Sem isto, um
+  // recurso externo que a página puxe um dia receberia o código no `Referer`.
+  referrer: 'no-referrer',
 }
 
 export default async function ParedeTvPage({ params }: { params: Promise<{ codigo: string }> }) {

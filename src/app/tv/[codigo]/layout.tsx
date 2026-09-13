@@ -9,6 +9,16 @@
 // A paleta mora em `.parede-tv` e não no `@theme` do globals.css: é escura e
 // gigante, só faz sentido aqui, e não pode vazar para o painel claro.
 
+import type { Metadata } from 'next'
+
+/**
+ * 🔴 `no-referrer` também no layout, e não só em `page.tsx`: a URL de todo o
+ * segmento carrega a credencial (`/tv/<CÓDIGO>`), e as telas de "não abriu"
+ * (`not-found.tsx`, `error.tsx`) renderizam sob este layout sem passar pelo
+ * `metadata` da página.
+ */
+export const metadata: Metadata = { referrer: 'no-referrer' }
+
 /**
  * Contraste MEDIDO (WCAG, luminância relativa) sobre as duas superfícies da
  * parede — fundo #121416 e cartão #1b1e20. Regra da parede: texto ≥ 7:1.

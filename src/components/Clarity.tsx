@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
 import Script from 'next/script'
 
 // Microsoft Clarity: mapa de clique, mapa de rolagem, rage click e dead click.
@@ -39,7 +40,13 @@ import Script from 'next/script'
 const CLARITY = process.env.NEXT_PUBLIC_CLARITY_ID || 'y5w65kmi6t'
 
 export function Clarity() {
-  if (!CLARITY) return null
+  const caminho = usePathname()
+  // 🔴 A PAREDE DA TV FICA DE FORA. A Clarity grava a URL de cada página, e na
+  // parede a URL é `/tv/<CÓDIGO>` — o código é a CREDENCIAL de leitura dos
+  // painéis (faturamento incluído). Mascarar o texto não mascara a URL: ele ia
+  // parar no painel da Microsoft. De quebra, uma TV ligada 24h viraria uma
+  // sessão gigante gravada sem ninguém olhando.
+  if (!CLARITY || caminho?.startsWith('/tv/')) return null
   return (
     <Script id="ms-clarity" strategy="afterInteractive">
       {`(function(c,l,a,r,i,t,y){
