@@ -135,7 +135,13 @@ export function FormPainelTv({ config }: { config: ConfigTvGravada }) {
 
           <div>
             <Label>Segundos por tela</Label>
+            {/* 🔴 `key` pela GRAVAÇÃO: o campo não é controlado, e depois de
+                salvar ele guardava o que foi digitado — o servidor grampeia (5
+                vira 15) e a tela dizia 5 enquanto a TV girava a cada 15.
+                `atualizadoEm` muda a cada gravação, então o campo remonta com o
+                valor do banco mesmo quando o número gravado não mudou. */}
             <Input
+              key={`${config.atualizadoEm ?? 'nunca'}-${config.segundosPorTela}`}
               type="number"
               name="segundos_por_tela"
               min={SEGUNDOS_MIN}

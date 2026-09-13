@@ -2,14 +2,20 @@
 // tentar de novo. Sem este teste, um reload que nunca dispara prende a TV na
 // tela de erro do Next até alguém subir na escada e apertar F5 na mão.
 
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, cleanup, act } from '@testing-library/react'
 import { NaoEncontradoTv, INTERVALO_RECARGA_MS } from './nao-encontrado-tv'
 import NaoEncontradoPadrao from './not-found'
 
+/** A sonda de rede (`recarga.ts`) responde: há internet, pode recarregar. */
+const comRede = () => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }))
+
+beforeEach(comRede)
+
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('a TV que não abriu tenta de novo sozinha', () => {
@@ -21,19 +27,40 @@ describe('a TV que não abriu tenta de novo sozinha', () => {
     expect(texto).not.toMatch(/parede desligada/i)
   })
 
-  it('recarrega sozinha depois de 60 segundos — o rate limit (10/min por IP) aguenta um reload por minuto', () => {
+  it('recarrega sozinha depois de 60 segundos — o rate limit (10/min por IP) aguenta um reload por minuto', async () => {
     vi.useFakeTimers()
     const recarregar = vi.fn()
     render(<NaoEncontradoTv recarregar={recarregar} />)
     expect(recarregar).not.toHaveBeenCalled()
 
-    act(() => {
-      vi.advanceTimersByTime(INTERVALO_RECARGA_MS - 1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INTERVALO_RECARGA_MS - 1)
     })
     expect(recarregar).not.toHaveBeenCalled()
 
-    act(() => {
-      vi.advanceTimersByTime(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(recarregar).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 sem rede NÃO recarrega (a página de erro do navegador não tem timer) e tenta de novo no minuto seguinte', async () => {
+    vi.useFakeTimers()
+    const buscar = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', buscar)
+    const recarregar = vi.fn()
+    render(<NaoEncontradoTv recarregar={recarregar} />)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INTERVALO_RECARGA_MS)
+    })
+    // Sem código conhecido, a sonda é a rota de saúde — pública e sem credencial.
+    expect(buscar).toHaveBeenCalledWith('/api/health', { cache: 'no-store' })
+    expect(recarregar).not.toHaveBeenCalled()
+
+    buscar.mockResolvedValue({ ok: false, status: 404 })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INTERVALO_RECARGA_MS)
     })
     expect(recarregar).toHaveBeenCalledTimes(1)
   })
@@ -49,28 +76,28 @@ describe('a TV que não abriu tenta de novo sozinha', () => {
     expect(document.body.textContent).toMatch(/tentando de novo/i)
   })
 
-  it('🔴 Fix round 1 — um rerender no meio do caminho não reseta o relógio: com prop ESTÁVEL, a recarga dispara 60s do MONTAR, não 60s do rerender', () => {
+  it('🔴 Fix round 1 — um rerender no meio do caminho não reseta o relógio: com prop ESTÁVEL, a recarga dispara 60s do MONTAR, não 60s do rerender', async () => {
     vi.useFakeTimers()
     // A MESMA referência nos dois renders — é o que o chamador controla quando passa a prop.
     const recarregar = vi.fn()
     const { rerender } = render(<NaoEncontradoTv recarregar={recarregar} />)
 
-    act(() => {
-      vi.advanceTimersByTime(40_000)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(40_000)
     })
     expect(recarregar).not.toHaveBeenCalled()
 
     rerender(<NaoEncontradoTv recarregar={recarregar} />)
 
-    act(() => {
-      vi.advanceTimersByTime(20_000)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
     })
     // 40s + 20s = 60s do MONTAR. Se o efeito reagendasse a cada render (mesmo
     // com identidade estável), isto falharia — o relógio só bateria em 100s.
     expect(recarregar).toHaveBeenCalledTimes(1)
   })
 
-  it('🔴 Fix round 1 — sem prop (o uso real em produção via not-found.tsx), o default precisa ter referência ESTÁVEL entre renders', () => {
+  it('🔴 Fix round 1 — sem prop (o uso real em produção via not-found.tsx), o default precisa ter referência ESTÁVEL entre renders', async () => {
     vi.useFakeTimers()
     const reload = vi.fn()
     const localizacaoOriginal = window.location
@@ -89,8 +116,8 @@ describe('a TV que não abriu tenta de novo sozinha', () => {
 
     const { rerender } = render(<NaoEncontradoTv />)
 
-    act(() => {
-      vi.advanceTimersByTime(40_000)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(40_000)
     })
     expect(reload).not.toHaveBeenCalled()
 
@@ -101,8 +128,8 @@ describe('a TV que não abriu tenta de novo sozinha', () => {
     // identidade mudar, cancelava o `setTimeout` armado e recomeçava os 60s.
     rerender(<NaoEncontradoTv />)
 
-    act(() => {
-      vi.advanceTimersByTime(20_000)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
     })
     // 60s do MONTAR. Com o defeito original o `setTimeout` teria sido
     // reagendado no rerender (t=40) e só dispararia em t=100 — este `expect`

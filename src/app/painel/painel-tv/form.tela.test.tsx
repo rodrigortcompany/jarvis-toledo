@@ -55,6 +55,32 @@ it('🔴 parede desligada diz que está desligada — senão o Kaique culpa a TV
   expect(document.body.textContent).toMatch(/desligada/i)
 })
 
+it('🔴 depois de salvar, o campo de segundos mostra o valor GRAVADO, não o que foi digitado', async () => {
+  // O servidor grampeia (5 vira 15). O `<input>` não controlado guardava o "5"
+  // digitado: a tela dizia 5 segundos e a TV girava a cada 15.
+  const u = userEvent.setup()
+  const { rerender } = render(<FormPainelTv config={{ ...config(['PRODUCAO'], { segundosPorTela: 45 }), atualizadoEm: '2026-09-13T10:00:00.000Z' }} />)
+  const campo = () => document.querySelector<HTMLInputElement>('input[name="segundos_por_tela"]')!
+  await u.clear(campo())
+  await u.type(campo(), '5')
+  expect(campo().value).toBe('5')
+
+  // A action grava e redireciona: a página volta com a config que ficou no banco.
+  rerender(<FormPainelTv config={{ ...config(['PRODUCAO'], { segundosPorTela: 15 }), atualizadoEm: '2026-09-13T10:01:00.000Z' }} />)
+  expect(campo().value).toBe('15')
+})
+
+it('🔴 mesmo quando o valor gravado não mudou (digitou 5, já estava 15), o campo volta ao gravado', async () => {
+  const u = userEvent.setup()
+  const { rerender } = render(<FormPainelTv config={{ ...config(['PRODUCAO'], { segundosPorTela: 15 }), atualizadoEm: '2026-09-13T10:00:00.000Z' }} />)
+  const campo = () => document.querySelector<HTMLInputElement>('input[name="segundos_por_tela"]')!
+  await u.clear(campo())
+  await u.type(campo(), '5')
+
+  rerender(<FormPainelTv config={{ ...config(['PRODUCAO'], { segundosPorTela: 15 }), atualizadoEm: '2026-09-13T10:01:00.000Z' }} />)
+  expect(campo().value).toBe('15')
+})
+
 describe('ordem dos painéis ligados', () => {
   it('com um só painel ligado, os botões de subir e descer ficam desabilitados', () => {
     render(<FormPainelTv config={config(['PRODUCAO'])} />)

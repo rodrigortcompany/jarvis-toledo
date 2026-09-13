@@ -23,9 +23,17 @@
 
 import { useEffect } from 'react'
 import { MEDIDA } from '@/app/tv/[codigo]/paineis'
+import { recarregarSeHouverRede } from '@/app/tv/[codigo]/recarga'
 
 /** O rate limit da parede (`podePassarTv`) é 10 tentativas/min por IP — um reload por minuto cabe folgado. */
 export const INTERVALO_RECARGA_MS = 60_000
+
+/**
+ * A sonda de rede antes de recarregar (ver `recarga.ts`). Esta tela não sabe o
+ * código (é a mesma para código errado, desligado e banco fora), então sonda a
+ * rota de saúde — pública, sem credencial, e fora do rate limit da parede.
+ */
+const SONDA = '/api/health'
 
 /**
  * 🔴 Fix round 1 (revisão da Task 6): PRECISA ser uma constante de módulo, não
@@ -43,9 +51,20 @@ export const INTERVALO_RECARGA_MS = 60_000
 const recarregarPadrao = () => location.reload()
 
 export function NaoEncontradoTv({ recarregar = recarregarPadrao }: { recarregar?: () => void } = {}) {
+  // A cada minuto, sonda e recarrega. Intervalo, não um `setTimeout` só: sem
+  // rede a sonda falha, NÃO recarrega (a página de erro do navegador não tem
+  // timer e prenderia a TV) e a próxima volta do intervalo tenta de novo.
   useEffect(() => {
-    const id = setTimeout(recarregar, INTERVALO_RECARGA_MS)
-    return () => clearTimeout(id)
+    let vivo = true
+    const id = setInterval(() => {
+      void recarregarSeHouverRede(SONDA, () => {
+        if (vivo) recarregar()
+      })
+    }, INTERVALO_RECARGA_MS)
+    return () => {
+      vivo = false
+      clearInterval(id)
+    }
   }, [recarregar])
 
   return (

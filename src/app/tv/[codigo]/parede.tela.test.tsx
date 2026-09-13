@@ -131,6 +131,34 @@ describe('a parede lê de novo sem piscar e sem inventar', () => {
     expect(document.body.textContent).toMatch(/345\.678/)
   })
 
+  it('🔴 pacote torto não entra: segundos por tela fora da régua e lidoEm que não é data mantêm a tela', async () => {
+    // `segundosPorTela: 0` virava um `setTimeout(…, 0)` em laço — a parede
+    // girando sem parar; `lidoEm` que não é data passava pela guarda de ordem
+    // (NaN < x é falso) e gravava "Invalid Date" no cabeçalho.
+    vi.useFakeTimers()
+    const torto = (extra: Partial<DadosTv>): DadosTv => ({
+      ...DADOS,
+      telas: ['VENDAS_MES'],
+      vendasMes: { realizado: 999_999, meta: 200_000, percentual: 500, noRitmo: true, frase: '' },
+      ...extra,
+    })
+    const buscar = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => torto({ lidoEm: '2026-09-13T14:03:00.000Z', segundosPorTela: 0 }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => torto({ lidoEm: '2026-09-13T14:06:00.000Z', segundosPorTela: 3 }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => torto({ lidoEm: 'ontem' }) })
+    vi.stubGlobal('fetch', buscar)
+
+    render(<Parede inicial={{ ...DADOS, telas: ['VENDAS_MES'] }} codigo="ABC234" />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9 * 60_000)
+    })
+    expect(buscar).toHaveBeenCalledTimes(3)
+    expect(document.body.textContent).toMatch(/120\.000/)
+    expect(document.body.textContent).not.toMatch(/999\.999/)
+    expect(document.body.textContent).not.toMatch(/Invalid Date/)
+  })
+
   it('🔴 404 no polling recarrega a página — a parede desligada ou com código trocado sai do ar', async () => {
     // Antes o 404 era tratado como falha passageira: a TV seguia mostrando os
     // números por até 6h depois de o Kaique apertar "Desligar", e a tela de
@@ -236,6 +264,29 @@ describe('a parede avisa quando o dado envelhece — Task 6', () => {
     })
     expect(document.body.textContent).toMatch(/Dado atrasado · lido às/i)
     expect(document.body.textContent).not.toMatch(/DADO PARADO/)
+  })
+})
+
+describe('🔴 a recarga de 6h só acontece com rede — sem internet, a página de erro do navegador não se recupera', () => {
+  it('sem rede na hora marcada NÃO recarrega; quando a sonda volta a responder, recarrega', async () => {
+    vi.useFakeTimers()
+    const buscar = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', buscar)
+    const recarregar = vi.fn()
+    render(<Parede inicial={{ ...DADOS, telas: ['VENDAS_MES'] }} codigo="ABC234" recarregar={recarregar} />)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
+    })
+    expect(recarregar).not.toHaveBeenCalled()
+    expect(buscar).toHaveBeenCalledWith('/api/tv/ABC234', { cache: 'no-store' })
+
+    // A rede volta: qualquer resposta HTTP serve de prova.
+    buscar.mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    })
+    expect(recarregar).toHaveBeenCalledTimes(1)
   })
 })
 

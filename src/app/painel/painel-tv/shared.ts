@@ -1,6 +1,6 @@
 import 'server-only'
 import { randomInt } from 'node:crypto'
-import { db, exigirTelaDaRota } from '@/lib/data'
+import { db, exigirPapel } from '@/lib/data'
 import {
   CONFIG_TV_PADRAO,
   codigoPlausivel,
@@ -57,15 +57,20 @@ function paraConfigGravada(r: LinhaConfigTv): ConfigTvGravada {
 }
 
 /**
- * A guarda da tela de configuração do Painel TV.
+ * A guarda da tela de configuração do Painel TV — SÓ `admin`, a mesma régua
+ * das actions (`actions.ts`).
  *
- * `admin` como piso, mesmo padrão de `guardaRh` (rh/shared.ts:63): entre os
- * seis painéis do catálogo estão VENDAS_MES, FUNIL e FINANCEIRO — quem
- * configura a parede decide também se ela vai estampar faturamento para
+ * Entre os seis painéis do catálogo estão VENDAS_MES, FUNIL e FINANCEIRO —
+ * quem configura a parede decide também se ela vai estampar faturamento para
  * qualquer um que passar na frente da TV.
+ *
+ * 🔴 NÃO É `exigirTelaDaRota` (a guarda por tela concedível): com ela, um cargo
+ * não-admin que recebesse esta tela não conseguiria salvar nada (as actions são
+ * só admin) — mas VERIA o código, e o código é a credencial de leitura da
+ * parede. Revisão final, 13/09/2026; na data, 0 cargos com a tela concedida.
  */
 export async function guardaPainelTv() {
-  return exigirTelaDaRota('admin')
+  return exigirPapel('admin')
 }
 
 async function lerLinha1(): Promise<LinhaConfigTv | null> {

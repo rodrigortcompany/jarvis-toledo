@@ -14,7 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { estadoDaLeitura, type ChavePainelTv, type EstadoDaLeitura } from '@/domain/painel-tv'
+import { SEGUNDOS_MIN, estadoDaLeitura, type ChavePainelTv, type EstadoDaLeitura } from '@/domain/painel-tv'
 import {
   MEDIDA,
   MINUTOS_ENTRE_LEITURAS,
@@ -28,6 +28,7 @@ import {
   dataPorExtensoSP,
   horaSP,
 } from '@/app/tv/[codigo]/paineis'
+import { recarregarSeHouverRede } from '@/app/tv/[codigo]/recarga'
 
 const LEITURA_MS = MINUTOS_ENTRE_LEITURAS * 60_000
 /** O relógio mostra minutos; 30s é o bastante para ele nunca ficar um minuto inteiro atrasado.
@@ -46,8 +47,15 @@ function pareceDadosTv(x: unknown): x is DadosTv {
   const o = x as Record<string, unknown>
   return (
     typeof o.empresa === 'string' &&
+    // 🔴 Data de verdade: `NaN < lidoEmRef` é falso, então um `lidoEm` torto
+    // passava pela guarda de ordem e gravava "Invalid Date" no cabeçalho.
     typeof o.lidoEm === 'string' &&
+    !Number.isNaN(Date.parse(o.lidoEm)) &&
+    // 🔴 Na régua do domínio: `0` virava `setTimeout(virar, 0)` em laço — a
+    // parede girando sem parar, sem ninguém para apertar nada.
     typeof o.segundosPorTela === 'number' &&
+    Number.isFinite(o.segundosPorTela) &&
+    o.segundosPorTela >= SEGUNDOS_MIN &&
     Array.isArray(o.telas)
   )
 }
@@ -184,10 +192,24 @@ export function Parede({
   }, [])
 
   // A TV pega deploy novo pelo reload — ninguém sobe na escada pra isso.
+  // 🔴 Só recarrega com rede (ver `recarga.ts`): sem internet, o reload trocaria
+  // a parede pela página de erro do navegador, que não se recupera sozinha.
+  // Sem rede na hora marcada, tenta de novo a cada leitura até conseguir.
   useEffect(() => {
-    const id = setTimeout(() => location.reload(), RECARGA_PROGRAMADA_MS)
-    return () => clearTimeout(id)
-  }, [])
+    let vivo = true
+    let id: ReturnType<typeof setTimeout>
+    const tentar = async () => {
+      const recarregou = await recarregarSeHouverRede(`/api/tv/${codigo}`, () => {
+        if (vivo) recarregar()
+      })
+      if (!recarregou && vivo) id = setTimeout(() => void tentar(), LEITURA_MS)
+    }
+    id = setTimeout(() => void tentar(), RECARGA_PROGRAMADA_MS)
+    return () => {
+      vivo = false
+      clearTimeout(id)
+    }
+  }, [codigo, recarregar])
 
   // Rotação: um passo por segundo para a barra, um `setTimeout` para virar.
   // 🔴 Uma tela só não gira — senão ela "vira" para ela mesma e a barra zera

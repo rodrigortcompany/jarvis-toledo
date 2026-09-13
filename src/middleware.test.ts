@@ -5,7 +5,8 @@
 // lugar nenhum: só abre sem login uma rota que deveria mandar para o /login.
 
 import { describe, it, expect } from 'vitest'
-import { ehRotaDaParedeTv } from '@/middleware'
+import { NextRequest } from 'next/server'
+import { ehRotaDaParedeTv, middleware, paredeTvEmMaiuscula } from '@/middleware'
 
 describe('a parede da TV passa sem sessão só com código plausível', () => {
   it('libera a parede e a rota de dados com um código de 6 caracteres do alfabeto', () => {
@@ -36,5 +37,27 @@ describe('a parede da TV passa sem sessão só com código plausível', () => {
     ]) {
       expect(ehRotaDaParedeTv(caminho), caminho).toBe(false)
     }
+  })
+})
+
+describe('🔴 código digitado em minúscula não manda a TV para o /login do ERP', () => {
+  // Quem digita o link no controle remoto da TV quase sempre digita minúscula.
+  // `/tv/abc234` não passava em `codigoPlausivel` e caía no redirect de login —
+  // a TV da fábrica abrindo a tela de senha do sistema.
+  it('minúsculo (ou misturado) plausível vira o mesmo caminho em maiúscula', () => {
+    expect(paredeTvEmMaiuscula('/tv/abc234')).toBe('/tv/ABC234')
+    expect(paredeTvEmMaiuscula('/tv/aBc234')).toBe('/tv/ABC234')
+  })
+
+  it('nada mais sob /tv muda: implausível, já maiúsculo, sub-rota e a rota de dados seguem o fluxo atual', () => {
+    for (const caminho of ['/tv/abcl34', '/tv/abc0o4', '/tv/abc23', '/tv/ABC234', '/tv/abc234/x', '/tv/ABC234/x', '/api/tv/abc234', '/tv/', '/painel']) {
+      expect(paredeTvEmMaiuscula(caminho), caminho).toBeNull()
+    }
+  })
+
+  it('o middleware responde 308 para o caminho em maiúscula, antes de olhar sessão', async () => {
+    const resposta = await middleware(new NextRequest('http://localhost/tv/abc234'))
+    expect(resposta.status).toBe(308)
+    expect(new URL(resposta.headers.get('location') ?? '').pathname).toBe('/tv/ABC234')
   })
 })

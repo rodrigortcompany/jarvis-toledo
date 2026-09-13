@@ -39,7 +39,10 @@ export const PAINEIS_TV: PainelTv[] = [
   {
     chave: 'VENDAS_MES',
     rotulo: 'Vendas do mês',
-    descricao: 'Quanto a empresa vendeu no mês, contra a meta do time.',
+    // 🔴 "o TIME", não "a empresa": com meta, o número é o da barra do time na
+    // home — só o ganho de quem tem meta individual (ver `lerVendasMes` em
+    // payload.ts). "A empresa vendeu" prometia um total que a tela não mostra.
+    descricao: 'Quanto o time vendeu no mês, contra a meta.',
     mostraDinheiro: true,
   },
   {

@@ -54,7 +54,36 @@ export function ehRotaDaParedeTv(pathname: string): boolean {
   return segmento != null && codigoPlausivel(segmento)
 }
 
+/**
+ * O caminho da parede em maiúscula, quando o código foi digitado em minúscula
+ * (ou misturado) e a versão maiúscula é plausível. `null` para todo o resto.
+ *
+ * 🔴 Quem digita o link no controle remoto da TV quase sempre digita minúscula.
+ * Sem isto, `/tv/abc234` não passa em `ehRotaDaParedeTv` e cai no redirect de
+ * login — a TV da fábrica abrindo a tela de senha do ERP.
+ *
+ * SÓ `/tv/<código>`: a rota de dados é chamada pela própria parede, já com o
+ * código em maiúscula, e sub-rota continua fechada. Não é oráculo: a
+ * normalização depende só do FORMATO, que é público (o alfabeto está no
+ * código-fonte), nunca de o código existir.
+ */
+export function paredeTvEmMaiuscula(pathname: string): string | null {
+  const segmento = /^\/tv\/([^/]+)$/.exec(pathname)?.[1]
+  if (segmento == null) return null
+  const maiusculo = segmento.toUpperCase()
+  return maiusculo !== segmento && codigoPlausivel(maiusculo) ? `/tv/${maiusculo}` : null
+}
+
 export async function middleware(request: NextRequest) {
+  // Antes da sessão: a TV não tem cookie, e 308 mantém o método e é permanente
+  // (o navegador da TV memoriza e não bate de novo no caminho minúsculo).
+  const emMaiuscula = paredeTvEmMaiuscula(request.nextUrl.pathname)
+  if (emMaiuscula) {
+    const url = request.nextUrl.clone()
+    url.pathname = emMaiuscula
+    return NextResponse.redirect(url, 308)
+  }
+
   const cabecalhos = new Headers(request.headers)
   cabecalhos.set(HEADER_ROTA, request.nextUrl.pathname)
   cabecalhos.set(HEADER_METODO, request.method)
