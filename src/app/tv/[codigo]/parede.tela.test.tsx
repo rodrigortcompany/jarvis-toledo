@@ -9,6 +9,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, cleanup, act } from '@testing-library/react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
 import type { ChavePainelTv } from '@/domain/painel-tv'
+import { horaSP } from '@/app/tv/[codigo]/paineis'
 import { Parede } from './parede'
 
 afterEach(() => {
@@ -128,5 +129,111 @@ describe('a parede lê de novo sem piscar e sem inventar', () => {
     })
     expect(buscar).toHaveBeenCalledTimes(2)
     expect(document.body.textContent).toMatch(/345\.678/)
+  })
+
+  it('🔴 resposta atrasada da rede não faz o "lido às" regredir', async () => {
+    const inicioMs = Date.parse('2026-09-13T14:00:00.000Z')
+    vi.useFakeTimers({ now: inicioMs })
+
+    // A 1ª resposta (chega no polling dos 3min) já é a MAIS NOVA. A 2ª (chega
+    // no polling dos 6min) é uma leitura MAIS VELHA que a rede da fábrica
+    // entregou fora de ordem — achado da revisão da Task 3. Sem a checagem de
+    // ordem, ela sobrescreveria a leitura mais nova e o relógio voltaria.
+    const maisNovo: DadosTv = { ...DADOS, telas: ['VENDAS_MES'], lidoEm: new Date(inicioMs + 3 * 60_000).toISOString() }
+    const maisVelho: DadosTv = { ...DADOS, telas: ['VENDAS_MES'], lidoEm: new Date(inicioMs + 1 * 60_000).toISOString() }
+    const buscar = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => maisNovo })
+      .mockResolvedValueOnce({ ok: true, json: async () => maisVelho })
+    vi.stubGlobal('fetch', buscar)
+
+    render(<Parede inicial={{ ...DADOS, telas: ['VENDAS_MES'], lidoEm: '2026-09-13T14:00:00.000Z' }} codigo="ABC234" />)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    })
+    expect(document.body.textContent).toContain(horaSP(new Date(maisNovo.lidoEm)))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    })
+    expect(buscar).toHaveBeenCalledTimes(2)
+    // Ainda mostra a hora da leitura MAIS NOVA — a atrasada foi descartada, não apagou o relógio.
+    expect(document.body.textContent).toContain(horaSP(new Date(maisNovo.lidoEm)))
+  })
+})
+
+describe('a parede avisa quando o dado envelhece — Task 6', () => {
+  it('🔴 sem leitura boa por 30 minutos aparece a faixa DADO PARADO — e ela some quando uma leitura boa chega', async () => {
+    const inicioMs = Date.parse('2026-09-13T14:00:00.000Z')
+    vi.useFakeTimers({ now: inicioMs })
+    const buscar = vi.fn().mockRejectedValue(new Error('rede caiu'))
+    vi.stubGlobal('fetch', buscar)
+
+    render(<Parede inicial={{ ...DADOS, lidoEm: '2026-09-13T14:00:00.000Z' }} codigo="ABC234" />)
+    expect(document.body.textContent).not.toMatch(/DADO PARADO/)
+
+    // Passa dos 30 minutos e o fetch mockado só falha — nenhuma leitura boa chega.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31 * 60_000)
+    })
+    expect(document.body.textContent).toMatch(/DADO PARADO/)
+
+    // Agora o fetch volta a responder com uma leitura fresca...
+    const fresco: DadosTv = { ...DADOS, lidoEm: new Date(inicioMs + 31 * 60_000).toISOString() }
+    buscar.mockResolvedValue({ ok: true, json: async () => fresco })
+
+    // ...e o próximo polling (até 3 minutos depois) traz ela para a tela.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    })
+    expect(document.body.textContent).not.toMatch(/DADO PARADO/)
+  })
+
+  it('🔴 entre 6 e 30 minutos sem leitura boa, o cabeçalho avisa "Dado atrasado" (sem a faixa vermelha)', async () => {
+    const inicioMs = Date.parse('2026-09-13T14:00:00.000Z')
+    vi.useFakeTimers({ now: inicioMs })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('rede caiu')))
+
+    render(<Parede inicial={{ ...DADOS, lidoEm: '2026-09-13T14:00:00.000Z' }} codigo="ABC234" />)
+    expect(document.body.textContent).not.toMatch(/Dado atrasado/)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8 * 60_000)
+    })
+    expect(document.body.textContent).toMatch(/Dado atrasado · lido às/i)
+    expect(document.body.textContent).not.toMatch(/DADO PARADO/)
+  })
+})
+
+describe('wake lock não pode derrubar a parede — Task 6', () => {
+  afterEach(() => {
+    // @ts-expect-error -- devolve o navigator do jsdom (sem wakeLock) para não vazar entre testes
+    delete navigator.wakeLock
+  })
+
+  it('🔴 API que falha não derruba a parede, e avisa só uma vez mesmo com mais de uma tentativa', async () => {
+    const pedir = vi.fn().mockRejectedValue(new Error('negado pela política do navegador'))
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: pedir }, configurable: true })
+    const avisar = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    render(<Parede inicial={{ ...DADOS }} codigo="ABC234" />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    // A aba esconde e volta a ficar visível: reação a `visibilitychange`
+    // tenta de novo (o navegador solta o lock ao esconder a aba).
+    await act(async () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await Promise.resolve()
+    })
+
+    expect(document.body.textContent).toMatch(/VENDAS DO MÊS/i) // a parede segue no ar
+    expect(pedir).toHaveBeenCalledTimes(2) // montou + voltou a ficar visível
+    expect(avisar).toHaveBeenCalledTimes(1) // um aviso só, não um por tentativa
+
+    avisar.mockRestore()
   })
 })

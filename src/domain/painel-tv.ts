@@ -7,7 +7,9 @@
  * Next, sem Supabase, sem `Date.now()`/`crypto` — quem lê aqui não sabe que a
  * TV existe, só que existe uma parede que precisa de configuração válida.
  *
- * `estadoDaLeitura` está fora deste arquivo de propósito: é da Task 6.
+ * `estadoDaLeitura` é da Task 6 (TV que dorme e dado parado): entra aqui
+ * porque é pura — recebe os dois instantes por parâmetro, nunca chama
+ * `Date.now()` sozinha.
  */
 
 /** Chave estável de cada painel — é o que fica salvo na configuração. */
@@ -184,4 +186,32 @@ export function codigoPlausivel(valor: string): boolean {
  */
 export function janelaDoRate(agoraMs: number): number {
   return Math.floor(agoraMs / 60_000)
+}
+
+/** Estado da última leitura boa que chegou na parede — ver `estadoDaLeitura`. */
+export type EstadoDaLeitura = 'FRESCO' | 'ATRASADO' | 'PARADO'
+
+/**
+ * A parede lê de novo a cada `MINUTOS_ENTRE_LEITURAS` (3, em
+ * `paineis/base.tsx`) — 6 min é duas janelas de polling perdidas antes de
+ * incomodar quem olha a TV com um aviso. 30 min é quando a causa provável já
+ * não é "a rede atrasou uma vez", e sim "a internet da fábrica caiu" — daí a
+ * faixa vermelha, não só o marcador âmbar.
+ */
+export const MINUTOS_FRESCO = 6
+export const MINUTOS_PARADO = 30
+
+/**
+ * Compara a hora da última leitura boa (`lidoEmMs`) com o relógio (`agoraMs`,
+ * por parâmetro — domínio puro não chama `Date.now()`).
+ *
+ * 🔴 Limiares fechados no lado de baixo (`< MINUTOS_FRESCO`, não `<=`):
+ * exatamente 6min já é ATRASADO e exatamente 30min já é PARADO — o teste da
+ * Task 6 é literal nisso.
+ */
+export function estadoDaLeitura(lidoEmMs: number, agoraMs: number): EstadoDaLeitura {
+  const decorridoMin = (agoraMs - lidoEmMs) / 60_000
+  if (decorridoMin < MINUTOS_FRESCO) return 'FRESCO'
+  if (decorridoMin < MINUTOS_PARADO) return 'ATRASADO'
+  return 'PARADO'
 }

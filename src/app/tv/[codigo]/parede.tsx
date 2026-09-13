@@ -12,9 +12,9 @@
 // progresso no rodapé), com as regras do Toledo: Archivo e só Archivo, paleta
 // grafite/verde/ouro, e nenhuma animação infinita além da barra da rotação.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import type { ChavePainelTv } from '@/domain/painel-tv'
+import { estadoDaLeitura, type ChavePainelTv, type EstadoDaLeitura } from '@/domain/painel-tv'
 import {
   MEDIDA,
   MINUTOS_ENTRE_LEITURAS,
@@ -30,8 +30,11 @@ import {
 } from '@/app/tv/[codigo]/paineis'
 
 const LEITURA_MS = MINUTOS_ENTRE_LEITURAS * 60_000
-/** O relógio mostra minutos; 30s é o bastante para ele nunca ficar um minuto inteiro atrasado. */
+/** O relógio mostra minutos; 30s é o bastante para ele nunca ficar um minuto inteiro atrasado.
+ *  É também o tique que reavalia `estadoDaLeitura` — não existe um terceiro timer só pra isso. */
 const RELOGIO_MS = 30_000
+/** A TV pega deploy novo pelo reload, não porque alguém sobe na escada. */
+const RECARGA_PROGRAMADA_MS = 6 * 60 * 60_000
 
 /**
  * O que volta da rota passa por aqui antes de trocar a tela. A rota é nossa,
@@ -59,6 +62,12 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
   // `null` até montar: a hora do servidor e a do navegador nunca batem, e
   // renderizar a hora no servidor dá erro de hidratação.
   const [agora, setAgora] = useState<Date | null>(null)
+  // 🔴 Espelha `lidoEm` fora do estado React: o efeito de polling só depende de
+  // `codigo` (não recria o `setInterval` a cada leitura), então o `lidoEm` que
+  // ele enxergaria via closure ficaria congelado na primeira leitura. O ref
+  // sempre tem o valor atual — é o que permite descartar resposta atrasada
+  // (ver o `ler` abaixo).
+  const lidoEmRef = useRef(Date.parse(inicial.lidoEm))
 
   const telas = dados.telas
   const total = telas.length
@@ -78,6 +87,13 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
         if (!resposta.ok) return
         const corpo: unknown = await resposta.json()
         if (!montado || !pareceDadosTv(corpo)) return
+        // 🔴 Achado da revisão da Task 3: o polling pode ter uma resposta
+        // atrasada chegando DEPOIS de uma mais nova (a rede da fábrica não
+        // garante ordem) e fazer o dado regredir. Só aceita se não for mais
+        // velha que a última leitura já aceita.
+        const novoLidoEmMs = Date.parse(corpo.lidoEm)
+        if (novoLidoEmMs < lidoEmRef.current) return
+        lidoEmRef.current = novoLidoEmMs
         setDados(corpo)
         setLidoEm(corpo.lidoEm)
       } catch {
@@ -98,6 +114,45 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
     return () => clearInterval(intervalo)
   }, [])
 
+  // Mantém a tela acesa. 🔴 Sem isto a TV apaga sozinha (economia de energia
+  // do navegador de sinalização) e a fábrica lê uma tela preta achando que
+  // travou. O navegador solta o lock ao esconder a aba — `visibilitychange`
+  // readquire quando ela volta a ficar visível.
+  useEffect(() => {
+    let avisou = false
+    let sentinela: WakeLockSentinel | null = null
+    const pedirLock = async () => {
+      try {
+        // 🔴 Nem todo navegador de TV tem a API (ou nega por política) — isso
+        // não pode derrubar a parede.
+        sentinela = (await navigator.wakeLock?.request('screen')) ?? null
+      } catch {
+        // 🔴 Um aviso só, não um por tentativa: `visibilitychange` dispara de
+        // novo a cada vez que a TV liga a tela, e logar toda vez viraria ruído
+        // que esconde o resto do console.
+        if (!avisou) {
+          console.warn('[painel-tv] wake lock indisponível — a TV pode apagar a tela sozinha.')
+          avisou = true
+        }
+      }
+    }
+    void pedirLock()
+    const aoMudarVisibilidade = () => {
+      if (document.visibilityState === 'visible') void pedirLock()
+    }
+    document.addEventListener('visibilitychange', aoMudarVisibilidade)
+    return () => {
+      document.removeEventListener('visibilitychange', aoMudarVisibilidade)
+      void sentinela?.release().catch(() => {})
+    }
+  }, [])
+
+  // A TV pega deploy novo pelo reload — ninguém sobe na escada pra isso.
+  useEffect(() => {
+    const id = setTimeout(() => location.reload(), RECARGA_PROGRAMADA_MS)
+    return () => clearTimeout(id)
+  }, [])
+
   // Rotação: um passo por segundo para a barra, um `setTimeout` para virar.
   // 🔴 Uma tela só não gira — senão ela "vira" para ela mesma e a barra zera
   // em laço, parecendo travada.
@@ -114,6 +169,9 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
 
   const chave = telas[posicao]
   const progresso = Math.min(100, (decorrido / segundos) * 100)
+  // `agora` só existe depois de montar (ver o comentário do `useState` acima);
+  // antes disso assume FRESCO — é o instante em que o servidor acabou de ler.
+  const estado: EstadoDaLeitura = agora ? estadoDaLeitura(Date.parse(lidoEm), agora.getTime()) : 'FRESCO'
 
   return (
     // min-h-0 em CADA nível: item de flex nasce com min-height:auto e não
@@ -138,16 +196,17 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
           />
           <p
             className="flex min-w-0 items-center font-bold uppercase leading-none tracking-[0.25em]"
-            style={{ fontSize: MEDIDA.rotulo, color: 'var(--tv-suave)', gap: '0.7em' }}
+            style={{ fontSize: MEDIDA.rotulo, color: estado === 'ATRASADO' ? 'var(--tv-ouro)' : 'var(--tv-suave)', gap: '0.7em' }}
           >
             {/* Parada de propósito: animação infinita é proibida no Toledo
-                (DESIGN.md). A bolinha só diz "esta tela lê sozinha". */}
+                (DESIGN.md). A bolinha só diz "esta tela lê sozinha" (ou, em
+                ouro, "essa leitura está atrasada"). */}
             <span
               aria-hidden
               className="inline-block shrink-0 rounded-full"
-              style={{ width: '0.6em', height: '0.6em', background: 'var(--tv-verde)' }}
+              style={{ width: '0.6em', height: '0.6em', background: estado === 'ATRASADO' ? 'var(--tv-ouro)' : 'var(--tv-verde)' }}
             />
-            Lido às {horaSP(new Date(lidoEm))}
+            {estado === 'ATRASADO' ? `Dado atrasado · lido às ${horaSP(new Date(lidoEm))}` : `Lido às ${horaSP(new Date(lidoEm))}`}
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -167,6 +226,27 @@ export function Parede({ inicial, codigo }: { inicial: DadosTv; codigo: string }
           </p>
         </div>
       </header>
+
+      {estado === 'PARADO' && (
+        // 🔴 Sem isto a fábrica decide em cima de número de ontem sem
+        // ninguém perceber — é o buraco que a parede do RastreIA tem.
+        // `--tv-perigo` sobre `--tv-card` é o par já medido (7,38:1) no
+        // comentário de `layout.tsx`; nada de fundo vermelho sólido, que não
+        // teria contraste calculado. Sem animação (regra da casa).
+        <div
+          role="alert"
+          className="shrink-0 rounded-lg border-2 text-center font-extrabold uppercase tracking-[0.15em]"
+          style={{
+            borderColor: 'var(--tv-perigo)',
+            background: 'var(--tv-card)',
+            color: 'var(--tv-perigo)',
+            fontSize: MEDIDA.apoio,
+            padding: 'clamp(10px, 1.6vh, 24px)',
+          }}
+        >
+          DADO PARADO — última leitura às {horaSP(new Date(lidoEm))}. Confira a internet da TV.
+        </div>
+      )}
 
       <main className="min-h-0 flex-1">{chave ? <Tela chave={chave} dados={dados} /> : <SemPainel />}</main>
 

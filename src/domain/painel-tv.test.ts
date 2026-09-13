@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   PAINEIS_TV, CONFIG_TV_PADRAO, validarConfigTv, telasDaConfig,
   gerarCodigoTv, codigoPlausivel, janelaDoRate, ALFABETO_TV,
+  estadoDaLeitura, MINUTOS_FRESCO, MINUTOS_PARADO,
 } from '@/domain/painel-tv'
 
 describe('catálogo de painéis', () => {
@@ -68,6 +69,28 @@ describe('código de acesso', () => {
     expect(codigoPlausivel('ABC23')).toBe(false)
     expect(codigoPlausivel('ABC2345')).toBe(false)
     expect(codigoPlausivel('')).toBe(false)
+  })
+})
+
+describe('estado da leitura — Task 6, TV que dorme e dado parado', () => {
+  it('até 2 janelas de polling está fresco; depois atrasa; 30 min é dado parado', () => {
+    const t = Date.parse('2026-09-13T12:00:00Z')
+    expect(estadoDaLeitura(t, t + 5 * 60_000)).toBe('FRESCO')
+    expect(estadoDaLeitura(t, t + 8 * 60_000)).toBe('ATRASADO')
+    expect(estadoDaLeitura(t, t + 31 * 60_000)).toBe('PARADO')
+  })
+
+  it('🔴 limiares são fechados no lado de baixo — exatos 6min já atrasou, exatos 30min já parou', () => {
+    const t = 0
+    expect(estadoDaLeitura(t, t + MINUTOS_FRESCO * 60_000)).toBe('ATRASADO')
+    expect(estadoDaLeitura(t, t + MINUTOS_PARADO * 60_000)).toBe('PARADO')
+    expect(estadoDaLeitura(t, t + (MINUTOS_FRESCO * 60_000 - 1))).toBe('FRESCO')
+    expect(estadoDaLeitura(t, t + (MINUTOS_PARADO * 60_000 - 1))).toBe('ATRASADO')
+  })
+
+  it('leitura no futuro (relógio local adiantado) nunca é PARADO nem ATRASADO', () => {
+    const t = Date.parse('2026-09-13T12:00:00Z')
+    expect(estadoDaLeitura(t, t - 60_000)).toBe('FRESCO')
   })
 })
 
