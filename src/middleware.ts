@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { codigoPlausivel } from '@/domain/painel-tv'
 
 // Rotas que respondem SEM sessão. Comparação EXATA, não `startsWith`: com
 // prefixo, uma rota futura chamada /loginha ou /api/healthcheck nasceria
@@ -30,6 +31,29 @@ const HEADER_ROTA = 'x-toledo-rota'
  */
 const HEADER_METODO = 'x-toledo-metodo'
 
+/**
+ * A parede da fábrica (`/tv/<CODIGO>`) e a rota de dados dela
+ * (`/api/tv/<CODIGO>`) respondem sem sessão: a TV não tem login, o código é a
+ * credencial de leitura.
+ *
+ * 🔴 A CONFERÊNCIA É ESTRITA DE PROPÓSITO. `startsWith('/tv')` abriria qualquer
+ * coisa sob /tv, e aceitar qualquer segmento deixaria passar código de qualquer
+ * tamanho. O código é a credencial: exatamente 6 caracteres do ALFABETO_TV,
+ * conferidos pela MESMA função que o servidor usa (`codigoPlausivel`) — uma
+ * regex copiada à mão aqui divergiria em silêncio do alfabeto do domínio (o do
+ * RastreIA tem `L`, o do Toledo não).
+ *
+ * A rota de dados segue a mesma régua, e não `startsWith('/api/tv/')`: pelo
+ * mesmo motivo do `ROTAS_PUBLICAS` acima (auditoria v4.8), uma rota futura
+ * criada debaixo de /api/tv/ nasceria pública sem ninguém perceber. As duas
+ * rotas liberadas aqui ainda se protegem sozinhas (rate limit por IP antes de
+ * resolver o código, e 404 igual para código torto, inexistente ou desligado).
+ */
+export function ehRotaDaParedeTv(pathname: string): boolean {
+  const segmento = /^\/(?:api\/)?tv\/([^/]+)$/.exec(pathname)?.[1]
+  return segmento != null && codigoPlausivel(segmento)
+}
+
 export async function middleware(request: NextRequest) {
   const cabecalhos = new Headers(request.headers)
   cabecalhos.set(HEADER_ROTA, request.nextUrl.pathname)
@@ -59,7 +83,7 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const { pathname } = request.nextUrl
-  const publica = ROTAS_PUBLICAS.includes(pathname)
+  const publica = ROTAS_PUBLICAS.includes(pathname) || ehRotaDaParedeTv(pathname)
 
   if (!user && !publica) {
     const url = request.nextUrl.clone()
