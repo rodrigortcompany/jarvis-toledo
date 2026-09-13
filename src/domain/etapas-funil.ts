@@ -35,6 +35,18 @@ export function etapasAtivas(todas: EtapaConfig[]): EtapaConfig[] {
   return todas.filter((e) => e.ativo).sort((a, b) => a.ordem - b.ordem)
 }
 
+/**
+ * O FUNIL ABERTO configurado: ativas, na ordem, sem as de sistema (Ganho e
+ * Perdido são desfecho, não etapa onde o negócio espera). É o recorte do bloco
+ * de funil do dashboard comercial e do painel de funil da parede — os dois
+ * lendo daqui para não desenharem funis com etapas diferentes.
+ *
+ * Genérica porque cada leitura traz as colunas que precisa da tabela.
+ */
+export function etapasAbertasDoFunil<E extends Pick<EtapaConfig, 'ordem' | 'ativo' | 'sistema'>>(todas: E[]): E[] {
+  return todas.filter((e) => e.ativo && !e.sistema).sort((a, b) => a.ordem - b.ordem)
+}
+
 /** Colunas do board: ativas, na ordem, menos as terminais. */
 export function colunasDoBoard(todas: EtapaConfig[]): EtapaConfig[] {
   return etapasAtivas(todas).filter((e) => e.no_board)

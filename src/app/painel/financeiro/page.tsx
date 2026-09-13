@@ -13,7 +13,9 @@ import { conferirEntrada, saldoAReceber, somaPagamentos } from '@/domain/pagamen
 import { bloqueiaLiberacao, type EstadoAprovacao } from '@/domain/aprovacao-desconto'
 import { aguardandoLiberacao } from '@/domain/crm'
 import { saldoAPagar, resumoAgenda, totalEmAberto, type TituloResumo } from '@/domain/conta-pagar'
-import { agingPedidos, totalVencido } from '@/domain/recebivel'
+import { totalVencido } from '@/domain/recebivel'
+import { agingDaCarteira, carteiraAReceber, recebidoNoPeriodo, totalAReceber } from '@/domain/financeiro-agregado'
+import { intervaloPeriodo } from '@/domain/dashboard'
 import { resumoMensal, queimaMedia, runwayMeses, mesesSequencia, shiftMes, type Lancamento } from '@/domain/fluxo-caixa'
 import { cmvTotal, type LinhaConsumo } from '@/domain/cmv'
 import { montarDRE } from '@/domain/dre'
@@ -80,31 +82,20 @@ export default async function CockpitFinanceiro() {
   const vencendo7d = agendaAP.VENCIDO.valor + agendaAP.HOJE.valor + agendaAP.ATE_7D.valor
 
   // ── A receber ──
-  const pagoPedido = new Map<string, number>()
-  for (const p of (pagRes.data ?? []) as unknown as { pedido_id: string; valor: number; data: string | null }[]) pagoPedido.set(p.pedido_id, (pagoPedido.get(p.pedido_id) ?? 0) + Number(p.valor))
-  const vencPedido = new Map<string, string>()
-  for (const r of (recRes.data ?? []) as unknown as { pedido_id: string; vencimento_previsto: string; status: string }[]) {
-    if (r.status !== 'A_VENCER' && r.status !== 'PARCIAL') continue
-    const a = vencPedido.get(r.pedido_id)
-    if (!a || r.vencimento_previsto < a) vencPedido.set(r.pedido_id, r.vencimento_previsto)
-  }
+  // Saldo pelo ledger, vencimento pela parcela em aberto mais próxima: a mesma
+  // conta do contas a receber, do dashboard financeiro e da parede da fábrica
+  // (domain/financeiro-agregado) — "A receber" e "vencido" são os mesmos nomes
+  // nas quatro telas, então têm que ser os mesmos números.
   const pedidos = (pedRes.data ?? []) as unknown as { id: string; valor_total: number | string; valor_produtos: number | string | null; status_pagamento: string; previsao_entrega: string | null; vendido_em: string | null; liberado_em: string | null; criado_em: string | null }[]
-  const carteira = pedidos
-    .filter((p) => p.status_pagamento !== 'PAGO')
-    .map((p) => {
-      const saldo = saldoAReceber(pagoPedido.get(p.id) ?? 0, Number(p.valor_total ?? 0))
-      const prev = (p.previsao_entrega ?? '').slice(0, 10)
-      return { vencimento: vencPedido.get(p.id) ?? (/^\d{4}-\d{2}-\d{2}$/.test(prev) ? prev : null), saldo }
-    })
-    .filter((x) => x.saldo > 0.005)
-  const aReceber = Math.round(carteira.reduce((a, l) => a + l.saldo, 0) * 100) / 100
-  const agingAR = agingPedidos(carteira, hoje)
-  const vencidoAR = totalVencido(agingAR)
+  const pagamentos = (pagRes.data ?? []) as unknown as { pedido_id: string; valor: number; data: string | null }[]
+  const recebiveis = (recRes.data ?? []) as unknown as { pedido_id: string; vencimento_previsto: string; status: string }[]
+  const carteira = carteiraAReceber(pedidos, pagamentos, recebiveis)
+  const aReceber = totalAReceber(carteira)
+  const vencidoAR = totalVencido(agingDaCarteira(carteira, hoje))
   const inadimplenciaPct = aReceber > 0 ? Math.round((vencidoAR / aReceber) * 1000) / 10 : 0
 
   // ── Runway (últimos 6 meses realizados) ──
   const mesesReal = mesesSequencia(shiftMes(mes, -5), 6)
-  const pagamentos = (pagRes.data ?? []) as unknown as { pedido_id: string; valor: number; data: string | null }[]
   const entradasReal: Lancamento[] = [
     ...pagamentos.map((p) => ({ data: p.data, valor: Number(p.valor) })),
     ...movs.filter((m) => m.tipo === 'ENTRADA' && m.origem_tipo !== 'AR').map((m) => ({ data: m.data, valor: Number(m.valor) })),
@@ -113,7 +104,8 @@ export default async function CockpitFinanceiro() {
   const runway = runwayMeses(saldoCaixa, queimaMedia(resumoMensal(entradasReal, saidasReal, mesesReal)))
 
   // ── DRE do mês ──
-  const recebidoMes = Math.round(pagamentos.filter((p) => p.data && p.data >= inicioD && p.data < proximoD).reduce((a, p) => a + Number(p.valor), 0) * 100) / 100
+  // Pela data de CAIXA, a mesma conta da parede ("Recebido no mês").
+  const recebidoMes = recebidoNoPeriodo(pagamentos, intervaloPeriodo('mes_atual', hoje))
   // Receita em DUAS linhas: telha e frete (Rodrigo, 31/07 — "pode entrar na
   // receita, porém não como TELHA, mas como FRETE"). Antes o frete ficava fora.
   // 🔴 COMPETÊNCIA (auditoria 05/08/2026): era `vendido_em ?? criado_em`, e

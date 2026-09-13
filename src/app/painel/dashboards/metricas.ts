@@ -5,11 +5,25 @@
 import 'server-only'
 import { db, fmtNum } from '@/lib/data'
 import { hojeSP } from '@/domain/kanban'
-import { ETAPAS, statusTarefa } from '@/domain/crm'
+import { ETAPAS as ETAPAS_CRM, statusTarefa } from '@/domain/crm'
 import { intervaloPeriodo, dentroDoIntervalo, pct, somar, contarPor, type Intervalo, type Kpi } from '@/domain/dashboard'
 import { avancoFunil, type AvancoFunil } from '@/domain/funil-avanco'
-import { saldoAReceber } from '@/domain/pagamento'
 import { linhasOuFalha, type Leitura } from '@/domain/leitura'
+import {
+  ETAPAS_DO_DASHBOARD_COMERCIAL,
+  agregarFunil,
+  type EtapaConfiguradaFunil,
+  type LinhaNegocioFunil,
+} from '@/domain/funil-agregado'
+import {
+  carteiraAReceber,
+  recebidoNoPeriodo,
+  totalAReceber,
+  type PagamentoDoPedido,
+  type PedidoFinanceiro,
+  type RecebivelPrevisto,
+} from '@/domain/financeiro-agregado'
+import { materiaisAbaixoDoMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
 import {
   agregarProducao,
   type LinhaMaquina,
@@ -44,9 +58,17 @@ export interface DashComercial {
 // Etapas, rótulos e cores vêm do CRM (domain/crm.ts) — o dashboard não pode ter
 // opinião própria sobre o funil. Antes esta lista era uma cópia, e cópia de
 // enum é onde etapa nova some do gráfico sem ninguém perceber.
-const ETAPAS_ORDEM = ETAPAS.map((e) => e.valor)
-const ROTULO_ETAPA: Record<string, string> = Object.fromEntries(ETAPAS.map((e) => [e.valor, e.rotulo]))
-const TOM_ETAPA: Record<string, PontoGrafico['tom']> = Object.fromEntries(ETAPAS.map((e) => [e.rotulo, e.v]))
+const TOM_ETAPA: Record<string, PontoGrafico['tom']> = Object.fromEntries(ETAPAS_CRM.map((e) => [e.rotulo, e.v]))
+
+/**
+ * A consulta de negócios do funil mora num lugar só: o dashboard comercial
+ * recorta por vendedora, a parede lê o time inteiro.
+ */
+function consultaNegocios(vendedorIds: string[]) {
+  let q = db().from('toledo_negocios').select('id, etapa, valor_estimado, ganho_em, perdido_em').limit(3000)
+  if (vendedorIds.length > 0) q = q.in('vendedor_id', vendedorIds)
+  return q
+}
 
 /**
  * @param vendedorIds Recorta o painel na carteira de UM OU MAIS vendedoras
@@ -61,11 +83,8 @@ export async function dashboardComercial(range?: Intervalo, vendedorIds?: string
   // ZERO linhas (não "todas"), então o vazio precisa cair no ramo sem filtro.
   const ids = [...new Set((vendedorIds ?? []).filter(Boolean))]
 
-  let qNeg = db().from('toledo_negocios').select('id, etapa, valor_estimado, ganho_em, perdido_em').limit(3000)
-  if (ids.length > 0) qNeg = qNeg.in('vendedor_id', ids)
-
   const [{ data: negs }, { data: tars }] = await Promise.all([
-    qNeg,
+    consultaNegocios(ids),
     // Tarefa não tem vendedor próprio: ela é da vendedora DO NEGÓCIO. Por isso
     // vem o negocio_id e o recorte acontece logo abaixo, contra a carteira.
     db()
@@ -78,10 +97,9 @@ export async function dashboardComercial(range?: Intervalo, vendedorIds?: string
   const negocios = negs ?? []
 
   const abertas = negocios.filter((n) => n.etapa !== 'VENDIDO' && n.etapa !== 'PERDIDO')
-  const funil = ETAPAS_ORDEM.filter((e) => e !== 'PERDIDO').map((etapa) => {
-    const da = negocios.filter((n) => n.etapa === etapa)
-    return { valor_etapa: etapa, etapa: ROTULO_ETAPA[etapa] ?? etapa, n: da.length, valor: somar(da, (x) => x.valor_estimado) }
-  })
+  // A conta de "quantos e quanto por etapa" é a mesma do bloco de funil do
+  // dashboard comercial e da parede da fábrica (domain/funil-agregado).
+  const funil = agregarFunil(negocios, ETAPAS_DO_DASHBOARD_COMERCIAL)
   // ⚠️ Filtrar pelo VALOR da etapa, nunca pelo rótulo. Este filtro dizia
   // `!== 'Vendido'` e parou de casar no dia em que o rótulo virou 'Ganho' —
   // aí a barra de ganhos (que não tem corte de período, é de todos os tempos)
@@ -116,6 +134,38 @@ export async function dashboardComercial(range?: Intervalo, vendedorIds?: string
     { titulo: 'Conversão', valor: `${fmtNum(conversao, 1)}%`, sub: `${vendidos} ganhos / ${perdidos} perdidos`, tom: conversao >= 50 ? 'verde' : 'amarelo' },
   ]
   return { kpis, funil, graficoFunil, vendidos, perdidos, conversao, tarefas: { atrasadas, hoje: hojeT }, periodoRotulo: r.rotulo }
+}
+
+/** Negócios do time inteiro e as etapas configuradas — o que a parede precisa para o funil. */
+export interface LinhasFunil {
+  negocios: LinhaNegocioFunil[]
+  etapas: EtapaConfiguradaFunil[]
+}
+
+export type LeiturasFunil = [Leitura<LinhaNegocioFunil>, Leitura<EtapaConfiguradaFunil>]
+
+async function consultarFunil(): Promise<LeiturasFunil> {
+  const [negocios, etapas] = await Promise.all([
+    consultaNegocios([]),
+    db().from('toledo_etapas_funil').select('chave, rotulo, ordem, ativo, sistema').order('ordem'),
+  ])
+  return [negocios as Leitura<LinhaNegocioFunil>, etapas as Leitura<EtapaConfiguradaFunil>]
+}
+
+/**
+ * Leitura do funil que LANÇA quando qualquer consulta volta com erro — para a
+ * parede.
+ *
+ * 🔴 A das etapas é a que mais importa: lida como lista vazia, ela faria o
+ * funil cair nas etapas do código (`funilAberto`) e mostrar colunas que a
+ * equipe desligou, com nomes que ela trocou — sem erro nenhum.
+ */
+export async function lerLinhasFunil(consultar: () => Promise<LeiturasFunil> = consultarFunil): Promise<LinhasFunil> {
+  const [negocios, etapas] = await consultar()
+  return {
+    negocios: linhasOuFalha(negocios, 'os negócios do funil'),
+    etapas: linhasOuFalha(etapas, 'as etapas do funil'),
+  }
 }
 
 // ── PRODUÇÃO (PCP) ───────────────────────────────────────────────────────────
@@ -206,35 +256,26 @@ export interface DashFinanceiro {
   periodoRotulo: string
 }
 
+// As consultas moram num lugar só; o dashboard lê pedidos e pagamentos, a
+// parede lê também as parcelas (o vencido depende delas).
+// KPI financeiro conta PEDIDO, não orçamento (ver financeiro/page.tsx).
+const consultaPedidosLiberados = () =>
+  db().from('toledo_pedidos').select('id, status_pagamento, valor_total, prioridade, previsao_entrega').not('liberado_em', 'is', null).limit(5000)
+const consultaPagamentosDePedidos = () => db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000)
+const consultaRecebiveis = () => db().from('toledo_fin_recebiveis').select('pedido_id, vencimento_previsto, status').limit(20000)
+
 export async function dashboardFinanceiro(range?: Intervalo): Promise<DashFinanceiro> {
   const r = range ?? periodoPadrao()
-  const [{ data: pedData }, { data: pagData }] = await Promise.all([
-    // KPI financeiro conta PEDIDO, não orçamento (ver financeiro/page.tsx).
-    db().from('toledo_pedidos').select('id, status_pagamento, valor_total, prioridade').not('liberado_em', 'is', null).limit(5000),
-    db().from('toledo_pedido_pagamentos').select('pedido_id, valor, data').limit(20000),
-  ])
-  const pedidos = (pedData ?? []) as { id: string; status_pagamento: string; valor_total: number | string | null; prioridade: boolean }[]
-  const pagamentos = (pagData ?? []) as { pedido_id: string; valor: number | string; data: string | null }[]
-
-  // Pago por pedido (ledger real) → o saldo a receber CORRETO (não o valor_total,
-  // que ignora entradas/parcelas já quitadas e superestima a carteira).
-  const pagoPorPedido = new Map<string, number>()
-  for (const p of pagamentos) pagoPorPedido.set(p.pedido_id, (pagoPorPedido.get(p.pedido_id) ?? 0) + Number(p.valor))
+  const [{ data: pedData }, { data: pagData }] = await Promise.all([consultaPedidosLiberados(), consultaPagamentosDePedidos()])
+  const pedidos = (pedData ?? []) as (PedidoFinanceiro & { prioridade: boolean })[]
+  const pagamentos = (pagData ?? []) as PagamentoDoPedido[]
 
   const porPag = contarPor(pedidos, (p) => p.status_pagamento)
-  const valorEmAberto =
-    Math.round(
-      pedidos
-        .filter((p) => p.status_pagamento !== 'PAGO')
-        .reduce((a, p) => a + saldoAReceber(pagoPorPedido.get(p.id) ?? 0, Number(p.valor_total ?? 0)), 0) * 100,
-    ) / 100
-  // Recebido no período = pagamentos pela DATA DE CAIXA (não a data de criação do pedido).
-  const faturado =
-    Math.round(
-      pagamentos
-        .filter((p) => p.data && dentroDoIntervalo(`${p.data}T12:00:00-03:00`, r))
-        .reduce((a, p) => a + Number(p.valor), 0) * 100,
-    ) / 100
+  // Saldo pelo ledger real, e recebido pela DATA DE CAIXA — a mesma conta do
+  // cockpit, do contas a receber e da parede (domain/financeiro-agregado).
+  // Sem parcelas: o vencimento não entra em nenhum número deste dashboard.
+  const valorEmAberto = totalAReceber(carteiraAReceber(pedidos, pagamentos, []))
+  const faturado = recebidoNoPeriodo(pagamentos, r)
   const prioritarios = pedidos.filter((p) => p.prioridade && p.status_pagamento !== 'PAGO').length
 
   const graficoPagamento: PontoGrafico[] = [
@@ -251,6 +292,36 @@ export async function dashboardFinanceiro(range?: Intervalo): Promise<DashFinanc
   return { kpis, pagamento: { pendente: porPag.PENDENTE ?? 0, parcial: porPag.PARCIAL ?? 0, pago: porPag.PAGO ?? 0 }, graficoPagamento, valorEmAberto, faturado, prioritarios, periodoRotulo: r.rotulo }
 }
 
+export interface LinhasFinanceiro {
+  pedidos: PedidoFinanceiro[]
+  pagamentos: PagamentoDoPedido[]
+  recebiveis: RecebivelPrevisto[]
+}
+
+export type LeiturasFinanceiro = [Leitura<PedidoFinanceiro>, Leitura<PagamentoDoPedido>, Leitura<RecebivelPrevisto>]
+
+async function consultarFinanceiro(): Promise<LeiturasFinanceiro> {
+  const [pedidos, pagamentos, recebiveis] = await Promise.all([consultaPedidosLiberados(), consultaPagamentosDePedidos(), consultaRecebiveis()])
+  return [pedidos as Leitura<PedidoFinanceiro>, pagamentos as Leitura<PagamentoDoPedido>, recebiveis as Leitura<RecebivelPrevisto>]
+}
+
+/**
+ * Leitura do financeiro que LANÇA quando qualquer consulta volta com erro — para
+ * a parede.
+ *
+ * 🔴 Parcelas lidas como lista vazia não zeram nada: fazem cada pedido vencer na
+ * previsão de entrega, e o "vencido" muda de valor calado. Pagamentos lidos como
+ * vazio inflam o "a receber" até o valor total da carteira.
+ */
+export async function lerLinhasFinanceiro(consultar: () => Promise<LeiturasFinanceiro> = consultarFinanceiro): Promise<LinhasFinanceiro> {
+  const [pedidos, pagamentos, recebiveis] = await consultar()
+  return {
+    pedidos: linhasOuFalha(pedidos, 'os pedidos liberados'),
+    pagamentos: linhasOuFalha(pagamentos, 'os pagamentos dos pedidos'),
+    recebiveis: linhasOuFalha(recebiveis, 'as parcelas a receber'),
+  }
+}
+
 // ── ESTOQUE MP (ponto-no-tempo, sem filtro de período) ───────────────────────
 export interface DashEstoque {
   kpis: Kpi[]
@@ -263,17 +334,35 @@ export interface DashEstoque {
 
 const TOM_CATEGORIA: Record<string, PontoGrafico['tom']> = { BOBINA: 'azul', ISOLANTE: 'laranja', COLA: 'roxo', FILME: 'amarelo', OUTRO: 'cinza' }
 
-export async function dashboardEstoque(): Promise<DashEstoque> {
-  const { data } = await db()
+type LinhaMaterialComCusto = LinhaMaterial & { custo_medio: number | string | null; custo_referencia: number | string | null }
+
+/** A consulta de materiais mora num lugar só: o dashboard e a parede leem a mesma lista. */
+async function consultarMateriais(): Promise<Leitura<LinhaMaterialComCusto>> {
+  const leitura = await db()
     .from('toledo_materiais')
     .select('nome, categoria, estoque_atual, min_kg, custo_medio, custo_referencia')
     .eq('ativo', true)
     .limit(2000)
-  const mats = (data ?? []) as { nome: string; categoria: string; estoque_atual: number | string | null; min_kg: number | string | null; custo_medio: number | string | null; custo_referencia: number | string | null }[]
+  return leitura as Leitura<LinhaMaterialComCusto>
+}
 
-  const baixos = mats
-    .filter((m) => m.min_kg != null && Number(m.estoque_atual) < Number(m.min_kg))
-    .map((m) => ({ nome: m.nome, categoria: m.categoria, estoque: Number(m.estoque_atual), minimo: Number(m.min_kg) }))
+/**
+ * Leitura dos materiais que LANÇA no erro — para a parede.
+ *
+ * 🔴 Lida como lista vazia, ela vira "Tudo acima do mínimo" em VERDE: a
+ * afirmação de que ninguém precisa comprar bobina, num dia em que o banco só
+ * não respondeu.
+ */
+export async function lerLinhasEstoque(consultar: () => Promise<Leitura<LinhaMaterial>> = consultarMateriais): Promise<LinhaMaterial[]> {
+  return linhasOuFalha(await consultar(), 'os materiais do estoque')
+}
+
+export async function dashboardEstoque(): Promise<DashEstoque> {
+  const { data } = await consultarMateriais()
+  const mats = data ?? []
+
+  // Mesma conta da parede da fábrica (domain/estoque-agregado).
+  const baixos = materiaisAbaixoDoMinimo(mats)
   const valorEstoque = somar(mats, (m) => Number(m.estoque_atual ?? 0) * Number(m.custo_medio ?? m.custo_referencia ?? 0))
   const porCategoria = contarPor(mats, (m) => m.categoria)
   const graficoCategoria: PontoGrafico[] = Object.entries(porCategoria)

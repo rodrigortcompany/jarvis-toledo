@@ -7,9 +7,10 @@ import { db, fmtNum } from '@/lib/data'
 import { Badge, Btn, Card, Kpi, PageHeader, Select, Tabela, Td, Th, Vazio, type BadgeVariante } from '@/components/ui'
 import { guardFinanceiro } from '@/app/painel/financeiro/shared'
 import { diaSP } from '@/app/painel/estoque/apoio'
-import { conferirEntrada, saldoAReceber } from '@/domain/pagamento'
+import { conferirEntrada } from '@/domain/pagamento'
 import { aguardandoLiberacao } from '@/domain/crm'
-import { agingPedidos, faixaAging, AGING_ORDEM, ROTULO_AGING, totalVencido, dso, CONDICOES, type FaixaAging } from '@/domain/recebivel'
+import { faixaAging, AGING_ORDEM, ROTULO_AGING, totalVencido, dso, CONDICOES, type FaixaAging } from '@/domain/recebivel'
+import { agingDaCarteira, carteiraAReceber, totalAReceber } from '@/domain/financeiro-agregado'
 import { gerarCobranca } from './actions'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { RegistrarRecebimento } from '@/app/painel/financeiro/registrar-recebimento'
@@ -54,16 +55,7 @@ export default async function ContasAReceberPage({
   const clientes = (cliRes.data ?? []) as unknown as { id: string; nome: string }[]
   const recebiveis = (recRes.data ?? []) as unknown as { pedido_id: string; parcela: number; vencimento_previsto: string; valor_previsto: number | string; status: string }[]
 
-  const pagoPorPedido = new Map<string, number>()
-  for (const p of pagamentos) pagoPorPedido.set(p.pedido_id, (pagoPorPedido.get(p.pedido_id) ?? 0) + Number(p.valor))
   const clienteNome = new Map(clientes.map((c) => [c.id, c.nome]))
-  // Vencimento previsto EM ABERTO mais próximo por pedido.
-  const vencPorPedido = new Map<string, string>()
-  for (const r of recebiveis) {
-    if (r.status !== 'A_VENCER' && r.status !== 'PARCIAL') continue
-    const atual = vencPorPedido.get(r.pedido_id)
-    if (!atual || r.vencimento_previsto < atual) vencPorPedido.set(r.pedido_id, r.vencimento_previsto)
-  }
 
   interface Linha {
     id: string
@@ -86,26 +78,22 @@ export default async function ContasAReceberPage({
   }
   for (const l of parcelasPorPedido.values()) l.sort((a, b) => a.parcela - b.parcela)
 
-  const carteira: Linha[] = []
-  for (const p of pedidos) {
-    const saldo = saldoAReceber(pagoPorPedido.get(p.id) ?? 0, Number(p.valor_total ?? 0))
-    if (saldo <= 0.005) continue
-    const prev = (p.previsao_entrega ?? '').slice(0, 10)
-    const venc = vencPorPedido.get(p.id) ?? (/^\d{4}-\d{2}-\d{2}$/.test(prev) ? prev : null)
-    carteira.push({
-      id: p.id,
-      numero: p.numero,
-      cliente: (p.cliente_id && clienteNome.get(p.cliente_id)) || 'Sem cliente',
-      total: Number(p.valor_total ?? 0),
-      pago: pagoPorPedido.get(p.id) ?? 0,
-      saldo,
-      vencimento: venc,
-    })
-  }
+  // Saldo pelo ledger e vencimento pela parcela em aberto mais próxima (ou a
+  // previsão de entrega): a conta mora em domain/financeiro-agregado, a mesma
+  // do cockpit, do dashboard financeiro e da parede da fábrica.
+  const carteira: Linha[] = carteiraAReceber(pedidos, pagamentos, recebiveis).map(({ pedido: p, pago, saldo, vencimento }) => ({
+    id: p.id,
+    numero: p.numero,
+    cliente: (p.cliente_id && clienteNome.get(p.cliente_id)) || 'Sem cliente',
+    total: Number(p.valor_total ?? 0),
+    pago,
+    saldo,
+    vencimento,
+  }))
   carteira.sort((a, b) => (a.vencimento ?? '9999').localeCompare(b.vencimento ?? '9999'))
 
-  const totalReceber = Math.round(carteira.reduce((a, l) => a + l.saldo, 0) * 100) / 100
-  const aging = agingPedidos(carteira.map((l) => ({ vencimento: l.vencimento, saldo: l.saldo })), hoje)
+  const totalReceber = totalAReceber(carteira)
+  const aging = agingDaCarteira(carteira, hoje)
   const vencido = totalVencido(aging)
   const recebido30 = Math.round(pagamentos.filter((p) => p.data && p.data >= limiar30).reduce((a, p) => a + Number(p.valor), 0) * 100) / 100
   const dsoDias = dso(totalReceber, recebido30, 30)

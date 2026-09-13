@@ -36,6 +36,7 @@ import {
   BlocoStatusPorUsuario,
 } from '@/app/painel/comercial/painel/blocos'
 import { duracaoLegivel, periodoAnterior, periodoDoIntervalo, variacao } from '@/domain/periodo'
+import { etapasAbertasDoFunil } from '@/domain/etapas-funil'
 import {
   atividadesDoPeriodo,
   atividadesPorUsuarioEFunil,
@@ -132,7 +133,8 @@ export default async function DashboardComercialPage({
   // tela desenharia funil zerado, zero abertos e zero avanços — tudo com cara de
   // dado válido. O CRM já se protege disso com o mesmo fallback.
   const etapasCarregadas = bruto.etapas.length > 0
-  const etapasAbertas = bruto.etapas.filter((e) => e.ativo && !e.sistema).map((e) => e.chave)
+  // Mesmo recorte do painel de funil da parede da fábrica (domain/etapas-funil).
+  const etapasAbertas = etapasAbertasDoFunil(bruto.etapas).map((e) => e.chave)
   const rotuloEtapa = new Map(bruto.etapas.map((e) => [e.chave, e.rotulo]))
   const ordemEtapas = [...bruto.etapas].sort((a, b) => a.ordem - b.ordem).map((e) => e.chave)
 

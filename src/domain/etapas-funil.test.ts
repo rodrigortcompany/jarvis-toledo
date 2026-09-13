@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   chaveDoRotulo,
   colunasDoBoard,
+  etapasAbertasDoFunil,
   etapasAtivas,
   moverEtapa,
   podeDesativar,
@@ -132,5 +133,18 @@ describe('criação de etapa', () => {
     const r = validarNovaEtapa(PADRAO, 'Pós-venda')
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.chave).toBe('POS_VENDA')
+  })
+})
+
+describe('etapas abertas do funil (dashboard comercial e parede da fábrica)', () => {
+  it('só as ativas que não são de sistema, na ordem configurada', () => {
+    const fora = [...PADRAO, e('MORTA', 5, { ativo: false }), e('BRIEFING', 15)]
+    expect(etapasAbertasDoFunil(fora).map((x) => x.chave)).toEqual(['LEAD', 'BRIEFING', 'PROSPECTANDO', 'ORCAMENTO'])
+  })
+
+  it('não reordena a lista de quem chamou', () => {
+    const lista = [e('B', 20), e('A', 10)]
+    etapasAbertasDoFunil(lista)
+    expect(lista.map((x) => x.chave)).toEqual(['B', 'A'])
   })
 })

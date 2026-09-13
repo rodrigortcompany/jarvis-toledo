@@ -212,7 +212,12 @@ export interface EtapaFunilBI {
  * o que passou faria a conversão passar de 100%, que é o sintoma clássico de
  * misturar foto com histórico.
  */
-export function saudeDoFunil(negocios: NegocioBI[], etapasAbertas: string[]): EtapaFunilBI[] {
+export function saudeDoFunil(
+  // Só o que a conta usa: a home e a parede leem negócio com menos campos que o
+  // relatório, e o `valor_estimado` chega do PostgREST como número OU texto.
+  negocios: { etapa: string; valor_estimado?: number | string | null }[],
+  etapasAbertas: string[],
+): EtapaFunilBI[] {
   const abertos = negocios.filter((x) => etapasAbertas.includes(x.etapa))
   const total = abertos.length
   return etapasAbertas.map((etapa) => {
