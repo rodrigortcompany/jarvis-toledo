@@ -9,6 +9,14 @@ import { ETAPAS, statusTarefa } from '@/domain/crm'
 import { intervaloPeriodo, dentroDoIntervalo, pct, somar, contarPor, type Intervalo, type Kpi } from '@/domain/dashboard'
 import { avancoFunil, type AvancoFunil } from '@/domain/funil-avanco'
 import { saldoAReceber } from '@/domain/pagamento'
+import { linhasOuFalha, type Leitura } from '@/domain/leitura'
+import {
+  agregarProducao,
+  type LinhaMaquina,
+  type LinhaOp,
+  type LinhaOpItem,
+  type LinhasProducao,
+} from '@/domain/producao-agregada'
 
 const reais = (v: number) => `R$ ${fmtNum(v, 0)}`
 const m2 = (v: number) => `${fmtNum(v, 0)} m²`
@@ -120,43 +128,69 @@ export interface DashProducao {
   periodoRotulo: string
 }
 
-export async function dashboardProducao(range?: Intervalo): Promise<DashProducao> {
-  const r = range ?? periodoPadrao()
-  const [{ data: ops }, { data: maqs }, { data: opItens }] = await Promise.all([
+/** As três consultas da produção, na ordem de `LinhasProducao`: ordens, máquinas, itens das ordens. */
+export type LeiturasProducao = [Leitura<LinhaOp>, Leitura<LinhaMaquina>, Leitura<LinhaOpItem>]
+
+/** As consultas moram num lugar só; o que muda entre as duas leituras abaixo é o que se faz com o erro. */
+async function consultarProducao(): Promise<LeiturasProducao> {
+  const [ops, maqs, opItens] = await Promise.all([
     db().from('toledo_ordens_producao').select('status').limit(3000),
     db().from('toledo_maquinas').select('nome, status_operacional, status_motivo').eq('ativo', true).limit(200),
     db().from('toledo_op_itens').select('op:op_id(status, finalizado_ts), item:item_id(area_m2)').limit(4000),
   ])
-  const porStatus = contarPor(ops ?? [], (o) => o.status)
+  return [
+    ops as Leitura<LinhaOp>,
+    maqs as Leitura<LinhaMaquina>,
+    // O PostgREST tipa o embed `op:op_id(...)` como lista; na prática é um objeto.
+    opItens as unknown as Leitura<LinhaOpItem>,
+  ]
+}
 
-  let producaoM2 = 0
-  for (const oi of (opItens ?? []) as unknown as { op: { status: string; finalizado_ts: string | null } | null; item: { area_m2: number | string | null } | null }[]) {
-    const op = oi.op
-    if (!op || op.status !== 'FINALIZADO' || !dentroDoIntervalo(op.finalizado_ts, r)) continue
-    producaoM2 += Number(oi.item?.area_m2 ?? 0)
+/**
+ * Leitura da produção que LANÇA quando qualquer consulta volta com erro — para
+ * quem não pode exibir zero no lugar de "não li" (a parede da fábrica).
+ *
+ * `consultar` é injetável só para teste: é assim que se prova, sem banco, que
+ * uma falha não vira número.
+ */
+export async function lerLinhasProducao(consultar: () => Promise<LeiturasProducao> = consultarProducao): Promise<LinhasProducao> {
+  const [ops, maquinas, opItens] = await consultar()
+  return {
+    ops: linhasOuFalha(ops, 'as ordens de produção'),
+    maquinas: linhasOuFalha(maquinas, 'as máquinas'),
+    opItens: linhasOuFalha(opItens, 'os itens das ordens'),
   }
-  producaoM2 = Math.round(producaoM2 * 100) / 100
+}
 
-  const maquinas = (maqs ?? []) as { nome: string; status_operacional: string; status_motivo: string | null }[]
-  const fora = maquinas.filter((m) => m.status_operacional !== 'OPERANDO')
+export async function dashboardProducao(range?: Intervalo): Promise<DashProducao> {
+  const r = range ?? periodoPadrao()
+  const [ops, maqs, opItens] = await consultarProducao()
+  // ⚠️ Comportamento de sempre das telas logadas (home e dashboard de
+  // produção): consulta com erro entra como lista vazia. Mantido de propósito
+  // — lá há alguém olhando que recarrega. A parede usa `lerLinhasProducao`.
+  const { ops: contagem, producaoM2, maquinas } = agregarProducao(
+    { ops: ops.data ?? [], maquinas: maqs.data ?? [], opItens: opItens.data ?? [] },
+    r,
+  )
 
   const graficoOps: PontoGrafico[] = [
-    { rotulo: 'Na fila', valor: porStatus.PENDENTE ?? 0, tom: 'cinza' },
-    { rotulo: 'Em produção', valor: porStatus.EM_PRODUCAO ?? 0, tom: 'laranja' },
-    { rotulo: 'Finalizadas', valor: porStatus.FINALIZADO ?? 0, tom: 'verde' },
+    { rotulo: 'Na fila', valor: contagem.pendente, tom: 'cinza' },
+    { rotulo: 'Em produção', valor: contagem.em_producao, tom: 'laranja' },
+    { rotulo: 'Finalizadas', valor: contagem.finalizado, tom: 'verde' },
   ]
+  const totalMaquinas = maquinas.operando + maquinas.fora
   const kpis: Kpi[] = [
-    { titulo: 'Em produção', valor: String(porStatus.EM_PRODUCAO ?? 0), sub: 'OPs rodando (agora)', tom: 'laranja' },
-    { titulo: 'Na fila', valor: String(porStatus.PENDENTE ?? 0), sub: 'OPs pendentes', tom: 'cinza' },
+    { titulo: 'Em produção', valor: String(contagem.em_producao), sub: 'OPs rodando (agora)', tom: 'laranja' },
+    { titulo: 'Na fila', valor: String(contagem.pendente), sub: 'OPs pendentes', tom: 'cinza' },
     { titulo: 'Produzido', valor: m2(producaoM2), sub: r.rotulo, tom: 'verde' },
-    { titulo: 'Máquinas fora', valor: String(fora.length), sub: `de ${maquinas.length}`, tom: fora.length > 0 ? 'vermelho' : 'verde' },
+    { titulo: 'Máquinas fora', valor: String(maquinas.fora), sub: `de ${totalMaquinas}`, tom: maquinas.fora > 0 ? 'vermelho' : 'verde' },
   ]
   return {
     kpis,
-    ops: { pendente: porStatus.PENDENTE ?? 0, em_producao: porStatus.EM_PRODUCAO ?? 0, finalizado: porStatus.FINALIZADO ?? 0 },
+    ops: contagem,
     graficoOps,
     producaoM2,
-    maquinas: { operando: maquinas.length - fora.length, fora: fora.length, lista: fora.map((m) => ({ nome: m.nome, status: m.status_operacional, motivo: m.status_motivo })) },
+    maquinas,
     periodoRotulo: r.rotulo,
   }
 }

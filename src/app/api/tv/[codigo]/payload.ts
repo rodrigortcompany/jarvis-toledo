@@ -4,7 +4,8 @@ import { fraseTime, progressoMeta } from '@/domain/meta'
 import { intervaloPeriodo } from '@/domain/dashboard'
 import { hojeSP } from '@/domain/kanban'
 import { telasDaConfig, type ChavePainelTv, type ConfigTv } from '@/domain/painel-tv'
-import { dashboardProducao } from '@/app/painel/dashboards/metricas'
+import { agregarProducao, type LinhasProducao } from '@/domain/producao-agregada'
+import { lerLinhasProducao } from '@/app/painel/dashboards/metricas'
 
 /**
  * O PACOTE DA PAREDE — o que viaja do servidor para a TV.
@@ -121,17 +122,23 @@ function semEmoji(texto: string): string {
 }
 
 /**
- * PRODUÇÃO — as mesmas contas do dashboard de produção (`dashboardProducao`),
- * com o período do MÊS CORRENTE (preset `mes_atual` de `PERIODOS`).
+ * PRODUÇÃO — a MESMA conta do dashboard de produção (`agregarProducao`), com o
+ * período do MÊS CORRENTE (preset `mes_atual` de `PERIODOS`).
  *
- * Em produção, na fila e máquinas são FOTO de agora; só o m² produzido é do
- * período. O painel escreve isso na tela ("agora" / "no mês").
+ * 🔴 NÃO usa `dashboardProducao`. Aquela função lê consulta com erro como lista
+ * vazia (as telas logadas toleram), e aqui isso virava "0 ordens rodando", "0 m²"
+ * e — pior — "Nenhuma máquina parada" em verde, a afirmação de segurança, numa
+ * tela que ninguém recarrega. `lerLinhasProducao` lança; `lerIsolado` captura e
+ * o painel sai do pacote, e a parede diz "não consegui ler".
  *
- * ⚠️ `dashboardProducao` só devolve o NOME das máquinas que estão fora de
- * operação (`maquinas.lista`), por isso a lista aqui é só delas.
+ * Em produção, na fila e máquinas são FOTO de agora; só o m² é do período. O
+ * painel escreve isso na tela ("agora" / "no mês").
+ *
+ * ⚠️ A agregação só guarda o NOME das máquinas que estão fora de operação, por
+ * isso a lista aqui é só delas.
  */
-async function lerProducao(hoje: string): Promise<NonNullable<DadosTv['producao']>> {
-  const p = await dashboardProducao(intervaloPeriodo('mes_atual', hoje))
+function producaoDaParede(linhas: LinhasProducao, hoje: string): NonNullable<DadosTv['producao']> {
+  const p = agregarProducao(linhas, intervaloPeriodo('mes_atual', hoje))
   return {
     emProducao: p.ops.em_producao,
     naFila: p.ops.pendente,
@@ -139,6 +146,20 @@ async function lerProducao(hoje: string): Promise<NonNullable<DadosTv['producao'
     maquinasFora: p.maquinas.fora,
     maquinas: p.maquinas.lista.map((m) => ({ nome: m.nome, operando: false })),
   }
+}
+
+/**
+ * De onde a parede lê cada painel. Injetável só para teste: é assim que se
+ * prova, sem banco, que uma leitura que falha não vira número na TV.
+ */
+export interface LeitoresTv {
+  vendasMes: (hoje: string) => Promise<NonNullable<DadosTv['vendasMes']>>
+  linhasProducao: () => Promise<LinhasProducao>
+}
+
+const LEITORES: LeitoresTv = {
+  vendasMes: lerVendasMes,
+  linhasProducao: () => lerLinhasProducao(),
 }
 
 /** Lê um painel sem deixar a falha dele derrubar a parede inteira — ver o topo do arquivo. */
@@ -156,14 +177,16 @@ async function lerIsolado<T>(chave: ChavePainelTv, ler: () => Promise<T>): Promi
  * (`resolverCodigoTv`). Quem chama é responsável por ter conferido o código e o
  * rate limit antes — esta função não sabe que existe internet.
  */
-export async function montarDadosTv(config: ConfigTv): Promise<DadosTv> {
+export async function montarDadosTv(config: ConfigTv, leitores: LeitoresTv = LEITORES): Promise<DadosTv> {
   const telas = telasDaConfig(config)
   const hoje = hojeSP()
   const ligado = (chave: ChavePainelTv) => telas.includes(chave)
 
   const [vendasMes, producao] = await Promise.all([
-    ligado('VENDAS_MES') ? lerIsolado('VENDAS_MES', () => lerVendasMes(hoje)) : Promise.resolve(undefined),
-    ligado('PRODUCAO') ? lerIsolado('PRODUCAO', () => lerProducao(hoje)) : Promise.resolve(undefined),
+    ligado('VENDAS_MES') ? lerIsolado('VENDAS_MES', () => leitores.vendasMes(hoje)) : Promise.resolve(undefined),
+    ligado('PRODUCAO')
+      ? lerIsolado('PRODUCAO', async () => producaoDaParede(await leitores.linhasProducao(), hoje))
+      : Promise.resolve(undefined),
   ])
 
   const dados: DadosTv = {
