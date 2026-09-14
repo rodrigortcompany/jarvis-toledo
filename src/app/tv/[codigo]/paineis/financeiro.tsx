@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, ESCALA, MEDIDA, MolduraPainel, Rotulo, corDoResultado, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, ESCALA, MEDIDA, MolduraPainel, Rotulo, brilho, corDoResultado, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
 
 /** Até quantos caracteres o valor fica no tamanho cheio ("R$ 12.345.678" tem 13). Passou, encolhe. */
 const FOLGA_VALOR = 14
@@ -22,7 +22,7 @@ export function PainelFinanceiro({ d }: { d: NonNullable<DadosTv['financeiro']> 
     <MolduraPainel chave="FINANCEIRO">
       <div className="grid h-full min-h-0 grid-rows-[repeat(3,minmax(0,1fr))]" style={{ gap: MEDIDA.espaco }}>
         <Faixa rotulo="A receber agora" apoio="saldo em aberto dos pedidos liberados">
-          <Valor cor="var(--tv-texto)">{moeda(d.aReceber)}</Valor>
+          <Valor cor={corDoResultado(d.aReceber)}>{moeda(d.aReceber)}</Valor>
         </Faixa>
 
         <Faixa rotulo="Vencido" apoio="do a receber, já passou do vencimento">
@@ -82,8 +82,8 @@ function Faixa({ rotulo, apoio, children }: { rotulo: string; apoio?: string; ch
 function Valor({ cor, children }: { cor: string; children: string }) {
   return (
     <p
-      className="whitespace-nowrap font-extrabold leading-none tracking-[-0.02em]"
-      style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, children, FOLGA_VALOR), color: cor }}
+      className="tv-num whitespace-nowrap leading-none"
+      style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, children, FOLGA_VALOR), color: cor, textShadow: brilho(cor) }}
     >
       {children}
     </p>

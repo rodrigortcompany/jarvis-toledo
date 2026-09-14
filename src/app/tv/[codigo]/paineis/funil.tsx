@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Barra, Cartao, ESCALA, FraseDeEstado, MEDIDA, MolduraPainel, Rotulo, inteiro, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+import { Barra, Cartao, ESCALA, FraseDeEstado, MEDIDA, MolduraPainel, Rotulo, brilho, corDoResultado, inteiro, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
 
 /** Quantas etapas cabem, uma por linha, lidas de longe. O funil configurado de hoje tem 4. */
 const MAX_ETAPAS = 6
@@ -55,7 +55,7 @@ export function PainelFunil({ d }: { d: NonNullable<DadosTv['funil']> }) {
                   </p>
                   <Barra fracao={maior > 0 ? e.quantidade / maior : 0} />
                   <p className="flex min-w-0 items-baseline justify-end whitespace-nowrap leading-none" style={{ gap: '0.5em' }}>
-                    <span className="font-extrabold" style={{ fontSize: MEDIDA.linha, color: 'var(--tv-texto)' }}>
+                    <span className="tv-num" style={{ fontSize: MEDIDA.linha, color: corDoResultado(e.quantidade), textShadow: brilho(corDoResultado(e.quantidade)) }}>
                       {inteiro(e.quantidade)}
                     </span>
                     {/* 🔴 "R$ 0" leria como negócio de valor zero — tanto na etapa
@@ -64,8 +64,8 @@ export function PainelFunil({ d }: { d: NonNullable<DadosTv['funil']> }) {
                         (era "sem negócio", repetido três vezes numa tela). O
                         valor nunca é cortado: encolhe pelo comprimento. */}
                     <span
-                      className="font-bold"
-                      style={{ fontSize: valor ? tamanhoQueCabe(ESCALA.apoio, valor, FOLGA_VALOR) : MEDIDA.apoio, color: 'var(--tv-suave)' }}
+                      className={valor ? 'tv-num' : 'font-bold'}
+                      style={{ fontSize: valor ? tamanhoQueCabe(ESCALA.linha, valor, FOLGA_VALOR) : MEDIDA.apoio, color: 'var(--tv-suave)' }}
                     >
                       {valor ?? '—'}
                     </span>

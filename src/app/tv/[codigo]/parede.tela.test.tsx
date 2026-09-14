@@ -414,19 +414,29 @@ describe('🔴 a faixa de alarme aparece em QUALQUER tela — B2', () => {
   })
 })
 
-describe('🔴 a barra da rotação é cromo, não barra de meta — B3', () => {
-  it('fica na borda do cabeçalho, em --tv-fraco, e anda por transform (não por width)', () => {
+describe('🔴 a barra da rotação é a do rodapé da parede do RastreIA — e anda por transform', () => {
+  it('fica no rodapé, fina (3px), em verde neon, e anda por transform (não por width)', () => {
     vi.useFakeTimers()
     const { container } = render(<Parede inicial={{ ...DADOS }} codigo="ABC234" />)
     act(() => {
       vi.advanceTimersByTime(5_000)
     })
-    const barra = container.querySelector<HTMLElement>('header [style*="scaleX"]')
+    const barra = container.querySelector<HTMLElement>('footer [style*="scaleX"]')
     expect(barra).not.toBeNull()
-    expect(barra?.style.background).toBe('var(--tv-fraco)')
+    expect(barra?.style.background).toBe('var(--tv-verde)')
     expect(barra?.style.transform).toBe('scaleX(0.25)')
     expect(barra?.style.width).toBe('')
-    // Nenhuma barra verde animando largura sobrou no rodapé.
-    expect(container.querySelector('footer')).toBeNull()
+    expect((barra?.parentElement as HTMLElement | null)?.style.height).toBe('3px')
+    // O cabeçalho não carrega mais barra de rotação.
+    expect(container.querySelector('header [style*="scaleX"]')).toBeNull()
+  })
+
+  it('o cabeçalho abre com "AO VIVO" pulsando e diz a tela e a hora da leitura', () => {
+    render(<Parede inicial={{ ...DADOS }} codigo="ABC234" />)
+    const cabecalho = document.querySelector('header')
+    expect(cabecalho?.textContent).toMatch(/Ao vivo/)
+    expect(cabecalho?.textContent).toMatch(/Tela 1 de \d+/)
+    expect(cabecalho?.textContent).toMatch(/Lido \d{2}:\d{2}/)
+    expect(cabecalho?.querySelector('.tv-pulso')).not.toBeNull()
   })
 })

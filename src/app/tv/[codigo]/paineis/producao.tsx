@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, FraseDeEstado, MEDIDA, MolduraPainel, Numero, Rotulo, corDoResultado, inteiro } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, FraseDeEstado, MEDIDA, MolduraPainel, Numero, Rotulo, brilho, corDoResultado, inteiro } from '@/app/tv/[codigo]/paineis/base'
 
 /** Nunca mais que isto de nomes, por curtos que sejam. */
 const MAX_MAQUINAS_LISTADAS = 8
@@ -49,8 +49,8 @@ export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
         className="grid h-full min-h-0 grid-cols-3 grid-rows-[minmax(0,1.15fr)_minmax(0,1fr)]"
         style={{ gap: MEDIDA.espaco }}
       >
-        <Numero rotulo="Ordens rodando agora" valor={inteiro(d.emProducao)} />
-        <Numero rotulo="Ordens na fila agora" valor={inteiro(d.naFila)} />
+        <Numero rotulo="Ordens rodando agora" valor={inteiro(d.emProducao)} cor={corDoResultado(d.emProducao)} />
+        <Numero rotulo="Ordens na fila agora" valor={inteiro(d.naFila)} cor={corDoResultado(d.naFila)} />
         <Numero rotulo="Produzido no mês" valor={inteiro(d.produzidoM2)} unidade="m²" cor={corDoResultado(d.produzidoM2)} apoio="em ordens finalizadas" />
 
         <Cartao className="col-span-3">
@@ -58,7 +58,7 @@ export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
             <>
               <Rotulo>Máquinas paradas agora</Rotulo>
               <div className="flex min-h-0 flex-1 items-center" style={{ gap: MEDIDA.respiro }}>
-                <p className="shrink-0 font-extrabold leading-none" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-perigo)' }}>
+                <p className="tv-num shrink-0 leading-none" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-perigo)', textShadow: brilho('var(--tv-perigo)') }}>
                   {inteiro(d.maquinasFora)}
                 </p>
                 {/* 🔴 O NOME, não só a contagem: "1 fora" não diz a ninguém qual
@@ -67,11 +67,12 @@ export function PainelProducao({ d }: { d: NonNullable<DadosTv['producao']> }) {
                   {listadas.map((m, i) => (
                     <li
                       key={`${m.nome}-${i}`}
-                      className="line-clamp-2 break-words rounded border font-extrabold leading-[1.1]"
+                      className="line-clamp-2 break-words border font-extrabold leading-[1.1]"
                       style={{
                         fontSize: MEDIDA.apoio,
                         color: 'var(--tv-perigo)',
-                        borderColor: 'var(--tv-fio)',
+                        borderColor: 'var(--tv-perigo)',
+                        background: 'var(--tv-perigo-fundo)',
                         padding: 'clamp(6px, 1vh, 16px) clamp(10px, 1.4vh, 24px)',
                       }}
                     >

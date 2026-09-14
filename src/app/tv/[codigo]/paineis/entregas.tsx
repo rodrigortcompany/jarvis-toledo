@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, FraseDeEstado, MEDIDA, MolduraPainel, Numero, Rotulo, corDoResultado, inteiro } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, FraseDeEstado, MEDIDA, MolduraPainel, Numero, Rotulo, brilho, corDoResultado, inteiro } from '@/app/tv/[codigo]/paineis/base'
 
 /**
  * Entregas: três números de cartão em cima, o dia de hoje embaixo.
@@ -15,7 +15,7 @@ import { Cartao, FraseDeEstado, MEDIDA, MolduraPainel, Numero, Rotulo, corDoResu
  * (`domain/carga.pedidosProntosParaCarregar`). Era "aguardando carga", que
  * contava pedido liberado ainda na máquina — a TV dizia 1 e o Carregamento, 0.
  *
- * O ouro é do "entregues no mês", o resultado do período — como o m² produzido
+ * O neon é do "entregues no mês", o resultado do período — como o m² produzido
  * no painel de produção — e só quando há entrega.
  */
 export function PainelEntregas({ d }: { d: NonNullable<DadosTv['entregas']> }) {
@@ -25,10 +25,11 @@ export function PainelEntregas({ d }: { d: NonNullable<DadosTv['entregas']> }) {
         className="grid h-full min-h-0 grid-cols-3 grid-rows-[minmax(0,1.15fr)_minmax(0,1fr)]"
         style={{ gap: MEDIDA.espaco }}
       >
-        <Numero rotulo="Cargas em rota agora" valor={inteiro(d.emRota)} />
+        <Numero rotulo="Cargas em rota agora" valor={inteiro(d.emRota)} cor={corDoResultado(d.emRota)} />
         <Numero
           rotulo="Prontos para carregar"
           valor={inteiro(d.prontosParaCarregar)}
+          cor={corDoResultado(d.prontosParaCarregar)}
           apoio={d.prontosParaCarregar === 1 ? 'pedido com a produção terminada, sem carga' : 'pedidos com a produção terminada, sem carga'}
         />
         <Numero rotulo="Cargas entregues no mês" valor={inteiro(d.entreguesNoMes)} cor={corDoResultado(d.entreguesNoMes)} />
@@ -37,7 +38,7 @@ export function PainelEntregas({ d }: { d: NonNullable<DadosTv['entregas']> }) {
           <Rotulo>Cargas previstas para hoje</Rotulo>
           {d.previstasHoje > 0 ? (
             <div className="flex min-h-0 flex-1 items-center" style={{ gap: MEDIDA.respiro }}>
-              <p className="shrink-0 font-extrabold leading-none" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-texto)' }}>
+              <p className="tv-num shrink-0 leading-none" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-verde)', textShadow: brilho('var(--tv-verde)') }}>
                 {inteiro(d.previstasHoje)}
               </p>
               <p className="min-w-0 font-bold leading-tight" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>

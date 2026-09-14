@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, ESCALA, MEDIDA, MolduraPainel, corDoResultado, moeda, percentual, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, ESCALA, MEDIDA, MolduraPainel, brilho, corDoResultado, moeda, percentual, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
 
 /** Altura da barra da meta, e o quanto a marca do ritmo passa dela para cima e para baixo. */
 const ALTURA_BARRA = 'clamp(10px, 1.5vh, 26px)'
@@ -22,8 +22,9 @@ const FOLGA_PRINCIPAL = 14
  * hoje" é frase de gestor, e quem lê a parede é o chão de fábrica. O fato diz a
  * mesma coisa sem sermão: "Faltam R$ X · Y% do mês já passou".
  *
- * Ouro Raro (`DESIGN.md:200`): um elemento de ouro por tela. É o vendido — ou,
- * com a meta batida, a linha "Meta do mês batida", e aí o vendido vira branco.
+ * O vendido é o número neon da tela (verde com halo, só quando há venda). Com a
+ * meta batida, o destaque passa para a linha "Meta do mês batida" em dourado, e
+ * o vendido vira branco — dois halos disputando o olho viram ruído.
  */
 export function PainelVendasMes({ d }: { d: NonNullable<DadosTv['vendasMes']> }) {
   const temMeta = d.meta != null && d.percentual != null
@@ -36,8 +37,12 @@ export function PainelVendasMes({ d }: { d: NonNullable<DadosTv['vendasMes']> })
       <Cartao className="h-full">
         <div className="flex min-h-0 flex-1 flex-col justify-center" style={{ gap: MEDIDA.espaco }}>
           <p
-            className="whitespace-nowrap font-extrabold leading-[0.9] tracking-[-0.02em]"
-            style={{ fontSize: tamanhoQueCabe(ESCALA.principal, vendido, FOLGA_PRINCIPAL), color: bateu ? 'var(--tv-texto)' : corDoResultado(d.realizado) }}
+            className="tv-num whitespace-nowrap leading-[0.9]"
+            style={{
+              fontSize: tamanhoQueCabe(ESCALA.principal, vendido, FOLGA_PRINCIPAL),
+              color: bateu ? 'var(--tv-texto)' : corDoResultado(d.realizado),
+              textShadow: bateu ? 'none' : brilho(corDoResultado(d.realizado)),
+            }}
           >
             {vendido}
           </p>
@@ -56,10 +61,10 @@ export function PainelVendasMes({ d }: { d: NonNullable<DadosTv['vendasMes']> })
           <div className="flex shrink-0 flex-col" style={{ gap: MEDIDA.espaco }}>
             <div className="flex min-w-0 items-end justify-between" style={{ gap: MEDIDA.respiro }}>
               <p className="shrink-0 whitespace-nowrap leading-none">
-                <span className="font-extrabold" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-texto)' }}>
+                <span className="tv-num" style={{ fontSize: MEDIDA.destaque, color: 'var(--tv-texto)' }}>
                   {percentual(d.percentual ?? 0)}
                 </span>
-                <span className="font-bold" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)', marginLeft: '0.4em' }}>
+                <span className="tv-mono font-medium uppercase tracking-[0.18em]" style={{ fontSize: MEDIDA.rotulo, color: 'var(--tv-suave)', marginLeft: '0.6em' }}>
                   da meta
                 </span>
               </p>
@@ -80,7 +85,7 @@ export function PainelVendasMes({ d }: { d: NonNullable<DadosTv['vendasMes']> })
 function Fato({ d, bateu }: { d: NonNullable<DadosTv['vendasMes']>; bateu: boolean }) {
   if (bateu) {
     return (
-      <p className="min-w-0 text-right font-extrabold leading-tight" style={{ fontSize: MEDIDA.linha, color: 'var(--tv-ouro)' }}>
+      <p className="min-w-0 text-right font-extrabold leading-tight" style={{ fontSize: MEDIDA.linha, color: 'var(--tv-ouro)', textShadow: brilho('var(--tv-ouro)') }}>
         Meta do mês batida · {moeda(d.meta ?? 0)}
       </p>
     )
@@ -115,19 +120,24 @@ function Barra({ percentual: valor, noRitmo, ritmoPct }: { percentual: number; n
   const ancora = ritmo < 12 ? '0%' : ritmo > 88 ? '-100%' : '-50%'
   return (
     <div className="relative shrink-0" style={{ marginTop: SOBRA_MARCA, paddingBottom: temRitmo ? `calc(${SOBRA_MARCA} + ${VAO_LEGENDA} + ${MEDIDA.apoio})` : 0 }}>
-      <div role="presentation" className="w-full overflow-hidden rounded-full" style={{ height: ALTURA_BARRA, background: 'var(--tv-fio)' }}>
-        <div className="h-full rounded-full" style={{ width: `${largura}%`, background: noRitmo ? 'var(--tv-verde)' : 'var(--tv-texto)' }} />
+      {/* Trilha reta e sem `overflow-hidden` (cortaria o halo); o preenchimento
+          só brilha no ritmo — verde neon é a cor do resultado bom. */}
+      <div role="presentation" className="w-full" style={{ height: ALTURA_BARRA, background: 'rgba(255, 255, 255, 0.07)' }}>
+        <div
+          className="h-full"
+          style={{ width: `${largura}%`, background: noRitmo ? 'var(--tv-verde)' : 'var(--tv-texto)', boxShadow: noRitmo ? '0 0 12px var(--tv-verde-brilho)' : 'none' }}
+        />
       </div>
       {temRitmo && (
         <>
           <div
             aria-hidden
-            className="absolute rounded-full"
+            className="absolute"
             style={{ left: `${ritmo}%`, top: `-${SOBRA_MARCA}`, width: '4px', height: `calc(${ALTURA_BARRA} + 2 * ${SOBRA_MARCA})`, transform: 'translateX(-50%)', background: 'var(--tv-texto)' }}
           />
           <p
-            className="absolute whitespace-nowrap font-bold leading-none"
-            style={{ left: `${ritmo}%`, top: `calc(${ALTURA_BARRA} + ${SOBRA_MARCA} + ${VAO_LEGENDA})`, transform: `translateX(${ancora})`, fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}
+            className="tv-mono absolute whitespace-nowrap font-medium uppercase leading-none tracking-[0.18em]"
+            style={{ left: `${ritmo}%`, top: `calc(${ALTURA_BARRA} + ${SOBRA_MARCA} + ${VAO_LEGENDA})`, transform: `translateX(${ancora})`, fontSize: MEDIDA.rotulo, color: 'var(--tv-suave)' }}
           >
             ritmo de hoje
           </p>

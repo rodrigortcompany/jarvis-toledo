@@ -12,6 +12,7 @@ export {
   SemLeitura,
   dataPorExtensoSP,
   horaSP,
+  nomeDoPainel,
   tamanhoQueCabe,
 } from '@/app/tv/[codigo]/paineis/base'
 export { PainelVisaoGeral } from '@/app/tv/[codigo]/paineis/visao-geral'

@@ -10,6 +10,7 @@ import {
   MEDIDA,
   MolduraPainel,
   Rotulo,
+  brilho,
   corDoResultado,
   inteiro,
   moeda,
@@ -52,8 +53,9 @@ const ALTURA_BARRA = 'clamp(10px, 1.8vh, 30px)'
  * segunda regra de "mais vendido", e cortar aqui deixaria no JSON público quem
  * a tela esconde.
  *
- * Ouro Raro (`DESIGN.md:200`): um elemento de ouro por tela — a quantidade de
- * vendas, e só quando há venda (`corDoResultado`).
+ * Neon nos dois números de cima (quantidade e total), só quando há venda
+ * (`corDoResultado` + `brilho`), e nas barras. Nas listas o número fica branco:
+ * cinco linhas acesas viravam uma parede de brilho sem ponto de chegada.
  */
 export function PainelVisaoGeral({ d }: { d: Visao }) {
   // Ordenado do mais vendido para o menos: se o primeiro tem zero metros,
@@ -73,7 +75,7 @@ export function PainelVisaoGeral({ d }: { d: Visao }) {
               itens={d.porVendedor.itens.map((v) => ({
                 nome: v.nome,
                 medida: v.valor,
-                principal: moeda(v.valor),
+                valor: moeda(v.valor),
                 apoio: `${inteiro(v.quantidade)} ${v.quantidade === 1 ? 'venda' : 'vendas'}`,
               }))}
               alem={d.porVendedor.alem}
@@ -90,7 +92,7 @@ export function PainelVisaoGeral({ d }: { d: Visao }) {
             <Lista
               // 🔴 Produto que não vendeu: "0 m" e nada mais. "R$ 0" ao lado leria
               // como venda de valor zero — a regra do "—" do funil.
-              itens={d.porProduto.itens.map((p) => ({ nome: p.nome, medida: p.metros, principal: `${inteiro(p.metros)} m`, apoio: p.valor > 0 ? moeda(p.valor) : '' }))}
+              itens={d.porProduto.itens.map((p) => ({ nome: p.nome, medida: p.metros, valor: inteiro(p.metros), unidade: 'm', apoio: p.valor > 0 ? moeda(p.valor) : '' }))}
               alem={d.porProduto.alem}
               restoSingular="outro produto"
               restoPlural="outros produtos"
@@ -119,19 +121,22 @@ function Vendas({ vendas }: { vendas: Visao['vendas'] }) {
       <div className="grid min-w-0 items-end" style={{ gridTemplateColumns: 'auto minmax(0, 1fr)', gap: MEDIDA.respiro }}>
         <p className="whitespace-nowrap leading-none">
           <span
-            className="font-extrabold tracking-[-0.02em]"
-            style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, quantidade, FOLGA_QUANTIDADE), color: corDoResultado(vendas.quantidade) }}
+            className="tv-num"
+            style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, quantidade, FOLGA_QUANTIDADE), color: corDoResultado(vendas.quantidade), textShadow: brilho(corDoResultado(vendas.quantidade)) }}
           >
             {quantidade}
           </span>{' '}
           {/* O espaço acima herda o tamanho do parágrafo e some ao lado do número
               de 107px ("2vendas", visto no navegador) — a margem é que separa. */}
-          <span className="font-bold" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)', marginLeft: '0.3em' }}>
+          <span className="tv-mono font-medium uppercase tracking-[0.18em]" style={{ fontSize: MEDIDA.rotulo, color: 'var(--tv-suave)', marginLeft: '0.4em' }}>
             {vendas.quantidade === 1 ? 'venda' : 'vendas'}
           </span>
         </p>
         <div className="min-w-0 text-right">
-          <p className="whitespace-nowrap font-extrabold leading-none" style={{ fontSize: tamanhoQueCabe(ESCALA.linha, total, FOLGA_TOTAL), color: 'var(--tv-texto)' }}>
+          <p
+            className="tv-num whitespace-nowrap leading-none"
+            style={{ fontSize: tamanhoQueCabe(ESCALA.destaque, total, FOLGA_TOTAL), color: corDoResultado(vendas.valor), textShadow: brilho(corDoResultado(vendas.valor)) }}
+          >
             {total}
           </p>
           <p className="font-medium leading-snug" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
@@ -176,8 +181,18 @@ function Estoque({ estoque, lancado }: { estoque: Visao['estoque']; lancado: boo
               <dt className="font-bold leading-snug" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
                 {e.rotulo}
               </dt>
-              <dd className="whitespace-nowrap font-extrabold leading-none" style={{ fontSize: tamanho, color: 'var(--tv-texto)' }}>
-                {textos[i]}
+              <dd className="whitespace-nowrap leading-none" style={{ color: 'var(--tv-texto)' }}>
+                <span className="tv-num" style={{ fontSize: tamanho }}>
+                  {inteiro(e.quantidade)}
+                </span>
+                {e.unidade && (
+                  <>
+                    {' '}
+                    <span className="tv-mono font-medium" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
+                      {e.unidade}
+                    </span>
+                  </>
+                )}
               </dd>
             </div>
           ))}
@@ -191,7 +206,10 @@ interface ItemDaLista {
   nome: string
   /** O que dá o tamanho da barra: R$ no ranking, metros nos produtos. */
   medida: number
-  principal: string
+  /** O número da linha, em Bebas. */
+  valor: string
+  /** Unidade em mono minúscula, FORA do Bebas: Bebas só tem maiúscula, e "44 M" leria como 44 milhões. */
+  unidade?: string
   apoio: string
 }
 
@@ -239,13 +257,21 @@ function Lista({ itens, alem, restoSingular, restoPlural }: { itens: ItemDaLista
             <Barra fracao={maior > 0 ? item.medida / maior : 0} altura={ALTURA_BARRA} />
           </div>{' '}
           <p className="flex items-baseline justify-end self-center whitespace-nowrap leading-none" style={{ gap: '0.5em' }}>
-            <span className="font-extrabold" style={{ fontSize: tamanhoQueCabe(ESCALA.apoio, item.principal, FOLGA_VALOR_LINHA), color: 'var(--tv-texto)' }}>
-              {item.principal}
+            <span className="tv-num" style={{ fontSize: tamanhoQueCabe(ESCALA.linha, item.valor, FOLGA_VALOR_LINHA), color: 'var(--tv-texto)' }}>
+              {item.valor}
             </span>
+            {item.unidade && (
+              <>
+                {' '}
+                <span className="tv-mono font-medium" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-texto)' }}>
+                  {item.unidade}
+                </span>
+              </>
+            )}
             {item.apoio && (
               <>
                 {' '}
-                <span className="font-bold" style={{ fontSize: tamanhoQueCabe(ESCALA.apoio, item.apoio, FOLGA_VALOR_LINHA), color: 'var(--tv-suave)' }}>
+                <span className="tv-mono font-medium" style={{ fontSize: tamanhoQueCabe(ESCALA.apoio, item.apoio, FOLGA_VALOR_LINHA), color: 'var(--tv-suave)' }}>
                   {item.apoio}
                 </span>
               </>

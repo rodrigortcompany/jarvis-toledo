@@ -1,16 +1,16 @@
 'use client'
 
-// A PAREDE DA FÁBRICA — cabeçalho (logo, aviso de dado velho, rotação, relógio),
-// um painel por tela e a faixa de alarme embaixo.
+// A PAREDE DA FÁBRICA — cabeçalho (status, logo, nome da tela, relógio), um
+// painel por tela, a faixa de alarme e o rodapé com a rotação.
 //
 // Roda numa TV que ninguém opera: sem login, sem clique, sem scroll. Tudo que
 // numa tela comum seria interação aqui vira TEMPO — a tela troca sozinha, lê de
 // novo sozinha e volta ao começo em laço.
 //
-// Linguagem visual herdada da parede do RastreIA a pedido do cliente (malha de
-// 48px, fio de luz no topo do cartão), com as regras do Toledo: Archivo e só
-// Archivo, paleta grafite/verde/ouro, régua de cota sob o título, e nenhuma
-// animação infinita além da barra da rotação.
+// Linguagem visual: a pele da parede do RastreIA em VERDE NEON, pedida pelo
+// Rodrigo (14/09/2026) — ver o topo de `layout.tsx`. Números em Bebas com
+// brilho, rótulos em mono caixa-alta, cartão reto, "ao vivo" pulsando e a barra
+// da rotação brilhando no rodapé.
 
 import { useEffect, useRef, useState } from 'react'
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
@@ -28,11 +28,12 @@ import {
   PainelVisaoGeral,
   SemLeitura,
   horaSP,
+  nomeDoPainel,
   tamanhoQueCabe,
 } from '@/app/tv/[codigo]/paineis'
 import { recarregarSeHouverRede } from '@/app/tv/[codigo]/recarga'
 import { alarmeDaParede } from '@/app/tv/[codigo]/alarmes'
-import { CabecalhoTv, EtiquetaDoDado, RELOGIO_MS } from '@/app/tv/[codigo]/cabecalho'
+import { CabecalhoTv, EtiquetaDoDado, PontoDeStatus, RELOGIO_MS, RodapeTv } from '@/app/tv/[codigo]/cabecalho'
 
 const LEITURA_MS = MINUTOS_ENTRE_LEITURAS * 60_000
 /** A TV pega deploy novo pelo reload, não porque alguém sobe na escada. */
@@ -47,8 +48,8 @@ const PADDING_FAIXA = 'clamp(6px, 1vh, 16px)'
  * piscando.
  */
 const ALTURA_FAIXA = `calc(${MEDIDA.alarme} * 1.15 + 2 * ${PADDING_FAIXA} + 4px)`
-/** Até quantos caracteres a frase da faixa fica em 44px; passou, encolhe em vez de cortar. */
-const FOLGA_FAIXA = 64
+/** Até quantos caracteres a frase da faixa fica em 44px; passou, encolhe em vez de cortar (o selo "● ALARME" come uns 8). */
+const FOLGA_FAIXA = 56
 /**
  * Opacidade da área do painel com o dado PARADO (mais de 30 min sem leitura boa).
  *
@@ -268,12 +269,22 @@ export function Parede({
       <CabecalhoTv
         empresa={dados.empresa}
         agora={agora}
-        // 🔴 Dado FRESCO não mostra hora de leitura: era "15:51" duas vezes no
-        // cabeçalho (lido às + relógio), e a hora repetida ensinava a ignorar as
-        // duas. A hora do dado só aparece quando ela é a notícia.
-        aviso={estado === 'ATRASADO' ? <EtiquetaDoDado>Dado das {horaDoDado}</EtiquetaDoDado> : undefined}
-        trilha={total > 1 ? <Trilha telas={telas} posicao={posicao} /> : undefined}
-        rotacao={total > 1 ? { fracao: decorrido / segundos, animar: decorrido > 0 } : undefined}
+        titulo={chave ? nomeDoPainel(chave) : undefined}
+        // A linha de cima da parede do RastreIA. O estado do dado ABRE a linha:
+        // "AO VIVO" pulsando quando está fresco; dourado com a hora quando atrasou
+        // (6 a 30 min); "SEM SINAL" vermelho quando parou (a faixa de baixo diz o
+        // resto).
+        status={[
+          estado === 'FRESCO' ? (
+            <PontoDeStatus tom="vivo">Ao vivo</PontoDeStatus>
+          ) : estado === 'ATRASADO' ? (
+            <EtiquetaDoDado>Dado das {horaDoDado}</EtiquetaDoDado>
+          ) : (
+            <PontoDeStatus tom="fora">Sem sinal</PontoDeStatus>
+          ),
+          total > 1 ? `Tela ${posicao + 1} de ${total}` : null,
+          estado === 'FRESCO' ? `Lido ${horaDoDado}` : null,
+        ]}
       />
 
       <main className="min-h-0 flex-1" style={{ opacity: estado === 'PARADO' ? OPACIDADE_PARADO : 1 }}>
@@ -298,14 +309,18 @@ export function Parede({
           </Faixa>
         ) : null}
       </div>
+
+      {total > 1 && <RodapeTv fracao={decorrido / segundos} animar={decorrido > 0} posicao={posicao} total={total} />}
     </div>
   )
 }
 
 /**
- * A faixa de baixo: `--tv-perigo` sobre `--tv-card` (7,38:1, medido em
- * `layout.tsx`), borda de 2px, sem fundo vermelho sólido (que não teria
- * contraste calculado) e sem animação (regra da casa).
+ * A faixa de alarme, no desenho da esteira "últimas 24h" da parede do RastreIA:
+ * um selo mono à esquerda ("● ALARME", ponto pulsando) e a frase em
+ * `--tv-perigo` com halo. Canto reto, fio vermelho de 1px, fundo escuro com um
+ * lampejo vermelho saindo do selo — nada de fundo vermelho sólido, que comeria
+ * o contraste da frase (8,21:1 sobre o cartão).
  */
 function Faixa({ children, role, rotulo }: { children: string | string[]; role: 'alert' | 'status'; rotulo?: string }) {
   const texto = Array.isArray(children) ? children.join('') : children
@@ -313,43 +328,34 @@ function Faixa({ children, role, rotulo }: { children: string | string[]; role: 
     <div
       role={role}
       aria-label={rotulo}
-      className="flex h-full items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border-2 text-center font-extrabold leading-[1.15]"
-      style={{
-        borderColor: 'var(--tv-perigo)',
-        background: 'var(--tv-card)',
-        color: 'var(--tv-perigo)',
-        fontSize: tamanhoQueCabe(ESCALA.alarme, texto, FOLGA_FAIXA),
-        padding: `${PADDING_FAIXA} 0.6em`,
-      }}
+      className="flex h-full items-stretch overflow-hidden border"
+      style={{ borderColor: 'var(--tv-perigo)', background: 'var(--tv-card)' }}
     >
-      {texto}
-    </div>
-  )
-}
-
-/**
- * Onde a parede está no ciclo: um ponto por tela e o "2/6". Cromo — ninguém
- * precisa ler de longe, mas quem chega perto vê que a tela está girando.
- * Ponto ativo em `--tv-suave`, não verde: verde na parede é resultado bom.
- */
-function Trilha({ telas, posicao }: { telas: ChavePainelTv[]; posicao: number }) {
-  return (
-    <div className="flex items-center" style={{ gap: MEDIDA.espaco }}>
-      <ol aria-hidden className="flex items-center" style={{ gap: 'clamp(4px, 0.6vh, 10px)' }}>
-        {telas.map((t, i) => (
-          <li
-            key={`${t}-${i}`}
-            className="rounded-full"
-            style={{
-              width: i === posicao ? 'clamp(14px, 2.2vh, 36px)' : 'clamp(5px, 0.8vh, 12px)',
-              height: 'clamp(5px, 0.8vh, 12px)',
-              background: i === posicao ? 'var(--tv-suave)' : 'var(--tv-fraco)',
-            }}
-          />
-        ))}
-      </ol>
-      <p className="font-bold leading-none tracking-[0.2em]" style={{ fontSize: MEDIDA.cromo, color: 'var(--tv-suave)' }}>
-        {posicao + 1}/{telas.length}
+      <div
+        aria-hidden
+        className="tv-mono flex shrink-0 items-center border-r uppercase tracking-[0.25em]"
+        style={{
+          borderColor: 'var(--tv-perigo)',
+          background: 'linear-gradient(90deg, var(--tv-perigo-lampejo), transparent)',
+          fontSize: MEDIDA.cromo,
+          gap: '0.6em',
+          paddingInline: 'clamp(10px, 1.6vh, 26px)',
+          color: 'var(--tv-perigo)',
+        }}
+      >
+        <span className="tv-pulso inline-block rounded-full" style={{ width: '0.6em', height: '0.6em', background: 'var(--tv-perigo)', boxShadow: '0 0 10px var(--tv-perigo)' }} />
+        Alarme
+      </div>
+      <p
+        className="flex min-w-0 flex-1 items-center justify-center whitespace-nowrap text-center font-extrabold leading-[1.15]"
+        style={{
+          color: 'var(--tv-perigo)',
+          textShadow: '0 0 0.4em var(--tv-perigo-brilho)',
+          fontSize: tamanhoQueCabe(ESCALA.alarme, texto, FOLGA_FAIXA),
+          padding: `${PADDING_FAIXA} 0.6em`,
+        }}
+      >
+        {texto}
       </p>
     </div>
   )
@@ -387,7 +393,7 @@ function Tela({ chave, dados }: { chave: ChavePainelTv; dados: DadosTv }) {
 function SemPainel() {
   return (
     <div className="flex h-full items-center justify-center">
-      <p className="font-extrabold uppercase tracking-[0.2em]" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
+      <p className="tv-mono uppercase tracking-[0.3em]" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
         Nenhum painel ligado
       </p>
     </div>

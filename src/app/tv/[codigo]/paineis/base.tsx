@@ -12,9 +12,13 @@
 // e arrastá-lo para o client explode o build.
 //
 // CORES: só os tokens `--tv-*` de `layout.tsx`, com o contraste MEDIDO lá
-// (texto 16,76:1 · suave 8,80:1 · verde 8,99:1 · ouro 12,31:1 · perigo 7,38:1,
-// todos sobre o cartão, que é a superfície mais clara). `--tv-fraco` (4,41:1)
+// (texto 18,62:1 · suave 9,41:1 · verde 12,55:1 · ouro 13,68:1 · perigo 8,21:1,
+// todos sobre o cartão, que é a superfície mais clara). `--tv-fraco` (3,83:1)
 // nunca é cor de texto.
+//
+// PELE (14/09/2026): a da parede do RastreIA em verde neon — número em Bebas
+// Neue com brilho (`tv-num` + `brilho`), rótulo em JetBrains Mono caixa-alta
+// (`tv-mono`), cartão de canto reto com fio de luz. Ver o topo de `layout.tsx`.
 
 import type { CSSProperties, ReactNode } from 'react'
 import { PAINEIS_TV, type ChavePainelTv } from '@/domain/painel-tv'
@@ -40,6 +44,7 @@ function clampDe(e: Escala): string {
 /** As medidas que podem precisar encolher para não cortar o que mostram (`tamanhoQueCabe`). */
 export const ESCALA = {
   principal: { piso: 40, vh: 19, vw: 10, teto: 300 },
+  destaque: { piso: 28, vh: 8.4, vw: 4.9, teto: 150 },
   cartao: { piso: 32, vh: 12, vw: 5.6, teto: 200 },
   linha: { piso: 20, vh: 5.2, vw: 3, teto: 90 },
   apoio: { piso: 18, vh: 3, vw: 2.1, teto: 48 },
@@ -55,19 +60,20 @@ export const ESCALA = {
  */
 export const MEDIDA = {
   /**
-   * Cromo que ninguém precisa ler de longe: a data do cabeçalho e o "2/6" da
-   * rotação (17px). 🔴 NÃO é rótulo de cartão — a crítica de 13/09 mediu os
-   * rótulos neste tamanho e eles somem a 6 metros.
+   * Cromo mono caixa-alta: a linha de status ("● AO VIVO | TELA 1 DE 4 | LIDO
+   * 00:11"), a data e o "1/4" da trilha (~18px). É a linha de cima da parede do
+   * RastreIA, um pouco maior: aqui a TV fica mais longe.
    */
-  cromo: 'clamp(14px, min(1.6vh, 1.2vw), 22px)',
+  cromo: 'clamp(12px, min(1.7vh, 1.2vw), 28px)',
   /**
-   * Rótulo de cartão — o que diz o que o número é (43px). Peso 800, tracking
-   * curto e cor de texto cheia: a 6 m, tracking de 0.25em em 17px virava
-   * pontilhado, e o operador tinha de decorar a posição de cada número.
+   * Rótulo de cartão em JetBrains Mono caixa-alta espaçada (~26px), em
+   * `--tv-suave` — a assinatura da parede do RastreIA, que usa 18px numa TV de
+   * escritório. 🔴 Não desce disso: a crítica de 13/09 mediu rótulo de 17px e
+   * ele some a 6 metros.
    */
-  rotulo: 'clamp(24px, min(4vh, 2.8vw), 64px)',
+  rotulo: 'clamp(15px, min(2.4vh, 1.7vw), 42px)',
   /** Número de um cartão que divide a linha com outros (91px). */
-  destaque: 'clamp(28px, min(8.4vh, 4.9vw), 150px)',
+  destaque: clampDe(ESCALA.destaque),
   /**
    * O número que é o assunto da tela inteira (192px). Existe porque a parede
    * mostra UM painel por vez: o `destaque` foi medido para seis blocos
@@ -86,10 +92,10 @@ export const MEDIDA = {
    * e do fato da meta: palavra nunca pesa mais que o número da mesma tela.
    */
   linha: clampDe(ESCALA.linha),
-  /** Hora do cabeçalho (48px) — diz que a tela está viva, sem competir com o título. */
+  /** Hora do cabeçalho em mono fino (48px) — como o relógio do RastreIA, sem competir com o título. */
   relogio: 'clamp(24px, min(4.45vh, 2.6vw), 80px)',
-  /** Nome do painel (68px) — é ele que diz, de longe, em que tela a parede está. */
-  titulo: 'clamp(28px, min(6.3vh, 3.6vw), 120px)',
+  /** Nome da tela em Bebas Neue ao lado da logo (71px) — é ele que diz, de longe, em que tela a parede está. */
+  titulo: 'clamp(30px, min(6.6vh, 3.9vw), 130px)',
   /** Texto de apoio que precisa ser LIDO: meta, nome da máquina, unidade (32px). */
   apoio: clampDe(ESCALA.apoio),
   /** Faixa de alarme, faixa de dado parado e etiqueta de dado atrasado (44px). */
@@ -131,11 +137,25 @@ export const inteiro = (n: number) => n.toLocaleString('pt-BR', { maximumFractio
 export const percentual = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
 
 /**
- * Ouro só quando há resultado. 🔴 "0 m²" em ouro, a 6 metros, lia como
- * conquista — o ouro é selo (Regra do Ouro Raro, `DESIGN.md`), e selo de zero
- * não é selo de nada.
+ * Neon só quando há número. Como na parede do RastreIA, o número principal de
+ * cada cartão brilha em verde — mas 🔴 ZERO SAI EM BRANCO, SEM HALO: "0 m²"
+ * brilhando, a 6 metros, lia como conquista, e um cartão zerado aceso chama o
+ * olho para o que não aconteceu.
  */
-export const corDoResultado = (valor: number) => (valor > 0 ? 'var(--tv-ouro)' : 'var(--tv-texto)')
+export const corDoResultado = (valor: number) => (valor > 0 ? 'var(--tv-verde)' : 'var(--tv-texto)')
+
+const HALOS: Record<string, string> = {
+  'var(--tv-verde)': '0 0 0.35em var(--tv-verde-brilho)',
+  'var(--tv-ouro)': '0 0 0.35em var(--tv-ouro-brilho)',
+  'var(--tv-perigo)': '0 0 0.35em var(--tv-perigo-brilho)',
+}
+
+/**
+ * O halo do neon para uma cor da parede — `text-shadow`, como os números do
+ * RastreIA. Branco e suave não brilham: o brilho é o que separa número que
+ * importa (resultado, alarme) do resto.
+ */
+export const brilho = (cor: string): string => HALOS[cor] ?? 'none'
 
 function rotuloDoPainel(chave: ChavePainelTv): string {
   return PAINEIS_TV.find((p) => p.chave === chave)?.rotulo ?? chave
@@ -143,10 +163,10 @@ function rotuloDoPainel(chave: ChavePainelTv): string {
 
 // ─── Peças ──────────────────────────────────────────────────────────────────
 
-/** O que o número é. Frase em caixa normal: a 43px, caixa alta com tracking largo gritava mais que o número. */
+/** O que o número é: JetBrains Mono caixa-alta espaçada, em `--tv-suave` — o rótulo da parede do RastreIA. */
 export function Rotulo({ children }: { children: ReactNode }) {
   return (
-    <p className="shrink-0 font-extrabold leading-[1.15] tracking-[0.04em]" style={{ fontSize: MEDIDA.rotulo, color: 'var(--tv-texto)' }}>
+    <p className="tv-mono shrink-0 font-medium uppercase leading-[1.2] tracking-[0.18em]" style={{ fontSize: MEDIDA.rotulo, color: 'var(--tv-suave)' }}>
       {children}
     </p>
   )
@@ -163,7 +183,7 @@ export function FraseDeEstado({ children, bom }: { children: ReactNode; bom: boo
   return (
     <p
       className="flex min-h-0 flex-1 items-center font-extrabold leading-tight"
-      style={{ fontSize: MEDIDA.linha, color: bom ? 'var(--tv-verde)' : 'var(--tv-suave)' }}
+      style={{ fontSize: MEDIDA.linha, color: bom ? 'var(--tv-verde)' : 'var(--tv-suave)', textShadow: bom ? brilho('var(--tv-verde)') : 'none' }}
     >
       {children}
     </p>
@@ -171,17 +191,17 @@ export function FraseDeEstado({ children, bom }: { children: ReactNode; bom: boo
 }
 
 /**
- * Cartão da parede: fio de 1px e um fio de luz verde no topo.
+ * Cartão da parede: canto reto, fio de 1px esverdeado e um fio de luz verde no
+ * topo — o bloco da parede do RastreIA.
  *
- * 🔴 BORDA FINA OU SOMBRA LARGA, NUNCA AS DUAS (`DESIGN.md:284`) — aqui é a
- * borda. E o `min-h-0`: item de flex/grid nasce com `min-height:auto` e se recusa
- * a encolher abaixo do conteúdo; sem ele o número grande empurra a faixa de
+ * E o `min-h-0`: item de flex/grid nasce com `min-height:auto` e se recusa a
+ * encolher abaixo do conteúdo; sem ele o número grande empurra a faixa de
  * alarme para fora da tela.
  */
 export function Cartao({ children, className = '', style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
     <div
-      className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border ${className}`}
+      className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden border ${className}`}
       style={{ borderColor: 'var(--tv-fio)', background: 'var(--tv-card)', padding: MEDIDA.respiro, gap: MEDIDA.espaco, ...style }}
     >
       {/* Fio de luz: marca o cartão sem pintar fundo colorido, que comeria o
@@ -197,26 +217,25 @@ export function Cartao({ children, className = '', style }: { children: ReactNod
 }
 
 /**
- * Moldura comum de todo painel: o nome dele no topo esquerdo, com a régua de
- * cota embaixo, e a área útil.
+ * Moldura comum de todo painel: a área útil, com o nome do painel para leitor
+ * de tela.
  *
- * A RÉGUA DE COTA é o gesto assinatura do Toledo (`DESIGN.md`, `PageHeader` em
- * `ui.tsx`): 36×2px a 4px de um título de 20px. Aqui ela escala com o título em
- * `em` (1.8em × 0.1em a 0.2em), para manter a proporção de desenho técnico em
- * qualquer TV. Verde sobre o fundo: 9,91:1 — é traço, não texto.
+ * O nome VISÍVEL mora no cabeçalho, em Bebas ao lado da logo (`CabecalhoTv`),
+ * como o nome da carteira na parede do RastreIA — um título a mais aqui roubaria
+ * ~90px de altura dos cartões.
  */
 export function MolduraPainel({ chave, children }: { chave: ChavePainelTv; children: ReactNode }) {
   return (
-    <section className="flex h-full min-h-0 flex-col" style={{ gap: MEDIDA.espaco }}>
-      <div className="shrink-0" style={{ fontSize: MEDIDA.titulo }}>
-        <h2 className="font-extrabold uppercase leading-none tracking-[0.06em]" style={{ color: 'var(--tv-texto)' }}>
-          {rotuloDoPainel(chave)}
-        </h2>
-        <div aria-hidden className="rounded-full" style={{ width: '1.8em', height: '0.1em', marginTop: '0.2em', background: 'var(--tv-verde)' }} />
-      </div>
+    <section className="flex h-full min-h-0 flex-col" aria-label={rotuloDoPainel(chave)}>
+      <h2 className="sr-only">{rotuloDoPainel(chave)}</h2>
       <div className="min-h-0 flex-1">{children}</div>
     </section>
   )
+}
+
+/** O nome do painel no catálogo — o cabeçalho usa o mesmo. */
+export function nomeDoPainel(chave: ChavePainelTv): string {
+  return rotuloDoPainel(chave)
 }
 
 /**
@@ -239,15 +258,20 @@ export function SemLeitura({ chave }: { chave: ChavePainelTv }) {
 }
 
 /**
- * Barra parada, do tamanho de um item contra o maior da lista. A trilha aparece
- * mesmo vazia: item sem nada continua com o lugar dele (funil, ranking da visão
- * geral). Sem animação — a única coisa que se mexe na parede é a barra da rotação.
+ * Barra parada, do tamanho de um item contra o maior da lista, em verde neon com
+ * halo — a barra de canal da parede do RastreIA, mais grossa para 6 metros. A
+ * trilha aparece mesmo vazia: item sem nada continua com o lugar dele (funil,
+ * ranking da visão geral). Sem animação.
+ *
+ * Sem `overflow-hidden` na trilha: ele cortaria o halo do preenchimento.
  */
-export function Barra({ fracao, altura = 'clamp(14px, 3vh, 48px)' }: { fracao: number; altura?: string }) {
+export function Barra({ fracao, altura = 'clamp(8px, 1.4vh, 24px)' }: { fracao: number; altura?: string }) {
   const largura = Number.isFinite(fracao) ? Math.min(100, Math.max(0, fracao * 100)) : 0
   return (
-    <div role="presentation" className="w-full overflow-hidden rounded-full" style={{ height: altura, background: 'var(--tv-fio)' }}>
-      <div className="h-full rounded-full" style={{ width: `${largura}%`, background: 'var(--tv-verde)' }} />
+    <div role="presentation" className="w-full" style={{ height: altura, background: 'rgba(255, 255, 255, 0.07)' }}>
+      {largura > 0 && (
+        <div className="h-full" style={{ width: `${largura}%`, background: 'var(--tv-verde)', boxShadow: '0 0 12px var(--tv-verde-brilho)' }} />
+      )}
     </div>
   )
 }
@@ -275,12 +299,14 @@ export function Numero({
       <Rotulo>{rotulo}</Rotulo>
       <div className="flex min-h-0 flex-1 flex-col justify-center" style={{ gap: 'clamp(4px, 0.8vh, 12px)' }}>
         <p
-          className="whitespace-nowrap font-extrabold leading-none tracking-[-0.02em]"
-          style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, valor, FOLGA_NUMERO_CARTAO), color: cor }}
+          className="tv-num whitespace-nowrap leading-none"
+          style={{ fontSize: tamanhoQueCabe(ESCALA.cartao, valor, FOLGA_NUMERO_CARTAO), color: cor, textShadow: brilho(cor) }}
         >
           {valor}
+          {/* Unidade em mono minúscula, fora do Bebas: Bebas só tem maiúscula, e
+              "44 M" leria como 44 milhões. */}
           {unidade && (
-            <span className="font-bold tracking-normal" style={{ fontSize: MEDIDA.apoio, marginLeft: '0.3em' }}>
+            <span className="tv-mono font-medium tracking-normal" style={{ fontSize: MEDIDA.apoio, marginLeft: '0.3em', textShadow: 'none' }}>
               {unidade}
             </span>
           )}

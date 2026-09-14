@@ -26,7 +26,7 @@
 import { useEffect, useState } from 'react'
 import { MEDIDA, horaSP } from '@/app/tv/[codigo]/paineis'
 import { recarregarSeHouverRede } from '@/app/tv/[codigo]/recarga'
-import { CabecalhoTv, useAgora } from '@/app/tv/[codigo]/cabecalho'
+import { CabecalhoTv, PontoDeStatus, useAgora } from '@/app/tv/[codigo]/cabecalho'
 
 /** O rate limit da parede (`podePassarTv`) é 10 tentativas/min por IP — um reload por minuto cabe folgado. */
 export const INTERVALO_RECARGA_MS = 60_000
@@ -88,7 +88,10 @@ export function NaoEncontradoTv({ recarregar = recarregarPadrao }: { recarregar?
       {/* O MESMO cabeçalho da parede: com logo e relógio andando, quem olha a TV
           sabe que ela está viva e de quem é — antes era uma frase solta no
           fundo preto, que lia como TV travada. */}
-      <CabecalhoTv empresa={EMPRESA} agora={agora} />
+      {/* "SEM SINAL" serve igual para os quatro casos (código errado, desligada,
+          inexistente, banco fora) — não conta qual é, e a TV continua dizendo
+          que está viva. */}
+      <CabecalhoTv empresa={EMPRESA} agora={agora} titulo="Painel TV" status={[<PontoDeStatus key="sinal" tom="fora">Sem sinal</PontoDeStatus>]} />
 
       <main className="flex min-h-0 flex-1 flex-col justify-center" style={{ gap: MEDIDA.respiro }}>
         {/* Mesmo tamanho e cor do aviso de "não consegui ler" de um painel

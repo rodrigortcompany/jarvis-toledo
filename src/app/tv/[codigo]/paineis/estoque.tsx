@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, ESCALA, FraseDeEstado, MEDIDA, MolduraPainel, Rotulo, inteiro, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+import { Cartao, ESCALA, FraseDeEstado, MEDIDA, MolduraPainel, Rotulo, brilho, inteiro, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
 
 /** Quantos materiais cabem, um por linha, lidos de longe. Os que passam viram "+N". */
 const MAX_ITENS = 6
@@ -55,7 +55,7 @@ export function PainelEstoque({ d }: { d: NonNullable<DadosTv['estoque']> }) {
             as duas linhas diziam a mesma coisa. */}
         <Cartao>
           <Rotulo>Materiais abaixo do mínimo agora</Rotulo>
-          <p className="flex min-h-0 flex-1 items-center whitespace-nowrap font-extrabold leading-none" style={{ fontSize: MEDIDA.cartao, color: 'var(--tv-perigo)' }}>
+          <p className="tv-num flex min-h-0 flex-1 items-center whitespace-nowrap leading-none" style={{ fontSize: MEDIDA.cartao, color: 'var(--tv-perigo)', textShadow: brilho('var(--tv-perigo)') }}>
             {inteiro(d.abaixoDoMinimo)}
           </p>
         </Cartao>
@@ -64,7 +64,7 @@ export function PainelEstoque({ d }: { d: NonNullable<DadosTv['estoque']> }) {
           <Rotulo>Os mais urgentes · tem / mínimo</Rotulo>
           <ul className="grid min-h-0 flex-1" style={{ gridTemplateRows: `repeat(${linhas}, minmax(0, 1fr))`, gap: VAO_LISTA }}>
             {listados.map((m, i) => {
-              const tem = `${inteiro(m.atual)} kg`
+              const tem = inteiro(m.atual)
               return (
                 <li
                   key={`${m.nome}-${i}`}
@@ -78,10 +78,13 @@ export function PainelEstoque({ d }: { d: NonNullable<DadosTv['estoque']> }) {
                     {m.nome}
                   </p>
                   <p className="flex items-baseline whitespace-nowrap leading-none" style={{ gap: '0.4em' }}>
-                    <span className="font-extrabold" style={{ fontSize: tamanhoQueCabe(ESCALA.linha, tem, FOLGA_KG), color: 'var(--tv-perigo)' }}>
+                    <span className="tv-num" style={{ fontSize: tamanhoQueCabe(ESCALA.linha, `${tem} kg`, FOLGA_KG), color: 'var(--tv-perigo)', textShadow: brilho('var(--tv-perigo)') }}>
                       {tem}
-                    </span>
-                    <span className="font-bold" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
+                    </span>{' '}
+                    <span className="tv-mono font-medium" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-perigo)' }}>
+                      kg
+                    </span>{' '}
+                    <span className="tv-mono font-medium" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
                       / {inteiro(m.minimo)} kg
                     </span>
                   </p>

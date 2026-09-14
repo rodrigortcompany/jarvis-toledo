@@ -67,28 +67,42 @@ describe('🔴 vendas: fato no lugar da frase, verde só no ritmo e a marca do r
   })
 })
 
-describe('🔴 ouro só quando há resultado — B4', () => {
-  // "0 m²" em ouro, a 6 metros, lia como conquista.
+describe('🔴 neon só quando há resultado — B4', () => {
+  // "0 m²" brilhando, a 6 metros, lia como conquista.
   const cor = (container: HTMLElement, texto: RegExp) =>
     [...container.querySelectorAll<HTMLElement>('p')].find((p) => texto.test(p.textContent ?? '') && p.style.color)?.style.color
 
-  it('produção: m² zero em branco, m² produzido em ouro', () => {
+  it('produção: m² zero em branco e sem halo, m² produzido em verde neon com halo', () => {
     const zero = render(<PainelProducao d={{ emProducao: 0, naFila: 1, produzidoM2: 0, maquinasFora: 0, maquinas: [] }} />)
+    const halo = (container: HTMLElement, texto: RegExp) =>
+      [...container.querySelectorAll<HTMLElement>('p')].find((p) => texto.test(p.textContent ?? '') && p.style.color)?.style.textShadow
     expect(cor(zero.container, /^0m²$/)).toBe('var(--tv-texto)')
+    expect(halo(zero.container, /^0m²$/)).toBe('none')
     zero.unmount()
     const feito = render(<PainelProducao d={{ emProducao: 0, naFila: 1, produzidoM2: 1_234, maquinasFora: 0, maquinas: [] }} />)
-    expect(cor(feito.container, /^1\.234m²$/)).toBe('var(--tv-ouro)')
+    expect(cor(feito.container, /^1\.234m²$/)).toBe('var(--tv-verde)')
+    expect(halo(feito.container, /^1\.234m²$/)).toMatch(/--tv-verde-brilho/)
+    // Zero continua apagado mesmo com o vizinho aceso.
+    expect(halo(feito.container, /^0$/)).toBe('none')
   })
 
-  it('entregas, financeiro e vendas: zero nunca em ouro', () => {
+  it('entregas, financeiro e vendas: zero nunca brilha', () => {
     const e = render(<PainelEntregas d={{ emRota: 0, entreguesNoMes: 0, prontosParaCarregar: 0, previstasHoje: 0 }} />)
-    expect(e.container.querySelector('[style*="--tv-ouro"]')).toBeNull()
+    expect(e.container.querySelector('[style*="-brilho"]')).toBeNull()
     e.unmount()
     const f = render(<PainelFinanceiro d={{ aReceber: 0, vencido: 0, recebidoNoMes: 0 }} />)
-    expect(f.container.querySelector('[style*="--tv-ouro"]')).toBeNull()
+    expect(f.container.querySelector('[style*="-brilho"]')).toBeNull()
     f.unmount()
     const v = render(<PainelVendasMes d={{ realizado: 0, meta: null, percentual: null, noRitmo: null, ritmoPct: null, falta: null }} />)
-    expect(v.container.querySelector('[style*="--tv-ouro"]')).toBeNull()
+    expect(v.container.querySelector('[style*="-brilho"]')).toBeNull()
+  })
+
+  it('🔴 números em Bebas (`tv-num`) e unidade FORA dele — Bebas só tem maiúscula, "1.234 M²" leria como milhões', () => {
+    const { container } = render(<PainelProducao d={{ emProducao: 3, naFila: 7, produzidoM2: 1_234, maquinasFora: 0, maquinas: [] }} />)
+    const numero = [...container.querySelectorAll<HTMLElement>('p')].find((p) => /^1\.234m²$/.test(p.textContent ?? ''))
+    expect(numero?.className).toMatch(/tv-num/)
+    const unidade = [...(numero?.querySelectorAll('span') ?? [])].find((x) => x.textContent === 'm²')
+    expect(unidade?.className).toMatch(/tv-mono/)
   })
 
   it('frase de estado vazio tem o tamanho de linha (56px), nunca o do número — verde se é bom, suave se é neutro', () => {
@@ -122,27 +136,29 @@ describe('🔴 a régua da parede em 1920x1080 bate com o que a crítica pediu �
     return Math.min(Number(teto), Math.max(Number(piso), preferido))
   }
 
-  it('rótulo ≈ 43px, título 64–72px, relógio ≈ 48px, alarme ≈ 44px, frase vazia ≈ 56px, respiro vertical ≥ 5vh', () => {
-    expect(em1080p(MEDIDA.rotulo)).toBeCloseTo(43.2, 1)
+  it('rótulo mono ≈ 26px (nunca abaixo dos 24 que a crítica mediu como legíveis), título 64–76px, relógio ≈ 48px, alarme ≈ 44px, frase vazia ≈ 56px, respiro vertical ≥ 5vh', () => {
+    expect(em1080p(MEDIDA.rotulo)).toBeGreaterThanOrEqual(24)
+    expect(em1080p(MEDIDA.rotulo)).toBeLessThanOrEqual(28)
     expect(em1080p(MEDIDA.titulo)).toBeGreaterThanOrEqual(64)
-    expect(em1080p(MEDIDA.titulo)).toBeLessThanOrEqual(72)
+    expect(em1080p(MEDIDA.titulo)).toBeLessThanOrEqual(76)
     expect(em1080p(MEDIDA.relogio)).toBeCloseTo(48, 0)
     expect(em1080p(MEDIDA.alarme)).toBeCloseTo(44, 0)
     expect(em1080p(MEDIDA.linha)).toBeCloseTo(56, 0)
     expect(em1080p(MEDIDA.margemVertical)).toBeGreaterThanOrEqual(1080 * 0.05)
     // O título diz em que tela se está: maior que o relógio, e o rótulo maior que o cromo.
     expect(em1080p(MEDIDA.titulo)).toBeGreaterThan(em1080p(MEDIDA.relogio))
-    expect(em1080p(MEDIDA.rotulo)).toBeGreaterThan(em1080p(MEDIDA.cromo) * 2)
+    expect(em1080p(MEDIDA.rotulo)).toBeGreaterThan(em1080p(MEDIDA.cromo))
   })
 })
 
 describe('🔴 rótulo legível a 6 metros — B1', () => {
-  it('rótulo de cartão em 43px (clamp 24–64), peso 800, tracking curto e cor de texto', () => {
+  it('rótulo de cartão no estilo da parede do RastreIA: mono caixa-alta espaçada, em --tv-suave (9,41:1)', () => {
     const { container } = render(<PainelProducao d={{ emProducao: 3, naFila: 7, produzidoM2: 0, maquinasFora: 0, maquinas: [] }} />)
     const rotulo = [...container.querySelectorAll<HTMLElement>('p')].find((x) => x.textContent === 'Ordens rodando agora')
-    expect(rotulo?.style.color).toBe('var(--tv-texto)')
-    expect(rotulo?.className).toMatch(/font-extrabold/)
-    expect(rotulo?.className).toMatch(/tracking-\[0\.04em\]/)
+    expect(rotulo?.style.color).toBe('var(--tv-suave)')
+    expect(rotulo?.className).toMatch(/tv-mono/)
+    expect(rotulo?.className).toMatch(/uppercase/)
+    // O tamanho não dá para ler do DOM (o jsdom descarta clamp com min): quem prova é a régua acima.
     // Rótulo e apoio que repetiam a ideia viraram uma frase só.
     expect(container.textContent).not.toMatch(/ordens rodando(?! agora)/i)
   })
@@ -374,12 +390,14 @@ describe('🔴 visão geral — a primeira tela', () => {
     expect(texto).toMatch(/nenhum produto vendido no mês/i)
     expect(texto).not.toMatch(/Telha Simples/)
     expect(container.querySelectorAll('[role="presentation"]')).toHaveLength(0)
-    expect(container.innerHTML).not.toContain('--tv-ouro')
+    expect(container.innerHTML).not.toContain('-brilho')
   })
 
-  it('🔴 um ouro por tela: só a quantidade de vendas, quando há venda', () => {
+  it('🔴 neon só nos dois números de cima (quantidade e total), com venda — as linhas das listas ficam brancas', () => {
     const { container } = render(<PainelVisaoGeral d={cheia} />)
-    expect(container.innerHTML.split('var(--tv-ouro)').length - 1).toBe(1)
+    const comHalo = [...container.querySelectorAll<HTMLElement>('[style]')].filter((x) => x.style.textShadow && x.style.textShadow !== 'none')
+    expect(comHalo.map((x) => x.textContent?.replace(/\s/g, ' '))).toEqual(['2', 'R$ 12.961'])
+    expect(comHalo.every((x) => x.style.color === 'var(--tv-verde)')).toBe(true)
   })
 
   it('🔴 o "+N" é a contagem que o servidor mandou — o painel não inventa nem esconde ninguém', () => {
