@@ -22,7 +22,7 @@ import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
 import { validarFechamento } from '@/domain/fechamento-venda'
-import { AVISO_CARTAO_SEM_PAPEL, cartaoAceitaTabela, condicaoCartao, PARCELAS_MAXIMAS } from '@/domain/taxa-cartao'
+import { AVISO_CARTAO_SEM_PAPEL, AVISO_PARCELAMENTO_FORA_DA_TABELA, cartaoAceitaTabela, condicaoCartao, interpretarEntradaPct } from '@/domain/taxa-cartao'
 import { margemDoCartao, somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
@@ -1672,9 +1672,7 @@ export async function salvarCondicaoCartao(formData: FormData): Promise<void> {
   const cond = condicaoCartao({ total, parcelas, entradaPct: (entrada / total) * 100 })
   if (!cond) {
     redirect(
-      `${ROTA}/${negocioId}?erro=${encodeURIComponent(
-        `Parcelamento inválido — a Toledo vende em até ${PARCELAS_MAXIMAS}x.`,
-      )}`,
+      `${ROTA}/${negocioId}?erro=${encodeURIComponent(AVISO_PARCELAMENTO_FORA_DA_TABELA)}`,
     )
   }
 
@@ -1709,6 +1707,60 @@ export async function salvarCondicaoCartao(formData: FormData): Promise<void> {
   redirect(
     `${ROTA}/${negocioId}?ok=${encodeURIComponent(
       `Cartão em ${cond.parcelas}x — cliente paga R$ ${cond.totalCliente.toFixed(2)}.`,
+    )}`,
+  )
+}
+
+/**
+ * A ENTRADA DA PROPOSTA, em % (Rodrigo, 14/09/2026: "vim por padrão a entrada
+ * com trinta por cento ... esse valor pode ser alterado no orçamento também").
+ *
+ * Vazio grava `null` = volta ao padrão da casa. O percentual sai em todo
+ * orçamento impresso, com o saldo nas faixas do cartão e à vista no PIX
+ * (`opcoesDePagamento`). Com condição de cartão combinada, a entrada DELA manda
+ * no papel (`entradaDaProposta`) — este campo vale para quando não houver.
+ */
+export async function salvarEntradaProposta(formData: FormData): Promise<void> {
+  const negocioId = String(formData.get('negocio_id') ?? '')
+  if (!negocioId) redirect(ROTA)
+
+  let perfil: Perfil
+  try {
+    perfil = await guard()
+  } catch {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('Sem permissão.')}`)
+  }
+
+  const { data: neg } = await db()
+    .from('toledo_negocios')
+    .select('vendedor_id, orc_entrada_pct')
+    .eq('id', negocioId)
+    .maybeSingle()
+  if (!neg || !ehDono(perfil, neg.vendedor_id)) {
+    redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('Negócio não encontrado.')}`)
+  }
+
+  const lido = interpretarEntradaPct(String(formData.get('orc_entrada_pct') ?? ''))
+  if (!lido.ok) redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent(lido.motivo)}`)
+
+  const { error } = await db()
+    .from('toledo_negocios')
+    .update({ orc_entrada_pct: lido.pct, atualizado_em: new Date().toISOString() })
+    .eq('id', negocioId)
+  if (error) redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent(`Erro ao salvar: ${error.message}`)}`)
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'negocio.entrada_proposta',
+    entidade: 'toledo_negocios',
+    entidade_id: negocioId,
+    antes: { orc_entrada_pct: neg.orc_entrada_pct ?? null },
+    depois: { orc_entrada_pct: lido.pct },
+  })
+  revalidatePath(`${ROTA}/${negocioId}`)
+  redirect(
+    `${ROTA}/${negocioId}?ok=${encodeURIComponent(
+      lido.pct == null ? 'Entrada da proposta voltou ao padrão da casa.' : `Entrada da proposta salva: ${String(lido.pct).replace('.', ',')}%.`,
     )}`,
   )
 }

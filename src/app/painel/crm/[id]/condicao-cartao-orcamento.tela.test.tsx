@@ -19,13 +19,20 @@ vi.mock('@/app/painel/crm/actions', () => ({ salvarCondicaoCartao: vi.fn() }))
 
 afterEach(cleanup)
 
-function montar(props?: { total?: number; parcelas?: number | null; entrada?: number | null; tabela?: TabelaPreco }) {
+function montar(props?: {
+  total?: number
+  parcelas?: number | null
+  entrada?: number | null
+  tabela?: TabelaPreco
+  entradaPctPadrao?: number
+}) {
   render(
     <CondicaoCartaoOrcamento
       negocioId="neg-1"
       total={props?.total ?? 10_000}
       tabela={props?.tabela ?? 'COM_NF'}
       inicial={{ parcelas: props?.parcelas ?? null, entrada: props?.entrada ?? null }}
+      entradaPctPadrao={props?.entradaPctPadrao}
     />,
   )
 }
@@ -42,14 +49,27 @@ describe('o orçamento pergunta se é cartão antes de qualquer conta', () => {
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
-  it('🔴 marcar o cartão traz a sugestão de 40% de entrada', async () => {
+  it('🔴 marcar o cartão traz a sugestão de 30% de entrada', async () => {
+    // 30% é a regra da casa desde 14/09/2026 (era 40%).
     const u = userEvent.setup()
     montar({ total: 10_000 })
     await u.click(caixa(/vai ser paga no cartão/i))
 
     expect((caixa(/entrada em PIX/i) as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('4000.00')
-    expect(lido()).toMatch(/Sugestão da casa: 40% = R\$ 4\.000,00/)
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('3000.00')
+    expect(lido()).toMatch(/Entrada da proposta: 30% = R\$ 3\.000,00/)
+  })
+
+  it('🔴 a entrada que a vendedora ajustou na proposta é a sugestão ao ligar o cartão', async () => {
+    // Proposta com 50% (`entradaDaProposta`): ligar o cartão não pode voltar
+    // calado para os 30% da casa e mudar o que já foi dito ao cliente.
+    const u = userEvent.setup()
+    montar({ total: 10_000, entradaPctPadrao: 50 })
+    await u.click(caixa(/vai ser paga no cartão/i))
+
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('5000.00')
+    expect(lido()).toMatch(/Entrada da proposta: 50% = R\$ 5\.000,00/)
+    expect(lido()).not.toMatch(/30% = R\$ 3\.000,00/)
   })
 
   it('🔴 "se vai ter entrada ou não" é PERGUNTA — dá para tirar a entrada', async () => {
@@ -69,23 +89,23 @@ describe('🔴 sem entrada, o juro incide sobre a venda inteira', () => {
     montar({ total: 10_000 })
     await u.click(caixa(/vai ser paga no cartão/i))
     await u.click(caixa(/entrada em PIX/i))
-    await u.selectOptions(screen.getByRole('combobox'), '5')
+    await u.selectOptions(screen.getByRole('combobox'), '3')
 
     const t = lido()
     expect(t).toMatch(/Saldo do produto.*R\$ 10\.000,00/)
-    expect(t).toMatch(/Juro do parcelamento \(8,56%\).*\+ R\$ 856,00/)
-    expect(t).toMatch(/Total do cliente.*R\$ 10\.856,00/)
+    expect(t).toMatch(/Juro do parcelamento \(5,10%\).*\+ R\$ 510,00/)
+    expect(t).toMatch(/Total do cliente.*R\$ 10\.510,00/)
   })
 
-  it('com entrada de 40%, o juro cai — porque a base é menor', async () => {
+  it('com entrada de 30%, o juro cai — porque a base é menor', async () => {
     const u = userEvent.setup()
     montar({ total: 10_000 })
     await u.click(caixa(/vai ser paga no cartão/i))
-    await u.selectOptions(screen.getByRole('combobox'), '5')
+    await u.selectOptions(screen.getByRole('combobox'), '3')
 
     const t = lido()
-    expect(t).toMatch(/Juro do parcelamento \(8,56%\).*\+ R\$ 513,60/)
-    expect(t).toMatch(/Total do cliente.*R\$ 10\.513,60/)
+    expect(t).toMatch(/Juro do parcelamento \(5,10%\).*\+ R\$ 357,00/)
+    expect(t).toMatch(/Total do cliente.*R\$ 10\.357,00/)
   })
 })
 
@@ -94,13 +114,13 @@ describe('🔴 o que sobe para o servidor são as ESCOLHAS, não o dinheiro calc
     const u = userEvent.setup()
     montar({ total: 10_000 })
     await u.click(caixa(/vai ser paga no cartão/i))
-    await u.selectOptions(screen.getByRole('combobox'), '5')
+    await u.selectOptions(screen.getByRole('combobox'), '6')
 
     expect(oculto('no_cartao').value).toBe('1')
-    expect(oculto('cartao_parcelas').value).toBe('5')
-    expect(oculto('entrada_valor').value).toBe('4000')
+    expect(oculto('cartao_parcelas').value).toBe('6')
+    expect(oculto('entrada_valor').value).toBe('3000')
     // 🔴 Juro, saldo no link e retenção NÃO viajam pela rede: o servidor os
-    // recalcula da tabela da operadora e do total do pedido.
+    // recalcula da tabela de juros, do CET da operadora e do total do pedido.
     expect(document.querySelector('input[name="cartao_acrescimo"]')).toBeNull()
     expect(document.querySelector('input[name="cartao_saldo_no_link"]')).toBeNull()
     expect(document.querySelector('input[name="total"]')).toBeNull()
@@ -108,7 +128,7 @@ describe('🔴 o que sobe para o servidor são as ESCOLHAS, não o dinheiro calc
 
   it('desmarcar o cartão sobe no_cartao=0, que é o que limpa a condição', async () => {
     const u = userEvent.setup()
-    montar({ total: 10_000, parcelas: 5, entrada: 4_000 })
+    montar({ total: 10_000, parcelas: 6, entrada: 3_000 })
     expect(oculto('no_cartao').value).toBe('1')
     await u.click(caixa(/vai ser paga no cartão/i))
     expect(oculto('no_cartao').value).toBe('0')
@@ -118,7 +138,7 @@ describe('🔴 o que sobe para o servidor são as ESCOLHAS, não o dinheiro calc
     const u = userEvent.setup()
     montar({ total: 10_000 })
     await u.click(caixa(/vai ser paga no cartão/i))
-    expect(oculto('entrada_valor').value).toBe('4000')
+    expect(oculto('entrada_valor').value).toBe('3000')
     await u.click(caixa(/entrada em PIX/i))
     expect(oculto('entrada_valor').value).toBe('0')
   })
@@ -126,23 +146,23 @@ describe('🔴 o que sobe para o servidor são as ESCOLHAS, não o dinheiro calc
 
 describe('a condição já gravada reabre como foi salva', () => {
   it('🔴 abre expandido, com o parcelamento e a entrada de antes', () => {
-    montar({ total: 10_000, parcelas: 3, entrada: 4_000 })
+    montar({ total: 10_000, parcelas: 3, entrada: 3_000 })
     expect((caixa(/vai ser paga no cartão/i) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('3')
-    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('4000.00')
-    expect(lido()).toMatch(/3x · cliente paga R\$ 10\.405,60/)
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('3000.00')
+    expect(lido()).toMatch(/3x · cliente paga R\$ 10\.357,00/)
   })
 
   it('o resumo do cabeçalho mostra o que o cliente paga', () => {
-    montar({ total: 10_000, parcelas: 5, entrada: 4_000 })
-    expect(lido()).toMatch(/5x · cliente paga R\$ 10\.513,60/)
+    montar({ total: 10_000, parcelas: 12, entrada: 3_000 })
+    expect(lido()).toMatch(/12x · cliente paga R\$ 11\.428,00/)
   })
 })
 
 describe('🔴 cartão é sempre com papel', () => {
   // Kaique, call de 18/08/2026: cartão "sempre vai ser quando é com papel".
   // Mostrar a conta num orçamento sem papel deixaria a vendedora dizer o valor
-  // em 5x ao cliente antes de descobrir que a condição não vale.
+  // em 6x ao cliente antes de descobrir que a condição não vale.
   it('em orçamento sem papel, não oferece a condição — diz por quê e o que fazer', () => {
     montar({ tabela: 'SEM_NF' })
     expect(lido()).toMatch(/Cartão é sempre com papel/)
@@ -169,7 +189,7 @@ describe('bordas', () => {
     expect(lido()).toMatch(/A entrada não pode passar do total do orçamento/)
   })
 
-  it('🔴 a lista para em 5x — a Toledo não vende acima disso', async () => {
+  it('🔴 a lista tem só as faixas da tabela e para em 12x — a Toledo não vende fora delas', async () => {
     const u = userEvent.setup()
     montar({ total: 10_000 })
     await u.click(caixa(/vai ser paga no cartão/i))
@@ -177,7 +197,8 @@ describe('bordas', () => {
       .map((o) => o.value)
       .filter(Boolean)
       .map(Number)
-    expect(Math.max(...opcoes)).toBe(5)
+    expect(opcoes).toEqual([3, 6, 9, 12])
+    expect(Math.max(...opcoes)).toBe(12)
   })
 
   it('marcado o cartão mas sem escolher as vezes, o resumo cobra a escolha', async () => {

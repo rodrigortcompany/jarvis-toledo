@@ -2,6 +2,14 @@
  * CONDIÇÃO DE PAGAMENTO COM CARTÃO — a entrada em PIX, o saldo no link, e o juro
  * que o COMPRADOR paga por parcelar.
  *
+ * 🔴 DESDE 14/09/2026 (Rodrigo, com a tabela "CONDIÇÕES DE PARCELAMENTO /
+ * ENTRADA 30%"): a entrada padrão é **30%**, o saldo parcela em **3, 6, 9 ou 12
+ * vezes**, e o juro do comprador é a tabela da Toledo (`JUROS_PARCELAMENTO`),
+ * não mais o CET da operadora. Decidido para o orçamento E o fechamento, no
+ * mesmo dia. O CET da Pagar.me continua aqui, mas só para medir o que a
+ * operadora retém. O que está abaixo sobre "até 5" e "40%" é a regra de 31/08,
+ * mantida como histórico do porquê de o juro ser do comprador.
+ *
  * 🔴 A REGRA, confirmada pelo Kaique por WhatsApp em 31/08/2026:
  *
  *     "Isso acrescenta no preço."
@@ -91,23 +99,34 @@ export const TAXAS_CARTAO: { parcelas: number; cet: number }[] = [
 ]
 
 /**
- * 🔴 O TETO DA CASA — "até 5 máximo" (Kaique, 31/08/2026).
+ * 🔴 OS JUROS DO COMPRADOR — a tabela da Toledo, por faixa, sobre o SALDO.
  *
- * Não é limite técnico da operadora, que aceita 12: é decisão comercial. Por
- * isso mora aqui e não na tabela, e por isso `condicaoCartao` RECUSA acima
- * disso em vez de calcular calado — uma condição em 10x montada por engano vira
- * link enviado ao cliente com o dobro do juro combinado.
+ * Rodrigo, 14/09/2026, a tabela "CONDIÇÕES DE PARCELAMENTO / ENTRADA 30% /
+ * SALDO 3X 5,1 · 6X 10,2 · 9X 15,3 · 12X 20,4" (1,7% ao mês, simples). É o
+ * que vira preço: `acrescimoDoCliente = saldo × jurosPct`.
+ *
+ * Só estas quatro faixas existem para venda. 4x ou 5x não "ficam no meio": não
+ * estão na tabela, e `condicaoCartao` recusa em vez de interpolar — juro
+ * inventado vira link enviado ao cliente.
  */
-export const PARCELAS_MAXIMAS = 5
+export const JUROS_PARCELAMENTO: { parcelas: number; jurosPct: number }[] = [
+  { parcelas: 3, jurosPct: 5.1 },
+  { parcelas: 6, jurosPct: 10.2 },
+  { parcelas: 9, jurosPct: 15.3 },
+  { parcelas: 12, jurosPct: 20.4 },
+]
 
-/** A regra da casa: 40% de entrada em PIX. Editável na venda, mas é o padrão. */
-export const ENTRADA_PADRAO_PCT = 40
+/** O maior parcelamento que a casa vende (14/09/2026). Era 5 até então (Kaique, 31/08). */
+export const PARCELAS_MAXIMAS = 12
 
-/** "Ou 3 ou 5 vezes" (call de 18/08) — o que a tela oferece em primeiro lugar. */
-export const PARCELAS_SUGERIDAS = [3, 5]
+/** A regra da casa desde 14/09/2026: 30% de entrada em PIX. Editável na proposta e na venda. Era 40%. */
+export const ENTRADA_PADRAO_PCT = 30
 
-/** Tudo que a Toledo pode oferecer: 1 a 5. */
-export const PARCELAS_OFERECIDAS = TAXAS_CARTAO.filter((t) => t.parcelas <= PARCELAS_MAXIMAS)
+/** As faixas que a tela oferece — todas as da tabela. */
+export const PARCELAS_SUGERIDAS = JUROS_PARCELAMENTO.map((t) => t.parcelas)
+
+/** Tudo que a Toledo pode oferecer: 3, 6, 9 e 12. */
+export const PARCELAS_OFERECIDAS = JUROS_PARCELAMENTO
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -127,9 +146,25 @@ export function taxaDoParcelamento(parcelas: number): number | null {
   return TAXAS_CARTAO.find((t) => t.parcelas === parcelas)?.cet ?? null
 }
 
-/** A Toledo vende nesse parcelamento? */
+/**
+ * O juro do COMPRADOR naquele parcelamento, em percentual — a tabela da Toledo.
+ *
+ * 🔴 DEVOLVE `null` FORA DA TABELA, e nunca zero: zero faria o link sair sem
+ * juro nenhum enquanto a operadora retém de verdade.
+ */
+export function jurosDoParcelamento(parcelas: number): number | null {
+  if (!Number.isInteger(parcelas)) return null
+  return JUROS_PARCELAMENTO.find((t) => t.parcelas === parcelas)?.jurosPct ?? null
+}
+
+/** A mesma frase em todo lugar que recusa uma faixa: diz quais existem. */
+export const AVISO_PARCELAMENTO_FORA_DA_TABELA = `Parcelamento fora da tabela — a Toledo vende em ${JUROS_PARCELAMENTO.map((t) => `${t.parcelas}x`)
+  .join(', ')
+  .replace(/, (?=[^,]*$)/, ' ou ')}.`
+
+/** A Toledo vende nesse parcelamento? Só as faixas da tabela de juros. */
 export function parcelamentoPermitido(parcelas: number): boolean {
-  return Number.isInteger(parcelas) && parcelas >= 1 && parcelas <= PARCELAS_MAXIMAS
+  return jurosDoParcelamento(parcelas) != null
 }
 
 /**
@@ -153,12 +188,16 @@ export function cartaoAceitaTabela(tabela: TabelaPreco): boolean {
 export const AVISO_CARTAO_SEM_PAPEL =
   'Cartão é sempre com papel. Para parcelar, troque a tabela do orçamento para C/ Papel.'
 
-/** "5x — 8,56%", para a vendedora ler o juro da escolha sem abrir tabela. */
+/** "5,1" / "20,4" — o percentual como o cliente lê na tabela. */
+export function formatarPct(v: number): string {
+  return v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+}
+
+/** "3x — juros de 5,1%", para a vendedora ler o juro da escolha sem abrir tabela. */
 export function rotuloParcelamento(parcelas: number): string {
-  const cet = taxaDoParcelamento(parcelas)
-  if (cet == null) return `${parcelas}x — taxa não cadastrada`
-  const pct = cet.toFixed(2).replace('.', ',')
-  return parcelas === 1 ? `À vista — ${pct}%` : `${parcelas}x — ${pct}%`
+  const juros = jurosDoParcelamento(parcelas)
+  if (juros == null) return `${parcelas}x — fora da tabela`
+  return `${parcelas}x — juros de ${formatarPct(juros)}%`
 }
 
 /**
@@ -180,15 +219,17 @@ export function dividirNoLink(saldoNoLink: number, parcelas: number): { valorPar
 export interface CondicaoCartao {
   /** Em quantas vezes o saldo foi dividido no link. Sempre ≤ `PARCELAS_MAXIMAS`. */
   parcelas: number
-  /** A taxa aplicada, congelada nesta venda. */
+  /** 🔴 O JURO DO COMPRADOR aplicado (tabela da Toledo), congelado nesta venda em `cartao_taxa_pct`. */
   taxaPct: number
+  /** O CET da operadora para esta faixa — só para medir a retenção, nunca preço. */
+  cetOperadoraPct: number
   /** Entrada em PIX, na conta da Toledo. Não passa pela operadora. */
   entrada: number
   /** % da entrada, para a tela repetir o que foi combinado. */
   entradaPct: number
   /** O saldo do produto, ANTES do juro. */
   saldoBase: number
-  /** 🔴 O JURO COBRADO DO COMPRADOR: `saldoBase × taxa`. A conta do Kaique. */
+  /** 🔴 O JURO COBRADO DO COMPRADOR: `saldoBase × taxaPct`. */
   acrescimoDoCliente: number
   /** O que vai no link: saldo + juro. É o que o cliente parcela. */
   saldoNoLink: number
@@ -199,11 +240,11 @@ export interface CondicaoCartao {
   /** Entrada + saldo no link — o desembolso total do cliente. */
   totalCliente: number
   /**
-   * 🔴 O QUE A OPERADORA RETÉM DE VERDADE: `saldoNoLink × taxa`.
+   * 🔴 O QUE A OPERADORA RETÉM DE VERDADE: `saldoNoLink × cetOperadoraPct`.
    *
-   * Maior que `acrescimoDoCliente`, porque a taxa incide sobre o valor passado
-   * no cartão — que já inclui o juro. Não é a mesma coisa, e somar o acréscimo
-   * como se fosse receita da Toledo seria contar dinheiro que a Pagar.me levou.
+   * A taxa incide sobre o valor passado no cartão — que já inclui o juro. Não é
+   * a mesma coisa que o acréscimo, e somar o acréscimo como se fosse receita da
+   * Toledo seria contar dinheiro que a operadora levou.
    */
   retencaoDaOperadora: number
   /** O que cai da parte do cartão, em D+2. */
@@ -221,8 +262,8 @@ export interface CondicaoCartao {
  * Monta a condição de cartão de uma venda.
  *
  * 🔴 DEVOLVE `null` em vez de uma conta inventada quando o total, a entrada ou o
- * parcelamento não fazem sentido — **inclusive acima de 5 vezes**, que é regra
- * comercial e não limitação técnica. Uma condição com números plausíveis e
+ * parcelamento não fazem sentido — **inclusive fora de 3, 6, 9 e 12 vezes**,
+ * que é regra comercial e não limitação técnica. Uma condição com números plausíveis e
  * errados vira link enviado ao cliente, e link errado é dinheiro a menos que
  * ninguém percebe até conciliar.
  */
@@ -230,7 +271,7 @@ export function condicaoCartao(v: {
   /** Total da venda, na tabela COM NOTA, antes do juro do parcelamento. */
   total: number
   parcelas: number
-  /** Padrão 40%, a regra da casa. */
+  /** Padrão 30%, a regra da casa (`ENTRADA_PADRAO_PCT`). */
   entradaPct?: number
 }): CondicaoCartao | null {
   const total = Number(v.total)
@@ -239,9 +280,12 @@ export function condicaoCartao(v: {
   const entradaPct = v.entradaPct == null ? ENTRADA_PADRAO_PCT : Number(v.entradaPct)
   if (!Number.isFinite(entradaPct) || entradaPct < 0 || entradaPct > 100) return null
 
-  if (!parcelamentoPermitido(v.parcelas)) return null
-  const taxaPct = taxaDoParcelamento(v.parcelas)
+  const taxaPct = jurosDoParcelamento(v.parcelas)
   if (taxaPct == null) return null
+  // A retenção precisa do CET da faixa; faixa vendida sem CET cadastrado é
+  // tabela desalinhada, e a conta não sai pela metade.
+  const cetOperadoraPct = taxaDoParcelamento(v.parcelas)
+  if (cetOperadoraPct == null) return null
 
   const entrada = round2((total * entradaPct) / 100)
   const saldoBase = round2(total - entrada)
@@ -252,6 +296,7 @@ export function condicaoCartao(v: {
     return {
       parcelas: v.parcelas,
       taxaPct,
+      cetOperadoraPct,
       entrada,
       entradaPct,
       saldoBase: 0,
@@ -267,7 +312,7 @@ export function condicaoCartao(v: {
     }
   }
 
-  // O juro do comprador — saldo vezes a taxa, exatamente como o Kaique ditou.
+  // O juro do comprador — saldo vezes o juro da tabela da Toledo.
   const acrescimoDoCliente = round2((saldoBase * taxaPct) / 100)
   const saldoNoLink = round2(saldoBase + acrescimoDoCliente)
 
@@ -275,13 +320,14 @@ export function condicaoCartao(v: {
   const { valorParcela, ultimaParcela } = dividirNoLink(saldoNoLink, v.parcelas)
 
   // 🔴 A RETENÇÃO É SOBRE O QUE PASSOU NO CARTÃO, não sobre o saldo.
-  const retencaoDaOperadora = round2((saldoNoLink * taxaPct) / 100)
+  const retencaoDaOperadora = round2((saldoNoLink * cetOperadoraPct) / 100)
   const liquidoDoCartao = round2(saldoNoLink - retencaoDaOperadora)
   const liquidoTotal = round2(entrada + liquidoDoCartao)
 
   return {
     parcelas: v.parcelas,
     taxaPct,
+    cetOperadoraPct,
     entrada,
     entradaPct,
     saldoBase,
@@ -295,4 +341,110 @@ export function condicaoCartao(v: {
     liquidoTotal,
     residuoNaoRecomposto: round2(Math.max(0, total - liquidoTotal)),
   }
+}
+
+// ─── A PROPOSTA ─────────────────────────────────────────────────────────────
+
+export interface OpcoesDePagamento {
+  total: number
+  entradaPct: number
+  /** Entrada em PIX. */
+  entrada: number
+  /** O que sobra depois da entrada, sem juro. */
+  saldo: number
+  /** Uma condição por faixa da tabela; vazio sem papel ou sem saldo. */
+  cartao: CondicaoCartao[]
+  /** O saldo à vista no PIX: o valor sem juro de cartão. */
+  pix: { saldo: number; total: number }
+  /**
+   * Quanto o cliente deixa de pagar no PIX frente à maior faixa oferecida — é
+   * o "desconto à vista" do Rodrigo sem inventar desconto: o preço é o mesmo, o
+   * que some é o juro. `null` quando não há cartão para comparar.
+   */
+  economiaNoPix: number | null
+}
+
+/**
+ * As opções de pagamento que TODO orçamento mostra (Rodrigo, 14/09/2026): a
+ * entrada (30% por padrão), o saldo em cada faixa do cartão e o saldo à vista
+ * no PIX, sem juro.
+ *
+ * 🔴 CADA FAIXA É `condicaoCartao`, não uma conta paralela: o papel diz "6x de
+ * R$ 1.285,66" e o fechamento da venda tem que chegar no mesmo centavo.
+ *
+ * 🔴 SEM PAPEL NÃO HÁ CARTÃO (`cartaoAceitaTabela`) — a proposta mostra só a
+ * entrada e o saldo no PIX.
+ */
+export function opcoesDePagamento(v: { total: number; entradaPct?: number; aceitaCartao: boolean }): OpcoesDePagamento | null {
+  const total = Number(v.total)
+  if (!Number.isFinite(total) || total <= 0) return null
+  const entradaPct = v.entradaPct == null ? ENTRADA_PADRAO_PCT : Number(v.entradaPct)
+  if (!Number.isFinite(entradaPct) || entradaPct < 0 || entradaPct > 100) return null
+
+  const entrada = round2((total * entradaPct) / 100)
+  const saldo = round2(Math.max(0, total - entrada))
+  const cartao =
+    v.aceitaCartao && saldo > 0
+      ? JUROS_PARCELAMENTO.map((t) => condicaoCartao({ total, parcelas: t.parcelas, entradaPct })).filter(
+          (c): c is CondicaoCartao => c != null,
+        )
+      : []
+  const maior = cartao.length > 0 ? cartao[cartao.length - 1] : null
+  return {
+    total,
+    entradaPct,
+    entrada,
+    saldo,
+    cartao,
+    pix: { saldo, total },
+    economiaNoPix: maior ? maior.acrescimoDoCliente : null,
+  }
+}
+
+/**
+ * A ENTRADA QUE VALE NA PROPOSTA, em percentual — uma só, com precedência:
+ *
+ *   1. condição de cartão combinada no orçamento (`cartao_parcelas` gravado):
+ *      a entrada DELA (`entrada_valor` ÷ total) — o papel mostra o combinado;
+ *   2. a entrada da proposta que a vendedora ajustou (`orc_entrada_pct`);
+ *   3. o padrão da casa, 30%.
+ *
+ * 🔴 A PROPOSTA GUARDA PERCENTUAL, não reais: "30%" continua certo quando a
+ * vendedora mexe nos itens; "R$ 3.000" viraria 25% de um orçamento maior sem
+ * ninguém ter decidido isso.
+ *
+ * Valor gravado torto (texto, fora de 0–100) cai no padrão, nunca em NaN.
+ */
+export function entradaDaProposta(v: {
+  total: number
+  entradaPctDaProposta: number | string | null | undefined
+  cartaoParcelas: number | null | undefined
+  entradaValor: number | string | null | undefined
+}): number {
+  const total = Number(v.total)
+  if (v.cartaoParcelas != null && Number.isFinite(total) && total > 0) {
+    const valor = Number(v.entradaValor ?? 0)
+    const pct = Number.isFinite(valor) ? (valor / total) * 100 : 0
+    return Math.min(100, Math.max(0, Math.round(pct * 10_000) / 10_000))
+  }
+  const gravado = v.entradaPctDaProposta == null || v.entradaPctDaProposta === '' ? NaN : Number(v.entradaPctDaProposta)
+  if (Number.isFinite(gravado) && gravado >= 0 && gravado <= 100) return gravado
+  return ENTRADA_PADRAO_PCT
+}
+
+/**
+ * O que a vendedora digitou no campo de entrada da proposta. Vazio = volta ao
+ * padrão da casa (`null` no banco). Aceita "30", "12,5", "50%".
+ *
+ * 🔴 Fora de 0–100 é recusado com o motivo — o banco também trava
+ * (migration 075), mas a frase certa tem que vir antes do erro de constraint.
+ */
+export function interpretarEntradaPct(bruto: string): { ok: true; pct: number | null } | { ok: false; motivo: string } {
+  const limpo = bruto.trim().replace(/%$/, '').trim().replace(',', '.')
+  if (limpo === '') return { ok: true, pct: null }
+  const n = /^-?\d+(\.\d+)?$/.test(limpo) ? Number(limpo) : NaN
+  if (!Number.isFinite(n) || n < 0 || n > 100) {
+    return { ok: false, motivo: 'A entrada precisa ser um percentual entre 0 e 100.' }
+  }
+  return { ok: true, pct: Math.round(n * 100) / 100 }
 }

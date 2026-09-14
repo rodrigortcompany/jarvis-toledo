@@ -67,7 +67,7 @@ export interface MargemDoCartao {
  * para evitar: número tranquilizador sem lastro.
  */
 export function margemDoCartao(v: {
-  /** O que o cliente paga (= total da venda; a taxa não é repassada). */
+  /** O total da venda, sem o juro do parcelamento (o juro é do comprador e fica fora da margem dos itens). */
   totalVenda: number
   /** O que a Toledo recebe depois da retenção — `condicaoCartao().liquidoTotal`. */
   liquidoRecebido: number

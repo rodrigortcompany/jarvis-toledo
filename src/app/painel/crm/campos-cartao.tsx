@@ -9,12 +9,13 @@
  * parcelado, somando o preço da venda) e o que a Toledo recebe depois da
  * retenção da operadora.
  *
- * 🔴 A TAXA NÃO ENTRA NO PREÇO DO CLIENTE (Rodrigo, 31/08/2026: "a Toledo
- * parcela, com taxa para Toledo Metais. Não repassa taxas para o cliente
- * final"). Por isso o bloco do cliente e o bloco da Toledo são visualmente
- * separados: são dinheiros diferentes, e juntá-los numa coluna só é como o
- * repasse volta por engano.
- *
+ * 🔴 O JURO ENTRA NO PREÇO DO CLIENTE, E A RETENÇÃO É OUTRO NÚMERO. Desde
+ * 31/08/2026 o juro do parcelamento é do comprador (Kaique: "isso acrescenta no
+ * preço"); desde 14/09/2026 ele vem da tabela da Toledo (3x 5,1% · 6x 10,2% ·
+ * 9x 15,3% · 12x 20,4%), e a retenção da operadora, do CET da Pagar.me. Por
+ * isso o bloco do cliente e o bloco da Toledo são visualmente separados: são
+ * dinheiros diferentes, e juntá-los numa coluna só é como um vira o outro por
+ * engano. *
  * 🔴 UM COMPONENTE, DOIS MODAIS. O Ganho existe em duas telas — o modal do
  * kanban (`board.tsx`) e o do painel do negócio (`[id]/painel-negocio.tsx`) — e
  * as duas já carregavam cópias quase idênticas do formulário. Duplicar a conta
@@ -26,14 +27,7 @@
  */
 
 import { Label, Select } from '@/components/ui'
-import {
-  PARCELAS_OFERECIDAS,
-  PARCELAS_SUGERIDAS,
-  PARCELAS_MAXIMAS,
-  condicaoCartao,
-  rotuloParcelamento,
-  ENTRADA_PADRAO_PCT,
-} from '@/domain/taxa-cartao'
+import { PARCELAS_OFERECIDAS, condicaoCartao, rotuloParcelamento, ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
 import { margemDoCartao } from '@/domain/margem-do-cartao'
 
 const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -83,9 +77,10 @@ export function CamposCartao({
     <div className="mt-3 rounded-xl border border-verde/25 bg-verde-claro/50 p-3">
       <p className="text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Condição do cartão</p>
       <p className="mt-1 text-[11px] leading-snug text-grafite/75">
-        Regra da casa: <strong>{ENTRADA_PADRAO_PCT}% de entrada em PIX</strong> na conta da Toledo, saldo no link,
-        em até {PARCELAS_MAXIMAS}x. O juro do parcelamento <strong>acrescenta no preço</strong> e é por conta do
-        comprador — incide só sobre o saldo, porque a entrada não passa pela operadora.
+        Regra da casa: <strong>{ENTRADA_PADRAO_PCT}% de entrada em PIX</strong> na conta da Toledo, saldo no link
+        em {PARCELAS_OFERECIDAS.map((t) => `${t.parcelas}x`).join(', ').replace(/, (?=[^,]*$)/, ' ou ')}. O juro do
+        parcelamento <strong>acrescenta no preço</strong> e é por conta do comprador — incide só sobre o saldo, porque
+        a entrada não passa pela operadora.
       </p>
 
       <label className="mt-3 block">
@@ -95,25 +90,14 @@ export function CamposCartao({
           onChange={(e) => onParcelas(e.target.value === '' ? null : Number(e.target.value))}
         >
           <option value="">Escolha o parcelamento…</option>
-          {/* As duas que o Kaique pratica ficam no topo, separadas — abrir a
-              lista inteira em ordem faria 3x e 5x se perderem no meio de 12. */}
-          <optgroup label="Como a Toledo vende">
-            {PARCELAS_SUGERIDAS.map((p) => (
-              <option key={p} value={p}>
-                {rotuloParcelamento(p)}
-              </option>
-            ))}
-          </optgroup>
-          {/* ⚠️ SÓ ATÉ 5 (Kaique, 31/08/2026). A tabela da operadora vai a 12, mas
-              oferecer o que a casa não vende é convite a montar um link que
-              depois precisa ser refeito com o cliente esperando. */}
-          <optgroup label="Outras condições">
-            {PARCELAS_OFERECIDAS.filter((t) => !PARCELAS_SUGERIDAS.includes(t.parcelas)).map((t) => (
-              <option key={t.parcelas} value={t.parcelas}>
-                {rotuloParcelamento(t.parcelas)}
-              </option>
-            ))}
-          </optgroup>
+          {/* ⚠️ SÓ AS FAIXAS DA TABELA (Rodrigo, 14/09/2026): 3, 6, 9 e 12x. A
+              operadora aceita qualquer número de vezes, mas oferecer o que a
+              casa não tabelou é convite a montar um link com juro inventado. */}
+          {PARCELAS_OFERECIDAS.map((t) => (
+            <option key={t.parcelas} value={t.parcelas}>
+              {rotuloParcelamento(t.parcelas)}
+            </option>
+          ))}
         </Select>
       </label>
 
@@ -168,7 +152,7 @@ export function CamposCartao({
             </div>
             <Linha rotulo="Entrada em PIX (integral)" valor={brl(cond.entrada)} />
             <Linha
-              rotulo={`Retenção da operadora (${pct(cond.taxaPct)} sobre ${brl(cond.saldoNoLink)})`}
+              rotulo={`Retenção da operadora (${pct(cond.cetOperadoraPct)} sobre ${brl(cond.saldoNoLink)})`}
               valor={`− ${brl(cond.retencaoDaOperadora)}`}
               tom="atencao"
             />
@@ -205,13 +189,22 @@ export function CamposCartao({
                 custo dos itens é <strong className="tabular-nums">{brl(margem.custoTotal!)}</strong> —
                 faltam <strong className="tabular-nums">{brl(Math.abs(margem.sobra!))}</strong>.
               </p>
-              {margem.descontoEfetivoPct != null && margem.descontoDePrecoPct != null && (
-                <p className="mt-1.5 text-[11px] leading-snug text-grafite/80">
-                  O desconto de {pct(margem.descontoDePrecoPct)} vira{' '}
-                  <strong>{pct(margem.descontoEfetivoPct)}</strong> de abatimento sobre a tabela quando a
-                  taxa entra. Menos parcelas ou mais entrada resolvem.
-                </p>
-              )}
+              {/* 🔴 SEM RECEITA DE "MENOS PARCELAS". Desde a tabela de 14/09/2026 o juro
+                  cobrado sobe mais depressa que o CET da operadora: 3x come MAIS
+                  margem que 12x. A dica que valia até então ("menos parcelas
+                  resolvem") passou a mandar a vendedora para a faixa pior. */}
+              {margem.descontoEfetivoPct != null &&
+                margem.descontoDePrecoPct != null &&
+                margem.descontoEfetivoPct > margem.descontoDePrecoPct && (
+                  <p className="mt-1.5 text-[11px] leading-snug text-grafite/80">
+                    O desconto de {pct(margem.descontoDePrecoPct)} vira{' '}
+                    <strong>{pct(margem.descontoEfetivoPct)}</strong> de abatimento sobre a tabela quando a
+                    retenção da operadora entra.
+                  </p>
+                )}
+              <p className="mt-1.5 text-[11px] leading-snug text-grafite/80">
+                Troque a faixa de parcelamento ou a entrada e confira de novo — o resultado muda com as duas.
+              </p>
             </div>
           )}
 

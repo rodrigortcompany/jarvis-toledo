@@ -50,6 +50,7 @@ export function CondicaoCartaoOrcamento({
   inicial,
   custoTotal,
   totalCheio,
+  entradaPctPadrao = ENTRADA_PADRAO_PCT,
 }: {
   negocioId: string
   /** Total do orçamento à vista — a base sobre a qual o juro é calculado. */
@@ -59,12 +60,14 @@ export function CondicaoCartaoOrcamento({
   inicial: CondicaoCartaoGravada
   custoTotal?: number | null
   totalCheio?: number | null
+  /** A entrada que ligar o cartão sugere, em % — a da proposta (`entradaDaProposta`). Padrão da casa sem ela. */
+  entradaPctPadrao?: number
 }) {
   const [noCartao, setNoCartao] = useState(inicial.parcelas != null)
   const [parcelas, setParcelas] = useState<number | null>(inicial.parcelas)
   // "se vai ter uma entrada ou não vai ter entrada" — é pergunta, não regra
-  // fixa. Os 40% continuam sendo a sugestão da casa, mas venda sem entrada
-  // existe e precisa caber.
+  // fixa. A entrada da proposta (30% por padrão, 14/09/2026) é a sugestão, mas
+  // venda sem entrada existe e precisa caber.
   const [comEntrada, setComEntrada] = useState((inicial.entrada ?? 0) > 0)
   const [entradaTxt, setEntradaTxt] = useState(
     inicial.entrada != null && inicial.entrada > 0 ? inicial.entrada.toFixed(2) : '',
@@ -82,11 +85,11 @@ export function CondicaoCartaoOrcamento({
   function ligarCartao(ligado: boolean) {
     setNoCartao(ligado)
     if (!ligado) return
-    // Ao ligar, traz a sugestão da casa — 40% de entrada — só se o campo ainda
-    // estiver vazio, para não apagar o que a vendedora já digitou.
+    // Ao ligar, traz a entrada da proposta (30% por padrão, 14/09/2026) — só se
+    // o campo ainda estiver vazio, para não apagar o que a vendedora já digitou.
     if (entradaTxt.trim() === '' && total > 0) {
       setComEntrada(true)
-      setEntradaTxt((Math.round(((total * ENTRADA_PADRAO_PCT) / 100) * 100) / 100).toFixed(2))
+      setEntradaTxt((Math.round(((total * entradaPctPadrao) / 100) * 100) / 100).toFixed(2))
     }
   }
 
@@ -164,8 +167,8 @@ export function CondicaoCartaoOrcamento({
                       placeholder="0,00"
                     />
                     <span className="mt-1 block text-[11px] text-gray-400">
-                      Sugestão da casa: {ENTRADA_PADRAO_PCT}% ={' '}
-                      {brl(Math.round(((total * ENTRADA_PADRAO_PCT) / 100) * 100) / 100)}. Total do orçamento:{' '}
+                      Entrada da proposta: {entradaPctPadrao.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% ={' '}
+                      {brl(Math.round(((total * entradaPctPadrao) / 100) * 100) / 100)}. Total do orçamento:{' '}
                       {brl(total)}.
                     </span>
                     {!entradaValida && (

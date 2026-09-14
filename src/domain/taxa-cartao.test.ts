@@ -1,16 +1,21 @@
 import { describe, it, expect } from 'vitest'
 import {
   TAXAS_CARTAO,
+  JUROS_PARCELAMENTO,
   PARCELAS_MAXIMAS,
   PARCELAS_OFERECIDAS,
   ENTRADA_PADRAO_PCT,
   PARCELAS_SUGERIDAS,
   taxaDoParcelamento,
+  jurosDoParcelamento,
   parcelamentoPermitido,
   condicaoCartao,
   rotuloParcelamento,
   cartaoAceitaTabela,
   dividirNoLink,
+  opcoesDePagamento,
+  entradaDaProposta,
+  interpretarEntradaPct,
 } from './taxa-cartao'
 
 /**
@@ -40,7 +45,7 @@ describe('🔴 cartão é sempre com papel', () => {
 
 // As parcelas do link aparecem em dois lugares — no orçamento e no pagamento do
 // pedido (Rodrigo, 11/09/2026: "cadê as x do cartão?"). Uma conta só, senão o
-// cliente ouve "5x de 1.302,72" num lugar e o financeiro confere outro número.
+// cliente ouve "3x de 2.452,33" num lugar e o financeiro confere outro número.
 describe('as parcelas do link — a mesma divisão em todo lugar', () => {
   it('divide em partes iguais quando o link fecha no centavo', () => {
     expect(dividirNoLink(6513.6, 5)).toEqual({ valorParcela: 1302.72, ultimaParcela: 1302.72 })
@@ -53,7 +58,7 @@ describe('as parcelas do link — a mesma divisão em todo lugar', () => {
   })
 
   it('é exatamente a conta de condicaoCartao — orçamento e pagamento não divergem', () => {
-    for (const parcelas of [1, 2, 3, 4, 5]) {
+    for (const parcelas of [3, 6, 9, 12]) {
       const c = cond({ total: 13_377.84, parcelas })
       expect(dividirNoLink(c.saldoNoLink, c.parcelas)).toEqual({
         valorParcela: c.valorParcela,
@@ -67,10 +72,10 @@ describe('as parcelas do link — a mesma divisão em todo lugar', () => {
   })
 })
 
-// A tabela é o Custo Efetivo Total da proposta Pagar.me D2 (TOLEDO METAIS,
-// CNPJ 31.648.689/0001-99). Se algum destes números mudar sem alguém ter
-// renegociado, o preço do cliente muda em silêncio.
-describe('a tabela de taxas é a da proposta, não uma invenção', () => {
+// A tabela da OPERADORA é o Custo Efetivo Total da proposta Pagar.me D2 (TOLEDO
+// METAIS, CNPJ 31.648.689/0001-99). Desde 14/09/2026 ela não forma mais o preço
+// do cliente — mede o que a operadora retém.
+describe('a tabela da operadora é a da proposta Pagar.me, não uma invenção', () => {
   it('tem as 12 faixas do PDF, à vista até 12x', () => {
     expect(TAXAS_CARTAO.map((t) => t.parcelas)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
   })
@@ -98,86 +103,91 @@ describe('a tabela de taxas é a da proposta, não uma invenção', () => {
   })
 })
 
-// 🔴 "Até 5 máximo" — Kaique, WhatsApp, 31/08/2026.
-describe('o teto de 5 parcelas é da CASA, não da operadora', () => {
-  it('o teto é 5, e as oferecidas são 1 a 5', () => {
-    expect(PARCELAS_MAXIMAS).toBe(5)
-    expect(PARCELAS_OFERECIDAS.map((t) => t.parcelas)).toEqual([1, 2, 3, 4, 5])
+// 🔴 Rodrigo, 14/09/2026 — a tabela "CONDIÇÕES DE PARCELAMENTO / ENTRADA 30%"
+// (3x 5,1 · 6x 10,2 · 9x 15,3 · 12x 20,4), decidida para o orçamento E o
+// fechamento. Substitui o "até 5 máximo" do Kaique (31/08) e a entrada de 40%.
+describe('🔴 os juros do comprador são a tabela da Toledo (14/09/2026)', () => {
+  it('3x 5,1% · 6x 10,2% · 9x 15,3% · 12x 20,4%', () => {
+    expect(JUROS_PARCELAMENTO).toEqual([
+      { parcelas: 3, jurosPct: 5.1 },
+      { parcelas: 6, jurosPct: 10.2 },
+      { parcelas: 9, jurosPct: 15.3 },
+      { parcelas: 12, jurosPct: 20.4 },
+    ])
+    expect(jurosDoParcelamento(3)).toBe(5.1)
+    expect(jurosDoParcelamento(12)).toBe(20.4)
   })
 
-  it('🔴 a tabela continua tendo 12 faixas — o PDF não mudou, a oferta mudou', () => {
-    // Apagar as faixas de 6 a 12 faria o teste contra o documento perder metade
-    // da prova, e a taxa de 12x deixaria de ser conferível se o Kaique reabrir.
-    expect(TAXAS_CARTAO.length).toBe(12)
-    expect(taxaDoParcelamento(12)).toBe(15.03)
+  it('🔴 faixa fora da tabela não tem juro zero — devolve null', () => {
+    for (const p of [1, 2, 4, 5, 13, 0, 2.5, NaN]) expect(jurosDoParcelamento(p)).toBeNull()
   })
 
-  it('permite de 1 a 5, recusa de 6 em diante', () => {
-    for (const p of [1, 2, 3, 4, 5]) expect(parcelamentoPermitido(p)).toBe(true)
-    for (const p of [6, 7, 12, 13]) expect(parcelamentoPermitido(p)).toBe(false)
-    expect(parcelamentoPermitido(0)).toBe(false)
-    expect(parcelamentoPermitido(2.5)).toBe(false)
+  it('a casa vende em 3, 6, 9 e 12 vezes — nada entre elas', () => {
+    expect(PARCELAS_MAXIMAS).toBe(12)
+    expect(PARCELAS_OFERECIDAS.map((t) => t.parcelas)).toEqual([3, 6, 9, 12])
+    expect(PARCELAS_SUGERIDAS).toEqual([3, 6, 9, 12])
+    for (const p of [3, 6, 9, 12]) expect(parcelamentoPermitido(p)).toBe(true)
+    for (const p of [1, 2, 4, 5, 7, 10, 13, 0, 2.5]) expect(parcelamentoPermitido(p)).toBe(false)
   })
 
-  it('🔴 condicaoCartao RECUSA 6x, mesmo havendo taxa na tabela', () => {
-    // A taxa de 6x existe (9,45%) — o que não existe é a permissão de vender
-    // assim. Calcular calado viraria link com o dobro do juro combinado.
-    expect(taxaDoParcelamento(6)).toBe(9.45)
-    expect(condicaoCartao({ total: 10_000, parcelas: 6 })).toBeNull()
-    expect(condicaoCartao({ total: 10_000, parcelas: 12 })).toBeNull()
+  it('🔴 condicaoCartao RECUSA 5x, mesmo havendo taxa da operadora para 5x', () => {
+    // A operadora cobra 5x (8,56%); a Toledo não vende 5x. Calcular calado
+    // viraria link numa condição que não está na tabela do cliente.
+    expect(taxaDoParcelamento(5)).toBe(8.56)
+    expect(condicaoCartao({ total: 10_000, parcelas: 5 })).toBeNull()
+    expect(condicaoCartao({ total: 10_000, parcelas: 1 })).toBeNull()
   })
 
-  it('as duas condições da casa (3x e 5x) cabem no teto', () => {
-    expect(ENTRADA_PADRAO_PCT).toBe(40)
-    expect(PARCELAS_SUGERIDAS).toEqual([3, 5])
-    for (const p of PARCELAS_SUGERIDAS) expect(parcelamentoPermitido(p)).toBe(true)
+  it('a entrada padrão é 30%', () => {
+    expect(ENTRADA_PADRAO_PCT).toBe(30)
   })
 })
 
-// 🔴 "Isso acrescenta no preço" — Kaique, WhatsApp, 31/08/2026.
 describe('o juro é do comprador, e entra no preço', () => {
-  it('a entrada é 40% e o saldo é o resto', () => {
-    const c = cond({ total: 10_000, parcelas: 5 })
-    expect(c.entrada).toBe(4000)
-    expect(c.saldoBase).toBe(6000)
+  it('a entrada é 30% e o saldo é o resto', () => {
+    const c = cond({ total: 10_000, parcelas: 3 })
+    expect(c.entrada).toBe(3000)
+    expect(c.saldoBase).toBe(7000)
   })
 
   it('🔴 o juro incide sobre o SALDO, nunca sobre o total', () => {
-    const c = cond({ total: 10_000, parcelas: 5 })
-    // 6.000 × 8,56% = 513,60 — e não 10.000 × 8,56% = 856,00, que cobraria juro
-    // sobre a entrada, que é PIX e não passa pela operadora.
-    expect(c.acrescimoDoCliente).toBe(513.6)
-    expect(c.acrescimoDoCliente).not.toBe(856)
+    const c = cond({ total: 10_000, parcelas: 3 })
+    // 7.000 × 5,1% = 357 — e não 10.000 × 5,1% = 510, que cobraria juro sobre a
+    // entrada, que é PIX e não passa pela operadora.
+    expect(c.acrescimoDoCliente).toBe(357)
+    expect(c.taxaPct).toBe(5.1)
   })
 
   it('🔴 o cliente paga MAIS que o valor da venda — é isso que "acrescenta" quer dizer', () => {
-    const c = cond({ total: 10_000, parcelas: 5 })
-    expect(c.saldoNoLink).toBe(6513.6)
-    expect(c.valorParcela).toBe(1302.72)
-    expect(c.totalCliente).toBe(10_513.6)
-    expect(c.totalCliente).toBeGreaterThan(10_000)
+    const c = cond({ total: 10_000, parcelas: 3 })
+    expect(c.saldoNoLink).toBe(7357)
+    expect(c.valorParcela).toBe(2452.33)
+    expect(c.ultimaParcela).toBe(2452.34)
+    expect(c.totalCliente).toBe(10_357)
   })
 
-  it('à vista também tem juro — 4,44% é o CET de 1x', () => {
-    const c = cond({ total: 10_000, parcelas: 1 })
-    expect(c.acrescimoDoCliente).toBe(266.4) // 6.000 × 4,44%
-    expect(c.totalCliente).toBe(10_266.4)
+  it('12x: 7.000 × 20,4% = 1.428 de juro, 12 parcelas de 702,33', () => {
+    const c = cond({ total: 10_000, parcelas: 12 })
+    expect(c.acrescimoDoCliente).toBe(1428)
+    expect(c.saldoNoLink).toBe(8428)
+    expect(c.valorParcela).toBe(702.33)
+    expect(c.totalCliente).toBe(11_428)
   })
 
   it('🔴 mais parcelas, mais caro para o cliente — a escada não pode inverter', () => {
-    const totais = [1, 2, 3, 4, 5].map((p) => cond({ total: 10_000, parcelas: p }).totalCliente)
+    const totais = [3, 6, 9, 12].map((p) => cond({ total: 10_000, parcelas: p }).totalCliente)
     for (let i = 1; i < totais.length; i++) expect(totais[i]).toBeGreaterThan(totais[i - 1])
   })
 
-  it('a entrada pode fugir dos 40% quando a venda foi negociada assim', () => {
-    const c = cond({ total: 10_000, parcelas: 5, entradaPct: 50 })
+  it('a entrada pode fugir dos 30% quando a venda foi negociada assim', () => {
+    const c = cond({ total: 10_000, parcelas: 6, entradaPct: 50 })
     expect(c.entrada).toBe(5000)
     expect(c.saldoBase).toBe(5000)
-    expect(c.acrescimoDoCliente).toBe(428) // 5.000 × 8,56%
+    expect(c.acrescimoDoCliente).toBe(510) // 5.000 × 10,2%
   })
 
   it('entrada de 100% não deixa saldo: sem juro, sem taxa', () => {
-    const c = cond({ total: 10_000, parcelas: 5, entradaPct: 100 })
+    const c = cond({ total: 10_000, parcelas: 3, entradaPct: 100 })
     expect(c.saldoBase).toBe(0)
     expect(c.acrescimoDoCliente).toBe(0)
     expect(c.totalCliente).toBe(10_000)
@@ -187,60 +197,58 @@ describe('o juro é do comprador, e entra no preço', () => {
 })
 
 describe('🔴 o juro cobrado e a retenção da operadora NÃO são o mesmo número', () => {
-  it('a retenção é maior, porque incide sobre o valor já com juro', () => {
-    const c = cond({ total: 10_000, parcelas: 5 })
-    expect(c.acrescimoDoCliente).toBe(513.6) // 6.000,00 × 8,56%
-    expect(c.retencaoDaOperadora).toBe(557.56) // 6.513,60 × 8,56%
-    expect(c.retencaoDaOperadora).toBeGreaterThan(c.acrescimoDoCliente)
-  })
-
-  it('o líquido do cartão fica abaixo do saldo original', () => {
-    const c = cond({ total: 10_000, parcelas: 5 })
-    expect(c.liquidoDoCartao).toBe(5956.04)
-    expect(c.liquidoDoCartao).toBeLessThan(c.saldoBase)
+  it('a retenção usa o CET da operadora sobre o que passou no cartão', () => {
+    const c = cond({ total: 10_000, parcelas: 3 })
+    expect(c.cetOperadoraPct).toBe(6.76)
+    expect(c.retencaoDaOperadora).toBe(497.33) // 7.357,00 × 6,76%
+    expect(c.liquidoDoCartao).toBe(6859.67)
   })
 
   it('🔴 o resíduo que a conta não recompõe fica medido, não escondido', () => {
-    const c = cond({ total: 10_000, parcelas: 5 })
-    expect(c.liquidoTotal).toBe(9956.04)
-    expect(c.residuoNaoRecomposto).toBe(43.96)
-    // O resíduo é a diferença entre a venda e o que ela entrega.
+    const c = cond({ total: 10_000, parcelas: 3 })
+    expect(c.liquidoTotal).toBe(9859.67)
+    expect(c.residuoNaoRecomposto).toBe(140.33)
     expect(Math.round((10_000 - c.liquidoTotal) * 100) / 100).toBe(c.residuoNaoRecomposto)
   })
 
-  it('o resíduo é pequeno perto do juro repassado — é por isso que ele some se ninguém mostrar', () => {
-    const c = cond({ total: 10_000, parcelas: 5 })
-    expect(c.residuoNaoRecomposto).toBeLessThan(c.acrescimoDoCliente / 10)
+  it('quando o juro cobrado supera a retenção, não há resíduo (nunca negativo)', () => {
+    // 12x: cobra 20,4% e a operadora retém 15,03% sobre o link.
+    const c = cond({ total: 10_000, parcelas: 12 })
+    expect(c.retencaoDaOperadora).toBe(1266.73) // 8.428 × 15,03%
+    expect(c.liquidoTotal).toBe(10_161.27)
+    expect(c.residuoNaoRecomposto).toBe(0)
   })
 
   it('sem saldo não há resíduo', () => {
-    const c = cond({ total: 10_000, parcelas: 5, entradaPct: 100 })
+    const c = cond({ total: 10_000, parcelas: 3, entradaPct: 100 })
     expect(c.residuoNaoRecomposto).toBe(0)
   })
 })
 
 describe('bordas — o que não pode virar número errado com cara de certo', () => {
   it('🔴 parcelamento inválido devolve indisponível, não uma conta com juro zero', () => {
-    expect(condicaoCartao({ total: 10_000, parcelas: 6 })).toBeNull()
+    expect(condicaoCartao({ total: 10_000, parcelas: 5 })).toBeNull()
     expect(condicaoCartao({ total: 10_000, parcelas: 0 })).toBeNull()
     expect(condicaoCartao({ total: 10_000, parcelas: -1 })).toBeNull()
   })
 
   it('🔴 total inválido não vira venda de R$ 0', () => {
-    expect(condicaoCartao({ total: 0, parcelas: 5 })).toBeNull()
-    expect(condicaoCartao({ total: -100, parcelas: 5 })).toBeNull()
-    expect(condicaoCartao({ total: NaN, parcelas: 5 })).toBeNull()
+    expect(condicaoCartao({ total: 0, parcelas: 3 })).toBeNull()
+    expect(condicaoCartao({ total: -100, parcelas: 3 })).toBeNull()
+    expect(condicaoCartao({ total: NaN, parcelas: 3 })).toBeNull()
   })
 
   it('entrada fora de 0–100% é recusada — não é negócio, é digitação', () => {
-    expect(condicaoCartao({ total: 10_000, parcelas: 5, entradaPct: -1 })).toBeNull()
-    expect(condicaoCartao({ total: 10_000, parcelas: 5, entradaPct: 101 })).toBeNull()
+    expect(condicaoCartao({ total: 10_000, parcelas: 3, entradaPct: -1 })).toBeNull()
+    expect(condicaoCartao({ total: 10_000, parcelas: 3, entradaPct: 101 })).toBeNull()
   })
 
   it('🔴 a soma das parcelas fecha com o saldo do link, até no centavo quebrado', () => {
-    const c = cond({ total: 10_000, parcelas: 3, entradaPct: 90 })
-    const soma = Math.round((c.valorParcela * (c.parcelas - 1) + c.ultimaParcela) * 100) / 100
-    expect(soma).toBe(c.saldoNoLink)
+    for (const parcelas of [3, 6, 9, 12]) {
+      const c = cond({ total: 10_000, parcelas, entradaPct: 90 })
+      const soma = Math.round((c.valorParcela * (c.parcelas - 1) + c.ultimaParcela) * 100) / 100
+      expect(soma).toBe(c.saldoNoLink)
+    }
   })
 
   it('arredonda o dinheiro em 2 casas, sempre', () => {
@@ -248,8 +256,8 @@ describe('bordas — o que não pode virar número errado com cara de certo', ()
     // 46507.999999999993, e a asserção reprovaria valores corretos — sofreria do
     // erro que existe para pegar. Contar as casas decimais é exato.
     const casas = (n: number) => (String(n).split('.')[1] ?? '').length
-    const c = cond({ total: 7333.33, parcelas: 4 })
-    expect(c.entrada).toBe(2933.33)
+    const c = cond({ total: 7333.33, parcelas: 9 })
+    expect(c.entrada).toBe(2200)
     for (const v of [
       c.entrada, c.saldoBase, c.acrescimoDoCliente, c.saldoNoLink, c.valorParcela,
       c.ultimaParcela, c.totalCliente, c.retencaoDaOperadora, c.liquidoTotal, c.residuoNaoRecomposto,
@@ -260,12 +268,116 @@ describe('bordas — o que não pode virar número errado com cara de certo', ()
 })
 
 describe('rótulo do parcelamento', () => {
-  it('diz as vezes e a taxa, que é o que a vendedora precisa ler', () => {
-    expect(rotuloParcelamento(1)).toBe('À vista — 4,44%')
-    expect(rotuloParcelamento(5)).toBe('5x — 8,56%')
+  it('diz as vezes e o juro do cliente, que é o que a vendedora precisa ler', () => {
+    expect(rotuloParcelamento(3)).toBe('3x — juros de 5,1%')
+    expect(rotuloParcelamento(12)).toBe('12x — juros de 20,4%')
   })
 
-  it('parcelamento desconhecido não inventa taxa', () => {
-    expect(rotuloParcelamento(13)).toBe('13x — taxa não cadastrada')
+  it('parcelamento fora da tabela não inventa juro', () => {
+    expect(rotuloParcelamento(5)).toBe('5x — fora da tabela')
+  })
+})
+
+// Rodrigo, 14/09/2026: "em todos os orçamentos vim por padrão a entrada com 30%
+// ... e o restante já vim puxando as parcelas do cartão ... e abaixo desconto à
+// vista ... pagar a vista no Pix ... o valor total porém sem juros acrescidos da
+// máquina de cartão".
+describe('🔴 as opções de pagamento da proposta — entrada, cartão e PIX', () => {
+  it('10.000 com 30%: entrada 3.000, saldo 7.000, as quatro faixas e o PIX sem juros', () => {
+    const o = opcoesDePagamento({ total: 10_000, aceitaCartao: true })
+    if (!o) throw new Error('opções nulas')
+    expect(o.entradaPct).toBe(30)
+    expect(o.entrada).toBe(3000)
+    expect(o.saldo).toBe(7000)
+    expect(o.cartao.map((c) => [c.parcelas, c.taxaPct, c.valorParcela, c.saldoNoLink])).toEqual([
+      [3, 5.1, 2452.33, 7357],
+      [6, 10.2, 1285.66, 7714],
+      [9, 15.3, 896.77, 8071],
+      [12, 20.4, 702.33, 8428],
+    ])
+    expect(o.pix).toEqual({ saldo: 7000, total: 10_000 })
+  })
+
+  it('🔴 cada faixa é EXATAMENTE a condicaoCartao — a proposta e o fechamento não divergem no centavo', () => {
+    const o = opcoesDePagamento({ total: 13_377.84, entradaPct: 20, aceitaCartao: true })
+    if (!o) throw new Error('opções nulas')
+    for (const c of o.cartao) expect(c).toEqual(condicaoCartao({ total: 13_377.84, parcelas: c.parcelas, entradaPct: 20 }))
+  })
+
+  it('o PIX mostra quanto o cliente deixa de pagar frente à maior parcela — é o "desconto à vista" sem inventar desconto', () => {
+    const o = opcoesDePagamento({ total: 10_000, aceitaCartao: true })
+    expect(o?.economiaNoPix).toBe(1428) // o juro do 12x
+  })
+
+  it('🔴 sem papel não oferece cartão — só entrada e saldo no PIX', () => {
+    const o = opcoesDePagamento({ total: 10_000, aceitaCartao: false })
+    expect(o?.cartao).toEqual([])
+    expect(o?.pix).toEqual({ saldo: 7000, total: 10_000 })
+    expect(o?.economiaNoPix).toBeNull()
+  })
+
+  it('entrada de 100% não tem saldo: nada no cartão, nada de economia', () => {
+    const o = opcoesDePagamento({ total: 10_000, entradaPct: 100, aceitaCartao: true })
+    expect(o?.saldo).toBe(0)
+    expect(o?.cartao).toEqual([])
+    expect(o?.economiaNoPix).toBeNull()
+  })
+
+  it('🔴 total ou entrada inválidos não viram proposta de R$ 0', () => {
+    expect(opcoesDePagamento({ total: 0, aceitaCartao: true })).toBeNull()
+    expect(opcoesDePagamento({ total: NaN, aceitaCartao: true })).toBeNull()
+    expect(opcoesDePagamento({ total: 10_000, entradaPct: 120, aceitaCartao: true })).toBeNull()
+    expect(opcoesDePagamento({ total: 10_000, entradaPct: -5, aceitaCartao: true })).toBeNull()
+  })
+})
+
+describe('🔴 a entrada que vale na proposta — uma só, com precedência clara', () => {
+  it('sem nada gravado, é o padrão da casa (30%)', () => {
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: null, cartaoParcelas: null, entradaValor: null })).toBe(30)
+  })
+
+  it('a vendedora ajustou a entrada da proposta (em %): vale o que ela gravou', () => {
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 50, cartaoParcelas: null, entradaValor: null })).toBe(50)
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: '10.00', cartaoParcelas: null, entradaValor: null })).toBe(10)
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 0, cartaoParcelas: null, entradaValor: null })).toBe(0)
+  })
+
+  it('🔴 com condição de cartão combinada, vale a entrada DELA — o papel mostra o que foi combinado', () => {
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 50, cartaoParcelas: 6, entradaValor: 2000 })).toBe(20)
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 50, cartaoParcelas: 6, entradaValor: null })).toBe(0)
+  })
+
+  it('🔴 valor gravado torto cai no padrão, nunca em NaN nem acima de 100%', () => {
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 'abc', cartaoParcelas: null, entradaValor: null })).toBe(30)
+    expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 140, cartaoParcelas: null, entradaValor: null })).toBe(30)
+    // entrada da condição maior que o total (itens removidos depois): no máximo 100%.
+    expect(entradaDaProposta({ total: 1_000, entradaPctDaProposta: null, cartaoParcelas: 3, entradaValor: 5_000 })).toBe(100)
+  })
+})
+
+describe('o campo de entrada da proposta — o que a vendedora digita', () => {
+  it('vazio volta ao padrão da casa (nulo no banco)', () => {
+    expect(interpretarEntradaPct('')).toEqual({ ok: true, pct: null })
+    expect(interpretarEntradaPct('   ')).toEqual({ ok: true, pct: null })
+  })
+
+  it('aceita inteiro, decimal com vírgula e com ponto, e arredonda em 2 casas', () => {
+    expect(interpretarEntradaPct('30')).toEqual({ ok: true, pct: 30 })
+    expect(interpretarEntradaPct('12,5')).toEqual({ ok: true, pct: 12.5 })
+    expect(interpretarEntradaPct('33.333')).toEqual({ ok: true, pct: 33.33 })
+    expect(interpretarEntradaPct('0')).toEqual({ ok: true, pct: 0 })
+    expect(interpretarEntradaPct('100')).toEqual({ ok: true, pct: 100 })
+  })
+
+  it('🔴 fora de 0–100 ou texto é recusado com o motivo — nunca gravado torto', () => {
+    for (const bruto of ['-1', '101', 'trinta', '30%%', 'NaN']) {
+      const r = interpretarEntradaPct(bruto)
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.motivo).toMatch(/entre 0 e 100/)
+    }
+  })
+
+  it('aceita o sinal de % digitado junto', () => {
+    expect(interpretarEntradaPct('50%')).toEqual({ ok: true, pct: 50 })
   })
 })

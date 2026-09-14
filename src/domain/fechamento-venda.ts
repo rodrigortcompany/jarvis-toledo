@@ -16,7 +16,7 @@
  * SEM I/O: recebe valores e devolve decisão.
  */
 
-import { AVISO_CARTAO_SEM_PAPEL, cartaoAceitaTabela, taxaDoParcelamento } from '@/domain/taxa-cartao'
+import { AVISO_CARTAO_SEM_PAPEL, AVISO_PARCELAMENTO_FORA_DA_TABELA, cartaoAceitaTabela, parcelamentoPermitido } from '@/domain/taxa-cartao'
 import type { TabelaPreco } from '@/domain/tabela-preco'
 
 export type ResultadoFechamento = { ok: true } | { ok: false; motivo: string }
@@ -88,8 +88,10 @@ export function validarFechamento(d: DadosDoFechamento): ResultadoFechamento {
     if (parcelas == null) {
       return { ok: false, motivo: 'No cartão, informe em quantas vezes o saldo será parcelado.' }
     }
-    if (taxaDoParcelamento(Number(parcelas)) == null) {
-      return { ok: false, motivo: `Não há taxa cadastrada para ${parcelas}x — a tabela da operadora vai de 1x a 12x.` }
+    // 🔴 A TABELA DA TOLEDO, não a da operadora (14/09/2026): a operadora
+    // cobraria 5x, mas 5x não está na tabela de juros do cliente.
+    if (!parcelamentoPermitido(Number(parcelas))) {
+      return { ok: false, motivo: AVISO_PARCELAMENTO_FORA_DA_TABELA }
     }
   }
 

@@ -25,13 +25,19 @@ export interface CondicaoCartaoDaVenda {
   acrescimo: number
   /** O que vai no link: saldo + juro. */
   saldoNoLink: number
-  /** O que a operadora retém — maior que o juro, ver acima. */
+  /** O que a operadora retém (`cartao_retencao`), congelado na venda. */
   retencao: number
 }
 
 export function ResumoCartao({ c }: { c: CondicaoCartaoDaVenda }) {
   const { valorParcela, ultimaParcela } = dividirNoLink(c.saldoNoLink, c.parcelas)
   const temLink = c.saldoNoLink > 0
+  // 🔴 A PORCENTAGEM DA RETENÇÃO SAI DOS NÚMEROS CONGELADOS, não de `taxaPct`.
+  // Desde 14/09/2026 `cartao_taxa_pct` guarda o juro do COMPRADOR (tabela da
+  // Toledo), e a retenção usa o CET da operadora: "Retenção (5,10%): − R$ 497,33"
+  // faria o financeiro conferir pela taxa errada. Retenção ÷ link dá a taxa que
+  // foi de fato aplicada — em venda antiga e nova.
+  const retencaoPct = temLink ? (c.retencao / c.saldoNoLink) * 100 : 0
   return (
     <div className="mb-3 rounded-lg border border-verde/30 bg-verde-claro/60 p-3 text-sm">
       <p className="font-semibold text-verde-escuro">Combinado no orçamento: cartão em {c.parcelas}x</p>
@@ -50,7 +56,7 @@ export function ResumoCartao({ c }: { c: CondicaoCartaoDaVenda }) {
               {reais(c.acrescimo)} de juro
             </li>
             <li className="text-amber-900">
-              Retenção da operadora ({pct(c.taxaPct)}%): <b>− {reais(c.retencao)}</b>
+              Retenção da operadora ({pct(retencaoPct)}%): <b>− {reais(c.retencao)}</b>
             </li>
             <li>
               No extrato, em D+2: <b>{reais(c.saldoNoLink - c.retencao)}</b>
@@ -62,8 +68,9 @@ export function ResumoCartao({ c }: { c: CondicaoCartaoDaVenda }) {
       </ul>
       {temLink && (
         <p className="mt-1.5 text-xs text-grafite/70">
-          O juro do parcelamento é do comprador. A retenção é maior que ele porque incide sobre o valor já com juro —
-          por isso o depósito não bate com nenhum dos outros números.
+          O juro do parcelamento é do comprador. A retenção incide sobre o valor já com juro
+          {c.retencao > c.acrescimo ? ' e fica maior que ele' : ''} — por isso o depósito não bate com nenhum dos outros
+          números.
         </p>
       )}
     </div>

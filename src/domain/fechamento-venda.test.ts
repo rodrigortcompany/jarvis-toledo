@@ -46,9 +46,13 @@ describe('o que a vendedora precisa informar para marcar GANHO', () => {
 
 // ── CARTÃO: sem o parcelamento não há taxa, e sem taxa não há link ───────────
 //
-// Kaique, 18/08/2026: o saldo do cartão vai "em 3 ou 5 vezes", e a taxa sai do
-// parcelamento. Fechar no cartão sem dizer em quantas vezes deixaria a venda sem
-// o número que forma o valor do link — e alguém teria que adivinhar depois.
+// Kaique, 18/08/2026: o juro sai do parcelamento. Fechar no cartão sem dizer em
+// quantas vezes deixaria a venda sem o número que forma o valor do link — e
+// alguém teria que adivinhar depois.
+//
+// 🔴 Desde 14/09/2026 (Rodrigo, tabela "CONDIÇÕES DE PARCELAMENTO / ENTRADA
+// 30%") as vezes vendidas são SÓ 3, 6, 9 e 12 — e quem decide é a tabela de
+// juros da Toledo, não a da operadora.
 describe('cartão exige o parcelamento', () => {
   it('🔴 cartão sem parcelamento não fecha', () => {
     const r = validarFechamento({ forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, tabela: 'COM_NF' })
@@ -56,20 +60,26 @@ describe('cartão exige o parcelamento', () => {
     if (!r.ok) expect(r.motivo).toContain('quantas vezes')
   })
 
-  it('cartão com parcelamento da tabela fecha', () => {
-    expect(
-      validarFechamento({
-        forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 5, tabela: 'COM_NF',
-      }).ok,
-    ).toBe(true)
+  it('cartão com parcelamento da tabela fecha — 3x, 6x, 9x e 12x', () => {
+    for (const cartao_parcelas of [3, 6, 9, 12]) {
+      expect(
+        validarFechamento({
+          forma_pagamento: 'CARTAO', entrada_valor: 3000, valor_total: 10_000, cartao_parcelas, tabela: 'COM_NF',
+        }).ok,
+      ).toBe(true)
+    }
   })
 
-  it('🔴 parcelamento fora da tabela da operadora não fecha — não há taxa para ele', () => {
-    const r = validarFechamento({
-      forma_pagamento: 'CARTAO', entrada_valor: 4000, valor_total: 10_000, cartao_parcelas: 18, tabela: 'COM_NF',
-    })
-    expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.motivo).toContain('taxa')
+  it('🔴 parcelamento fora da tabela da Toledo não fecha — e a trava diz quais faixas existem', () => {
+    // 5x: a operadora cobraria (8,56%), mas não está na tabela do cliente.
+    // 18x: nem a operadora tem.
+    for (const cartao_parcelas of [5, 18]) {
+      const r = validarFechamento({
+        forma_pagamento: 'CARTAO', entrada_valor: 3000, valor_total: 10_000, cartao_parcelas, tabela: 'COM_NF',
+      })
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.motivo).toBe('Parcelamento fora da tabela — a Toledo vende em 3x, 6x, 9x ou 12x.')
+    }
   })
 
   it('PIX e dinheiro não exigem parcelamento — e nem aceitam', () => {

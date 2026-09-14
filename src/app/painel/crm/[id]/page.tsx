@@ -35,6 +35,8 @@ import { PainelNegocio, type AtividadeView } from './painel-negocio'
 import { carregarCatalogo, maquinasAtivas } from '@/lib/precificacao-insumos'
 import { CondicoesOrcamento } from './condicoes-orcamento'
 import { CondicaoCartaoOrcamento } from './condicao-cartao-orcamento'
+import { EntradaProposta } from './entrada-proposta'
+import { entradaDaProposta } from '@/domain/taxa-cartao'
 import { somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 import { tabelaDe } from '@/domain/tabela-preco'
 import { BlocoLigacoes, BotaoLigar } from './bloco-ligacoes'
@@ -50,6 +52,7 @@ interface NegocioDetalhe {
   /** Fechamento da venda (migrations 051/052) — o acordo que a vendedora registra ao marcar Ganho. */
   fechamento_forma_pagamento: string | null
   entrada_valor: number | string | null
+  orc_entrada_pct: number | string | null
   /** Parcelamento gravado na condição do orçamento. `null` = não é no cartão. */
   cartao_parcelas: number | null
   /** Qual das três tabelas precifica (migration 068). Nulo cai no `com_nf`. */
@@ -116,7 +119,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
       `id, cliente_id, contato_nome, contato_telefone, vendedor_id, etapa, tipo_funil, origem, cidade, com_nf,
        orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
        valor_estimado, previsao_fechamento, motivo_perda, motivo_perda_obs, pedido_id, criado_em, atualizado_em, ganho_em, perdido_em,
-       fechamento_forma_pagamento, entrada_valor, fechado_em, cartao_parcelas, tabela_preco,
+       fechamento_forma_pagamento, entrada_valor, orc_entrada_pct, fechado_em, cartao_parcelas, tabela_preco,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
@@ -466,6 +469,24 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           venda={neg as unknown as CondicoesDaVenda}
         />
 
+        {/* A ENTRADA E AS OPÇÕES QUE SAEM EM TODO ORÇAMENTO (Rodrigo, 14/09/2026). */}
+        <EntradaProposta
+          negocioId={neg.id}
+          total={neg.valor_estimado != null ? Number(neg.valor_estimado) : 0}
+          tabela={tabelaDe(neg.com_nf, neg.tabela_preco)}
+          entradaPctGravada={neg.orc_entrada_pct != null && Number.isFinite(Number(neg.orc_entrada_pct)) ? Number(neg.orc_entrada_pct) : null}
+          entradaDaCondicaoPct={
+            neg.cartao_parcelas != null
+              ? entradaDaProposta({
+                  total: neg.valor_estimado != null ? Number(neg.valor_estimado) : 0,
+                  entradaPctDaProposta: null,
+                  cartaoParcelas: neg.cartao_parcelas,
+                  entradaValor: neg.entrada_valor,
+                })
+              : null
+          }
+        />
+
         {/* 🔴 O CARTÃO É DECIDIDO AQUI, na negociação (Rodrigo, 31/08/2026) —
             e não só na hora de marcar Ganho. É durante a proposta que o cliente
             pergunta quanto fica em 5x. */}
@@ -479,6 +500,13 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           }}
           custoTotal={somarCustoCongelado(produtos)}
           totalCheio={somarPrecoCheio(produtos)}
+          // Ligar o cartão sugere a entrada da proposta, não um número fixo.
+          entradaPctPadrao={entradaDaProposta({
+            total: 0,
+            entradaPctDaProposta: neg.orc_entrada_pct,
+            cartaoParcelas: null,
+            entradaValor: null,
+          })}
         />
       </div>
 

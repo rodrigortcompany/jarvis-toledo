@@ -9,6 +9,8 @@ import { db, exigirPapel, exigirTelaDaRota } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import type { BadgeVariante } from '@/components/ui'
 import { corEtapa, type EtapaFunil } from '@/domain/crm'
+import { tabelaDe } from '@/domain/tabela-preco'
+import { cartaoAceitaTabela, entradaDaProposta, opcoesDePagamento, type OpcoesDePagamento } from '@/domain/taxa-cartao'
 import type { MedidaNegocio } from './tipos'
 
 // Estilos de UI vivem em ./estilos (client-safe) e são re-exportados aqui para os
@@ -202,6 +204,49 @@ export interface ProdutoNegocioRow {
 }
 
 /** Produtos anexados a um negócio (com o nome do produto do catálogo). */
+/**
+ * AS OPÇÕES DE PAGAMENTO DE UM NEGÓCIO, para o orçamento impresso (Rodrigo,
+ * 14/09/2026): a entrada que vale (`entradaDaProposta`), o saldo em cada faixa
+ * do cartão e à vista no PIX, sobre o total ATUAL dos itens.
+ *
+ * 🔴 MORA AQUI, E NÃO NA ROTA DO IMPRESSO, DE PROPÓSITO: decidir se o cartão é
+ * oferecido exige ler a tabela de preço do negócio, e a rota `/orcamento` não
+ * pode mencionar a tabela interna nem pelo nome do campo
+ * (`impresso-sem-papel.test.ts`). O impresso recebe só "estas são as opções".
+ *
+ * Leitura com erro devolve `null` (o impresso sai sem o bloco) em vez de
+ * inventar 30% sobre um negócio que não foi lido.
+ */
+export async function opcoesDePagamentoDoNegocio(
+  negocioId: string,
+  total: number,
+): Promise<{ opcoes: OpcoesDePagamento | null; parcelasCombinadas: number | null }> {
+  const { data, error } = await db()
+    .from('toledo_negocios')
+    .select('com_nf, tabela_preco, orc_entrada_pct, cartao_parcelas, entrada_valor')
+    .eq('id', negocioId)
+    .maybeSingle()
+  if (error || !data) return { opcoes: null, parcelasCombinadas: null }
+  const n = data as {
+    com_nf: boolean | null
+    tabela_preco: string | null
+    orc_entrada_pct: number | string | null
+    cartao_parcelas: number | null
+    entrada_valor: number | string | null
+  }
+  const opcoes = opcoesDePagamento({
+    total,
+    entradaPct: entradaDaProposta({
+      total,
+      entradaPctDaProposta: n.orc_entrada_pct,
+      cartaoParcelas: n.cartao_parcelas,
+      entradaValor: n.entrada_valor,
+    }),
+    aceitaCartao: cartaoAceitaTabela(tabelaDe(n.com_nf, n.tabela_preco)),
+  })
+  return { opcoes, parcelasCombinadas: n.cartao_parcelas }
+}
+
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
