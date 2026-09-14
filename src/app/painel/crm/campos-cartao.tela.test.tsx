@@ -93,7 +93,10 @@ describe('a vendedora escolhe o parcelamento e vê as duas metades', () => {
     render(<Bancada total={10_000} entrada={3_000} />)
     await u.selectOptions(seletor(), '3')
     const t = lido()
-    expect(t).toMatch(/A retenção \(R\$ 497,33\) é maior que o juro repassado \(R\$ 357,00\)/)
+    expect(t).toMatch(/A retenção da operadora \(R\$ 497,33\) é maior que o juro cobrado do cliente \(R\$ 357,00\) nesta faixa/)
+    // A explicação antiga ("porque incide sobre o valor já com juro") não vale em 3x: o CET
+    // de 6,76% já é maior que o juro de 5,1% antes de qualquer base.
+    expect(t).not.toMatch(/porque incide sobre o valor já com juro/)
     expect(t).toMatch(/R\$ 140,33 a menos/)
   })
 

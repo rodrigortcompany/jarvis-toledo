@@ -441,7 +441,12 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
               `R$ ${margem.liquidoRecebido.toFixed(2)} contra um custo de ` +
               `R$ ${margem.custoTotal!.toFixed(2)} — PREJUÍZO de ` +
               `R$ ${Math.abs(margem.sobra!).toFixed(2)}.` +
-              (margem.descontoEfetivoPct != null
+              // Só quando a retenção AUMENTA o abatimento — desde a tabela de
+              // 14/09/2026, em 9x e 12x o juro cobrado supera a retenção e a
+              // frase diria que "5% vira 3%" como se fosse perda.
+              (margem.descontoEfetivoPct != null &&
+              margem.descontoDePrecoPct != null &&
+              margem.descontoEfetivoPct > margem.descontoDePrecoPct
                 ? ` O abatimento sobre a tabela vira ${margem.descontoEfetivoPct.toFixed(2)}%` +
                   ` (desconto de ${margem.descontoDePrecoPct?.toFixed(2)}% + a taxa).`
                 : '')
@@ -1739,6 +1744,10 @@ export async function salvarEntradaProposta(formData: FormData): Promise<void> {
   if (!neg || !ehDono(perfil, neg.vendedor_id)) {
     redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent('Negócio não encontrado.')}`)
   }
+
+  // Venda liberada não muda o que o pedido imprime.
+  const trancado = await travaDaVenda(negocioId)
+  if (trancado) redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent(trancado)}`)
 
   const lido = interpretarEntradaPct(String(formData.get('orc_entrada_pct') ?? ''))
   if (!lido.ok) redirect(`${ROTA}/${negocioId}?erro=${encodeURIComponent(lido.motivo)}`)

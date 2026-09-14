@@ -214,26 +214,35 @@ export interface ProdutoNegocioRow {
  * pode mencionar a tabela interna nem pelo nome do campo
  * (`impresso-sem-papel.test.ts`). O impresso recebe só "estas são as opções".
  *
+ * 🔴 VENDA FECHADA NÃO IMPRIME CARDÁPIO (revisão, 14/09): depois do Ganho
+ * (`fechado_em`), o papel mostra só o que foi fechado. No cartão, a faixa
+ * combinada, sem as outras e sem a alternativa do PIX; fora do cartão, nenhum
+ * bloco — "Entrada de 30% · 3x a 12x" num pedido fechado em PIX com outra
+ * entrada contradiria a venda.
+ *
  * Leitura com erro devolve `null` (o impresso sai sem o bloco) em vez de
  * inventar 30% sobre um negócio que não foi lido.
  */
 export async function opcoesDePagamentoDoNegocio(
   negocioId: string,
   total: number,
-): Promise<{ opcoes: OpcoesDePagamento | null; parcelasCombinadas: number | null }> {
+): Promise<{ opcoes: OpcoesDePagamento | null; parcelasCombinadas: number | null; fechada: boolean }> {
   const { data, error } = await db()
     .from('toledo_negocios')
-    .select('com_nf, tabela_preco, orc_entrada_pct, cartao_parcelas, entrada_valor')
+    .select('com_nf, tabela_preco, orc_entrada_pct, cartao_parcelas, entrada_valor, fechado_em')
     .eq('id', negocioId)
     .maybeSingle()
-  if (error || !data) return { opcoes: null, parcelasCombinadas: null }
+  if (error || !data) return { opcoes: null, parcelasCombinadas: null, fechada: false }
   const n = data as {
     com_nf: boolean | null
     tabela_preco: string | null
     orc_entrada_pct: number | string | null
     cartao_parcelas: number | null
     entrada_valor: number | string | null
+    fechado_em: string | null
   }
+  const fechada = n.fechado_em != null
+  if (fechada && n.cartao_parcelas == null) return { opcoes: null, parcelasCombinadas: null, fechada }
   const opcoes = opcoesDePagamento({
     total,
     entradaPct: entradaDaProposta({
@@ -244,7 +253,14 @@ export async function opcoesDePagamentoDoNegocio(
     }),
     aceitaCartao: cartaoAceitaTabela(tabelaDe(n.com_nf, n.tabela_preco)),
   })
-  return { opcoes, parcelasCombinadas: n.cartao_parcelas }
+  if (fechada && opcoes) {
+    return {
+      opcoes: { ...opcoes, cartao: opcoes.cartao.filter((c) => c.parcelas === n.cartao_parcelas), economiaNoPix: null },
+      parcelasCombinadas: n.cartao_parcelas,
+      fechada,
+    }
+  }
+  return { opcoes, parcelasCombinadas: n.cartao_parcelas, fechada }
 }
 
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {

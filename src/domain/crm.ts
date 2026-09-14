@@ -282,6 +282,8 @@ export interface CardNegocio {
    * papel sem ninguém conferir.
    */
   tabela: TabelaPreco
+  /** A entrada da proposta em % (`orc_entrada_pct` ou o padrão da casa) — o Ganho no cartão nasce com ela. */
+  entradaPctProposta?: number
   /** id do documento (orçamento/pedido), quando já existe. */
   pedidoId?: string | null
   /** Liberação financeira do pedido vinculado (mapa mental 1.2). */

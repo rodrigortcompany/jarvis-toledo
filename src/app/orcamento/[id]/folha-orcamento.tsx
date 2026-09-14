@@ -42,6 +42,8 @@ export interface DadosDaFolha {
   /** `null` quando não há total (orçamento sem itens). */
   opcoes: OpcoesDePagamento | null
   parcelasCombinadas: number | null
+  /** Venda já fechada: o bloco mostra só a condição fechada, sem alternativas. */
+  condicaoFechada?: boolean
   condicoes: { rotulo: string; texto: string }[]
   validadeDias: number
   observacoes: string[]
@@ -258,7 +260,7 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
           entrada (30% por padrão), o saldo em cada faixa do cartão e à vista no
           PIX. Substitui o bloco que só aparecia com uma condição de cartão já
           combinada — a condição combinada agora é destacada entre as faixas. */}
-      {d.opcoes && <BlocoPagamento opcoes={d.opcoes} parcelasCombinadas={d.parcelasCombinadas} />}
+      {d.opcoes && <BlocoPagamento opcoes={d.opcoes} parcelasCombinadas={d.parcelasCombinadas} fechada={d.condicaoFechada} />}
 
       {/* Condição e forma de pagamento — o pedido literal do Kaique */}
       <section style={{ marginTop: '4mm' }}>

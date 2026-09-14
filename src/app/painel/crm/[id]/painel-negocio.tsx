@@ -155,6 +155,8 @@ interface NegocioResumo {
   tabelaPreco: string | null
   cartaoParcelas: number | null
   entradaCombinada: number | null
+  /** A entrada da proposta em % — o Ganho no cartão sem condição combinada nasce com ela. */
+  entradaPctProposta?: number
 }
 
 /** Produto anexado ao negócio (view client — espelha ProdutoNegocioRow do shared). */
@@ -745,7 +747,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
           total={negocio.valorEstimado ?? 0}
           tabela={tabela}
           produtos={produtos}
-          condicaoDoOrcamento={{ parcelas: negocio.cartaoParcelas, entrada: negocio.entradaCombinada }}
+          condicaoDoOrcamento={{ parcelas: negocio.cartaoParcelas, entrada: negocio.entradaCombinada, entradaPctProposta: negocio.entradaPctProposta }}
           pendente={pendente}
           onFechar={() => setGanhando(false)}
           onConfirmar={(forma, entrada, parcelas) => {
@@ -1181,7 +1183,7 @@ function ModalGanho({
    */
   produtos: ProdutoNegocioView[]
   /** O que a vendedora já combinou no orçamento. */
-  condicaoDoOrcamento: { parcelas: number | null; entrada: number | null }
+  condicaoDoOrcamento: { parcelas: number | null; entrada: number | null; entradaPctProposta?: number }
   pendente: boolean
   onFechar: () => void
   onConfirmar: (forma: FormaPagamento, entrada: number, parcelas: number | null) => void
@@ -1218,9 +1220,10 @@ function ModalGanho({
   const totalCheio = somarPrecoCheio(produtos)
 
   /**
-   * Ao escolher Cartão, o campo de entrada nasce com os 40% da regra da casa —
-   * e SÓ quando está vazio, para não apagar um valor que a vendedora já digitou
-   * conferindo com o cliente.
+   * Ao escolher Cartão, o campo de entrada nasce com a entrada da PROPOSTA
+   * (`orc_entrada_pct`, 30% por padrão desde 14/09/2026) — a mesma que o papel
+   * mostrou ao cliente — e SÓ quando está vazio, para não apagar um valor que a
+   * vendedora já digitou conferindo com o cliente.
    *
    * ⚠️ Isto NÃO contradiz o campo vazio do registro de recebimento. Lá o campo é
    * FATO (dinheiro que caiu, conferido no comprovante) e pré-preencher viraria
@@ -1235,7 +1238,8 @@ function ModalGanho({
       return
     }
     if (entradaTxt.trim() === '' && total > 0) {
-      setEntradaTxt((Math.round(((total * ENTRADA_PADRAO_PCT) / 100) * 100) / 100).toFixed(2))
+      const pct = condicaoDoOrcamento.entradaPctProposta ?? ENTRADA_PADRAO_PCT
+      setEntradaTxt((Math.round(((total * pct) / 100) * 100) / 100).toFixed(2))
     }
   }
 

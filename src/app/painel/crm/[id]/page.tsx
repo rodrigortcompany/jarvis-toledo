@@ -475,6 +475,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           total={neg.valor_estimado != null ? Number(neg.valor_estimado) : 0}
           tabela={tabelaDe(neg.com_nf, neg.tabela_preco)}
           entradaPctGravada={neg.orc_entrada_pct != null && Number.isFinite(Number(neg.orc_entrada_pct)) ? Number(neg.orc_entrada_pct) : null}
+          temItens={produtos.length > 0}
           entradaDaCondicaoPct={
             neg.cartao_parcelas != null
               ? entradaDaProposta({
@@ -529,6 +530,7 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
           tabelaPreco: neg.tabela_preco,
           cartaoParcelas: neg.cartao_parcelas,
           entradaCombinada: neg.entrada_valor != null ? Number(neg.entrada_valor) : null,
+          entradaPctProposta: entradaDaProposta({ total: 0, entradaPctDaProposta: neg.orc_entrada_pct, cartaoParcelas: null, entradaValor: null }),
         }}
         produtos={produtos}
         catalogo={catalogo}

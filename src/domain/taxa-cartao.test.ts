@@ -347,6 +347,27 @@ describe('🔴 a entrada que vale na proposta — uma só, com precedência clar
     expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 50, cartaoParcelas: 6, entradaValor: null })).toBe(0)
   })
 
+  it('🔴 IDA E VOLTA: entrada gravada em reais → proposta → parcela é EXATAMENTE a do fechamento, em total quebrado', () => {
+    // O caminho do papel (entradaDaProposta → opcoesDePagamento) contra o do
+    // fechamento (salvarCondicaoCartao/moverEtapa: condicaoCartao com
+    // entrada/total×100). Com o percentual arredondado, 48.765,43 com R$ 1.000
+    // de entrada dava R$ 999,98 no papel.
+    for (const [total, entradaValor] of [
+      [48_765.43, 1000],
+      [13_377.84, 2_933.33],
+      [127_451.07, 38_235.32],
+      [9_999.99, 0.01],
+    ] as const) {
+      for (const parcelas of [3, 6, 9, 12]) {
+        const pct = entradaDaProposta({ total, entradaPctDaProposta: 55, cartaoParcelas: parcelas, entradaValor })
+        const papel = opcoesDePagamento({ total, entradaPct: pct, aceitaCartao: true })!.cartao.find((c) => c.parcelas === parcelas)!
+        const fechamento = cond({ total, parcelas, entradaPct: (entradaValor / total) * 100 })
+        expect(papel.entrada).toBe(entradaValor)
+        expect(papel).toEqual(fechamento)
+      }
+    }
+  })
+
   it('🔴 valor gravado torto cai no padrão, nunca em NaN nem acima de 100%', () => {
     expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 'abc', cartaoParcelas: null, entradaValor: null })).toBe(30)
     expect(entradaDaProposta({ total: 10_000, entradaPctDaProposta: 140, cartaoParcelas: null, entradaValor: null })).toBe(30)

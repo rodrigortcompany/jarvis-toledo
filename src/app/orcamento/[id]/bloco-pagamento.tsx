@@ -28,10 +28,13 @@ const reais = (n: number) => `R$ ${new Intl.NumberFormat('pt-BR', { minimumFract
 export function BlocoPagamento({
   opcoes,
   parcelasCombinadas,
+  fechada = false,
 }: {
   opcoes: OpcoesDePagamento
   /** A faixa que a vendedora combinou com o cliente (`cartao_parcelas`); `null` quando ainda não há. */
   parcelasCombinadas: number | null
+  /** Venda fechada: sem a alternativa do PIX — o papel repete o que foi fechado. */
+  fechada?: boolean
 }) {
   const temSaldo = opcoes.saldo > 0
   return (
@@ -39,7 +42,7 @@ export function BlocoPagamento({
     // tem que caber numa folha — a segunda do completo (medido no PDF A4).
     <section style={{ marginTop: '4mm', breakInside: 'avoid' }} aria-label="Condições de pagamento">
       <div style={{ fontSize: '9.5pt', textTransform: 'uppercase', letterSpacing: '.04em', color: CINZA }}>
-        Condições de pagamento
+        {fechada ? 'Condição de pagamento fechada' : 'Condições de pagamento'}
       </div>
 
       {opcoes.cartao.length > 0 && (
@@ -88,7 +91,7 @@ export function BlocoPagamento({
         </>
       )}
 
-      {temSaldo && (
+      {temSaldo && !fechada && (
         <div
           style={{
             display: 'flex',
@@ -133,8 +136,15 @@ export function BlocoPagamento({
 export function EntradaESaldo({ opcoes }: { opcoes: OpcoesDePagamento }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: '5mm', rowGap: '1mm', alignItems: 'baseline', alignSelf: 'end' }}>
-      <span style={{ fontSize: '10pt', color: CINZA }}>Entrada de {formatarPct(opcoes.entradaPct)}% · PIX</span>
-      <span style={{ fontSize: '12.5pt', fontWeight: 800, color: '#14181a', whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</span>
+      {/* Sem entrada, "Entrada de 0% · PIX R$ 0,00" é linha que não diz nada. */}
+      {opcoes.entrada > 0 ? (
+        <>
+          <span style={{ fontSize: '10pt', color: CINZA }}>Entrada de {formatarPct(opcoes.entradaPct)}% · PIX</span>
+          <span style={{ fontSize: '12.5pt', fontWeight: 800, color: '#14181a', whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</span>
+        </>
+      ) : (
+        <span style={{ fontSize: '10pt', color: CINZA, gridColumn: '1 / -1' }}>Sem entrada</span>
+      )}
       <span style={{ fontSize: '10pt', color: CINZA }}>{opcoes.saldo > 0 ? 'Saldo' : 'Saldo · quitado na entrada'}</span>
       <span style={{ fontSize: '12.5pt', fontWeight: 800, color: '#14181a', whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</span>
     </div>

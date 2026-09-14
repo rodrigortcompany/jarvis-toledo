@@ -26,6 +26,7 @@ import {
 } from '@/domain/crm'
 import { hojeSP } from '@/domain/kanban'
 import { tabelaDe } from '@/domain/tabela-preco'
+import { entradaDaProposta } from '@/domain/taxa-cartao'
 import { guardCRM, escopoVendedor, podeGerirFunil, type VendedoraRow } from './shared'
 import { casaBusca } from '@/domain/busca-cliente'
 import { FunilBoard } from './board'
@@ -46,6 +47,7 @@ interface NegocioBoardRow {
   pedido_id: string | null
   com_nf: boolean | null
   tabela_preco: string | null
+  orc_entrada_pct?: number | string | null
   cliente: { nome: string; telefones: string[] | null } | null
   vendedor: { nome: string } | null
 }
@@ -69,6 +71,7 @@ function paraCard(r: NegocioBoardRow): CardNegocio {
     atualizadoISO: r.atualizado_em,
     temPedido: Boolean(r.pedido_id),
     tabela: tabelaDe(r.com_nf, r.tabela_preco),
+    entradaPctProposta: entradaDaProposta({ total: 0, entradaPctDaProposta: r.orc_entrada_pct, cartaoParcelas: null, entradaValor: null }),
     pedidoId: r.pedido_id,
     liberacao: 'N_A', // preenchido depois, com a liberação do pedido vinculado
   }
@@ -130,7 +133,7 @@ export default async function CrmPage({
     .from('toledo_negocios')
     .select(
       `id, etapa, contato_nome, contato_telefone, cidade, origem, valor_estimado, atualizado_em, pedido_id,
-       com_nf, tabela_preco,
+       com_nf, tabela_preco, orc_entrada_pct,
        cliente:cliente_id(nome, telefones),
        vendedor:vendedor_id(nome)`,
     )
@@ -160,7 +163,7 @@ export default async function CrmPage({
   let qPerdidosFunil = db()
     .from('toledo_negocios')
     .select(
-      'id, etapa, contato_nome, contato_telefone, origem, valor_estimado, com_nf, tabela_preco, cliente:cliente_id(nome, telefones)',
+      'id, etapa, contato_nome, contato_telefone, origem, valor_estimado, com_nf, tabela_preco, orc_entrada_pct, cliente:cliente_id(nome, telefones)',
     )
     .eq('etapa', 'PERDIDO')
   if (filtroVendedor) qPerdidosFunil = qPerdidosFunil.eq('vendedor_id', filtroVendedor)

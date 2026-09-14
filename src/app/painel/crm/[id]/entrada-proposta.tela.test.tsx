@@ -12,7 +12,7 @@ vi.mock('@/app/painel/crm/actions', () => ({ salvarEntradaProposta: vi.fn() }))
 
 afterEach(cleanup)
 
-function montar(p?: { total?: number; tabela?: TabelaPreco; gravada?: number | null; daCondicao?: number | null }) {
+function montar(p?: { total?: number; tabela?: TabelaPreco; gravada?: number | null; daCondicao?: number | null; temItens?: boolean }) {
   return render(
     <EntradaProposta
       negocioId="neg-1"
@@ -20,6 +20,7 @@ function montar(p?: { total?: number; tabela?: TabelaPreco; gravada?: number | n
       tabela={p?.tabela ?? 'COM_NF'}
       entradaPctGravada={p?.gravada ?? null}
       entradaDaCondicaoPct={p?.daCondicao ?? null}
+      temItens={p?.temItens}
     />,
   )
 }
@@ -75,6 +76,30 @@ describe('🔴 todo orçamento nasce com 30% de entrada e as opções do papel',
     expect(screen.queryByLabelText('Entrada (%)')).toBeNull()
     expect(screen.getByText(/define a entrada desta proposta/)).toBeTruthy()
     expect(previa()).toMatch(/Entrada em PIX \(20%\)R\$ 2\.000,00/)
+  })
+
+  it('🔴 mexeu e não salvou: avisa que o papel ainda sai com a entrada gravada', async () => {
+    montar({ gravada: 20 })
+    expect(screen.queryByText(/Ainda não salvo/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: '50%' }))
+    expect(screen.getByText('Ainda não salvo: o orçamento impresso continua com 20% de entrada.')).toBeTruthy()
+    // Voltar ao valor gravado apaga o aviso.
+    await userEvent.click(screen.getByRole('button', { name: '20%' }))
+    expect(screen.queryByText(/Ainda não salvo/)).toBeNull()
+  })
+
+  it('30% gravado por extenso e o atalho de 30%: é a mesma entrada, sem aviso', async () => {
+    montar({ gravada: 30 })
+    await userEvent.click(screen.getByRole('button', { name: '30%' }))
+    expect(screen.queryByText(/Ainda não salvo/)).toBeNull()
+  })
+
+  it('🔴 negócio sem itens: nada de prévia — o impresso também não mostra bloco de pagamento', () => {
+    // Com os produtos removidos, o valor do negócio pode continuar preenchido;
+    // a prévia não pode anunciar parcelas que o papel não vai ter.
+    montar({ total: 10_000, temItens: false })
+    expect(screen.queryByLabelText('Prévia das opções de pagamento')).toBeNull()
+    expect(screen.getByText('Anexe os produtos para ver as opções de pagamento.')).toBeTruthy()
   })
 
   it('o que sobe no formulário é o texto do campo e o negócio', async () => {

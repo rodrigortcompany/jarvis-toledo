@@ -9,7 +9,7 @@
 // Todo dado institucional vem de `domain/apresentacao-toledo`, com a fonte ao
 // lado. Este arquivo só desenha: nada de número digitado aqui.
 //
-// ⚠️ UMA FOLHA A4 EXATA (297 mm), com `break-after: page`: o orçamento começa
+// ⚠️ UMA FOLHA A4 (296 mm, 1 de folga), com `break-after: page`: o orçamento começa
 // sempre no topo da segunda folha, e a capa não pode empurrar a prova social
 // para uma página a mais.
 
@@ -67,13 +67,15 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
               borderRadius: '9999px',
             }}
           >
-            {anos} ANOS FABRICANDO TELHAS · ITAPIRA/SP
+            {anos} ANOS NO MERCADO · ITAPIRA/SP
           </span>
           <h1 style={{ fontSize: '34pt', fontWeight: 800, lineHeight: 1.04, margin: '4mm 0 0', letterSpacing: '-.01em' }}>
             {d.ehPedido ? 'PEDIDO' : 'PROPOSTA COMERCIAL'}
           </h1>
           <p style={{ fontSize: '12pt', lineHeight: 1.45, margin: '2.5mm 0 0', maxWidth: '140mm', color: 'rgba(255,255,255,.86)' }}>
-            Telhas fabricadas pela Toledo Metais para <strong style={{ color: '#fff' }}>{d.clienteNome}</strong>.
+            {/* "Proposta preparada", não "telhas fabricadas para": numa proposta
+                ainda não aceita, nada foi fabricado. */}
+            Proposta preparada pela Toledo Metais para <strong style={{ color: '#fff' }}>{d.clienteNome}</strong>.
           </p>
         </div>
 
@@ -96,7 +98,7 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
       </div>
 
       {/* ── PROVA SOCIAL ─────────────────────────────────────────────────── */}
-      <div style={{ padding: '9mm 16mm 10mm', display: 'flex', flexDirection: 'column', height: '165mm' }}>
+      <div style={{ padding: '9mm 16mm 10mm', display: 'flex', flexDirection: 'column', height: '164mm' }}>
         <h2 style={{ textAlign: 'center', fontSize: '15pt', fontWeight: 800, color: VERDE, margin: 0, letterSpacing: '.01em' }}>
           POR QUE A TOLEDO METAIS
         </h2>

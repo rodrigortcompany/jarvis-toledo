@@ -2,8 +2,13 @@ import { describe, it, expect, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { condicaoCartao } from '@/domain/taxa-cartao'
 
-// 🔴 Prova, contra o BANCO REAL, de que a condição de cartão da migration 064
-// existe, aceita o que deve aceitar e recusa o que deve recusar.
+// 🔴 Prova, contra o BANCO REAL, de que a condição de cartão (migrations 064 e
+// 075) existe, aceita o que deve aceitar e recusa o que deve recusar.
+//
+// Desde 14/09/2026 a Toledo vende o saldo em 3, 6, 9 ou 12x com a tabela de
+// juros do Rodrigo (5,1 · 10,2 · 15,3 · 20,4%), e a entrada da proposta mora em
+// `orc_entrada_pct`. O banco é só a rede contra lixo (1 a 12); quem escolhe as
+// faixas é o domínio.
 //
 // Por que isto é preciso mesmo com 37 testes de domínio verdes: coluna que não
 // existe no PostgREST derruba a requisição INTEIRA em silêncio, e o `?? []` do
@@ -68,19 +73,19 @@ async function negocioDeTeste(): Promise<string> {
 }
 
 describe('as colunas do cartão existem no banco de verdade', () => {
-  it('🔴 o PostgREST conhece as quatro colunas — senão o select do CRM cai inteiro', async () => {
+  it('🔴 o PostgREST conhece as colunas do cartão e a entrada da proposta — senão o select do CRM cai inteiro', async () => {
     // Coluna inexistente aqui devolve 400 e derruba a consulta toda, não só o
     // campo. É por isso que a migration vai ANTES do código.
     const linhas = await get(
       'toledo_negocios',
-      'select=id,cartao_parcelas,cartao_taxa_pct,cartao_acrescimo,cartao_saldo_no_link,cartao_retencao&limit=1',
+      'select=id,cartao_parcelas,cartao_taxa_pct,cartao_acrescimo,cartao_saldo_no_link,cartao_retencao,orc_entrada_pct&limit=1',
     )
     expect(Array.isArray(linhas)).toBe(true)
   })
 
-  it('grava a condição de 5x e lê de volta o mesmo número', async () => {
+  it('grava a condição de 6x da tabela e lê de volta o mesmo número', async () => {
     const id = await negocioDeTeste()
-    const cond = condicaoCartao({ total: 10_000, parcelas: 5 })!
+    const cond = condicaoCartao({ total: 10_000, parcelas: 6 })!
 
     const r = await patch('toledo_negocios', `id=eq.${id}`, {
       fechamento_forma_pagamento: 'CARTAO',
@@ -94,12 +99,14 @@ describe('as colunas do cartão existem no banco de verdade', () => {
     expect(r.ok).toBe(true)
 
     const [lida] = await get('toledo_negocios', `id=eq.${id}&select=cartao_parcelas,cartao_taxa_pct,cartao_acrescimo,cartao_saldo_no_link,cartao_retencao`)
-    expect(Number(lida.cartao_parcelas)).toBe(5)
-    expect(Number(lida.cartao_taxa_pct)).toBe(8.56)
+    expect(Number(lida.cartao_parcelas)).toBe(6)
+    // `cartao_taxa_pct` é o JURO DA TABELA, não o CET da operadora.
+    expect(Number(lida.cartao_taxa_pct)).toBe(10.2)
     // 🔴 OS DOIS NÚMEROS SÃO DIFERENTES, e o banco guarda os dois.
-    expect(Number(lida.cartao_acrescimo)).toBe(513.6)   // juro do cliente
-    expect(Number(lida.cartao_retencao)).toBe(557.56)   // o que a operadora leva
-    expect(Number(lida.cartao_saldo_no_link)).toBe(6513.6)
+    expect(Number(lida.cartao_acrescimo)).toBe(714) // 30% de entrada: 7.000 × 10,2%
+    expect(Number(lida.cartao_saldo_no_link)).toBe(7714)
+    expect(Number(lida.cartao_retencao)).toBe(cond.retencaoDaOperadora) // 7.714 × CET de 6x
+    expect(cond.retencaoDaOperadora).not.toBe(cond.acrescimoDoCliente)
   })
 
   it('🔴 a coluna guarda os centavos — numeric(12,2) não pode truncar dinheiro', async () => {
@@ -120,11 +127,9 @@ describe('as colunas do cartão existem no banco de verdade', () => {
 })
 
 describe('a constraint recusa parcelamento que não existe', () => {
-  it('🔴 6x é rejeitado pelo BANCO — o teto de 5 é do Kaique, não da operadora', async () => {
-    // A operadora aceita 12x e a tabela tem a taxa de 6x. O que barra aqui é a
-    // regra comercial, e ela precisa valer também para import e script.
+  it('🔴 13x é rejeitado pelo BANCO — 12 é o limite da operadora', async () => {
     const id = await negocioDeTeste()
-    const r = await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: 6 })
+    const r = await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: 13 })
     expect(r.ok).toBe(false)
     expect(await r.text()).toMatch(/cartao_parcelas_valido/)
   })
@@ -141,15 +146,38 @@ describe('a constraint recusa parcelamento que não existe', () => {
     expect(r.ok).toBe(true)
   })
 
-  it('1x e 5x, as pontas do que a Toledo vende, passam', async () => {
+  it('🔴 as quatro faixas da tabela passam — 6, 9 e 12x a constraint antiga (1 a 5) barrava', async () => {
     const id = await negocioDeTeste()
-    expect((await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: 1 })).ok).toBe(true)
-    expect((await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: 5 })).ok).toBe(true)
+    for (const p of [3, 6, 9, 12]) {
+      expect((await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: p })).ok).toBe(true)
+    }
   })
 
-  it('🔴 12x era aceito pela constraint antiga e agora NÃO é', async () => {
+  it('1x passa no banco — a faixa fora da tabela é barrada no domínio, não aqui', async () => {
+    // Venda antiga ou correção manual não pode estourar erro de banco; quem
+    // recusa 1x, 4x ou 5x na tela é `parcelamentoPermitido`.
     const id = await negocioDeTeste()
-    expect((await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: 12 })).ok).toBe(false)
+    expect((await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: 1 })).ok).toBe(true)
+  })
+})
+
+describe('a entrada da proposta (orc_entrada_pct)', () => {
+  it('guarda o percentual com duas casas e aceita nulo — nulo é o padrão da casa', async () => {
+    const id = await negocioDeTeste()
+    expect((await patch('toledo_negocios', `id=eq.${id}`, { orc_entrada_pct: 12.5 })).ok).toBe(true)
+    const [lida] = await get('toledo_negocios', `id=eq.${id}&select=orc_entrada_pct`)
+    expect(Number(lida.orc_entrada_pct)).toBe(12.5)
+    expect((await patch('toledo_negocios', `id=eq.${id}`, { orc_entrada_pct: null })).ok).toBe(true)
+  })
+
+  it('🔴 0 e 100 passam; 101 e -1 são recusados pelo banco', async () => {
+    const id = await negocioDeTeste()
+    expect((await patch('toledo_negocios', `id=eq.${id}`, { orc_entrada_pct: 0 })).ok).toBe(true)
+    expect((await patch('toledo_negocios', `id=eq.${id}`, { orc_entrada_pct: 100 })).ok).toBe(true)
+    const acima = await patch('toledo_negocios', `id=eq.${id}`, { orc_entrada_pct: 101 })
+    expect(acima.ok).toBe(false)
+    expect(await acima.text()).toMatch(/orc_entrada_pct_valida/)
+    expect((await patch('toledo_negocios', `id=eq.${id}`, { orc_entrada_pct: -1 })).ok).toBe(false)
   })
 })
 

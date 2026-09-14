@@ -71,26 +71,37 @@ function BotaoModelo({ ativo, onClick, children }: { ativo: boolean; onClick: ()
 /**
  * Imprime assim que a versão pedida terminou de carregar — imagens e fontes —,
  * e tira o `imprimir=1` do endereço para um F5 não abrir a impressão de novo.
+ *
+ * ⚠️ `history.replaceState`, não `router.replace`: o router refaria a página no
+ * servidor só para limpar o endereço, e cada troca de modelo gravaria duas
+ * auditorias de impressão.
+ *
+ * 🔴 A trava guarda QUAL modelo já saiu, não só "já imprimiu". O componente
+ * continua montado quando se troca de simples para completo na mesma aba; com
+ * um booleano, a segunda troca não imprimia nada (visto no navegador em
+ * 14/09/2026: simples imprimiu, completo em seguida ficou parado).
+ *
+ * E ela fica DENTRO da promessa: no StrictMode do dev o efeito roda, é desfeito
+ * e roda de novo — travando antes, a segunda rodada saía cedo e a primeira já
+ * estava cancelada.
  */
 export function ImprimirAoAbrir({ modelo }: { modelo: ModeloOrcamento }) {
-  const router = useRouter()
   const caminho = usePathname()
-  const feito = useRef(false)
+  const impresso = useRef<ModeloOrcamento | null>(null)
 
   useEffect(() => {
-    if (feito.current) return
-    feito.current = true
     let vivo = true
     const imagens = Array.from(document.images).map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined)))
     void Promise.all([...imagens, document.fonts?.ready]).then(() => {
-      if (!vivo) return
-      router.replace(`${caminho}?modelo=${modelo}`, { scroll: false })
+      if (!vivo || impresso.current === modelo) return
+      impresso.current = modelo
+      window.history.replaceState(window.history.state, '', `${caminho}?modelo=${modelo}`)
       window.print()
     })
     return () => {
       vivo = false
     }
-  }, [caminho, modelo, router])
+  }, [caminho, modelo])
 
   return null
 }

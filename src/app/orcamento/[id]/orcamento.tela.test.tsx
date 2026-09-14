@@ -70,6 +70,24 @@ describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orça
     expect(texto(container)).not.toMatch(/a menos que no cartão/)
   })
 
+  it('🔴 venda fechada: o papel repete a condição fechada e não oferece o PIX como alternativa', () => {
+    const o = opcoes({ total: 10_000, aceitaCartao: true })
+    const soA6x = { ...o, cartao: o.cartao.filter((c) => c.parcelas === 6), economiaNoPix: null }
+    const { container } = render(<BlocoPagamento opcoes={soA6x} parcelasCombinadas={6} fechada />)
+    const t = texto(container)
+    expect(t).toMatch(/Condição de pagamento fechada/)
+    expect(t).not.toMatch(/Condições de pagamento/)
+    expect([...container.querySelectorAll<HTMLElement>('[data-parcelas]')].map((c) => c.dataset.parcelas)).toEqual(['6'])
+    expect(t).not.toMatch(/À VISTA NO PIX/)
+    expect(t).not.toMatch(/a menos que no cartão/)
+  })
+
+  it('entrada zero diz "Sem entrada" — não "Entrada de 0% · R$ 0,00"', () => {
+    const t = texto(render(<EntradaESaldo opcoes={opcoes({ total: 10_000, entradaPct: 0, aceitaCartao: true })} />).container)
+    expect(t).toMatch(/Sem entrada/)
+    expect(t).not.toMatch(/Entrada de 0%/)
+  })
+
   it('entrada de 100%: saldo quitado, sem cartão e sem caixa de PIX vazia', () => {
     expect(texto(render(<EntradaESaldo opcoes={opcoes({ total: 10_000, entradaPct: 100, aceitaCartao: true })} />).container)).toMatch(
       /Saldo · quitado na entrada/,
@@ -107,7 +125,9 @@ describe('🔴 a apresentação da Toledo — prova social sem número inventado
     expect(t).toMatch(/16 anos\s*no mercado · desde 2010/)
     expect(t).toMatch(/\+5 milhões\s*de m² de telhas fabricados/)
     expect(t).toMatch(/4,8\s*\+180 avaliações no Google/)
-    expect(t).toMatch(/16 ANOS FABRICANDO TELHAS/)
+    expect(t).toMatch(/Proposta preparada pela Toledo Metais para\s*Construtora Exemplo/)
+    // "no mercado" é o que o site afirma ("atua desde 2010"); "fabricando telhas" ia além da fonte.
+    expect(t).toMatch(/16 ANOS NO MERCADO/)
   })
 
   it('🔴 os anos saem da data do documento — em 2027 não diz 16', () => {

@@ -424,8 +424,12 @@ export function entradaDaProposta(v: {
   const total = Number(v.total)
   if (v.cartaoParcelas != null && Number.isFinite(total) && total > 0) {
     const valor = Number(v.entradaValor ?? 0)
+    // 🔴 SEM ARREDONDAR. `salvarCondicaoCartao` e o Ganho passam `entrada/total×100`
+    // cru para `condicaoCartao`; arredondar aqui fazia o papel recalcular a
+    // entrada a partir de outro percentual — R$ 999,98 no impresso contra
+    // R$ 1.000,00 no fechamento, num total de R$ 48.765,43 (revisão, 14/09).
     const pct = Number.isFinite(valor) ? (valor / total) * 100 : 0
-    return Math.min(100, Math.max(0, Math.round(pct * 10_000) / 10_000))
+    return Math.min(100, Math.max(0, pct))
   }
   const gravado = v.entradaPctDaProposta == null || v.entradaPctDaProposta === '' ? NaN : Number(v.entradaPctDaProposta)
   if (Number.isFinite(gravado) && gravado >= 0 && gravado <= 100) return gravado

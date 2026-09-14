@@ -894,9 +894,10 @@ function ModalGanho({
   const cartaoLiberado = cartaoAceitaTabela(card.tabela)
 
   /**
-   * Cartão traz os 40% da regra da casa para o campo de entrada — e só se ele
-   * estiver vazio, para não apagar o que a vendedora já digitou. Mesma decisão
-   * do modal do painel do negócio; ver a nota longa lá.
+   * Cartão traz a entrada da PROPOSTA (`orc_entrada_pct`, 30% por padrão desde
+   * 14/09/2026) para o campo de entrada — e só se ele estiver vazio, para não
+   * apagar o que a vendedora já digitou. Mesma decisão do modal do painel do
+   * negócio; ver a nota longa lá.
    */
   function trocarForma(nova: FormaPagamento | '') {
     setForma(nova)
@@ -905,7 +906,8 @@ function ModalGanho({
       return
     }
     if (entradaTxt.trim() === '' && total > 0) {
-      setEntradaTxt((Math.round(((total * ENTRADA_PADRAO_PCT) / 100) * 100) / 100).toFixed(2))
+      const pct = card.entradaPctProposta ?? ENTRADA_PADRAO_PCT
+      setEntradaTxt((Math.round(((total * pct) / 100) * 100) / 100).toFixed(2))
     }
   }
 

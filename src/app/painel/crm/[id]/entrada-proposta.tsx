@@ -43,6 +43,7 @@ export function EntradaProposta({
   tabela,
   entradaPctGravada,
   entradaDaCondicaoPct,
+  temItens = true,
 }: {
   negocioId: string
   /** Total do orçamento à vista. */
@@ -52,12 +53,21 @@ export function EntradaProposta({
   entradaPctGravada: number | null
   /** Entrada da condição de cartão combinada, em %; `null` quando não há condição. */
   entradaDaCondicaoPct: number | null
+  /** Sem itens anexados o impresso não mostra bloco de pagamento — a prévia também não. */
+  temItens?: boolean
 }) {
   const [texto, setTexto] = useState(entradaPctGravada != null ? formatarPct(entradaPctGravada) : '')
   const lido = interpretarEntradaPct(texto)
   const combinada = entradaDaCondicaoPct != null
   const pctEfetivo = combinada ? entradaDaCondicaoPct : lido.ok ? (lido.pct ?? ENTRADA_PADRAO_PCT) : null
-  const opcoes = pctEfetivo != null ? opcoesDePagamento({ total, entradaPct: pctEfetivo, aceitaCartao: cartaoAceitaTabela(tabela) }) : null
+  const opcoes =
+    pctEfetivo != null && temItens
+      ? opcoesDePagamento({ total, entradaPct: pctEfetivo, aceitaCartao: cartaoAceitaTabela(tabela) })
+      : null
+  // 🔴 A prévia muda no clique; o papel, só depois de salvar. Sem este aviso, o
+  // atalho de 50% mostrava a conta nova e o impresso saía com a antiga.
+  const pctGravadoEfetivo = entradaPctGravada ?? ENTRADA_PADRAO_PCT
+  const naoSalvo = !combinada && lido.ok && (lido.pct ?? ENTRADA_PADRAO_PCT) !== pctGravadoEfetivo
 
   return (
     <Card className="p-4">
@@ -111,6 +121,11 @@ export function EntradaProposta({
               </div>
             </div>
             {!lido.ok && <p className="text-[11px] font-semibold text-perigo">{lido.motivo}</p>}
+            {naoSalvo && (
+              <p className="text-[11px] font-semibold text-amber-800" role="status">
+                Ainda não salvo: o orçamento impresso continua com {formatarPct(pctGravadoEfetivo)}% de entrada.
+              </p>
+            )}
             <p className="text-[11px] leading-snug text-gray-400">
               Em branco usa o padrão da casa ({ENTRADA_PADRAO_PCT}%). Guardado em percentual: continua certo se os itens do
               orçamento mudarem.
@@ -141,7 +156,7 @@ export function EntradaProposta({
             )}
           </dl>
         ) : (
-          total <= 0 && (
+          (total <= 0 || !temItens) && (
             <p className="mt-3 border-t border-gray-100 pt-3 text-[11px] text-gray-400">
               Anexe os produtos para ver as opções de pagamento.
             </p>

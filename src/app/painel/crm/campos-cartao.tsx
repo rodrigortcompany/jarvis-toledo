@@ -162,8 +162,8 @@ export function CamposCartao({
             </div>
             {cond.residuoNaoRecomposto > 0 && (
               <div className="text-[11px] leading-snug text-amber-900">
-                A retenção ({brl(cond.retencaoDaOperadora)}) é maior que o juro repassado (
-                {brl(cond.acrescimoDoCliente)}), porque incide sobre o valor já com juro. A venda de{' '}
+                A retenção da operadora ({brl(cond.retencaoDaOperadora)}) é maior que o juro cobrado do cliente (
+                {brl(cond.acrescimoDoCliente)}) nesta faixa. A venda de{' '}
                 {brl(total)} entrega <strong>{brl(cond.liquidoTotal)}</strong> —{' '}
                 {brl(cond.residuoNaoRecomposto)} a menos.
               </div>

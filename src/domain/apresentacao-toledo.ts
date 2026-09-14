@@ -36,7 +36,11 @@ export interface Depoimento {
 export const APRESENTACAO_TOLEDO = {
   /** Rodrigo, 14/09/2026: "mais de 5.000.000 m² de telhas fabricados". Em duas partes para caber no cartão. */
   metrosFabricados: { destaque: '+5 milhões', rotulo: 'de m² de telhas fabricados' },
-  /** Rodrigo, 14/09/2026: "+180 avaliações no Google (4.8)". */
+  /**
+   * Rodrigo, 14/09/2026: "+180 avaliações no Google (4.8)". ⚠️ FOTOGRAFIA DO
+   * DIA: diferente dos anos, não se atualiza sozinho — conferir no Google e
+   * trocar aqui de tempos em tempos.
+   */
   google: { nota: 4.8, avaliacoes: 180 },
   /** toledometais.com — as linhas de produto, na ordem do site. */
   produtos: [

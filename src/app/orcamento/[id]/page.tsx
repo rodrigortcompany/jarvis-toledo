@@ -174,7 +174,7 @@ export default async function OrcamentoPage({
   // mostrar parcela de um total que a vendedora já mudou. A entrada é uma só
   // (`entradaDaProposta`), e quem decide se o cartão entra é o helper do CRM —
   // ver o porquê em `opcoesDePagamentoDoNegocio`.
-  const { opcoes, parcelasCombinadas } = await opcoesDePagamentoDoNegocio(negocio.id, resumo.total)
+  const { opcoes, parcelasCombinadas, fechada } = await opcoesDePagamentoDoNegocio(negocio.id, resumo.total)
 
   const clienteNome = negocio.cliente?.nome ?? negocio.contato_nome ?? '—'
   const clienteTel = negocio.cliente?.telefones?.[0] ?? negocio.contato_telefone ?? null
@@ -210,10 +210,12 @@ export default async function OrcamentoPage({
           box-sizing: border-box;
         }
         /* A apresentação ocupa a folha inteira, de borda a borda, e o orçamento
-           começa sempre no topo da folha seguinte. */
+           começa sempre no topo da folha seguinte. 296 e não 297 mm: com a folha
+           exata, o arredondamento da impressão (sobretudo no Safari) solta uma
+           página em branco depois da capa. */
         .orc-apresentacao {
           padding: 0;
-          height: 297mm;
+          height: 296mm;
           overflow: hidden;
           break-after: page;
           page-break-after: always;
@@ -229,7 +231,7 @@ export default async function OrcamentoPage({
           body { background: #fff !important; }
           .orc-toolbar { display: none !important; }
           .orc-folha { margin: 0 !important; box-shadow: none !important; min-height: 0; }
-          .orc-apresentacao { height: 297mm; }
+          .orc-apresentacao { height: 296mm; }
         }
       `}</style>
 
@@ -267,6 +269,7 @@ export default async function OrcamentoPage({
           resumo,
           opcoes,
           parcelasCombinadas,
+          condicaoFechada: fechada,
           condicoes,
           validadeDias: validade,
           observacoes,
