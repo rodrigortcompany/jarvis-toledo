@@ -30,10 +30,11 @@ export interface VendaDoMes {
 
 export interface ProdutoDaVenda {
   negocio_id: string
+  produto_id: string | null
   quantidade_m: number | string | null
   subtotal: number | string | null
-  produto: { nome: string } | null
-  descricao: string | null
+  /** O embed `produto:produto_id(nome)`. O PostgREST tipa como lista e entrega objeto — aceita os dois. */
+  produto: { nome: string | null } | { nome: string | null }[] | null
 }
 
 export interface ApelidoDeVendedor {
@@ -47,6 +48,7 @@ export interface NomeDePerfil {
 }
 
 export interface ProdutoDoCatalogo {
+  id: string
   nome: string
 }
 
@@ -64,6 +66,8 @@ export interface LinhasVisaoGeral {
   /** Os produtos ATIVOS do catálogo: quem não vendeu no mês entra no fim da lista com zero. */
   catalogo: ProdutoDoCatalogo[]
   materiais: MaterialEmEstoque[]
+  /** Existe ALGUMA movimentação de estoque lançada — ver `estoqueLancado`. */
+  temMovimentacao: boolean
 }
 
 export interface VisaoGeral {
@@ -73,6 +77,50 @@ export interface VisaoGeral {
   /** Do que mais vendeu em metros para o que menos vendeu — os que não venderam no fim, com zero. */
   porProduto: { nome: string; metros: number; valor: number }[]
   estoque: { rotulo: string; unidade: string; quantidade: number }[]
+  /**
+   * 🔴 O estoque já foi lançado no sistema: há movimentação, ou algum material
+   * com saldo diferente de zero. Em 13/09/2026 a tabela de movimentação estava
+   * VAZIA e os 14 materiais em zero — com a fábrica produzindo. "Bobina 0 kg" na
+   * primeira tela seria afirmação falsa; sem lançamento a tela diz que não há.
+   */
+  estoqueLancado: boolean
+}
+
+/** Uma lista como ela viaja para a parede: só as linhas que a tela desenha, e quantas ficaram de fora. */
+export interface ListaDaParede<T> {
+  itens: T[]
+  alem: number
+}
+
+/** A visão geral como ela viaja para a parede: as duas listas já cortadas (`cortarParaParede`). */
+export interface VisaoGeralDaParede {
+  vendas: VisaoGeral['vendas']
+  porVendedor: ListaDaParede<VisaoGeral['porVendedor'][number]>
+  porProduto: ListaDaParede<VisaoGeral['porProduto'][number]>
+  estoque: VisaoGeral['estoque']
+  estoqueLancado: boolean
+}
+
+export function visaoGeralParaParede(v: VisaoGeral): VisaoGeralDaParede {
+  return { ...v, porVendedor: cortarParaParede(v.porVendedor), porProduto: cortarParaParede(v.porProduto) }
+}
+
+/** Linhas de cada lista da visão geral na tela, contando a linha do "+N". */
+export const MAX_LINHAS_LISTA = 5
+
+/**
+ * Corta a lista NO SERVIDOR para o que a tela desenha: até `max` linhas cabem
+ * inteiras; passando disso vão `max - 1` e a contagem do resto (a última linha
+ * vira o "+N").
+ *
+ * 🔴 A parede é rota pública: nome e valor de quem cai no "+N" não podem ir no
+ * JSON só para a tela esconder (`payload.ts`, "esconder no client não é
+ * esconder o dado").
+ */
+export function cortarParaParede<T>(lista: T[], max: number = MAX_LINHAS_LISTA): ListaDaParede<T> {
+  if (lista.length <= max) return { itens: lista, alem: 0 }
+  const itens = lista.slice(0, max - 1)
+  return { itens, alem: lista.length - itens.length }
 }
 
 /** Meia-noite do dia 1 do mês de `hoje` em São Paulo — o mesmo recorte de `lerVendasMes`. */
@@ -83,6 +131,13 @@ export function inicioDoMesSP(hoje: string): string {
 const SEM_VENDEDOR = 'Sem vendedor'
 const VENDEDOR_SEM_CADASTRO = 'Vendedor sem cadastro'
 const PRODUTO_SEM_CADASTRO = 'Produto sem cadastro'
+/**
+ * 🔴 Item sem produto é texto livre do orçamento (`crm/actions.ts` aceita item
+ * só com descrição) — pode ter nome de cliente ou endereço de obra, e a parede é
+ * pública. Todos viram esta linha, e a descrição nunca é lida.
+ */
+const ITEM_FORA_DO_CATALOGO = 'Item fora do catálogo'
+const CHAVE_FORA_DO_CATALOGO = '__fora_do_catalogo__'
 
 /** A ordem e o nome das categorias são os da tela de estoque (`painel/estoque/page.tsx`). */
 const CATEGORIAS: { chave: string; rotulo: string }[] = [
@@ -94,6 +149,16 @@ const CATEGORIAS: { chave: string; rotulo: string }[] = [
 ]
 
 const UNIDADES: Record<string, string> = { m2: 'm²' }
+
+/** "KG", " kg " e "m²" / "M2" são a mesma unidade — escrita diferente não pode virar coluna nova. */
+function normalizarUnidade(u: string | null | undefined): string {
+  return (u ?? '').trim().toLowerCase().replace('m²', 'm2')
+}
+
+function nomeDoEmbed(produto: ProdutoDaVenda['produto']): string | null {
+  const p = Array.isArray(produto) ? produto[0] : produto
+  return p?.nome?.trim() || null
+}
 
 /**
  * Número do banco em CENTÉSIMOS inteiros. Somar em inteiro é o que garante que
@@ -132,36 +197,45 @@ export function agregarVisaoGeral(linhas: LinhasVisaoGeral): VisaoGeral {
     .map((v) => ({ nome: v.nome, quantidade: v.quantidade, valor: deCentesimos(v.cent) }))
 
   // ── Produtos ──
+  // 🔴 A chave é o ID do produto, não o nome: não há `unique` no nome do
+  // catálogo, e "Telha Termo" / "telha termo" do mesmo cadastro não podem virar
+  // duas linhas. O nome é só para exibir — o do catálogo manda, o do embed cobre
+  // produto que saiu do catálogo ativo.
+  const nomeNoCatalogo = new Map(linhas.catalogo.map((p) => [p.id, p.nome?.trim() || null]))
   const vendasDoMes = new Set(linhas.vendas.map((v) => v.id))
-  const produtos = new Map<string, { cm: number; cent: number }>()
+  const produtos = new Map<string, { nome: string; cm: number; cent: number }>()
   for (const item of linhas.produtos) {
     if (!vendasDoMes.has(item.negocio_id)) continue
-    const nome = item.produto?.nome?.trim() || item.descricao?.trim() || PRODUTO_SEM_CADASTRO
-    const atual = produtos.get(nome) ?? { cm: 0, cent: 0 }
+    const chave = item.produto_id ?? CHAVE_FORA_DO_CATALOGO
+    const nome = item.produto_id ? (nomeNoCatalogo.get(item.produto_id) ?? nomeDoEmbed(item.produto) ?? PRODUTO_SEM_CADASTRO) : ITEM_FORA_DO_CATALOGO
+    const atual = produtos.get(chave) ?? { nome, cm: 0, cent: 0 }
     atual.cm += centesimos(item.quantidade_m)
     atual.cent += centesimos(item.subtotal)
-    produtos.set(nome, atual)
+    produtos.set(chave, atual)
   }
   // 🔴 "Do mais vendido pro menos vendido" (Rodrigo): o menos vendido pode ser o
   // que não vendeu nada, e é justamente esse que a lista só de vendidos esconde.
   // Só produto ATIVO — produto aposentado com zero seria ruído para sempre.
   for (const p of linhas.catalogo) {
     const nome = p.nome?.trim()
-    if (nome && !produtos.has(nome)) produtos.set(nome, { cm: 0, cent: 0 })
+    if (nome && !produtos.has(p.id)) produtos.set(p.id, { nome, cm: 0, cent: 0 })
   }
-  const porProduto = [...produtos.entries()]
-    .sort(([na, a], [nb, b]) => b.cm - a.cm || b.cent - a.cent || porNome(na, nb))
-    .map(([nome, p]) => ({ nome, metros: deCentesimos(p.cm), valor: deCentesimos(p.cent) }))
+  const porProduto = [...produtos.values()]
+    .sort((a, b) => b.cm - a.cm || b.cent - a.cent || porNome(a.nome, b.nome))
+    .map((p) => ({ nome: p.nome, metros: deCentesimos(p.cm), valor: deCentesimos(p.cent) }))
 
   // ── Estoque ──
   // 🔴 A chave é categoria + unidade: somar kg de bobina com unidade de isolante
   // daria um número que não é quantidade de nada.
   const estoque = new Map<string, { categoria: string; unidade: string; cent: number }>()
+  let algumSaldo = false
   for (const m of linhas.materiais) {
-    const unidade = m.unidade ?? ''
+    const unidade = normalizarUnidade(m.unidade)
     const chave = `${m.categoria}|${unidade}`
     const atual = estoque.get(chave) ?? { categoria: m.categoria, unidade, cent: 0 }
-    atual.cent += centesimos(m.estoque_atual)
+    const saldo = centesimos(m.estoque_atual)
+    if (saldo !== 0) algumSaldo = true
+    atual.cent += saldo
     estoque.set(chave, atual)
   }
   const posicao = (categoria: string) => {
@@ -181,5 +255,6 @@ export function agregarVisaoGeral(linhas: LinhasVisaoGeral): VisaoGeral {
     porVendedor,
     porProduto,
     estoque: estoqueOrdenado,
+    estoqueLancado: linhas.temMovimentacao || algumSaldo,
   }
 }

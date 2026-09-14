@@ -14,7 +14,8 @@
 
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
-import { lerLinhasEntregas, lerLinhasVisaoGeral, montarDadosTv, type LeitoresTv } from '@/app/api/tv/[codigo]/payload'
+import { lerLinhasEntregas, lerLinhasVisaoGeral, montarDadosTv, type LeitoresTv, type LeiturasVisaoGeral } from '@/app/api/tv/[codigo]/payload'
+import type { MaterialEmEstoque } from '@/domain/visao-geral'
 import { lerLinhasEstoque, lerLinhasFinanceiro, lerLinhasFunil, lerLinhasProducao } from '@/app/painel/dashboards/metricas'
 import { hojeSP } from '@/domain/kanban'
 import type { ChavePainelTv } from '@/domain/painel-tv'
@@ -291,39 +292,66 @@ describe('🔴 visão geral: a primeira tela não afirma nada que não leu', () 
   }
   const produtos = {
     data: [
-      { negocio_id: 'n1', quantidade_m: 70, subtotal: 9181.2, descricao: null, produto: { nome: 'Telha Termoforro' } },
-      { negocio_id: 'n2', quantidade_m: '44.02', subtotal: '3779.56', descricao: null, produto: { nome: 'Telha Termo' } },
+      { negocio_id: 'n1', produto_id: 'p-forro', quantidade_m: 70, subtotal: 9181.2, produto: { nome: 'Telha Termoforro' } },
+      { negocio_id: 'n2', produto_id: 'p-termo', quantidade_m: '44.02', subtotal: '3779.56', produto: { nome: 'Telha Termo' } },
     ],
     error: null,
   }
   const perfis = { data: [{ user_id: 'kaique', nome: 'Kaique' }, { user_id: 'julia', nome: 'Júlia Lima' }], error: null }
-  const catalogo = { data: [{ nome: 'Telha Termo' }, { nome: 'Telha Simples' }], error: null }
+  const catalogo = { data: [{ id: 'p-termo', nome: 'Telha Termo' }, { id: 'p-simples', nome: 'Telha Simples' }], error: null }
+  const comMovimentacao = { data: [{ id: 'm1' }], error: null }
   const materiais = [{ nome: 'Bobina galvalume', categoria: 'BOBINA', unidade: 'kg', estoque_atual: 1200, min_kg: null }]
 
+  // As leituras chegam como `unknown[]` de propósito: o teste monta o formato
+  // que o banco devolve, inclusive o de falha, e o cast é o mesmo da consulta real.
+  const ler = (leituras: unknown[], mats: () => Promise<MaterialEmEstoque[]> = async () => materiais) => ({
+    linhasVisaoGeral: (hoje: string) => lerLinhasVisaoGeral(hoje, async () => leituras as LeiturasVisaoGeral, mats),
+  })
+
   it('leitura boa monta vendas, ranking, produtos e estoque com a conta do domínio', async () => {
-    const { leitores: l } = leitores({
-      linhasVisaoGeral: (hoje) => lerLinhasVisaoGeral(hoje, async () => [vendas, produtos, VAZIO, perfis, catalogo], async () => materiais),
-    })
+    const { leitores: l } = leitores(ler([vendas, produtos, VAZIO, perfis, catalogo, comMovimentacao]))
     const dados = await montarDadosTv(config('VISAO_GERAL'), l)
     expect(dados.visaoGeral).toEqual({
       vendas: { quantidade: 2, valor: 12960.76 },
-      porVendedor: [
-        { nome: 'Kaique', quantidade: 1, valor: 9181.2 },
-        { nome: 'Júlia Lima', quantidade: 1, valor: 3779.56 },
-      ],
-      porProduto: [
-        { nome: 'Telha Termoforro', metros: 70, valor: 9181.2 },
-        { nome: 'Telha Termo', metros: 44.02, valor: 3779.56 },
-        { nome: 'Telha Simples', metros: 0, valor: 0 },
-      ],
+      porVendedor: {
+        itens: [
+          { nome: 'Kaique', quantidade: 1, valor: 9181.2 },
+          { nome: 'Júlia Lima', quantidade: 1, valor: 3779.56 },
+        ],
+        alem: 0,
+      },
+      porProduto: {
+        itens: [
+          { nome: 'Telha Termoforro', metros: 70, valor: 9181.2 },
+          { nome: 'Telha Termo', metros: 44.02, valor: 3779.56 },
+          { nome: 'Telha Simples', metros: 0, valor: 0 },
+        ],
+        alem: 0,
+      },
       estoque: [{ rotulo: 'Bobina', unidade: 'kg', quantidade: 1200 }],
+      estoqueLancado: true,
     })
   })
 
+  it('🔴 ranking comprido viaja CORTADO — nome e valor de quem cai no "+N" não vão no JSON público', async () => {
+    const muitas = { data: Array.from({ length: 9 }, (_, i) => ({ id: `n${i}`, vendedor_id: `v${i}`, valor_estimado: 1000 - i })), error: null }
+    const nomes = { data: Array.from({ length: 9 }, (_, i) => ({ user_id: `v${i}`, nome: `Vendedora ${i}` })), error: null }
+    const { leitores: l } = leitores(ler([muitas, VAZIO, VAZIO, nomes, catalogo, comMovimentacao]))
+    const dados = await montarDadosTv(config('VISAO_GERAL'), l)
+    expect(dados.visaoGeral?.porVendedor.itens).toHaveLength(4)
+    expect(dados.visaoGeral?.porVendedor.alem).toBe(5)
+    expect(JSON.stringify(dados)).not.toMatch(/Vendedora 8/)
+  })
+
+  it('🔴 estoque sem nenhuma movimentação e tudo em zero viaja como NÃO LANÇADO', async () => {
+    const zerado = [{ nome: 'Bobina galvalume', categoria: 'BOBINA', unidade: 'kg', estoque_atual: 0, min_kg: null }]
+    const { leitores: l } = leitores(ler([vendas, produtos, VAZIO, perfis, catalogo, VAZIO], async () => zerado))
+    const dados = await montarDadosTv(config('VISAO_GERAL'), l)
+    expect(dados.visaoGeral?.estoqueLancado).toBe(false)
+  })
+
   it('🔴 vendas que não foram lidas não viram "nenhuma venda no mês"', async () => {
-    const { leitores: l, lidos } = leitores({
-      linhasVisaoGeral: (hoje) => lerLinhasVisaoGeral(hoje, async () => [FALHA, VAZIO, VAZIO, VAZIO, catalogo], async () => materiais),
-    })
+    const { leitores: l, lidos } = leitores(ler([FALHA, VAZIO, VAZIO, VAZIO, catalogo, comMovimentacao]))
     const dados = await montarDadosTv(config('VISAO_GERAL'), l)
 
     expect(dados).not.toHaveProperty('visaoGeral')
@@ -333,31 +361,35 @@ describe('🔴 visão geral: a primeira tela não afirma nada que não leu', () 
     expect(document.body.textContent).not.toMatch(/nenhuma venda/i)
   })
 
-  it('🔴 nomes, itens ou catálogo que não foram lidos não viram "Vendedor sem cadastro", lista vazia ou produto sumido', async () => {
-    for (const leituras of [
-      [vendas, VAZIO, VAZIO, FALHA, catalogo],
-      [vendas, VAZIO, FALHA, perfis, catalogo],
-      [vendas, FALHA, VAZIO, perfis, catalogo],
-      [vendas, produtos, VAZIO, perfis, FALHA],
-    ] as const) {
-      const { leitores: l } = leitores({
-        linhasVisaoGeral: (hoje) => lerLinhasVisaoGeral(hoje, async () => [...leituras], async () => materiais),
-      })
+  it('🔴 itens, apelidos, nomes, catálogo ou movimentação que não foram lidos tiram o painel do pacote — cada um vira uma afirmação falsa se lido como vazio', async () => {
+    const casos: [string, unknown[]][] = [
+      ['itens → "nenhum produto vendido"', [vendas, FALHA, VAZIO, perfis, catalogo, comMovimentacao]],
+      ['apelidos → apelido trocado pelo nome', [vendas, produtos, FALHA, perfis, catalogo, comMovimentacao]],
+      ['nomes → "Vendedor sem cadastro"', [vendas, produtos, VAZIO, FALHA, catalogo, comMovimentacao]],
+      ['catálogo → produto sem venda some', [vendas, produtos, VAZIO, perfis, FALHA, comMovimentacao]],
+      ['movimentação → "estoque não lançado" falso', [vendas, produtos, VAZIO, perfis, catalogo, FALHA]],
+    ]
+    for (const [caso, leituras] of casos) {
+      const { leitores: l } = leitores(ler(leituras))
       const dados = await montarDadosTv(config('VISAO_GERAL'), l)
-      expect(dados).not.toHaveProperty('visaoGeral')
+      expect(dados, caso).not.toHaveProperty('visaoGeral')
     }
   })
 
-  it('🔴 estoque que não foi lido derruba a visão geral em vez de mostrar "0 kg"', async () => {
-    const { leitores: l } = leitores({
-      linhasVisaoGeral: (hoje) =>
-        lerLinhasVisaoGeral(hoje, async () => [vendas, produtos, VAZIO, perfis, catalogo], () => lerLinhasEstoque(async () => FALHA)),
-    })
+  it('🔴 leitura que CHEGA NO TETO de linhas do banco tira o painel — soma cortada pela metade é número errado com cara de certo', async () => {
+    const mil = { data: Array.from({ length: 1000 }, (_, i) => ({ id: `n${i}`, vendedor_id: null, valor_estimado: 10 })), error: null }
+    const { leitores: l } = leitores(ler([mil, VAZIO, VAZIO, VAZIO, catalogo, comMovimentacao]))
     const dados = await montarDadosTv(config('VISAO_GERAL'), l)
     expect(dados).not.toHaveProperty('visaoGeral')
   })
 
-  it('🔴 visão geral desligada não é lida nem viaja — e a visão geral ligada não lê os outros painéis', async () => {
+  it('🔴 estoque que não foi lido derruba a visão geral em vez de mostrar "0 kg"', async () => {
+    const { leitores: l } = leitores(ler([vendas, produtos, VAZIO, perfis, catalogo, comMovimentacao], () => lerLinhasEstoque(async () => FALHA)))
+    const dados = await montarDadosTv(config('VISAO_GERAL'), l)
+    expect(dados).not.toHaveProperty('visaoGeral')
+  })
+
+  it('🔴 visão geral desligada não é lida nem viaja', async () => {
     const { leitores: l, lidos } = leitores({ linhasFinanceiro: () => lerLinhasFinanceiro(async () => [VAZIO, VAZIO, VAZIO]) })
     const dados = await montarDadosTv(config('FINANCEIRO'), l)
     expect(dados).not.toHaveProperty('visaoGeral')

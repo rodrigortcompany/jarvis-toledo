@@ -42,7 +42,10 @@ export function PainelVendasMes({ d }: { d: NonNullable<DadosTv['vendasMes']> })
             {vendido}
           </p>
           <p className="font-medium leading-snug" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
-            vendido no mês ·{' '}
+            {/* 🔴 Com meta, o vendido é só de quem tem meta individual. Quando
+                isso difere do vendido pela empresa toda, a tela diz — a visão
+                geral gira ao lado com o total de todos os vendedores. */}
+            {temMeta && d.soQuemTemMeta ? 'vendido no mês por quem tem meta' : 'vendido no mês'} ·{' '}
             <strong className="font-extrabold" style={{ color: 'var(--tv-texto)' }}>
               {temMeta ? `meta do time ${moeda(d.meta ?? 0)}` : 'sem meta cadastrada'}
             </strong>

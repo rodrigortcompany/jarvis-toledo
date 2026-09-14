@@ -307,20 +307,27 @@ describe('painel de estoque', () => {
 describe('🔴 visão geral — a primeira tela', () => {
   const cheia = {
     vendas: { quantidade: 2, valor: 12960.76 },
-    porVendedor: [
-      { nome: 'Kaique', quantidade: 1, valor: 9181.2 },
-      { nome: 'Júlia Lima', quantidade: 1, valor: 3779.56 },
-    ],
-    porProduto: [
-      { nome: 'Telha Termoforro', metros: 70, valor: 9181.2 },
-      { nome: 'Telha Termo', metros: 44.02, valor: 3779.56 },
-    ],
+    porVendedor: {
+      itens: [
+        { nome: 'Kaique', quantidade: 1, valor: 9181.2 },
+        { nome: 'Júlia Lima', quantidade: 1, valor: 3779.56 },
+      ],
+      alem: 0,
+    },
+    porProduto: {
+      itens: [
+        { nome: 'Telha Termoforro', metros: 70, valor: 9181.2 },
+        { nome: 'Telha Termo', metros: 44.02, valor: 3779.56 },
+      ],
+      alem: 0,
+    },
     estoque: [
       { rotulo: 'Bobina', unidade: 'kg', quantidade: 3500 },
       { rotulo: 'Isolante', unidade: 'un', quantidade: 30 },
       { rotulo: 'Cola', unidade: 'kg', quantidade: 0 },
       { rotulo: 'Filme', unidade: 'm²', quantidade: 120.5 },
     ],
+    estoqueLancado: true,
   }
 
   it('mostra a quantidade de vendas, o total de todos os vendedores, o ranking, os produtos e o estoque', () => {
@@ -349,13 +356,24 @@ describe('🔴 visão geral — a primeira tela', () => {
     expect(posicao('Telha Termoforro')).toBeLessThan(posicao('Telha Termo'))
   })
 
-  it('🔴 mês sem venda diz isso com palavras, em cor neutra, e o zero não sai em ouro', () => {
+  it('🔴 mês sem venda — com o CATÁLOGO preenchido, como é em produção — diz isso com palavras nos dois cartões, sem ranking de zeros', () => {
+    const catalogoZerado = {
+      itens: [
+        { nome: 'Telha Semi Termo', metros: 0, valor: 0 },
+        { nome: 'Telha Simples', metros: 0, valor: 0 },
+        { nome: 'Telha Termo', metros: 0, valor: 0 },
+        { nome: 'Telha Termoforro', metros: 0, valor: 0 },
+      ],
+      alem: 0,
+    }
     const { container } = render(
-      <PainelVisaoGeral d={{ vendas: { quantidade: 0, valor: 0 }, porVendedor: [], porProduto: [], estoque: cheia.estoque }} />,
+      <PainelVisaoGeral d={{ ...cheia, vendas: { quantidade: 0, valor: 0 }, porVendedor: { itens: [], alem: 0 }, porProduto: catalogoZerado }} />,
     )
     const texto = container.textContent ?? ''
     expect(texto).toMatch(/nenhuma venda fechada no mês/i)
     expect(texto).toMatch(/nenhum produto vendido no mês/i)
+    expect(texto).not.toMatch(/Telha Simples/)
+    expect(container.querySelectorAll('[role="presentation"]')).toHaveLength(0)
     expect(container.innerHTML).not.toContain('--tv-ouro')
   })
 
@@ -364,15 +382,12 @@ describe('🔴 visão geral — a primeira tela', () => {
     expect(container.innerHTML.split('var(--tv-ouro)').length - 1).toBe(1)
   })
 
-  it('🔴 ranking comprido vira "+N" contado pelo total — nenhum vendedor some calado', () => {
-    const muitos = Array.from({ length: 9 }, (_, i) => ({ nome: `Vendedor ${i + 1}`, quantidade: 1, valor: 1000 - i }))
-    const { container } = render(<PainelVisaoGeral d={{ ...cheia, vendas: { quantidade: 9, valor: 8964 }, porVendedor: muitos }} />)
+  it('🔴 o "+N" é a contagem que o servidor mandou — o painel não inventa nem esconde ninguém', () => {
+    const quatro = Array.from({ length: 4 }, (_, i) => ({ nome: `Vendedor ${i + 1}`, quantidade: 1, valor: 1000 - i }))
+    const { container } = render(<PainelVisaoGeral d={{ ...cheia, porVendedor: { itens: quatro, alem: 5 } }} />)
     const texto = container.textContent ?? ''
-    const listados = muitos.filter((v) => texto.includes(v.nome)).length
-    const resto = Number(texto.match(/\+(\d+) outros? vendedor/)?.[1] ?? 0)
-    expect(listados).toBeGreaterThan(0)
-    expect(resto).toBeGreaterThan(0)
-    expect(listados + resto).toBe(9)
+    expect(quatro.every((v) => texto.includes(v.nome))).toBe(true)
+    expect(texto).toMatch(/\+5 outros vendedores/)
   })
 
   it('🔴 nada é cortado com reticências: valores de sete dígitos e nomes longos aparecem inteiros', () => {
@@ -380,9 +395,10 @@ describe('🔴 visão geral — a primeira tela', () => {
       <PainelVisaoGeral
         d={{
           vendas: { quantidade: 1234, valor: 12_345_678 },
-          porVendedor: [{ nome: 'Maria Aparecida dos Santos Oliveira', quantidade: 1234, valor: 12_345_678 }],
-          porProduto: [{ nome: 'Telha Sanduíche Termoacústica 50mm', metros: 123_456, valor: 12_345_678 }],
+          porVendedor: { itens: [{ nome: 'Maria Aparecida dos Santos Oliveira', quantidade: 1234, valor: 12_345_678 }], alem: 0 },
+          porProduto: { itens: [{ nome: 'Telha Sanduíche Termoacústica 50mm', metros: 123_456, valor: 12_345_678 }], alem: 0 },
           estoque: [{ rotulo: 'Bobina', unidade: 'kg', quantidade: 1_234_567 }],
+          estoqueLancado: true,
         }}
       />,
     )
@@ -396,15 +412,51 @@ describe('🔴 visão geral — a primeira tela', () => {
 
   it('🔴 produto do catálogo que não vendeu mostra "0 m" sem "R$ 0" ao lado', () => {
     const { container } = render(
-      <PainelVisaoGeral d={{ ...cheia, porProduto: [...cheia.porProduto, { nome: 'Telha Simples', metros: 0, valor: 0 }] }} />,
+      <PainelVisaoGeral d={{ ...cheia, porProduto: { itens: [...cheia.porProduto.itens, { nome: 'Telha Simples', metros: 0, valor: 0 }], alem: 0 } }} />,
     )
     const item = [...container.querySelectorAll('li')].find((li) => li.textContent?.startsWith('Telha Simples'))
     expect(item?.textContent).toMatch(/0 m/)
     expect(item?.textContent).not.toMatch(/R\$/)
   })
 
-  it('estoque sem material ativo diz isso, em vez de uma grade vazia', () => {
+  it('🔴 estoque nunca lançado diz isso em cor neutra — nunca "0 kg" na primeira tela', () => {
+    const zerado = cheia.estoque.map((e) => ({ ...e, quantidade: 0 }))
+    const { container } = render(<PainelVisaoGeral d={{ ...cheia, estoque: zerado, estoqueLancado: false }} />)
+    const texto = container.textContent ?? ''
+    expect(texto).toMatch(/estoque agora/i)
+    expect(texto).toMatch(/não lançado no sistema/i)
+    expect(texto).not.toMatch(/0 kg/)
+  })
+
+  it('estoque lançado sem material ativo diz isso, em vez de uma grade vazia', () => {
     const { container } = render(<PainelVisaoGeral d={{ ...cheia, estoque: [] }} />)
     expect(container.textContent).toMatch(/nenhum material ativo/i)
+  })
+
+  it('🔴 os números do estoque têm UM tamanho — o maior estoque encolhido ao lado do menor cheio parecia o menor', () => {
+    const { container } = render(
+      <PainelVisaoGeral d={{ ...cheia, estoque: [{ rotulo: 'Bobina', unidade: 'kg', quantidade: 12_345 }, { rotulo: 'Isolante', unidade: 'un', quantidade: 30 }] }} />,
+    )
+    const tamanhos = [...container.querySelectorAll('dd')].map((dd) => (dd as HTMLElement).style.fontSize)
+    expect(tamanhos).toHaveLength(2)
+    expect(new Set(tamanhos).size).toBe(1)
+  })
+})
+
+describe('🔴 vendas do mês diz de quem é o vendido quando ele não é o da empresa toda', () => {
+  const base = { realizado: 12_961, meta: 750_000, percentual: 1.7, noRitmo: false, ritmoPct: 43.3, falta: 737_039 }
+
+  it('com venda de quem não tem meta, escreve "por quem tem meta" — a visão geral ao lado soma todo mundo', () => {
+    render(<PainelVendasMes d={{ ...base, soQuemTemMeta: true }} />)
+    expect(document.body.textContent).toMatch(/vendido no mês por quem tem meta/i)
+  })
+
+  it('quando os dois totais batem (ou o pacote é antigo), fica só "vendido no mês"', () => {
+    const { unmount } = render(<PainelVendasMes d={{ ...base, soQuemTemMeta: false }} />)
+    expect(document.body.textContent).not.toMatch(/por quem tem meta/i)
+    unmount()
+    render(<PainelVendasMes d={base} />)
+    expect(document.body.textContent).toMatch(/vendido no mês/i)
+    expect(document.body.textContent).not.toMatch(/por quem tem meta/i)
   })
 })

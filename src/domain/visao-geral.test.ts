@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { agregarVisaoGeral, inicioDoMesSP, type LinhasVisaoGeral } from '@/domain/visao-geral'
+import {
+  MAX_LINHAS_LISTA,
+  agregarVisaoGeral,
+  cortarParaParede,
+  inicioDoMesSP,
+  type LinhasVisaoGeral,
+} from '@/domain/visao-geral'
 
 const linhas = (parcial: Partial<LinhasVisaoGeral>): LinhasVisaoGeral => ({
   vendas: [],
@@ -8,7 +14,16 @@ const linhas = (parcial: Partial<LinhasVisaoGeral>): LinhasVisaoGeral => ({
   perfis: [],
   catalogo: [],
   materiais: [],
+  temMovimentacao: false,
   ...parcial,
+})
+
+const item = (negocio_id: string, produto_id: string | null, nome: string | null, quantidade_m: number | string, subtotal: number | string) => ({
+  negocio_id,
+  produto_id,
+  quantidade_m,
+  subtotal,
+  produto: nome == null ? null : { nome },
 })
 
 describe('visão geral — vendas do mês', () => {
@@ -94,7 +109,7 @@ describe('visão geral — vendas por vendedor', () => {
 })
 
 describe('visão geral — produtos mais vendidos no mês', () => {
-  it('agrupa pelo nome do produto, do que mais vendeu em metros para o que menos vendeu', () => {
+  it('agrupa pelo produto, do que mais vendeu em metros para o que menos vendeu', () => {
     const v = agregarVisaoGeral(
       linhas({
         vendas: [
@@ -102,9 +117,9 @@ describe('visão geral — produtos mais vendidos no mês', () => {
           { id: 'n2', vendedor_id: 'k', valor_estimado: 1 },
         ],
         produtos: [
-          { negocio_id: 'n1', quantidade_m: '44.02', subtotal: '3779.56', produto: { nome: 'Telha Termo' }, descricao: null },
-          { negocio_id: 'n1', quantidade_m: 70, subtotal: 9181.2, produto: { nome: 'Telha Termoforro' }, descricao: null },
-          { negocio_id: 'n2', quantidade_m: 10, subtotal: 900, produto: { nome: 'Telha Termo' }, descricao: null },
+          item('n1', 'p-termo', 'Telha Termo', '44.02', '3779.56'),
+          item('n1', 'p-forro', 'Telha Termoforro', 70, 9181.2),
+          item('n2', 'p-termo', 'Telha Termo', 10, 900),
         ],
       }),
     )
@@ -114,38 +129,74 @@ describe('visão geral — produtos mais vendidos no mês', () => {
     ])
   })
 
+  it('🔴 agrupa pelo ID, não pelo nome — dois cadastros com o mesmo nome não viram um só, e caixa diferente não separa o mesmo produto', () => {
+    const v = agregarVisaoGeral(
+      linhas({
+        vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 1 }],
+        produtos: [item('n1', 'p1', 'Telha Termo', 10, 100), item('n1', 'p1', 'telha termo', 5, 50), item('n1', 'p2', 'Telha Termo', 1, 10)],
+      }),
+    )
+    expect(v.porProduto).toEqual([
+      { nome: 'Telha Termo', metros: 15, valor: 150 },
+      { nome: 'Telha Termo', metros: 1, valor: 10 },
+    ])
+  })
+
+  it('🔴 o embed do produto vindo como LISTA (formato do PostgREST) não vira "sem cadastro"', () => {
+    const v = agregarVisaoGeral(
+      linhas({
+        vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 1 }],
+        produtos: [{ negocio_id: 'n1', produto_id: 'p1', quantidade_m: 3, subtotal: 30, produto: [{ nome: 'Telha Simples' }] }],
+      }),
+    )
+    expect(v.porProduto.map((p) => p.nome)).toEqual(['Telha Simples'])
+  })
+
   it('🔴 item de negócio fora das vendas do mês não entra — a lista é das vendas que a tela contou', () => {
     const v = agregarVisaoGeral(
       linhas({
         vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 1 }],
-        produtos: [
-          { negocio_id: 'n1', quantidade_m: 5, subtotal: 50, produto: { nome: 'Telha Simples' }, descricao: null },
-          { negocio_id: 'outro', quantidade_m: 999, subtotal: 9999, produto: { nome: 'Telha Simples' }, descricao: null },
-        ],
+        produtos: [item('n1', 'p1', 'Telha Simples', 5, 50), item('outro', 'p1', 'Telha Simples', 999, 9999)],
       }),
     )
     expect(v.porProduto).toEqual([{ nome: 'Telha Simples', metros: 5, valor: 50 }])
   })
 
-  it('item sem produto cadastrado usa a descrição do orçamento, e sem as duas diz que não tem cadastro', () => {
+  it('🔴 item fora do catálogo NUNCA mostra o texto livre do orçamento (rota pública) — todos viram uma linha só', () => {
     const v = agregarVisaoGeral(
       linhas({
         vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 1 }],
         produtos: [
-          { negocio_id: 'n1', quantidade_m: 3, subtotal: 30, produto: null, descricao: '  Rufo sob medida ' },
-          { negocio_id: 'n1', quantidade_m: 2, subtotal: 20, produto: null, descricao: null },
-        ],
+          { ...item('n1', null, null, 3, 30), descricao: 'Rufo da obra do Sr. Fulano, Rua X 123' },
+          item('n1', null, null, 2, 20),
+        ] as LinhasVisaoGeral['produtos'],
       }),
     )
-    expect(v.porProduto.map((p) => p.nome)).toEqual(['Rufo sob medida', 'Produto sem cadastro'])
+    expect(v.porProduto).toEqual([{ nome: 'Item fora do catálogo', metros: 5, valor: 50 }])
+    expect(JSON.stringify(v)).not.toMatch(/Fulano/)
+  })
+
+  it('produto com id mas sem nome no embed usa o nome do catálogo; sem os dois, diz que não tem cadastro', () => {
+    const v = agregarVisaoGeral(
+      linhas({
+        vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 1 }],
+        produtos: [item('n1', 'p1', null, 3, 30), item('n1', 'p-apagado', null, 2, 20)],
+        catalogo: [{ id: 'p1', nome: 'Telha Semi Termo' }],
+      }),
+    )
+    expect(v.porProduto.map((p) => p.nome)).toEqual(['Telha Semi Termo', 'Produto sem cadastro'])
   })
 
   it('🔴 produto ativo do catálogo que não vendeu aparece no fim, com zero — o menos vendido também é resposta', () => {
     const v = agregarVisaoGeral(
       linhas({
         vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 1 }],
-        produtos: [{ negocio_id: 'n1', quantidade_m: 70, subtotal: 9181.2, produto: { nome: 'Telha Termoforro' }, descricao: null }],
-        catalogo: [{ nome: 'Telha Termoforro' }, { nome: 'Telha Simples' }, { nome: ' Telha Semi Termo ' }],
+        produtos: [item('n1', 'p-forro', 'Telha Termoforro', 70, 9181.2)],
+        catalogo: [
+          { id: 'p-forro', nome: 'Telha Termoforro' },
+          { id: 'p-simples', nome: 'Telha Simples' },
+          { id: 'p-semi', nome: ' Telha Semi Termo ' },
+        ],
       }),
     )
     expect(v.porProduto).toEqual([
@@ -155,20 +206,11 @@ describe('visão geral — produtos mais vendidos no mês', () => {
     ])
   })
 
-  it('mês sem venda ainda lista o catálogo com zero — e sem catálogo, lista vazia', () => {
-    expect(agregarVisaoGeral(linhas({ catalogo: [{ nome: 'Telha Termo' }] })).porProduto).toEqual([{ nome: 'Telha Termo', metros: 0, valor: 0 }])
-    expect(agregarVisaoGeral(linhas({})).porProduto).toEqual([])
-  })
-
   it('empate em metros desempata pelo valor e depois pelo nome', () => {
     const v = agregarVisaoGeral(
       linhas({
         vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 1 }],
-        produtos: [
-          { negocio_id: 'n1', quantidade_m: 10, subtotal: 100, produto: { nome: 'B' }, descricao: null },
-          { negocio_id: 'n1', quantidade_m: 10, subtotal: 100, produto: { nome: 'A' }, descricao: null },
-          { negocio_id: 'n1', quantidade_m: 10, subtotal: 500, produto: { nome: 'C' }, descricao: null },
-        ],
+        produtos: [item('n1', 'b', 'B', 10, 100), item('n1', 'a', 'A', 10, 100), item('n1', 'c', 'C', 10, 500)],
       }),
     )
     expect(v.porProduto.map((p) => p.nome)).toEqual(['C', 'A', 'B'])
@@ -211,6 +253,23 @@ describe('visão geral — estoque de agora', () => {
     ])
   })
 
+  it('🔴 a mesma unidade escrita de jeitos diferentes (KG, kg, m², m2) soma junto', () => {
+    const v = agregarVisaoGeral(
+      linhas({
+        materiais: [
+          { categoria: 'BOBINA', unidade: 'KG', estoque_atual: 10 },
+          { categoria: 'BOBINA', unidade: ' kg ', estoque_atual: 5 },
+          { categoria: 'FILME', unidade: 'm²', estoque_atual: 2 },
+          { categoria: 'FILME', unidade: 'M2', estoque_atual: 3 },
+        ],
+      }),
+    )
+    expect(v.estoque).toEqual([
+      { rotulo: 'Bobina', unidade: 'kg', quantidade: 15 },
+      { rotulo: 'Filme', unidade: 'm²', quantidade: 5 },
+    ])
+  })
+
   it('categoria fora do catálogo aparece depois das conhecidas, com o próprio nome', () => {
     const v = agregarVisaoGeral(
       linhas({
@@ -226,6 +285,31 @@ describe('visão geral — estoque de agora', () => {
       { rotulo: 'Outro', unidade: '', quantidade: 1 },
       { rotulo: 'PARAFUSO', unidade: 'un', quantidade: 7 },
     ])
+  })
+
+  it('🔴 estoque NUNCA LANÇADO não é estoque zero — sem movimentação e com tudo em zero, a tela não pode dizer "0 kg"', () => {
+    const zerado = [{ categoria: 'BOBINA', unidade: 'kg', estoque_atual: 0 }]
+    expect(agregarVisaoGeral(linhas({ materiais: zerado, temMovimentacao: false })).estoqueLancado).toBe(false)
+    // Com movimentação, zero é zero de verdade: consumiu tudo.
+    expect(agregarVisaoGeral(linhas({ materiais: zerado, temMovimentacao: true })).estoqueLancado).toBe(true)
+    // Saldo diferente de zero já é prova de lançamento (carga inicial por ajuste direto).
+    expect(agregarVisaoGeral(linhas({ materiais: [{ categoria: 'BOBINA', unidade: 'kg', estoque_atual: 12 }] })).estoqueLancado).toBe(true)
+  })
+})
+
+describe('visão geral — o que viaja para a parede', () => {
+  it(`🔴 lista maior que ${MAX_LINHAS_LISTA} linhas viaja cortada, com a contagem do resto — quem cai no "+N" não vai no JSON público`, () => {
+    const lista = Array.from({ length: 9 }, (_, i) => ({ nome: `V${i}` }))
+    const cortada = cortarParaParede(lista)
+    expect(cortada.itens).toHaveLength(MAX_LINHAS_LISTA - 1)
+    expect(cortada.alem).toBe(9 - (MAX_LINHAS_LISTA - 1))
+    expect(cortada.itens.length + cortada.alem).toBe(9)
+  })
+
+  it(`lista que cabe (até ${MAX_LINHAS_LISTA}) viaja inteira, sem "+N"`, () => {
+    const lista = Array.from({ length: MAX_LINHAS_LISTA }, (_, i) => ({ nome: `V${i}` }))
+    expect(cortarParaParede(lista)).toEqual({ itens: lista, alem: 0 })
+    expect(cortarParaParede([])).toEqual({ itens: [], alem: 0 })
   })
 })
 

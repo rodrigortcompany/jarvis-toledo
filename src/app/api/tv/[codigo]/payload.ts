@@ -14,6 +14,7 @@ import { totalVencido } from '@/domain/recebivel'
 import { maisUrgentesPrimeiro, materiaisAbaixoDoMinimo, materiaisComMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
 import {
   agregarVisaoGeral,
+  visaoGeralParaParede,
   inicioDoMesSP,
   type ApelidoDeVendedor,
   type LinhasVisaoGeral,
@@ -22,7 +23,7 @@ import {
   type ProdutoDaVenda,
   type ProdutoDoCatalogo,
   type VendaDoMes,
-  type VisaoGeral,
+  type VisaoGeralDaParede,
 } from '@/domain/visao-geral'
 import {
   lerLinhasEstoque,
@@ -53,8 +54,12 @@ export interface DadosTv {
   lidoEm: string
   segundosPorTela: number
   telas: ChavePainelTv[]
-  /** A primeira tela: vendas do mês da empresa toda, por vendedor e por produto, e o estoque de agora (`domain/visao-geral`). */
-  visaoGeral?: VisaoGeral
+  /**
+   * A primeira tela: vendas do mês da empresa toda, por vendedor e por produto, e
+   * o estoque de agora (`domain/visao-geral`). As listas viajam CORTADAS no que a
+   * tela desenha, com a contagem do resto.
+   */
+  visaoGeral?: VisaoGeralDaParede
   /**
    * `ritmoPct`: quanto do mês já passou, de 0 a 100 — onde a barra DEVERIA estar
    * hoje. `falta`: quanto falta para a meta, nunca negativo. Sem meta, `meta`,
@@ -67,6 +72,13 @@ export interface DadosTv {
     noRitmo: boolean | null
     ritmoPct: number | null
     falta: number | null
+    /**
+     * Com meta, o realizado é só de quem tem meta individual (a barra do time).
+     * `true` quando isso DIFERE do vendido pela empresa toda — aí a tela diz "por
+     * quem tem meta", senão a visão geral (empresa toda) e esta tela mostrariam
+     * dois "vendido no mês" diferentes girando lado a lado.
+     */
+    soQuemTemMeta?: boolean
   }
   producao?: { emProducao: number; naFila: number; produzidoM2: number; maquinasFora: number; maquinas: { nome: string; operando: boolean }[] }
   entregas?: { emRota: number; entreguesNoMes: number; prontosParaCarregar: number; previstasHoje: number }
@@ -155,6 +167,8 @@ async function lerVendasMes(hoje: string): Promise<NonNullable<DadosTv['vendasMe
     noRitmo: prog.noRitmo,
     ritmoPct: Math.round(prog.ritmoEsperado * 1000) / 10,
     falta: faltaParaMeta(prog),
+    // Comparado em centavos: somas em ponto flutuante de listas diferentes não batem por 0,000001.
+    soQuemTemMeta: Math.round(realizado * 100) !== Math.round(ganhoDaEmpresa * 100),
   }
 }
 
@@ -286,14 +300,26 @@ export async function lerLinhasEntregas(
 
 // ─── Visão geral ────────────────────────────────────────────────────────────
 
-/** As cinco consultas da visão geral: vendas do mês, os itens delas, apelidos e nomes dos vendedores, e o catálogo ativo. */
+/**
+ * As seis consultas da visão geral: vendas do mês, os itens delas, apelidos e
+ * nomes dos vendedores, o catálogo ativo e se existe alguma movimentação de
+ * estoque.
+ */
 export type LeiturasVisaoGeral = [
   Leitura<VendaDoMes>,
   Leitura<ProdutoDaVenda>,
   Leitura<ApelidoDeVendedor>,
   Leitura<NomeDePerfil>,
   Leitura<ProdutoDoCatalogo>,
+  Leitura<{ id: string }>,
 ]
+
+/**
+ * O teto de linhas do PostgREST neste projeto. Passando dele o banco corta SEM
+ * erro — e uma soma de vendas cortada é número errado com cara de certo. A
+ * leitura que chega no teto lança (`lerLinhasVisaoGeral`).
+ */
+const TETO_DE_LINHAS = 1000
 
 /**
  * As vendas do mês com o MESMO recorte de `lerVendasMes` (VENDIDO, `ganho_em` a
@@ -304,24 +330,32 @@ export type LeiturasVisaoGeral = [
  * O nome vem do perfil de TODO vendedor que vendeu, ativo ou não: quem saiu no
  * meio do mês continua dono das vendas que fechou.
  *
- * O catálogo ativo é lido SEMPRE, com ou sem venda: mês sem venda ainda mostra
- * os produtos com zero.
+ * O catálogo ativo e a existência de movimentação são lidos SEMPRE, com ou sem
+ * venda: mês sem venda ainda precisa saber se o estoque foi lançado.
  */
 async function consultarVisaoGeral(hoje: string): Promise<LeiturasVisaoGeral> {
-  const [vendasLidas, catalogo] = await Promise.all([
-    db().from('toledo_negocios').select('id, vendedor_id, valor_estimado').eq('etapa', 'VENDIDO').gte('ganho_em', inicioDoMesSP(hoje)).limit(2000),
-    db().from('toledo_produtos').select('nome').eq('ativo', true).limit(500),
+  const [vendasLidas, catalogoLido, movimentacaoLida] = await Promise.all([
+    db().from('toledo_negocios').select('id, vendedor_id, valor_estimado').eq('etapa', 'VENDIDO').gte('ganho_em', inicioDoMesSP(hoje)).limit(TETO_DE_LINHAS),
+    db().from('toledo_produtos').select('id, nome').eq('ativo', true).limit(TETO_DE_LINHAS),
+    // Só "existe alguma?": uma linha basta, sem contar a tabela inteira.
+    db().from('toledo_movimentacao_estoque').select('id').limit(1),
   ])
   const vendas = vendasLidas as Leitura<VendaDoMes>
+  const catalogo = catalogoLido as Leitura<ProdutoDoCatalogo>
+  const movimentacao = movimentacaoLida as Leitura<{ id: string }>
   const linhas = vendas.data ?? []
-  // Sem venda no mês (ou com a leitura delas falhando) não há o que perguntar:
-  // `lerLinhasVisaoGeral` lança pelo erro de `vendas`, se houver.
-  if (vendas.error || linhas.length === 0) return [vendas, NADA_LIDO, NADA_LIDO, NADA_LIDO, catalogo as Leitura<ProdutoDoCatalogo>]
+  // Sem venda no mês (ou com a leitura delas falhando, ou passando do teto) não
+  // há o que perguntar: `lerLinhasVisaoGeral` lança pelo erro ou pelo teto.
+  if (vendas.error || linhas.length === 0 || linhas.length >= TETO_DE_LINHAS) {
+    return [vendas, NADA_LIDO, NADA_LIDO, NADA_LIDO, catalogo, movimentacao]
+  }
 
   const ids = linhas.map((v) => v.id)
   const vendedorIds = [...new Set(linhas.map((v) => v.vendedor_id).filter((id): id is string => Boolean(id)))]
   const [produtos, apelidos, perfis] = await Promise.all([
-    db().from('toledo_negocio_produtos').select('negocio_id, quantidade_m, subtotal, descricao, produto:produto_id(nome)').in('negocio_id', ids).limit(5000),
+    // 🔴 SEM `descricao`: é texto livre do orçamento e a rota é pública (ver
+    // ITEM_FORA_DO_CATALOGO em domain/visao-geral.ts). O que não é lido não vaza.
+    db().from('toledo_negocio_produtos').select('negocio_id, produto_id, quantidade_m, subtotal, produto:produto_id(nome)').in('negocio_id', ids).limit(TETO_DE_LINHAS),
     // `.in()` com lista vazia devolveria ZERO linhas sem erro — aqui isso até
     // seria o certo, mas não pergunta ao banco o que já se sabe.
     vendedorIds.length > 0 ? db().from('toledo_vendedores').select('user_id, apelido').in('user_id', vendedorIds) : Promise.resolve(NADA_LIDO),
@@ -329,11 +363,13 @@ async function consultarVisaoGeral(hoje: string): Promise<LeiturasVisaoGeral> {
   ])
   return [
     vendas,
-    // O PostgREST tipa o embed `produto:produto_id(nome)` como lista; na prática é um objeto.
+    // O PostgREST tipa o embed `produto:produto_id(nome)` como lista; na prática
+    // é um objeto — o domínio aceita os dois (`nomeDoEmbed`).
     produtos as unknown as Leitura<ProdutoDaVenda>,
     apelidos as Leitura<ApelidoDeVendedor>,
     perfis as Leitura<NomeDePerfil>,
-    catalogo as Leitura<ProdutoDoCatalogo>,
+    catalogo,
+    movimentacao,
   ]
 }
 
@@ -344,21 +380,29 @@ async function consultarVisaoGeral(hoje: string): Promise<LeiturasVisaoGeral> {
  * vendas → "Nenhuma venda fechada no mês"; itens → "Nenhum produto vendido"
  * com vendas na tela ao lado; nomes → o ranking inteiro como "Vendedor sem
  * cadastro"; catálogo → produto que não vendeu sumindo da ponta "menos vendido"
- * da lista; estoque → "0 kg" de bobina, num dia em que só o banco não respondeu.
+ * da lista; movimentação → estoque nunca lançado parecendo lançado (ou o
+ * contrário); estoque → "0 kg" de bobina, num dia em que só o banco não
+ * respondeu. E leitura que CHEGA NO TETO de linhas também lança: o banco cortou
+ * sem avisar, e a soma estaria pela metade.
  */
 export async function lerLinhasVisaoGeral(
   hoje: string,
   consultar: (hoje: string) => Promise<LeiturasVisaoGeral> = consultarVisaoGeral,
   lerMateriais: () => Promise<MaterialEmEstoque[]> = () => lerLinhasEstoque(),
 ): Promise<LinhasVisaoGeral> {
-  const [[vendas, produtos, apelidos, perfis, catalogo], materiais] = await Promise.all([consultar(hoje), lerMateriais()])
+  const [[vendas, produtos, apelidos, perfis, catalogo, movimentacao], materiais] = await Promise.all([consultar(hoje), lerMateriais()])
+  const abaixoDoTeto = <T>(lidas: T[], oQue: string): T[] => {
+    if (lidas.length >= TETO_DE_LINHAS) throw new Error(`Não consegui ler ${oQue}: chegou no teto de ${TETO_DE_LINHAS} linhas`)
+    return lidas
+  }
   return {
-    vendas: linhasOuFalha(vendas, 'as vendas do mês'),
-    produtos: linhasOuFalha(produtos, 'os produtos das vendas do mês'),
+    vendas: abaixoDoTeto(linhasOuFalha(vendas, 'as vendas do mês'), 'as vendas do mês'),
+    produtos: abaixoDoTeto(linhasOuFalha(produtos, 'os produtos das vendas do mês'), 'os produtos das vendas do mês'),
     vendedores: linhasOuFalha(apelidos, 'os apelidos dos vendedores'),
     perfis: linhasOuFalha(perfis, 'os nomes dos vendedores'),
-    catalogo: linhasOuFalha(catalogo, 'o catálogo de produtos'),
+    catalogo: abaixoDoTeto(linhasOuFalha(catalogo, 'o catálogo de produtos'), 'o catálogo de produtos'),
     materiais,
+    temMovimentacao: linhasOuFalha(movimentacao, 'as movimentações de estoque').length > 0,
   }
 }
 
@@ -448,7 +492,7 @@ export async function montarDadosTv(config: ConfigTv, leitores: LeitoresTv = LEI
 
   const [visaoGeral, vendasMes, producao, entregas, funil, financeiro, estoque] = await Promise.all([
     ligado('VISAO_GERAL')
-      ? lerIsolado('VISAO_GERAL', async () => agregarVisaoGeral(await leitores.linhasVisaoGeral(hoje)))
+      ? lerIsolado('VISAO_GERAL', async () => visaoGeralParaParede(agregarVisaoGeral(await leitores.linhasVisaoGeral(hoje))))
       : Promise.resolve(undefined),
     ligado('VENDAS_MES') ? lerIsolado('VENDAS_MES', () => leitores.vendasMes(hoje)) : Promise.resolve(undefined),
     ligado('PRODUCAO')
