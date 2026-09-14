@@ -29,7 +29,7 @@ import {
   type EtapaFunil,
 } from '@/domain/crm'
 import { hojeSP } from '@/domain/kanban'
-import { rotuloDocumento } from '@/domain/numeracao'
+import { palavraDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { somaPagamentos, saldoAReceber, percentualPago } from '@/domain/pagamento'
 import { PainelNegocio, type AtividadeView } from './painel-negocio'
 import { carregarCatalogo, maquinasAtivas } from '@/lib/precificacao-insumos'
@@ -40,6 +40,7 @@ import { entradaDaProposta } from '@/domain/taxa-cartao'
 import { somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 import { tabelaDe } from '@/domain/tabela-preco'
 import { BlocoLigacoes, BotaoLigar } from './bloco-ligacoes'
+import { BotoesImprimirOrcamento } from '@/app/orcamento/[id]/botoes-imprimir-orcamento'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
@@ -259,13 +260,8 @@ export default async function NegocioDetalhePage({ params }: { params: Promise<{
                 contato={nome}
               destaque
             />
-            <Link
-              href={`/orcamento/${neg.id}`}
-              target="_blank"
-              className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-            >
-              🖨 Imprimir orçamento
-            </Link>
+            {/* Simples e completo lado a lado (Rodrigo, 14/09/2026). */}
+            <BotoesImprimirOrcamento negocioId={neg.id} palavra={palavraDocumento(pedidoRow?.liberado_em)} />
             {temPedido && (
               <Link
                 href={`/pdf-producao/${neg.pedido_id}`}

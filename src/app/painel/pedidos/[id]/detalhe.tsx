@@ -52,6 +52,7 @@ import type { StatusNF } from '@/domain/nota-fiscal'
 import { AvisoDeRota } from '@/components/aviso'
 import { CondicoesOrcamento } from '@/app/painel/crm/[id]/condicoes-orcamento'
 import { BlocoLigacoes, BotaoLigar } from '@/app/painel/crm/[id]/bloco-ligacoes'
+import { BotoesImprimirOrcamento } from '@/app/orcamento/[id]/botoes-imprimir-orcamento'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 
@@ -460,23 +461,12 @@ export async function DetalheDocumento({
                 destaque
               />
             )}
-            {/* IMPRIMIR ORÇAMENTO — o documento do CLIENTE (com preço e o
-                desenho do perfil). Só existia na tela do funil; quem abre o
-                documento também precisa dele. Depende do negócio ligado porque
-                o impresso é montado a partir dele. */}
-            {neg && (
-              <Link
-                href={`/orcamento/${neg.id}`}
-                target="_blank"
-                className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-              >
-                {/* A palavra segue o DOCUMENTO, não a rota (Rodrigo,
-                    05/08/2026: "depois que virou PEDIDO, o botão deve mudar
-                    para imprimir Pedido"). Chamar de orçamento o que a fábrica
-                    já vai produzir confunde quem imprime e quem recebe. */}
-                🖨 Imprimir {palavraDocumento(pedido.liberado_em).toLowerCase()}
-              </Link>
-            )}
+            {/* IMPRIMIR — o documento do CLIENTE, nas duas versões (simples e
+                completo, Rodrigo 14/09/2026). Depende do negócio ligado porque
+                o impresso é montado a partir dele. A palavra segue o DOCUMENTO,
+                não a rota (Rodrigo, 05/08/2026: "depois que virou PEDIDO, o
+                botão deve mudar para imprimir Pedido"). */}
+            {neg && <BotoesImprimirOrcamento negocioId={neg.id} palavra={palavraDocumento(pedido.liberado_em)} />}
             <Link href={`/pdf-producao/${pedido.id}`} className="inline-flex items-center rounded-lg px-3.5 py-2 text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
               PDF de Produção
             </Link>
