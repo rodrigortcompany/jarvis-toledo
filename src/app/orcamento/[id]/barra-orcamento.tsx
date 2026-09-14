@@ -91,7 +91,10 @@ export function ImprimirAoAbrir({ modelo }: { modelo: ModeloOrcamento }) {
 
   useEffect(() => {
     let vivo = true
-    const imagens = Array.from(document.images).map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined)))
+    // `decode` não existe em navegador antigo (nem no jsdom): sem ele, segue sem esperar a imagem.
+    const imagens = Array.from(document.images).map((img) =>
+      img.complete || typeof img.decode !== 'function' ? Promise.resolve() : img.decode().catch(() => undefined),
+    )
     void Promise.all([...imagens, document.fonts?.ready]).then(() => {
       if (!vivo || impresso.current === modelo) return
       impresso.current = modelo

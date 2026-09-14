@@ -136,11 +136,17 @@ describe('🔴 a apresentação da Toledo — prova social sem número inventado
     expect(t).not.toMatch(/16 anos/)
   })
 
-  it('🔴 só os depoimentos completos do site — nada de frase cortada', () => {
-    const t = texto(render(<FolhaApresentacao d={APRESENTACAO} />).container)
-    expect(t).toMatch(/Natara Zanovello/)
-    expect(t).toMatch(/Hélio Luz/)
-    expect(t).not.toMatch(/Wellington|Reginaldo/)
+  it('🔴 os três depoimentos, sem nome da equipe no papel', () => {
+    const { container } = render(<FolhaApresentacao d={APRESENTACAO} />)
+    const cartoes = [...container.querySelectorAll('figure')].map((f) => texto(f))
+    expect(cartoes).toHaveLength(3)
+    expect(cartoes[0]).toMatch(/Ivan Antonio de Queiróz · Google$/)
+    expect(cartoes[1]).toMatch(/Welling Tom$/)
+    expect(cartoes[2]).toMatch(/Paulo Sérgio Rodrigues · Google$/)
+    const t = texto(container)
+    expect(t).not.toMatch(/Creuza|Creusa|Cido/)
+    // O tempo relativo do Google envelhece no papel.
+    expect(t).not.toMatch(/8 meses|1 ano/)
   })
 
   it('pedido liberado não é proposta: diz PEDIDO e não tem validade', () => {
@@ -189,6 +195,39 @@ describe('a folha do orçamento — a mesma na versão simples e na segunda pág
     const t = texto(render(<FolhaOrcamento d={folha({ opcoes: opcoes({ total: 10_000, aceitaCartao: false }) })} />).container)
     expect(t).toMatch(/TOTAL(?! À VISTA)/)
     expect(t).not.toMatch(/TOTAL À VISTA/)
+  })
+
+  it('🔴 a folha inteira fica dentro do bloco que encolhe para caber no A4', () => {
+    const { container } = render(<FolhaOrcamento d={folha({ opcoes: opcoes({ total: 10_000, aceitaCartao: true }) })} />)
+    const encaixe = container.querySelector('.orc-folha > [data-encaixe]')
+    expect(encaixe).not.toBeNull()
+    // O rodapé também: se ficasse fora, era ele que ia sozinho para a terceira folha.
+    expect(encaixe!.textContent).toMatch(/não é documento fiscal/)
+    expect(encaixe!.textContent).toMatch(/Condições de pagamento/)
+  })
+
+  it('dois perfis saem lado a lado, não um embaixo do outro', () => {
+    const perfil = (maquina: string) => ({
+      maquina,
+      nome: `Perfil ${maquina}`,
+      norma: 'NBR 14513',
+      larguraUtilMm: 980,
+      alturaCotadaMm: 40,
+    })
+    const { container } = render(
+      <FolhaOrcamento
+        d={folha({
+          perfis: [
+            { perfil: perfil('TM 40/980') as never, imagemSrc: '/perfis/tm40-980.png' },
+            { perfil: perfil('TM 25/1020') as never, imagemSrc: '/perfis/tm25-1020.png' },
+          ],
+        })}
+      />,
+    )
+    const blocos = container.querySelectorAll<HTMLElement>('[data-perfil]')
+    expect(blocos).toHaveLength(2)
+    expect(blocos[0].parentElement!.style.gridTemplateColumns).toBe('1fr 1fr')
+    for (const img of container.querySelectorAll<HTMLImageElement>('[data-perfil] img')) expect(img.style.maxHeight).toBe('26mm')
   })
 
   it('orçamento sem itens não inventa condição de pagamento de R$ 0', () => {

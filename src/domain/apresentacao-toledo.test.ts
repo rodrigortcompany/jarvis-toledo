@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ANO_DE_FUNDACAO, APRESENTACAO_TOLEDO, anosDeMercado, notaGoogle } from '@/domain/apresentacao-toledo'
+import { ANO_DE_FUNDACAO, APRESENTACAO_TOLEDO, NOMES_DA_EQUIPE_NOS_DEPOIMENTOS, anosDeMercado, notaGoogle } from '@/domain/apresentacao-toledo'
 
 describe('a apresentação da Toledo não inventa número', () => {
   it('🔴 em 14/09/2026 são 16 anos — o que o Rodrigo e o site dizem', () => {
@@ -22,9 +22,17 @@ describe('a apresentação da Toledo não inventa número', () => {
     expect(notaGoogle(4.8)).toBe('4,8')
   })
 
-  it('🔴 só depoimentos completos — nenhuma frase termina cortada', () => {
-    expect(APRESENTACAO_TOLEDO.depoimentos.map((d) => d.autor)).toEqual(['Natara Zanovello', 'Hélio Luz'])
+  it('🔴 os três depoimentos que o Rodrigo escolheu, completos — nenhuma frase termina cortada', () => {
+    expect(APRESENTACAO_TOLEDO.depoimentos.map((d) => d.autor)).toEqual(['Ivan Antonio de Queiróz', 'Welling Tom', 'Paulo Sérgio Rodrigues'])
     for (const d of APRESENTACAO_TOLEDO.depoimentos) expect(d.texto).toMatch(/[.!]$/)
+  })
+
+  it('🔴 nenhum nome da equipe no papel — "tira o nome da vendedora"', () => {
+    for (const d of APRESENTACAO_TOLEDO.depoimentos) {
+      for (const nome of NOMES_DA_EQUIPE_NOS_DEPOIMENTOS) expect(d.texto).not.toMatch(new RegExp(`\\b${nome}\\b`, 'i'))
+      // A frase que só existia para citar alguém também não fica pela metade.
+      expect(d.texto).not.toMatch(/mencionalo|pela vendedora [A-Z]|pela colaboradora [A-Z]/)
+    }
   })
 
   it('as cinco linhas de produto do site', () => {

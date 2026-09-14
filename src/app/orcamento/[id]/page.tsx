@@ -200,7 +200,7 @@ export default async function OrcamentoPage({
           width: 210mm;
           min-height: 297mm;
           margin: 24px auto;
-          padding: 13mm 16mm 10mm;
+          padding: 12mm 16mm 9mm;
           background: #fff;
           color: #14181a;
           font-family: Arial, Helvetica, sans-serif;

@@ -45,8 +45,10 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
         style={{
           background: `linear-gradient(155deg, ${GRAFITE} 0%, #1a5e2e 100%)`,
           color: '#fff',
-          padding: '14mm 16mm 11mm',
-          height: '132mm',
+          padding: '13mm 16mm 10mm',
+          // 118 (era 132): os três depoimentos completos precisam do espaço, e a
+          // capa continua dominando a folha.
+          height: '118mm',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -98,13 +100,13 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
       </div>
 
       {/* ── PROVA SOCIAL ─────────────────────────────────────────────────── */}
-      <div style={{ padding: '9mm 16mm 10mm', display: 'flex', flexDirection: 'column', height: '164mm' }}>
+      <div style={{ padding: '8mm 16mm 9mm', display: 'flex', flexDirection: 'column', height: '178mm' }}>
         <h2 style={{ textAlign: 'center', fontSize: '15pt', fontWeight: 800, color: VERDE, margin: 0, letterSpacing: '.01em' }}>
           POR QUE A TOLEDO METAIS
         </h2>
         <p style={{ textAlign: 'center', fontSize: '10pt', color: CINZA, margin: '1.5mm 0 0' }}>{a.modernidade}</p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4mm', marginTop: '6mm' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4mm', marginTop: '5mm' }}>
           <Numero destaque={`${anos} anos`} rotulo={`no mercado · desde ${ANO_DE_FUNDACAO}`} />
           <Numero destaque={a.metrosFabricados.destaque} rotulo={a.metrosFabricados.rotulo} />
           <Numero
@@ -117,8 +119,10 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
           />
         </div>
 
-        <h3 style={{ fontSize: '11pt', fontWeight: 800, color: VERDE, margin: '7mm 0 0' }}>Nossas linhas</h3>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2mm', marginTop: '2mm' }}>
+        <h3 style={{ fontSize: '11pt', fontWeight: 800, color: VERDE, margin: '6mm 0 0' }}>Nossas linhas</h3>
+        {/* Numa linha só: a quinta linha de produto quebrando sozinha custava a
+            folga entre os depoimentos e o rodapé (medido no PDF, 14/09/2026). */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.6mm', marginTop: '2mm' }}>
           {a.produtos.map((p) => (
             <span
               key={p}
@@ -126,9 +130,9 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
                 border: `1px solid ${VERDE}`,
                 background: VERDE_CLARO,
                 color: '#1a5e2e',
-                fontSize: '9.5pt',
+                fontSize: '8.5pt',
                 fontWeight: 700,
-                padding: '1.2mm 3.2mm',
+                padding: '1mm 2.6mm',
                 borderRadius: '9999px',
               }}
             >
@@ -137,8 +141,11 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
           ))}
         </div>
 
-        <h3 style={{ fontSize: '11pt', fontWeight: 800, color: VERDE, margin: '7mm 0 0' }}>O que dizem os clientes</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4mm', marginTop: '2mm' }}>
+        <h3 style={{ fontSize: '11pt', fontWeight: 800, color: VERDE, margin: '6mm 0 0' }}>O que dizem os clientes</h3>
+        {/* Três colunas (Rodrigo, 14/09/2026: "nessa parte pegar 3"). O nome do
+            cliente fica embaixo, no fim do cartão, para as três assinaturas se
+            alinharem mesmo com textos de tamanhos diferentes. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '3mm', margin: '2mm 0 4mm' }}>
           {a.depoimentos.map((dep) => (
             <figure
               key={dep.autor}
@@ -147,11 +154,16 @@ export function FolhaApresentacao({ d }: { d: DadosDaApresentacao }) {
                 background: VERDE_CLARO,
                 borderLeft: `1.2mm solid ${VERDE}`,
                 borderRadius: '8px',
-                padding: '3.5mm 4mm',
+                padding: '3mm 3.2mm',
+                display: 'flex',
+                flexDirection: 'column',
               }}
             >
-              <blockquote style={{ margin: 0, fontSize: '10.5pt', lineHeight: 1.45, color: '#14181a' }}>“{dep.texto}”</blockquote>
-              <figcaption style={{ fontSize: '9.5pt', fontWeight: 700, color: CINZA, marginTop: '1.5mm' }}>{dep.autor}</figcaption>
+              <blockquote style={{ margin: 0, fontSize: '9pt', lineHeight: 1.4, color: '#14181a' }}>“{dep.texto}”</blockquote>
+              <figcaption style={{ fontSize: '8.5pt', color: CINZA, marginTop: 'auto', paddingTop: '2mm' }}>
+                <strong>{dep.autor}</strong>
+                {dep.fonte && ` · ${dep.fonte}`}
+              </figcaption>
             </figure>
           ))}
         </div>

@@ -99,36 +99,67 @@ export function DesenhoPerfil({ perfil }: { perfil: PerfilTelha }) {
  * ⚠️ `<img>` cru, não `next/image`: o next/image serve por uma rota de
  * otimização que pode não ter respondido na hora do print.
  */
-export function BlocoPerfil({ perfil, imagemSrc }: { perfil: PerfilTelha; imagemSrc?: string | null }) {
-  return (
-    <div
+/**
+ * ⚠️ O DESENHO TEM TETO DE ALTURA, não só de largura. Com `maxWidth` apenas, o
+ * TM 40/980 (imagem quase quadrada) ocupava 49 mm e empurrava o rodapé do
+ * orçamento completo para uma terceira folha (visto no PDF em 14/09/2026). As
+ * cotas continuam legíveis a 32 mm.
+ *
+ * `empilhado`: nome em cima e desenho embaixo — para dois perfis lado a lado.
+ */
+export function BlocoPerfil({
+  perfil,
+  imagemSrc,
+  empilhado = false,
+  alturaMaxMm = 32,
+}: {
+  perfil: PerfilTelha
+  imagemSrc?: string | null
+  empilhado?: boolean
+  alturaMaxMm?: number
+}) {
+  const desenho = imagemSrc ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={imagemSrc}
+      alt={`Desenho técnico ${perfil.nome}`}
       style={{
-        breakInside: 'avoid',
-        marginBottom: '3mm',
-        paddingBottom: '2.5mm',
-        borderBottom: '0.2mm solid #e5e7eb',
+        width: 'auto',
+        maxWidth: '100%',
+        height: 'auto',
+        maxHeight: `${alturaMaxMm}mm`,
+        display: 'block',
+        marginLeft: empilhado ? 0 : 'auto',
       }}
-    >
-      <div style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '5mm' }}>
-        <div style={{ flex: '0 0 62mm' }}>
-          <p style={{ fontWeight: 800, fontSize: '9.5pt', margin: 0, lineHeight: 1.25 }}>{perfil.nome}</p>
-          <p style={{ fontSize: '7.5pt', color: '#6b7280', margin: '0.6mm 0 0', lineHeight: 1.3 }}>
-            {perfil.norma} · largura útil {perfil.larguraUtilMm} mm · altura {perfil.alturaCotadaMm} mm
-          </p>
+    />
+  ) : (
+    // O SVG de reserva cresce pela largura (height auto); limitar a largura a
+    // ~2,4× a altura máxima segura a altura no mesmo teto.
+    <div style={{ width: `${alturaMaxMm * 2.4}mm`, maxWidth: '100%', marginLeft: empilhado ? 0 : 'auto' }}>
+      <DesenhoPerfil perfil={perfil} />
+    </div>
+  )
+  const nome = (
+    <div>
+      <p style={{ fontWeight: 800, fontSize: '9.5pt', margin: 0, lineHeight: 1.25 }}>{perfil.nome}</p>
+      <p style={{ fontSize: '7.5pt', color: '#5b6166', margin: '0.6mm 0 0', lineHeight: 1.3 }}>
+        {perfil.norma} · largura útil {perfil.larguraUtilMm} mm · altura {perfil.alturaCotadaMm} mm
+      </p>
+    </div>
+  )
+  return (
+    <div style={{ breakInside: 'avoid' }} data-perfil={perfil.maquina}>
+      {empilhado ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2mm' }}>
+          {nome}
+          {desenho}
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {imagemSrc ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imagemSrc}
-              alt={`Desenho técnico ${perfil.nome}`}
-              style={{ width: '100%', maxWidth: '68mm', height: 'auto', display: 'block', marginLeft: 'auto' }}
-            />
-          ) : (
-            <DesenhoPerfil perfil={perfil} />
-          )}
+      ) : (
+        <div style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '5mm' }}>
+          <div style={{ flex: '0 0 62mm' }}>{nome}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>{desenho}</div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
