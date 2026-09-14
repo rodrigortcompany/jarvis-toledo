@@ -60,8 +60,8 @@ describe('cartão exige o parcelamento', () => {
     if (!r.ok) expect(r.motivo).toContain('quantas vezes')
   })
 
-  it('cartão com parcelamento da tabela fecha — 3x, 6x, 9x e 12x', () => {
-    for (const cartao_parcelas of [3, 6, 9, 12]) {
+  it('cartão com parcelamento da tabela fecha — de 3x a 12x, todas', () => {
+    for (const cartao_parcelas of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
       expect(
         validarFechamento({
           forma_pagamento: 'CARTAO', entrada_valor: 3000, valor_total: 10_000, cartao_parcelas, tabela: 'COM_NF',
@@ -71,14 +71,14 @@ describe('cartão exige o parcelamento', () => {
   })
 
   it('🔴 parcelamento fora da tabela da Toledo não fecha — e a trava diz quais faixas existem', () => {
-    // 5x: a operadora cobraria (8,56%), mas não está na tabela do cliente.
+    // 2x: a operadora cobraria (5,87%), mas não está na tabela do cliente.
     // 18x: nem a operadora tem.
-    for (const cartao_parcelas of [5, 18]) {
+    for (const cartao_parcelas of [2, 18]) {
       const r = validarFechamento({
         forma_pagamento: 'CARTAO', entrada_valor: 3000, valor_total: 10_000, cartao_parcelas, tabela: 'COM_NF',
       })
       expect(r.ok).toBe(false)
-      if (!r.ok) expect(r.motivo).toBe('Parcelamento fora da tabela — a Toledo vende em 3x, 6x, 9x ou 12x.')
+      if (!r.ok) expect(r.motivo).toBe('Parcelamento fora da tabela — a Toledo vende de 3x a 12x.')
     }
   })
 

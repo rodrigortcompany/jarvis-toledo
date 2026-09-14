@@ -111,19 +111,19 @@ describe('a vendedora escolhe o parcelamento e vê as duas metades', () => {
   })
 })
 
-describe('🔴 as faixas da tabela (3x, 6x, 9x e 12x) e a troca de parcelamento', () => {
-  it('🔴 a lista oferece só 3x, 6x, 9x e 12x — nada de 1x, 2x, 4x, 5x', () => {
+describe('🔴 as parcelas da tabela (de 3x a 12x) e a troca de parcelamento', () => {
+  it('🔴 a lista oferece de 3x a 12x, todas — nada de 1x, 2x ou 13x', () => {
     render(<Bancada total={10_000} entrada={3_000} />)
     const opcoes = Array.from(seletor().querySelectorAll('option'))
       .map((o) => o.value)
       .filter((v) => v !== '')
       .map(Number)
-    expect(opcoes.sort((a, b) => a - b)).toEqual([3, 6, 9, 12])
-    for (const fora of [1, 2, 4, 5, 7]) expect(opcoes).not.toContain(fora)
+    expect(opcoes.sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    for (const fora of [1, 2, 13]) expect(opcoes).not.toContain(fora)
     expect(Math.max(...opcoes)).toBe(12)
   })
 
-  it('as quatro faixas da tabela aparecem numa lista só, em ordem, cada uma com o juro', () => {
+  it('as dez parcelas aparecem numa lista só, em ordem, cada uma com o juro', () => {
     render(<Bancada total={10_000} entrada={3_000} />)
     // Até 14/09 havia dois grupos ("Como a Toledo vende" / "Outras condições").
     // Com só as faixas da tabela, não sobra o que separar.
@@ -131,7 +131,18 @@ describe('🔴 as faixas da tabela (3x, 6x, 9x e 12x) e a troca de parcelamento'
     const rotulos = Array.from(seletor().querySelectorAll('option'))
       .filter((o) => o.value !== '')
       .map((o) => o.textContent)
-    expect(rotulos).toEqual(['3x — juros de 5,1%', '6x — juros de 10,2%', '9x — juros de 15,3%', '12x — juros de 20,4%'])
+    expect(rotulos).toEqual([
+      '3x — juros de 5,1%',
+      '4x — juros de 6,8%',
+      '5x — juros de 8,5%',
+      '6x — juros de 10,2%',
+      '7x — juros de 11,9%',
+      '8x — juros de 13,6%',
+      '9x — juros de 15,3%',
+      '10x — juros de 17%',
+      '11x — juros de 18,7%',
+      '12x — juros de 20,4%',
+    ])
   })
 
   it('🔴 trocar o parcelamento muda o que o CLIENTE paga', async () => {
@@ -165,7 +176,7 @@ describe('🔴 as faixas da tabela (3x, 6x, 9x e 12x) e a troca de parcelamento'
     render(<Bancada total={10_000} entrada={3_000} />)
     const t = lido()
     expect(t).toMatch(/30% de entrada em PIX/)
-    expect(t).toMatch(/saldo no link em 3x, 6x, 9x ou 12x/)
+    expect(t).toMatch(/saldo no link de 3x a 12x/)
     expect(t).toMatch(/acrescenta no preço/)
     expect(t).not.toMatch(/até 5x/)
   })

@@ -102,17 +102,28 @@ export const TAXAS_CARTAO: { parcelas: number; cet: number }[] = [
  * 🔴 OS JUROS DO COMPRADOR — a tabela da Toledo, por faixa, sobre o SALDO.
  *
  * Rodrigo, 14/09/2026, a tabela "CONDIÇÕES DE PARCELAMENTO / ENTRADA 30% /
- * SALDO 3X 5,1 · 6X 10,2 · 9X 15,3 · 12X 20,4" (1,7% ao mês, simples). É o
+ * SALDO 3X 5,1 · 6X 10,2 · 9X 15,3 · 12X 20,4" — 1,7% por parcela, simples. É o
  * que vira preço: `acrescimoDoCliente = saldo × jurosPct`.
  *
- * Só estas quatro faixas existem para venda. 4x ou 5x não "ficam no meio": não
- * estão na tabela, e `condicaoCartao` recusa em vez de interpolar — juro
- * inventado vira link enviado ao cliente.
+ * AS INTERMEDIÁRIAS (4, 5, 7, 8, 10 e 11x) entraram no mesmo dia, quando ele
+ * pediu "todas as parcelas de 3x até 12x" no orçamento, "pro lead escolher de
+ * forma mais fácil". Perguntado qual juro usar, escolheu o MESMO PASSO da
+ * tabela (1,7% × parcelas) — e não o degrau da faixa de cima ou de baixo.
+ * Escritas por extenso, e não calculadas: é preço, e cada número tem que poder
+ * ser lido e conferido aqui.
+ *
+ * 1x e 2x não existem para venda: `condicaoCartao` recusa em vez de inventar.
  */
 export const JUROS_PARCELAMENTO: { parcelas: number; jurosPct: number }[] = [
   { parcelas: 3, jurosPct: 5.1 },
+  { parcelas: 4, jurosPct: 6.8 },
+  { parcelas: 5, jurosPct: 8.5 },
   { parcelas: 6, jurosPct: 10.2 },
+  { parcelas: 7, jurosPct: 11.9 },
+  { parcelas: 8, jurosPct: 13.6 },
   { parcelas: 9, jurosPct: 15.3 },
+  { parcelas: 10, jurosPct: 17 },
+  { parcelas: 11, jurosPct: 18.7 },
   { parcelas: 12, jurosPct: 20.4 },
 ]
 
@@ -122,10 +133,10 @@ export const PARCELAS_MAXIMAS = 12
 /** A regra da casa desde 14/09/2026: 30% de entrada em PIX. Editável na proposta e na venda. Era 40%. */
 export const ENTRADA_PADRAO_PCT = 30
 
-/** As faixas que a tela oferece — todas as da tabela. */
+/** As parcelas que a tela oferece — todas as da tabela, de 3 a 12. */
 export const PARCELAS_SUGERIDAS = JUROS_PARCELAMENTO.map((t) => t.parcelas)
 
-/** Tudo que a Toledo pode oferecer: 3, 6, 9 e 12. */
+/** Tudo que a Toledo pode oferecer: de 3 a 12 vezes. */
 export const PARCELAS_OFERECIDAS = JUROS_PARCELAMENTO
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -157,10 +168,11 @@ export function jurosDoParcelamento(parcelas: number): number | null {
   return JUROS_PARCELAMENTO.find((t) => t.parcelas === parcelas)?.jurosPct ?? null
 }
 
-/** A mesma frase em todo lugar que recusa uma faixa: diz quais existem. */
-export const AVISO_PARCELAMENTO_FORA_DA_TABELA = `Parcelamento fora da tabela — a Toledo vende em ${JUROS_PARCELAMENTO.map((t) => `${t.parcelas}x`)
-  .join(', ')
-  .replace(/, (?=[^,]*$)/, ' ou ')}.`
+/** "de 3x a 12x" — lido da tabela, para a frase não desatualizar sozinha. */
+export const FAIXA_DE_PARCELAS = `de ${JUROS_PARCELAMENTO[0].parcelas}x a ${JUROS_PARCELAMENTO[JUROS_PARCELAMENTO.length - 1].parcelas}x`
+
+/** A mesma frase em todo lugar que recusa um parcelamento: diz quais existem. */
+export const AVISO_PARCELAMENTO_FORA_DA_TABELA = `Parcelamento fora da tabela — a Toledo vende ${FAIXA_DE_PARCELAS}.`
 
 /** A Toledo vende nesse parcelamento? Só as faixas da tabela de juros. */
 export function parcelamentoPermitido(parcelas: number): boolean {

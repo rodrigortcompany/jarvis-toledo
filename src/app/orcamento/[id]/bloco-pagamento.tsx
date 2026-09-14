@@ -24,6 +24,8 @@ const VERDE_CLARO = '#e9f3ec'
 
 /** Mesmo formato de `fmtNum` (lib/data), sem arrastar o módulo server-only para cá. */
 const reais = (n: number) => `R$ ${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`
+/** Sempre uma casa na tabela: "17%" ao lado de "13,6%" desalinhava a coluna. */
+const pctTabela = (n: number) => `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(n)}%`
 
 export function BlocoPagamento({
   opcoes,
@@ -37,6 +39,11 @@ export function BlocoPagamento({
   fechada?: boolean
 }) {
   const temSaldo = opcoes.saldo > 0
+  // Cinco linhas por coluna: 3x–7x à esquerda, 8x–12x à direita.
+  const POR_COLUNA = 5
+  const colunas = Array.from({ length: Math.ceil(opcoes.cartao.length / POR_COLUNA) }, (_, i) =>
+    opcoes.cartao.slice(i * POR_COLUNA, (i + 1) * POR_COLUNA),
+  )
   return (
     // Compacto de propósito: com um item e o desenho do perfil, o orçamento
     // tem que caber numa folha — a segunda do completo (medido no PDF A4).
@@ -51,42 +58,71 @@ export function BlocoPagamento({
             Saldo no cartão de crédito{' '}
             <span style={{ fontWeight: 400, color: CINZA }}>· os juros incidem só sobre o saldo; a entrada é paga em PIX</span>
           </div>
+          {/* 🔴 TODAS AS PARCELAS, DE 3x A 12x (Rodrigo, 14/09/2026: "é importante
+              ter todas as parcelas pro lead escolher de forma mais fácil ... pode
+              ficar menorzinho"). Dez cartões lado a lado não cabiam; em tabela, em
+              duas colunas de cinco, o cliente lê de cima para baixo e compara
+              parcela com parcela. Uma coluna só quando há até cinco opções (a
+              venda fechada mostra só a dela). */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: `repeat(${opcoes.cartao.length}, 1fr)`,
-              gap: '2.5mm',
+              gridTemplateColumns: colunas.length > 1 ? '1fr 1fr' : 'minmax(0, 92mm)',
+              columnGap: '6mm',
               marginTop: '1.5mm',
             }}
           >
-            {opcoes.cartao.map((c) => {
-              const combinada = parcelasCombinadas === c.parcelas
-              return (
-                <div
-                  key={c.parcelas}
-                  data-parcelas={c.parcelas}
-                  data-combinada={combinada ? 'sim' : undefined}
-                  style={{
-                    border: combinada ? `2px solid ${VERDE}` : '1px solid #e5e7eb',
-                    background: combinada ? VERDE_CLARO : '#fff',
-                    borderRadius: '8px',
-                    padding: combinada ? '1.8mm 2.3mm' : '2mm 2.5mm',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1mm' }}>
-                    <span style={{ fontSize: '12pt', fontWeight: 800, color: VERDE }}>{c.parcelas}x</span>
-                    {combinada && (
-                      <span style={{ fontSize: '7pt', fontWeight: 800, color: VERDE, letterSpacing: '.04em' }}>COMBINADA</span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: '11.5pt', fontWeight: 800, color: '#14181a', whiteSpace: 'nowrap' }}>
-                    {reais(c.valorParcela)}
-                  </div>
-                  <div style={{ fontSize: '8pt', color: CINZA }}>juros de {formatarPct(c.taxaPct)}%</div>
-                  <div style={{ fontSize: '8pt', color: CINZA }}>total {reais(c.totalCliente)}</div>
-                </div>
-              )
-            })}
+            {colunas.map((grupo, i) => (
+              <table key={i} style={{ width: '100%', borderCollapse: 'collapse', fontVariantNumeric: 'tabular-nums' }}>
+                <thead>
+                  <tr>
+                    {['Vezes', 'Parcela', 'Juros', 'Total no cartão'].map((t, j) => (
+                      <th
+                        key={t}
+                        style={{
+                          textAlign: j === 0 ? 'left' : 'right',
+                          fontSize: '7pt',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          letterSpacing: '.04em',
+                          color: CINZA,
+                          padding: '0 1.5mm 0.8mm',
+                          borderBottom: `1px solid ${VERDE}`,
+                        }}
+                      >
+                        {t}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {grupo.map((c) => {
+                    const combinada = parcelasCombinadas === c.parcelas
+                    const celula = { padding: '0.7mm 1.5mm', borderBottom: '1px solid #eef0f1', whiteSpace: 'nowrap' as const }
+                    return (
+                      <tr
+                        key={c.parcelas}
+                        data-parcelas={c.parcelas}
+                        data-combinada={combinada ? 'sim' : undefined}
+                        style={combinada ? { background: VERDE_CLARO, boxShadow: `inset 0.8mm 0 0 ${VERDE}` } : undefined}
+                      >
+                        <td style={{ ...celula, fontSize: '9.5pt', fontWeight: 800, color: VERDE }}>
+                          {c.parcelas}x
+                          {combinada && (
+                            <span style={{ fontSize: '6pt', fontWeight: 800, letterSpacing: '.04em', marginLeft: '1.5mm' }}>COMBINADA</span>
+                          )}
+                        </td>
+                        <td style={{ ...celula, textAlign: 'right', fontSize: '9.5pt', fontWeight: 800, color: '#14181a' }}>
+                          {reais(c.valorParcela)}
+                        </td>
+                        <td style={{ ...celula, textAlign: 'right', fontSize: '8pt', color: CINZA }}>{pctTabela(c.taxaPct)}</td>
+                        <td style={{ ...celula, textAlign: 'right', fontSize: '8.5pt', color: CINZA }}>{reais(c.totalCliente)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            ))}
           </div>
         </>
       )}

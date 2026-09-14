@@ -27,7 +27,7 @@
  */
 
 import { Label, Select } from '@/components/ui'
-import { PARCELAS_OFERECIDAS, condicaoCartao, rotuloParcelamento, ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
+import { FAIXA_DE_PARCELAS, PARCELAS_OFERECIDAS, condicaoCartao, rotuloParcelamento, ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
 import { margemDoCartao } from '@/domain/margem-do-cartao'
 
 const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -77,8 +77,8 @@ export function CamposCartao({
     <div className="mt-3 rounded-xl border border-verde/25 bg-verde-claro/50 p-3">
       <p className="text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Condição do cartão</p>
       <p className="mt-1 text-[11px] leading-snug text-grafite/75">
-        Regra da casa: <strong>{ENTRADA_PADRAO_PCT}% de entrada em PIX</strong> na conta da Toledo, saldo no link
-        em {PARCELAS_OFERECIDAS.map((t) => `${t.parcelas}x`).join(', ').replace(/, (?=[^,]*$)/, ' ou ')}. O juro do
+        Regra da casa: <strong>{ENTRADA_PADRAO_PCT}% de entrada em PIX</strong> na conta da Toledo, saldo no link{' '}
+        {FAIXA_DE_PARCELAS}. O juro do
         parcelamento <strong>acrescenta no preço</strong> e é por conta do comprador — incide só sobre o saldo, porque
         a entrada não passa pela operadora.
       </p>
@@ -90,7 +90,7 @@ export function CamposCartao({
           onChange={(e) => onParcelas(e.target.value === '' ? null : Number(e.target.value))}
         >
           <option value="">Escolha o parcelamento…</option>
-          {/* ⚠️ SÓ AS FAIXAS DA TABELA (Rodrigo, 14/09/2026): 3, 6, 9 e 12x. A
+          {/* ⚠️ SÓ AS PARCELAS DA TABELA (Rodrigo, 14/09/2026): de 3 a 12x. A
               operadora aceita qualquer número de vezes, mas oferecer o que a
               casa não tabelou é convite a montar um link com juro inventado. */}
           {PARCELAS_OFERECIDAS.map((t) => (

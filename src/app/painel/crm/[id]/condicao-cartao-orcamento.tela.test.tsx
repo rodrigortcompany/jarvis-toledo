@@ -189,7 +189,7 @@ describe('bordas', () => {
     expect(lido()).toMatch(/A entrada não pode passar do total do orçamento/)
   })
 
-  it('🔴 a lista tem só as faixas da tabela e para em 12x — a Toledo não vende fora delas', async () => {
+  it('🔴 a lista tem as parcelas da tabela, de 3x a 12x — nem 1x, 2x ou 13x', async () => {
     const u = userEvent.setup()
     montar({ total: 10_000 })
     await u.click(caixa(/vai ser paga no cartão/i))
@@ -197,7 +197,7 @@ describe('bordas', () => {
       .map((o) => o.value)
       .filter(Boolean)
       .map(Number)
-    expect(opcoes).toEqual([3, 6, 9, 12])
+    expect(opcoes).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
     expect(Math.max(...opcoes)).toBe(12)
   })
 

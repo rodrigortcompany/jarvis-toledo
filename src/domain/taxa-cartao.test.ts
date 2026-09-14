@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   TAXAS_CARTAO,
   JUROS_PARCELAMENTO,
+  FAIXA_DE_PARCELAS,
+  AVISO_PARCELAMENTO_FORA_DA_TABELA,
   PARCELAS_MAXIMAS,
   PARCELAS_OFERECIDAS,
   ENTRADA_PADRAO_PCT,
@@ -106,36 +108,60 @@ describe('a tabela da operadora é a da proposta Pagar.me, não uma invenção',
 // 🔴 Rodrigo, 14/09/2026 — a tabela "CONDIÇÕES DE PARCELAMENTO / ENTRADA 30%"
 // (3x 5,1 · 6x 10,2 · 9x 15,3 · 12x 20,4), decidida para o orçamento E o
 // fechamento. Substitui o "até 5 máximo" do Kaique (31/08) e a entrada de 40%.
+// No mesmo dia: "todas as parcelas de 3x até 12x", com as intermediárias no
+// mesmo passo de 1,7% por parcela (escolha dele entre três opções).
 describe('🔴 os juros do comprador são a tabela da Toledo (14/09/2026)', () => {
-  it('3x 5,1% · 6x 10,2% · 9x 15,3% · 12x 20,4%', () => {
+  it('de 3x a 12x, 1,7% por parcela — os quatro pontos da tabela e as intermediárias', () => {
     expect(JUROS_PARCELAMENTO).toEqual([
       { parcelas: 3, jurosPct: 5.1 },
+      { parcelas: 4, jurosPct: 6.8 },
+      { parcelas: 5, jurosPct: 8.5 },
       { parcelas: 6, jurosPct: 10.2 },
+      { parcelas: 7, jurosPct: 11.9 },
+      { parcelas: 8, jurosPct: 13.6 },
       { parcelas: 9, jurosPct: 15.3 },
+      { parcelas: 10, jurosPct: 17 },
+      { parcelas: 11, jurosPct: 18.7 },
       { parcelas: 12, jurosPct: 20.4 },
     ])
-    expect(jurosDoParcelamento(3)).toBe(5.1)
-    expect(jurosDoParcelamento(12)).toBe(20.4)
+    // Os quatro números da imagem continuam exatamente os mesmos.
+    expect([3, 6, 9, 12].map(jurosDoParcelamento)).toEqual([5.1, 10.2, 15.3, 20.4])
+    // E toda a tabela é 1,7 × parcelas — sem degrau escondido.
+    for (const t of JUROS_PARCELAMENTO) expect(t.jurosPct).toBeCloseTo(1.7 * t.parcelas, 10)
   })
 
-  it('🔴 faixa fora da tabela não tem juro zero — devolve null', () => {
-    for (const p of [1, 2, 4, 5, 13, 0, 2.5, NaN]) expect(jurosDoParcelamento(p)).toBeNull()
+  it('🔴 parcelamento fora da tabela não tem juro zero — devolve null', () => {
+    for (const p of [1, 2, 13, 18, 0, -3, 2.5, NaN]) expect(jurosDoParcelamento(p)).toBeNull()
   })
 
-  it('a casa vende em 3, 6, 9 e 12 vezes — nada entre elas', () => {
+  it('a casa vende de 3 a 12 vezes, todas — e nem 1x, 2x ou 13x', () => {
     expect(PARCELAS_MAXIMAS).toBe(12)
-    expect(PARCELAS_OFERECIDAS.map((t) => t.parcelas)).toEqual([3, 6, 9, 12])
-    expect(PARCELAS_SUGERIDAS).toEqual([3, 6, 9, 12])
-    for (const p of [3, 6, 9, 12]) expect(parcelamentoPermitido(p)).toBe(true)
-    for (const p of [1, 2, 4, 5, 7, 10, 13, 0, 2.5]) expect(parcelamentoPermitido(p)).toBe(false)
+    const todas = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    expect(PARCELAS_OFERECIDAS.map((t) => t.parcelas)).toEqual(todas)
+    expect(PARCELAS_SUGERIDAS).toEqual(todas)
+    for (const p of todas) expect(parcelamentoPermitido(p)).toBe(true)
+    for (const p of [1, 2, 13, 0, 2.5]) expect(parcelamentoPermitido(p)).toBe(false)
+    expect(FAIXA_DE_PARCELAS).toBe('de 3x a 12x')
+    expect(AVISO_PARCELAMENTO_FORA_DA_TABELA).toBe('Parcelamento fora da tabela — a Toledo vende de 3x a 12x.')
   })
 
-  it('🔴 condicaoCartao RECUSA 5x, mesmo havendo taxa da operadora para 5x', () => {
-    // A operadora cobra 5x (8,56%); a Toledo não vende 5x. Calcular calado
-    // viraria link numa condição que não está na tabela do cliente.
-    expect(taxaDoParcelamento(5)).toBe(8.56)
-    expect(condicaoCartao({ total: 10_000, parcelas: 5 })).toBeNull()
+  it('🔴 condicaoCartao RECUSA 1x e 2x, mesmo havendo taxa da operadora para elas', () => {
+    // A operadora cobra 1x (4,44%) e 2x (5,87%); a Toledo não vende. Calcular
+    // calado viraria link numa condição que não está na tabela do cliente.
+    expect(taxaDoParcelamento(2)).toBe(5.87)
+    expect(condicaoCartao({ total: 10_000, parcelas: 2 })).toBeNull()
     expect(condicaoCartao({ total: 10_000, parcelas: 1 })).toBeNull()
+    expect(condicaoCartao({ total: 10_000, parcelas: 13 })).toBeNull()
+  })
+
+  it('🔴 as intermediárias fazem a mesma conta: 5x de 7.000 a 8,5% = 595 de juro, 5 de 1.519', () => {
+    const c = cond({ total: 10_000, parcelas: 5 })
+    expect(c.taxaPct).toBe(8.5)
+    expect(c.acrescimoDoCliente).toBe(595)
+    expect(c.saldoNoLink).toBe(7595)
+    expect(c.valorParcela).toBe(1519)
+    // A retenção continua saindo do CET da operadora (5x = 8,56%), não do juro.
+    expect(c.cetOperadoraPct).toBe(8.56)
   })
 
   it('a entrada padrão é 30%', () => {
@@ -227,7 +253,7 @@ describe('🔴 o juro cobrado e a retenção da operadora NÃO são o mesmo núm
 
 describe('bordas — o que não pode virar número errado com cara de certo', () => {
   it('🔴 parcelamento inválido devolve indisponível, não uma conta com juro zero', () => {
-    expect(condicaoCartao({ total: 10_000, parcelas: 5 })).toBeNull()
+    expect(condicaoCartao({ total: 10_000, parcelas: 2 })).toBeNull()
     expect(condicaoCartao({ total: 10_000, parcelas: 0 })).toBeNull()
     expect(condicaoCartao({ total: 10_000, parcelas: -1 })).toBeNull()
   })
@@ -274,7 +300,9 @@ describe('rótulo do parcelamento', () => {
   })
 
   it('parcelamento fora da tabela não inventa juro', () => {
-    expect(rotuloParcelamento(5)).toBe('5x — fora da tabela')
+    expect(rotuloParcelamento(2)).toBe('2x — fora da tabela')
+    expect(rotuloParcelamento(13)).toBe('13x — fora da tabela')
+    expect(rotuloParcelamento(5)).toBe('5x — juros de 8,5%')
   })
 })
 
@@ -283,16 +311,23 @@ describe('rótulo do parcelamento', () => {
 // vista ... pagar a vista no Pix ... o valor total porém sem juros acrescidos da
 // máquina de cartão".
 describe('🔴 as opções de pagamento da proposta — entrada, cartão e PIX', () => {
-  it('10.000 com 30%: entrada 3.000, saldo 7.000, as quatro faixas e o PIX sem juros', () => {
+  it('10.000 com 30%: entrada 3.000, saldo 7.000, as dez parcelas de 3x a 12x e o PIX sem juros', () => {
     const o = opcoesDePagamento({ total: 10_000, aceitaCartao: true })
     if (!o) throw new Error('opções nulas')
     expect(o.entradaPct).toBe(30)
     expect(o.entrada).toBe(3000)
     expect(o.saldo).toBe(7000)
+    // Conferido também à mão: link = 7.000 × (1 + juro); parcela = link ÷ vezes, para baixo.
     expect(o.cartao.map((c) => [c.parcelas, c.taxaPct, c.valorParcela, c.saldoNoLink])).toEqual([
       [3, 5.1, 2452.33, 7357],
+      [4, 6.8, 1869, 7476],
+      [5, 8.5, 1519, 7595],
       [6, 10.2, 1285.66, 7714],
+      [7, 11.9, 1119, 7833],
+      [8, 13.6, 994, 7952],
       [9, 15.3, 896.77, 8071],
+      [10, 17, 819, 8190],
+      [11, 18.7, 755.36, 8309],
       [12, 20.4, 702.33, 8428],
     ])
     expect(o.pix).toEqual({ saldo: 7000, total: 10_000 })

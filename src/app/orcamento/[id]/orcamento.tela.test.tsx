@@ -23,7 +23,7 @@ function opcoes(v: Parameters<typeof opcoesDePagamento>[0]) {
 }
 
 describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orçamento', () => {
-  it('10.000 com 30%: entrada, saldo, as quatro faixas e o PIX sem juros', () => {
+  it('10.000 com 30%: entrada, saldo, TODAS as parcelas de 3x a 12x e o PIX sem juros', () => {
     const entrada = texto(render(<EntradaESaldo opcoes={opcoes({ total: 10_000, aceitaCartao: true })} />).container)
     expect(entrada).toMatch(/Entrada de 30% · PIX\s*R\$ 3\.000,00/)
     expect(entrada).toMatch(/Saldo\s*R\$ 7\.000,00/)
@@ -32,9 +32,19 @@ describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orça
     const t = texto(container)
     expect(t).toMatch(/os juros incidem só sobre o saldo; a entrada é paga em PIX/)
     const cartoes = container.querySelectorAll<HTMLElement>('[data-parcelas]')
-    expect([...cartoes].map((c) => c.dataset.parcelas)).toEqual(['3', '6', '9', '12'])
-    expect(texto(cartoes[0])).toMatch(/3x\s*R\$ 2\.452,33\s*juros de 5,1%\s*total R\$ 10\.357,00/)
-    expect(texto(cartoes[3])).toMatch(/12x\s*R\$ 702,33\s*juros de 20,4%\s*total R\$ 11\.428,00/)
+    // Rodrigo, 14/09/2026: "é importante ter todas as parcelas pro lead escolher".
+    expect([...cartoes].map((c) => c.dataset.parcelas)).toEqual(['3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
+    // Em tabela: vezes, parcela, juros e total no cartão, lidos pelo cabeçalho.
+    expect(t).toMatch(/VezesParcelaJurosTotal no cartão/)
+    const linha = (el: HTMLElement) => [...el.querySelectorAll('td')].map((td) => texto(td))
+    expect(linha(cartoes[0])).toEqual(['3x', 'R$ 2.452,33', '5,1%', 'R$ 10.357,00'])
+    expect(linha(cartoes[2])).toEqual(['5x', 'R$ 1.519,00', '8,5%', 'R$ 10.595,00'])
+    expect(linha(cartoes[9])).toEqual(['12x', 'R$ 702,33', '20,4%', 'R$ 11.428,00'])
+    expect(linha(cartoes[7])).toEqual(['10x', 'R$ 819,00', '17,0%', 'R$ 11.190,00'])
+    // Duas colunas de cinco: 3x–7x e 8x–12x, cada uma lida de cima para baixo.
+    const tabelas = container.querySelectorAll('table')
+    expect(tabelas).toHaveLength(2)
+    expect([...tabelas[0].querySelectorAll<HTMLElement>('[data-parcelas]')].map((c) => c.dataset.parcelas)).toEqual(['3', '4', '5', '6', '7'])
     expect(t).toMatch(/À VISTA NO PIX/)
     expect(t).toMatch(/Saldo sem juros de cartão · total da compra R\$ 10\.000,00/)
     expect(t).toMatch(/R\$ 7\.000,00\s*até R\$ 1\.428,00 a menos que no cartão/)

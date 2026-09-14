@@ -5,8 +5,8 @@ import { condicaoCartao } from '@/domain/taxa-cartao'
 // 🔴 Prova, contra o BANCO REAL, de que a condição de cartão (migrations 064 e
 // 075) existe, aceita o que deve aceitar e recusa o que deve recusar.
 //
-// Desde 14/09/2026 a Toledo vende o saldo em 3, 6, 9 ou 12x com a tabela de
-// juros do Rodrigo (5,1 · 10,2 · 15,3 · 20,4%), e a entrada da proposta mora em
+// Desde 14/09/2026 a Toledo vende o saldo de 3x a 12x com a tabela de juros do
+// Rodrigo (1,7% por parcela: 5,1 · 6,8 · ... · 20,4%), e a entrada da proposta mora em
 // `orc_entrada_pct`. O banco é só a rede contra lixo (1 a 12); quem escolhe as
 // faixas é o domínio.
 //
@@ -146,16 +146,16 @@ describe('a constraint recusa parcelamento que não existe', () => {
     expect(r.ok).toBe(true)
   })
 
-  it('🔴 as quatro faixas da tabela passam — 6, 9 e 12x a constraint antiga (1 a 5) barrava', async () => {
+  it('🔴 as parcelas da tabela passam, de 3x a 12x — de 6x para cima a constraint antiga (1 a 5) barrava', async () => {
     const id = await negocioDeTeste()
-    for (const p of [3, 6, 9, 12]) {
+    for (const p of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
       expect((await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: p })).ok).toBe(true)
     }
   })
 
   it('1x passa no banco — a faixa fora da tabela é barrada no domínio, não aqui', async () => {
     // Venda antiga ou correção manual não pode estourar erro de banco; quem
-    // recusa 1x, 4x ou 5x na tela é `parcelamentoPermitido`.
+    // recusa 1x ou 2x na tela é `parcelamentoPermitido`.
     const id = await negocioDeTeste()
     expect((await patch('toledo_negocios', `id=eq.${id}`, { cartao_parcelas: 1 })).ok).toBe(true)
   })
