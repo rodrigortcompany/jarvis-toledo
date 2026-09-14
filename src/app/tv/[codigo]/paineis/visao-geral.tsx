@@ -188,20 +188,32 @@ function Lista({ itens, restoSingular, restoPlural }: { itens: ItemDaLista[]; re
   const resto = itens.length - listados.length
   const maior = Math.max(0, ...itens.map((i) => i.medida))
   return (
+    // 🔴 AS COLUNAS SÃO DA LISTA, NÃO DA LINHA. Com uma grade por linha, a coluna
+    // `auto` do valor tinha a largura do valor DAQUELA linha, e a barra de "0 m"
+    // começava mais à direita que a de "70 m R$ 9.181" (visto no navegador): a
+    // régua de comparação deixava de ser régua. Cada `li` é `display: contents`,
+    // e nome, barra e valor caem nas colunas da lista.
+    //
     // Sempre MAX_LINHAS linhas de grade: com dois vendedores, as linhas não
     // esticam até virar faixas de 150px com uma barra perdida no meio.
-    <ol className="grid min-h-0 flex-1" style={{ gridTemplateRows: `repeat(${MAX_LINHAS}, minmax(0, 1fr))`, gap: VAO_LISTA }}>
+    <ol
+      className="grid min-h-0 flex-1"
+      style={{
+        gridTemplateColumns: 'minmax(0, 1.25fr) minmax(0, 1fr) auto',
+        gridTemplateRows: `repeat(${MAX_LINHAS}, minmax(0, 1fr))`,
+        columnGap: MEDIDA.respiro,
+        rowGap: VAO_LISTA,
+      }}
+    >
       {listados.map((item, i) => (
-        <li
-          key={`${item.nome}-${i}`}
-          className="grid min-h-0 min-w-0 items-center"
-          style={{ gridTemplateColumns: 'minmax(0, 1.25fr) minmax(0, 1fr) auto', gap: MEDIDA.respiro }}
-        >
-          <p className="min-w-0 whitespace-nowrap font-extrabold leading-none" style={{ fontSize: tamanhoQueCabe(ESCALA.apoio, item.nome, FOLGA_NOME), color: 'var(--tv-texto)' }}>
+        <li key={`${item.nome}-${i}`} className="contents">
+          <p className="min-w-0 self-center whitespace-nowrap font-extrabold leading-none" style={{ fontSize: tamanhoQueCabe(ESCALA.apoio, item.nome, FOLGA_NOME), color: 'var(--tv-texto)' }}>
             {item.nome}
           </p>{' '}
-          <Barra fracao={maior > 0 ? item.medida / maior : 0} altura={ALTURA_BARRA} />{' '}
-          <p className="flex items-baseline justify-end whitespace-nowrap leading-none" style={{ gap: '0.5em' }}>
+          <div className="min-w-0 self-center">
+            <Barra fracao={maior > 0 ? item.medida / maior : 0} altura={ALTURA_BARRA} />
+          </div>{' '}
+          <p className="flex items-baseline justify-end self-center whitespace-nowrap leading-none" style={{ gap: '0.5em' }}>
             <span className="font-extrabold" style={{ fontSize: tamanhoQueCabe(ESCALA.apoio, item.principal, FOLGA_VALOR_LINHA), color: 'var(--tv-texto)' }}>
               {item.principal}
             </span>
@@ -217,7 +229,7 @@ function Lista({ itens, restoSingular, restoPlural }: { itens: ItemDaLista[]; re
         </li>
       ))}
       {resto > 0 && (
-        <li className="flex min-h-0 items-center font-bold leading-none" style={{ fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
+        <li className="flex min-h-0 items-center font-bold leading-none" style={{ gridColumn: '1 / -1', fontSize: MEDIDA.apoio, color: 'var(--tv-suave)' }}>
           +{inteiro(resto)} {resto === 1 ? restoSingular : restoPlural}
         </li>
       )}
