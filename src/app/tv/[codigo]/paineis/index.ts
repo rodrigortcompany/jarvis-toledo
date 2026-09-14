@@ -14,6 +14,7 @@ export {
   horaSP,
   tamanhoQueCabe,
 } from '@/app/tv/[codigo]/paineis/base'
+export { PainelVisaoGeral } from '@/app/tv/[codigo]/paineis/visao-geral'
 export { PainelVendasMes } from '@/app/tv/[codigo]/paineis/vendas-mes'
 export { PainelProducao } from '@/app/tv/[codigo]/paineis/producao'
 export { PainelEntregas } from '@/app/tv/[codigo]/paineis/entregas'

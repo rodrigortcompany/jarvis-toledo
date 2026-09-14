@@ -340,7 +340,7 @@ type LinhaMaterialComCusto = LinhaMaterial & { custo_medio: number | string | nu
 async function consultarMateriais(): Promise<Leitura<LinhaMaterialComCusto>> {
   const leitura = await db()
     .from('toledo_materiais')
-    .select('nome, categoria, estoque_atual, min_kg, custo_medio, custo_referencia')
+    .select('nome, categoria, unidade, estoque_atual, min_kg, custo_medio, custo_referencia')
     .eq('ativo', true)
     .limit(2000)
   return leitura as Leitura<LinhaMaterialComCusto>

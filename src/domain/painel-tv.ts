@@ -13,7 +13,7 @@
  */
 
 /** Chave estável de cada painel — é o que fica salvo na configuração. */
-export type ChavePainelTv = 'VENDAS_MES' | 'PRODUCAO' | 'ENTREGAS' | 'FUNIL' | 'FINANCEIRO' | 'ESTOQUE'
+export type ChavePainelTv = 'VISAO_GERAL' | 'VENDAS_MES' | 'PRODUCAO' | 'ENTREGAS' | 'FUNIL' | 'FINANCEIRO' | 'ESTOQUE'
 
 export interface PainelTv {
   chave: ChavePainelTv
@@ -31,11 +31,19 @@ export interface PainelTv {
 }
 
 /**
- * Catálogo com os SEIS painéis. A ordem aqui é só a ordem de CADASTRO — quem
+ * Catálogo com os SETE painéis. A ordem aqui é só a ordem de CADASTRO — quem
  * decide a ordem de exibição é `telasDaConfig`, a partir do que o dono
  * escolheu (ver `validarConfigTv`).
  */
 export const PAINEIS_TV: PainelTv[] = [
+  {
+    chave: 'VISAO_GERAL',
+    rotulo: 'Visão geral',
+    // Rodrigo, 13/09/2026: "cadê a visão geral na primeira tela?". O total é da
+    // empresa toda, não só de quem tem meta — ver o topo de domain/visao-geral.ts.
+    descricao: 'Quantas vendas fecharam no mês e de qual vendedor, os produtos mais vendidos no mês e o estoque de agora.',
+    mostraDinheiro: true,
+  },
   {
     chave: 'VENDAS_MES',
     rotulo: 'Vendas do mês',
@@ -85,12 +93,14 @@ export interface ConfigTv {
 }
 
 /**
- * Configuração de fábrica: os três painéis operacionais ligados, sem nenhum
- * que mostre dinheiro (ver teste "não estampa dinheiro sem alguém escolher").
- * FUNIL, FINANCEIRO e ESTOQUE nascem desligados.
+ * Configuração de fábrica: a visão geral abrindo a rotação (pedido do Rodrigo,
+ * 13/09/2026: "na primeira tela"), depois vendas do mês e os dois painéis
+ * operacionais. Dinheiro no padrão só nesses dois de vendas, escolhidos de
+ * propósito (ver teste "não estampa dinheiro sem alguém escolher"). FUNIL,
+ * FINANCEIRO e ESTOQUE nascem desligados.
  */
 export const CONFIG_TV_PADRAO: ConfigTv = {
-  paineis: ['VENDAS_MES', 'PRODUCAO', 'ENTREGAS'],
+  paineis: ['VISAO_GERAL', 'VENDAS_MES', 'PRODUCAO', 'ENTREGAS'],
   segundosPorTela: 45,
 }
 

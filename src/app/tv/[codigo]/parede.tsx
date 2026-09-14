@@ -25,6 +25,7 @@ import {
   PainelFunil,
   PainelProducao,
   PainelVendasMes,
+  PainelVisaoGeral,
   SemLeitura,
   horaSP,
   tamanhoQueCabe,
@@ -363,6 +364,8 @@ function Trilha({ telas, posicao }: { telas: ChavePainelTv[]; posicao: number })
  */
 function Tela({ chave, dados }: { chave: ChavePainelTv; dados: DadosTv }) {
   switch (chave) {
+    case 'VISAO_GERAL':
+      return dados.visaoGeral ? <PainelVisaoGeral d={dados.visaoGeral} /> : <SemLeitura chave={chave} />
     case 'VENDAS_MES':
       return dados.vendasMes ? <PainelVendasMes d={dados.vendasMes} /> : <SemLeitura chave={chave} />
     case 'PRODUCAO':

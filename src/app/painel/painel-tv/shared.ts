@@ -60,7 +60,7 @@ function paraConfigGravada(r: LinhaConfigTv): ConfigTvGravada {
  * A guarda da tela de configuração do Painel TV — SÓ `admin`, a mesma régua
  * das actions (`actions.ts`).
  *
- * Entre os seis painéis do catálogo estão VENDAS_MES, FUNIL e FINANCEIRO —
+ * Entre os sete painéis do catálogo estão VISAO_GERAL, VENDAS_MES, FUNIL e FINANCEIRO —
  * quem configura a parede decide também se ela vai estampar faturamento para
  * qualquer um que passar na frente da TV.
  *

@@ -1,8 +1,8 @@
 // CONFIGURAÇÕES → Painel de TV — onde o Kaique escolhe o que a fábrica vê na
 // parede pública (`/tv/<código>`), em que ordem, e por quantos segundos cada
 // painel fica. `admin` e só admin (ver o comentário de `guardaPainelTv` em
-// shared.ts): entre os seis painéis do catálogo estão VENDAS_MES, FUNIL e
-// FINANCEIRO, e quem configura decide também se a parede estampa faturamento
+// shared.ts): entre os sete painéis do catálogo estão VISAO_GERAL, VENDAS_MES,
+// FUNIL e FINANCEIRO, e quem configura decide também se a parede estampa faturamento
 // para qualquer um que passar na frente dela.
 
 import { PageHeader, Card } from '@/components/ui'

@@ -9,6 +9,8 @@
 export interface LinhaMaterial {
   nome: string
   categoria: string
+  /** kg, un ou m2 — a visão geral da parede soma o estoque por categoria NA unidade de cada uma. */
+  unidade?: string | null
   estoque_atual: number | string | null
   min_kg: number | string | null
 }

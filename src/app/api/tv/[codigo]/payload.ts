@@ -13,6 +13,18 @@ import { agingDaCarteira, carteiraAReceber, recebidoNoPeriodo, totalAReceber } f
 import { totalVencido } from '@/domain/recebivel'
 import { maisUrgentesPrimeiro, materiaisAbaixoDoMinimo, materiaisComMinimo, type LinhaMaterial } from '@/domain/estoque-agregado'
 import {
+  agregarVisaoGeral,
+  inicioDoMesSP,
+  type ApelidoDeVendedor,
+  type LinhasVisaoGeral,
+  type MaterialEmEstoque,
+  type NomeDePerfil,
+  type ProdutoDaVenda,
+  type ProdutoDoCatalogo,
+  type VendaDoMes,
+  type VisaoGeral,
+} from '@/domain/visao-geral'
+import {
   lerLinhasEstoque,
   lerLinhasFinanceiro,
   lerLinhasFunil,
@@ -41,6 +53,8 @@ export interface DadosTv {
   lidoEm: string
   segundosPorTela: number
   telas: ChavePainelTv[]
+  /** A primeira tela: vendas do mês da empresa toda, por vendedor e por produto, e o estoque de agora (`domain/visao-geral`). */
+  visaoGeral?: VisaoGeral
   /**
    * `ritmoPct`: quanto do mês já passou, de 0 a 100 — onde a barra DEVERIA estar
    * hoje. `falta`: quanto falta para a meta, nunca negativo. Sem meta, `meta`,
@@ -96,7 +110,8 @@ async function lerVendasMes(hoje: string): Promise<NonNullable<DadosTv['vendasMe
       .from('toledo_negocios')
       .select('vendedor_id, valor_estimado')
       .eq('etapa', 'VENDIDO')
-      .gte('ganho_em', `${mesAtual}-01T00:00:00-03:00`),
+      // O MESMO recorte da visão geral (`inicioDoMesSP`): as duas telas contam as mesmas vendas.
+      .gte('ganho_em', inicioDoMesSP(hoje)),
   ])
   // 🔴 A home trata erro como lista vazia — lá o número some junto com o resto
   // da tela e alguém recarrega. Na parede ninguém recarrega: erro lido como
@@ -269,6 +284,84 @@ export async function lerLinhasEntregas(
   }
 }
 
+// ─── Visão geral ────────────────────────────────────────────────────────────
+
+/** As cinco consultas da visão geral: vendas do mês, os itens delas, apelidos e nomes dos vendedores, e o catálogo ativo. */
+export type LeiturasVisaoGeral = [
+  Leitura<VendaDoMes>,
+  Leitura<ProdutoDaVenda>,
+  Leitura<ApelidoDeVendedor>,
+  Leitura<NomeDePerfil>,
+  Leitura<ProdutoDoCatalogo>,
+]
+
+/**
+ * As vendas do mês com o MESMO recorte de `lerVendasMes` (VENDIDO, `ganho_em` a
+ * partir de `inicioDoMesSP`), e depois só os itens e os nomes DESSAS vendas —
+ * nada de ler o histórico inteiro de itens e esbarrar no teto de linhas do
+ * PostgREST.
+ *
+ * O nome vem do perfil de TODO vendedor que vendeu, ativo ou não: quem saiu no
+ * meio do mês continua dono das vendas que fechou.
+ *
+ * O catálogo ativo é lido SEMPRE, com ou sem venda: mês sem venda ainda mostra
+ * os produtos com zero.
+ */
+async function consultarVisaoGeral(hoje: string): Promise<LeiturasVisaoGeral> {
+  const [vendasLidas, catalogo] = await Promise.all([
+    db().from('toledo_negocios').select('id, vendedor_id, valor_estimado').eq('etapa', 'VENDIDO').gte('ganho_em', inicioDoMesSP(hoje)).limit(2000),
+    db().from('toledo_produtos').select('nome').eq('ativo', true).limit(500),
+  ])
+  const vendas = vendasLidas as Leitura<VendaDoMes>
+  const linhas = vendas.data ?? []
+  // Sem venda no mês (ou com a leitura delas falhando) não há o que perguntar:
+  // `lerLinhasVisaoGeral` lança pelo erro de `vendas`, se houver.
+  if (vendas.error || linhas.length === 0) return [vendas, NADA_LIDO, NADA_LIDO, NADA_LIDO, catalogo as Leitura<ProdutoDoCatalogo>]
+
+  const ids = linhas.map((v) => v.id)
+  const vendedorIds = [...new Set(linhas.map((v) => v.vendedor_id).filter((id): id is string => Boolean(id)))]
+  const [produtos, apelidos, perfis] = await Promise.all([
+    db().from('toledo_negocio_produtos').select('negocio_id, quantidade_m, subtotal, descricao, produto:produto_id(nome)').in('negocio_id', ids).limit(5000),
+    // `.in()` com lista vazia devolveria ZERO linhas sem erro — aqui isso até
+    // seria o certo, mas não pergunta ao banco o que já se sabe.
+    vendedorIds.length > 0 ? db().from('toledo_vendedores').select('user_id, apelido').in('user_id', vendedorIds) : Promise.resolve(NADA_LIDO),
+    vendedorIds.length > 0 ? db().from('toledo_profiles').select('user_id, nome').in('user_id', vendedorIds) : Promise.resolve(NADA_LIDO),
+  ])
+  return [
+    vendas,
+    // O PostgREST tipa o embed `produto:produto_id(nome)` como lista; na prática é um objeto.
+    produtos as unknown as Leitura<ProdutoDaVenda>,
+    apelidos as Leitura<ApelidoDeVendedor>,
+    perfis as Leitura<NomeDePerfil>,
+    catalogo as Leitura<ProdutoDoCatalogo>,
+  ]
+}
+
+/**
+ * Leitura da visão geral que LANÇA quando qualquer consulta volta com erro.
+ *
+ * 🔴 Cada falha lida como vazio vira uma afirmação falsa na primeira tela:
+ * vendas → "Nenhuma venda fechada no mês"; itens → "Nenhum produto vendido"
+ * com vendas na tela ao lado; nomes → o ranking inteiro como "Vendedor sem
+ * cadastro"; catálogo → produto que não vendeu sumindo da ponta "menos vendido"
+ * da lista; estoque → "0 kg" de bobina, num dia em que só o banco não respondeu.
+ */
+export async function lerLinhasVisaoGeral(
+  hoje: string,
+  consultar: (hoje: string) => Promise<LeiturasVisaoGeral> = consultarVisaoGeral,
+  lerMateriais: () => Promise<MaterialEmEstoque[]> = () => lerLinhasEstoque(),
+): Promise<LinhasVisaoGeral> {
+  const [[vendas, produtos, apelidos, perfis, catalogo], materiais] = await Promise.all([consultar(hoje), lerMateriais()])
+  return {
+    vendas: linhasOuFalha(vendas, 'as vendas do mês'),
+    produtos: linhasOuFalha(produtos, 'os produtos das vendas do mês'),
+    vendedores: linhasOuFalha(apelidos, 'os apelidos dos vendedores'),
+    perfis: linhasOuFalha(perfis, 'os nomes dos vendedores'),
+    catalogo: linhasOuFalha(catalogo, 'o catálogo de produtos'),
+    materiais,
+  }
+}
+
 // ─── Funil, financeiro e estoque ────────────────────────────────────────────
 
 /**
@@ -320,6 +413,7 @@ export interface LeitoresTv {
   linhasFunil: () => Promise<LinhasFunil>
   linhasFinanceiro: () => Promise<LinhasFinanceiro>
   linhasEstoque: () => Promise<LinhaMaterial[]>
+  linhasVisaoGeral: (hoje: string) => Promise<LinhasVisaoGeral>
 }
 
 const LEITORES: LeitoresTv = {
@@ -329,6 +423,7 @@ const LEITORES: LeitoresTv = {
   linhasFunil: () => lerLinhasFunil(),
   linhasFinanceiro: () => lerLinhasFinanceiro(),
   linhasEstoque: () => lerLinhasEstoque(),
+  linhasVisaoGeral: (hoje) => lerLinhasVisaoGeral(hoje),
 }
 
 /** Lê um painel sem deixar a falha dele derrubar a parede inteira — ver o topo do arquivo. */
@@ -351,7 +446,10 @@ export async function montarDadosTv(config: ConfigTv, leitores: LeitoresTv = LEI
   const hoje = hojeSP()
   const ligado = (chave: ChavePainelTv) => telas.includes(chave)
 
-  const [vendasMes, producao, entregas, funil, financeiro, estoque] = await Promise.all([
+  const [visaoGeral, vendasMes, producao, entregas, funil, financeiro, estoque] = await Promise.all([
+    ligado('VISAO_GERAL')
+      ? lerIsolado('VISAO_GERAL', async () => agregarVisaoGeral(await leitores.linhasVisaoGeral(hoje)))
+      : Promise.resolve(undefined),
     ligado('VENDAS_MES') ? lerIsolado('VENDAS_MES', () => leitores.vendasMes(hoje)) : Promise.resolve(undefined),
     ligado('PRODUCAO')
       ? lerIsolado('PRODUCAO', async () => producaoDaParede(await leitores.linhasProducao(), hoje))
@@ -372,6 +470,7 @@ export async function montarDadosTv(config: ConfigTv, leitores: LeitoresTv = LEI
     segundosPorTela: config.segundosPorTela,
     telas,
   }
+  if (visaoGeral) dados.visaoGeral = visaoGeral
   if (vendasMes) dados.vendasMes = vendasMes
   if (producao) dados.producao = producao
   if (entregas) dados.entregas = entregas

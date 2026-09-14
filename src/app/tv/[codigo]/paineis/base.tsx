@@ -238,6 +238,20 @@ export function SemLeitura({ chave }: { chave: ChavePainelTv }) {
   )
 }
 
+/**
+ * Barra parada, do tamanho de um item contra o maior da lista. A trilha aparece
+ * mesmo vazia: item sem nada continua com o lugar dele (funil, ranking da visão
+ * geral). Sem animação — a única coisa que se mexe na parede é a barra da rotação.
+ */
+export function Barra({ fracao, altura = 'clamp(14px, 3vh, 48px)' }: { fracao: number; altura?: string }) {
+  const largura = Number.isFinite(fracao) ? Math.min(100, Math.max(0, fracao * 100)) : 0
+  return (
+    <div role="presentation" className="w-full overflow-hidden rounded-full" style={{ height: altura, background: 'var(--tv-fio)' }}>
+      <div className="h-full rounded-full" style={{ width: `${largura}%`, background: 'var(--tv-verde)' }} />
+    </div>
+  )
+}
+
 /** Até quantos caracteres o número de cartão fica no tamanho cheio: "1.234.567" (9) mais a unidade não cabe no terço de tela de 1080p (539px úteis). */
 const FOLGA_NUMERO_CARTAO = 8
 

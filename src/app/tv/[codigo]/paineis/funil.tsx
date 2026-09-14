@@ -1,7 +1,7 @@
 'use client'
 
 import type { DadosTv } from '@/app/api/tv/[codigo]/payload'
-import { Cartao, ESCALA, FraseDeEstado, MEDIDA, MolduraPainel, Rotulo, inteiro, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
+import { Barra, Cartao, ESCALA, FraseDeEstado, MEDIDA, MolduraPainel, Rotulo, inteiro, moeda, tamanhoQueCabe } from '@/app/tv/[codigo]/paineis/base'
 
 /** Quantas etapas cabem, uma por linha, lidas de longe. O funil configurado de hoje tem 4. */
 const MAX_ETAPAS = 6
@@ -82,19 +82,5 @@ export function PainelFunil({ d }: { d: NonNullable<DadosTv['funil']> }) {
         )}
       </Cartao>
     </MolduraPainel>
-  )
-}
-
-/** Barra parada, do tamanho da etapa contra a maior. A trilha aparece mesmo vazia. */
-function Barra({ fracao }: { fracao: number }) {
-  const largura = Math.min(100, Math.max(0, fracao * 100))
-  return (
-    <div
-      role="presentation"
-      className="w-full overflow-hidden rounded-full"
-      style={{ height: 'clamp(14px, 3vh, 48px)', background: 'var(--tv-fio)' }}
-    >
-      <div className="h-full rounded-full" style={{ width: `${largura}%`, background: 'var(--tv-verde)' }} />
-    </div>
   )
 }

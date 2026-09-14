@@ -17,7 +17,7 @@ describe('catálogo de painéis', () => {
 
   it('🔴 o padrão da casa não estampa dinheiro na parede sem alguém escolher', () => {
     const ligadosComDinheiro = PAINEIS_TV.filter((p) => p.mostraDinheiro && CONFIG_TV_PADRAO.paineis.includes(p.chave))
-    expect(ligadosComDinheiro.map((p) => p.chave)).toEqual(['VENDAS_MES'])
+    expect(ligadosComDinheiro.map((p) => p.chave)).toEqual(['VISAO_GERAL', 'VENDAS_MES'])
   })
 })
 

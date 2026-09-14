@@ -14,7 +14,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
-import { lerLinhasEntregas, montarDadosTv, type LeitoresTv } from '@/app/api/tv/[codigo]/payload'
+import { lerLinhasEntregas, lerLinhasVisaoGeral, montarDadosTv, type LeitoresTv } from '@/app/api/tv/[codigo]/payload'
 import { lerLinhasEstoque, lerLinhasFinanceiro, lerLinhasFunil, lerLinhasProducao } from '@/app/painel/dashboards/metricas'
 import { hojeSP } from '@/domain/kanban'
 import type { ChavePainelTv } from '@/domain/painel-tv'
@@ -47,6 +47,7 @@ function leitores(trocar: Partial<LeitoresTv>): { leitores: LeitoresTv; lidos: s
       linhasFunil: anota('linhasFunil'),
       linhasFinanceiro: anota('linhasFinanceiro'),
       linhasEstoque: anota('linhasEstoque'),
+      linhasVisaoGeral: anota('linhasVisaoGeral'),
       ...trocar,
     },
   }
@@ -277,5 +278,89 @@ describe('leitura boa monta os quatro pacotes com as contas do domínio', () => 
         { nome: 'Bobina pintada', atual: 2500, minimo: 5000 },
       ],
     })
+  })
+})
+
+describe('🔴 visão geral: a primeira tela não afirma nada que não leu', () => {
+  const vendas = {
+    data: [
+      { id: 'n1', vendedor_id: 'kaique', valor_estimado: '9181.20' },
+      { id: 'n2', vendedor_id: 'julia', valor_estimado: 3779.56 },
+    ],
+    error: null,
+  }
+  const produtos = {
+    data: [
+      { negocio_id: 'n1', quantidade_m: 70, subtotal: 9181.2, descricao: null, produto: { nome: 'Telha Termoforro' } },
+      { negocio_id: 'n2', quantidade_m: '44.02', subtotal: '3779.56', descricao: null, produto: { nome: 'Telha Termo' } },
+    ],
+    error: null,
+  }
+  const perfis = { data: [{ user_id: 'kaique', nome: 'Kaique' }, { user_id: 'julia', nome: 'Júlia Lima' }], error: null }
+  const catalogo = { data: [{ nome: 'Telha Termo' }, { nome: 'Telha Simples' }], error: null }
+  const materiais = [{ nome: 'Bobina galvalume', categoria: 'BOBINA', unidade: 'kg', estoque_atual: 1200, min_kg: null }]
+
+  it('leitura boa monta vendas, ranking, produtos e estoque com a conta do domínio', async () => {
+    const { leitores: l } = leitores({
+      linhasVisaoGeral: (hoje) => lerLinhasVisaoGeral(hoje, async () => [vendas, produtos, VAZIO, perfis, catalogo], async () => materiais),
+    })
+    const dados = await montarDadosTv(config('VISAO_GERAL'), l)
+    expect(dados.visaoGeral).toEqual({
+      vendas: { quantidade: 2, valor: 12960.76 },
+      porVendedor: [
+        { nome: 'Kaique', quantidade: 1, valor: 9181.2 },
+        { nome: 'Júlia Lima', quantidade: 1, valor: 3779.56 },
+      ],
+      porProduto: [
+        { nome: 'Telha Termoforro', metros: 70, valor: 9181.2 },
+        { nome: 'Telha Termo', metros: 44.02, valor: 3779.56 },
+        { nome: 'Telha Simples', metros: 0, valor: 0 },
+      ],
+      estoque: [{ rotulo: 'Bobina', unidade: 'kg', quantidade: 1200 }],
+    })
+  })
+
+  it('🔴 vendas que não foram lidas não viram "nenhuma venda no mês"', async () => {
+    const { leitores: l, lidos } = leitores({
+      linhasVisaoGeral: (hoje) => lerLinhasVisaoGeral(hoje, async () => [FALHA, VAZIO, VAZIO, VAZIO, catalogo], async () => materiais),
+    })
+    const dados = await montarDadosTv(config('VISAO_GERAL'), l)
+
+    expect(dados).not.toHaveProperty('visaoGeral')
+    expect(lidos).toEqual([])
+    render(<Parede inicial={dados} codigo="ABC234" />)
+    expect(document.body.textContent).toMatch(/não consegui ler/i)
+    expect(document.body.textContent).not.toMatch(/nenhuma venda/i)
+  })
+
+  it('🔴 nomes, itens ou catálogo que não foram lidos não viram "Vendedor sem cadastro", lista vazia ou produto sumido', async () => {
+    for (const leituras of [
+      [vendas, VAZIO, VAZIO, FALHA, catalogo],
+      [vendas, VAZIO, FALHA, perfis, catalogo],
+      [vendas, FALHA, VAZIO, perfis, catalogo],
+      [vendas, produtos, VAZIO, perfis, FALHA],
+    ] as const) {
+      const { leitores: l } = leitores({
+        linhasVisaoGeral: (hoje) => lerLinhasVisaoGeral(hoje, async () => [...leituras], async () => materiais),
+      })
+      const dados = await montarDadosTv(config('VISAO_GERAL'), l)
+      expect(dados).not.toHaveProperty('visaoGeral')
+    }
+  })
+
+  it('🔴 estoque que não foi lido derruba a visão geral em vez de mostrar "0 kg"', async () => {
+    const { leitores: l } = leitores({
+      linhasVisaoGeral: (hoje) =>
+        lerLinhasVisaoGeral(hoje, async () => [vendas, produtos, VAZIO, perfis, catalogo], () => lerLinhasEstoque(async () => FALHA)),
+    })
+    const dados = await montarDadosTv(config('VISAO_GERAL'), l)
+    expect(dados).not.toHaveProperty('visaoGeral')
+  })
+
+  it('🔴 visão geral desligada não é lida nem viaja — e a visão geral ligada não lê os outros painéis', async () => {
+    const { leitores: l, lidos } = leitores({ linhasFinanceiro: () => lerLinhasFinanceiro(async () => [VAZIO, VAZIO, VAZIO]) })
+    const dados = await montarDadosTv(config('FINANCEIRO'), l)
+    expect(dados).not.toHaveProperty('visaoGeral')
+    expect(lidos).toEqual([])
   })
 })
