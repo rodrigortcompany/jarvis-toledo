@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { auditar, db, exigirPapel, exigirTelaDaRota, fmtData, registrarEventoStatus } from '@/lib/data'
 import type { Perfil } from '@/lib/supabase/server'
 import { areaItem, comprimentoTotal, motivoDoComprimento, round2, validarComprimento } from '@/domain/area'
+import { quantidadeDoItemDoPedido, unidadeDe } from '@/domain/unidade-de-venda'
 import { valorItemVenda, validarPrecoPraticado } from '@/domain/precificacao'
 import { podeEntrarFilaPCP } from '@/domain/status'
 import { validarDesconto, type ContextoAlcada } from '@/domain/alcada'
@@ -31,6 +32,7 @@ import {
   type SelecaoTelha,
 } from '@/domain/composicao-telha'
 import { carregarCatalogo, type CatalogoInsumos } from '@/lib/precificacao-insumos'
+import { alocarPedidoEmCarga } from '@/app/painel/logistica/auto'
 import type { BadgeVariante } from '@/components/ui'
 import type { ItemPayload, PesoProdutoInfo } from '@/app/painel/pedidos/tipos'
 
@@ -368,6 +370,7 @@ interface ProdutoLinha {
   largura_util_m: number
   comprimento_max_m: number
   peso_extra_fixo_kg_m2: number | null
+  unidade_venda: string | null
 }
 
 /** Preço vigente da tabela por produto (hoje em SP). */
@@ -421,7 +424,7 @@ export async function prepararItens(
   const [{ data: produtosData }, precos, cat] = await Promise.all([
     db()
       .from('toledo_produtos')
-      .select('id, nome, tipo, largura_util_m, comprimento_max_m, peso_extra_fixo_kg_m2')
+      .select('id, nome, tipo, largura_util_m, comprimento_max_m, peso_extra_fixo_kg_m2, unidade_venda')
       .in('id', produtoIds),
     precosVigentes(produtoIds),
     carregarCatalogoReceitas(),
@@ -437,6 +440,12 @@ export async function prepararItens(
     const rotulo = `Item ${n + 1}`
     const produto = item.produto_id ? produtos.get(item.produto_id) : undefined
     if (!produto) return { ok: false, erro: `${rotulo}: escolha o produto.` }
+    // PEÇA POR UNIDADE (parafuso, cumieira — 15/09/2026) entra pelo orçamento do
+    // negócio, que sabe quantidade e preço de peça. Esta tela só sabe medida: aqui
+    // a peça viraria "N × comprimento" e chegaria à fábrica como telha.
+    if (unidadeDe(produto.unidade_venda) === 'UN') {
+      return { ok: false, erro: `${rotulo} (${produto.nome}): peça vendida por unidade entra pelo orçamento do negócio, no CRM.` }
+    }
     if (!Array.isArray(item.medidas) || item.medidas.length === 0) {
       return { ok: false, erro: `${rotulo} (${produto.nome}): adicione ao menos uma medida.` }
     }
@@ -767,11 +776,14 @@ export async function inserirPedidoCompleto(args: {
 
 // ── Gerar OPs (extraído de enviarParaProducao p/ reuso automático) ──────────
 export type ResultadoOP =
-  | { ok: true; opIds: string[]; overrideUsado: boolean }
+  /** `semProducao`: pedido só de peças de revenda — liberado direto para a expedição, sem OP. */
+  | { ok: true; opIds: string[]; overrideUsado: boolean; semProducao?: boolean }
   | { ok: false; motivo: string; permiteOverride: boolean; jaExiste?: boolean; tipo: 'gate' | 'erro' }
 
 interface ItemParaConsumo {
   produto_id: string
+  /** 'UN' = peça (cumieira): consumo por PEÇA, e só pela receita. */
+  unidade?: string | null
   cor: string | null
   cor_superior: string | null
   cor_inferior: string | null
@@ -813,9 +825,20 @@ function consumoUnitarioDoItem(
   item: ItemParaConsumo,
 ): { ok: true; explodido: MaterialExplodido[] } | { ok: false; motivo: string } {
   const receita = cat.receitas.get(item.produto_id)
+  // 🔴 PEÇA SÓ CONSOME PELA RECEITA (cumieira, 15/09/2026). A composição da telha
+  // de referência dá o consumo de 1 METRO de Telha Simples — usá-la por peça
+  // seria baixar do estoque um consumo que ninguém mediu. Sem receita, o gate
+  // trava (com override do PCP) e diz o que falta.
+  if (!receita && unidadeDe(item.unidade) === 'UN') {
+    return { ok: false, motivo: 'Peça sem receita: cadastre o consumo por peça em Cadastros › Receitas.' }
+  }
   if (receita) {
     try {
-      const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme, pesoFacesDoItem(cat, item))
+      // 🔴 PEÇA NÃO HERDA O PESO DA BOBINA POR METRO. `explodirReceita` troca a
+      // quantidade de cada item de face pelo kg/m da cor escolhida — certo para
+      // telha, errado para cumieira, cuja receita já é POR PEÇA (revisão, 15/09).
+      const pesoFaces = unidadeDe(item.unidade) === 'UN' ? { FACE_SUPERIOR: null, FACE_INFERIOR: null } : pesoFacesDoItem(cat, item)
+      const explodido = explodirReceita(receita, opcoesDoItem(item), cat.resolverPintura, cat.materiaisFilme, pesoFaces)
       return { ok: true, explodido }
     } catch (e) {
       return { ok: false, motivo: e instanceof Error ? e.message : 'Erro ao explodir a receita.' }
@@ -885,26 +908,73 @@ export async function gerarOrdensProducao(
     .from('toledo_itens_pedido')
     .select(
       `id, produto_id, cor, cor_superior, cor_inferior, maquina, isolante_tipo, isolante_espessura_mm,
-       pintura_face, pintura_cor, com_filme, area_m2,
+       pintura_face, pintura_cor, com_filme, area_m2, unidade, quantidade_un,
        medidas:toledo_medidas(quantidade, comprimento_m, pingadeira, pingadeira_tamanho_cm, remonte, remonte_posicao, remonte_tamanho_cm)`,
     )
     .eq('pedido_id', pedidoId)
     .order('id')
-  const itens = itensData ?? []
-  if (itens.length === 0) return { ok: false, motivo: 'Pedido sem itens — nada para produzir.', permiteOverride: false, tipo: 'gate' }
+  const todosOsItens = itensData ?? []
+  if (todosOsItens.length === 0) return { ok: false, motivo: 'Pedido sem itens — nada para produzir.', permiteOverride: false, tipo: 'gate' }
+
+  // `matriz_tipo`/`matriz_maquina` só importam para quem caiu em `semReceita`
+  // (a composição precisa do tipo da telha), mas o mapa serve o agrupamento por
+  // máquina logo abaixo também — por isso busca sempre os produtos do pedido.
+  const produtoIds = [...new Set(todosOsItens.map((i) => i.produto_id))]
+  const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo, matriz_tipo, matriz_maquina, material_revenda_id').in('id', produtoIds)
+  const produtos = new Map(
+    (produtosData ?? []).map((p) => [p.id as string, p as { id: string; tipo: string; matriz_tipo: string | null; matriz_maquina: string | null; material_revenda_id: string | null }]),
+  )
+  const tipoPorProduto = new Map([...produtos.entries()].map(([id, p]) => [id, p.tipo]))
+
+  // 🔴 PEÇA DE REVENDA NÃO VAI PARA A FÁBRICA (parafuso, 15/09/2026). Ela sai
+  // pronta do estoque na expedição (`baixarPecasDeRevenda`). Na OP, viraria uma
+  // ordem que ninguém produz — e travaria o gate por falta de receita.
+  const itens = todosOsItens.filter((i) => !produtos.get(i.produto_id)?.material_revenda_id)
+
+  // 🔴 PEDIDO SÓ DE PARAFUSO: nada a fabricar, mas o pedido tem que ANDAR. Sem
+  // OP, a logística nunca o via pronto — não subia em carga, não entrava na fila
+  // de retirada, e o estoque dos parafusos nunca baixava (revisão, 15/09/2026).
+  // Passa pelo mesmo portão de pagamento/liberação; só a receita não se aplica.
+  if (itens.length === 0) {
+    const gateRevenda = podeEntrarFilaPCP({
+      status_pagamento: pedido.status_pagamento as 'PENDENTE' | 'PARCIAL' | 'PAGO',
+      receita_existe: true,
+      liberado: pedido.liberado_em != null,
+    })
+    if (!gateRevenda.ok) {
+      if (!gateRevenda.permite_override) return { ok: false, motivo: gateRevenda.motivo, permiteOverride: false, tipo: 'gate' }
+      if (!opts.override || !opts.motivoOverride) return { ok: false, motivo: gateRevenda.motivo, permiteOverride: true, tipo: 'gate' }
+    }
+    const agora = new Date().toISOString()
+    const { data: claimRevenda } = await db()
+      .from('toledo_pedidos')
+      .update({ producao_gerada_em: agora, sem_producao: true })
+      .eq('id', pedidoId)
+      .is('producao_gerada_em', null)
+      .select('id')
+    if (!claimRevenda || claimRevenda.length === 0) {
+      return { ok: false, motivo: 'Pedido já foi enviado para produção.', permiteOverride: false, jaExiste: true, tipo: 'gate' }
+    }
+    if (pedido.liberado_em == null) {
+      await db().from('toledo_pedidos').update({ liberado_em: agora, liberado_por: perfil.user_id }).eq('id', pedidoId).is('liberado_em', null)
+    }
+    await auditar({
+      usuario_id: perfil.user_id,
+      acao: 'pedido.sem_producao',
+      entidade: 'toledo_pedidos',
+      entidade_id: pedidoId,
+      depois: { numero: pedido.numero, motivo: 'só peças de revenda', override: !gateRevenda.ok, motivo_override: opts.motivoOverride || null },
+    })
+    // Entrega vai para a carga automática já; retirada entra na fila de retirada
+    // pela mesma regra de "pronto" (domain/carga.comPedidosSemProducao).
+    await alocarPedidoEmCarga(pedidoId)
+    return { ok: true, opIds: [], overrideUsado: !gateRevenda.ok, semProducao: true }
+  }
 
   const cat = await carregarCatalogoReceitas()
   const semReceita = itens.filter(
     (i) => !receitaCobreItem(cat, i.produto_id, i.isolante_tipo && i.isolante_espessura_mm != null ? { tipo: i.isolante_tipo, espessura_mm: Number(i.isolante_espessura_mm) } : null),
   )
-
-  // `matriz_tipo`/`matriz_maquina` só importam para quem caiu em `semReceita`
-  // (a composição precisa do tipo da telha), mas o mapa serve o agrupamento por
-  // máquina logo abaixo também — por isso busca sempre os produtos do pedido.
-  const produtoIds = [...new Set(itens.map((i) => i.produto_id))]
-  const { data: produtosData } = await db().from('toledo_produtos').select('id, tipo, matriz_tipo, matriz_maquina').in('id', produtoIds)
-  const produtos = new Map((produtosData ?? []).map((p) => [p.id as string, p as { id: string; tipo: string; matriz_tipo: string | null; matriz_maquina: string | null }]))
-  const tipoPorProduto = new Map([...produtos.entries()].map(([id, p]) => [id, p.tipo]))
 
   // Sem receita não trava mais sozinho: tenta a COMPOSIÇÃO antes (mesma fonte
   // que já calcula preço e peso). Só busca o catálogo de insumos quando precisa
@@ -918,6 +988,11 @@ export async function gerarOrdensProducao(
     liberado: pedido.liberado_em != null, // gate da liberação financeira (mapa mental 1.2)
   })
   if (!gate.ok) {
+    // Cumieira sem receita: a frase genérica não diz o que fazer. Diz aqui.
+    const pecaSemReceita = semConsumo.some((i) => unidadeDe((i as { unidade?: string | null }).unidade) === 'UN')
+    if (pecaSemReceita && semConsumo.length > 0 && !gate.permite_override) {
+      return { ok: false, motivo: 'Peça vendida por unidade (cumieira) sem receita: cadastre o consumo por peça em Cadastros › Receitas.', permiteOverride: false, tipo: 'gate' }
+    }
     if (!gate.permite_override) return { ok: false, motivo: gate.motivo, permiteOverride: false, tipo: 'gate' }
     if (!opts.override || !opts.motivoOverride) return { ok: false, motivo: gate.motivo, permiteOverride: true, tipo: 'gate' }
   }
@@ -971,7 +1046,10 @@ export async function gerarOrdensProducao(
   const tipoDoGrupo = new Map<string, string>()
   for (const item of itens) {
     const tipo = tipoPorProduto.get(item.produto_id) ?? 'OUTRO'
-    const perfil = (item as { maquina?: string | null }).maquina ?? null
+    // Peça (cumieira) guarda o perfil só para o PREÇO e para casar com a telha; ela
+    // não passa na perfiladeira. Sem perfil, a OP cai na máquina do TIPO dela
+    // (`escolherMaquina`) — ou fica sem máquina para o PCP atribuir.
+    const perfil = unidadeDe((item as { unidade?: string | null }).unidade) === 'UN' ? null : ((item as { maquina?: string | null }).maquina ?? null)
     const chave = `${tipo}||${perfil ?? ''}`
     const lista = grupos.get(chave) ?? []
     lista.push(item)
@@ -1011,7 +1089,10 @@ export async function gerarOrdensProducao(
               remonte_tamanho_cm?: number | null
             }[]
           }).medidas ?? [])
-          const metrosItem = comprimentoTotal(
+          // Peça: a receita é POR PEÇA, e as peças fazem o papel dos metros.
+          const metrosItem = unidadeDe((item as { unidade?: string | null }).unidade) === 'UN'
+            ? quantidadeDoItemDoPedido(item as { unidade: string | null; quantidade_un: number | null })
+            : comprimentoTotal(
             medidasItem.map((md) => ({
               quantidade: Number(md.quantidade),
               comprimento_m: Number(md.comprimento_m),

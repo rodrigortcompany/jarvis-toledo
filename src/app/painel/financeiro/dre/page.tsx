@@ -35,7 +35,7 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
     // Receita Bruta pela data de criação — 3 orçamentos montados e não fechados
     // viravam faturamento do mês e inflavam o resultado.
     db().from('toledo_pedidos').select('valor_produtos, valor_frete, vendido_em, liberado_em, criado_em').not('liberado_em', 'is', null).limit(5000),
-    db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
+    db().from('toledo_movimentacao_estoque').select('material_id, qtd, custo_unit_snapshot, ref').eq('tipo', 'CONSUMO').gte('ts', inicioISO).lt('ts', proximoISO).limit(20000),
     db().from('toledo_materiais').select('id, custo_medio, custo_referencia'),
     db().from('toledo_fin_titulos_pagar').select('valor, competencia, vencimento, conta_id, status').neq('status', 'CANCELADO').limit(20000),
     db().from('toledo_fin_plano_contas').select('id, grupo'),
@@ -65,11 +65,17 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
   // CMV = consumo do mês valorizado (snapshot no consumo, ou custo médio como fallback).
   const mats = (matsRes.data ?? []) as unknown as { id: string; custo_medio: number | null; custo_referencia: number | null }[]
   const custoMat = new Map(mats.map((m) => [m.id, custoEfetivo({ custo_medio: m.custo_medio, custo_referencia: m.custo_referencia }).valor]))
-  const linhas: LinhaConsumo[] = ((consumoRes.data ?? []) as unknown as { material_id: string; qtd: number; custo_unit_snapshot: number | null }[]).map((c) => ({
+  const consumos = (consumoRes.data ?? []) as unknown as { material_id: string; qtd: number; custo_unit_snapshot: number | null; ref: string | null }[]
+  const paraLinha = (c: (typeof consumos)[number]): LinhaConsumo => ({
     qtd: Number(c.qtd),
     custoUnit: c.custo_unit_snapshot != null ? Number(c.custo_unit_snapshot) : custoMat.get(c.material_id) ?? null,
-  }))
+  })
+  const linhas: LinhaConsumo[] = consumos.map(paraLinha)
   const cmv = cmvTotal(linhas)
+  // CMV POR m² só com o que a PRODUÇÃO consumiu (ref OP:). A saída de parafuso
+  // (ref SAIDA:, 15/09/2026) é custo de venda, mas não tem m² — dividi-la pela
+  // área produzida inflaria o custo da telha.
+  const cmvProducao = cmvTotal(consumos.filter((c) => String(c.ref ?? '').startsWith('OP:')).map(paraLinha))
   const semCusto = linhasSemCusto(linhas)
 
   // m² produzido no mês (OPs finalizadas) → CMV por m².
@@ -77,7 +83,7 @@ export default async function DrePage({ searchParams }: { searchParams: Promise<
   for (const op of (opAreaRes.data ?? []) as unknown as { op_itens: { item: { area_m2: number | string | null } | null }[] }[]) {
     for (const oi of op.op_itens ?? []) areaProduzida += Number(oi.item?.area_m2 ?? 0)
   }
-  const cmvM2 = custoPorM2(cmv, areaProduzida)
+  const cmvM2 = custoPorM2(cmvProducao, areaProduzida)
 
   // Despesas = contas a pagar classificadas (competência no mês), por grupo.
   const grupoConta = new Map(((contasRes.data ?? []) as unknown as { id: string; grupo: string }[]).map((c) => [c.id, c.grupo]))

@@ -74,6 +74,23 @@ export interface VinculoDeCarga {
 }
 
 /**
+ * PEDIDO QUE NÃO PASSA PELA FÁBRICA conta como produção pronta (15/09/2026).
+ *
+ * Pedido só de peças de revenda (parafusos) não gera ordem de produção
+ * (`toledo_pedidos.sem_producao`). Toda leitura de carga decide "pronto" pelas
+ * OPs — sem esta regra, ele nunca entrava em caminhão nem na fila de retirada, e
+ * o estoque dos parafusos nunca baixava.
+ *
+ * ⚠️ Só completa quem NÃO tem OP: se por qualquer motivo o pedido tiver ordem de
+ * produção, vale a ordem — marcar pronto por cima dela mandaria meio pedido.
+ */
+export function comPedidosSemProducao(ops: OpDoPedido[], semProducao: string[]): OpDoPedido[] {
+  const comOp = new Set(ops.map((o) => o.pedido_id).filter(Boolean))
+  const extras = [...new Set(semProducao)].filter((id) => !comOp.has(id)).map((id) => ({ pedido_id: id, status: 'FINALIZADO' }))
+  return [...ops, ...extras]
+}
+
+/**
  * Os pedidos cuja produção terminou POR INTEIRO (`pedidoProntoParaCarga`), na
  * ordem em que aparecem nas OPs.
  */

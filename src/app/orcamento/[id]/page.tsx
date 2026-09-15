@@ -23,6 +23,7 @@ import { imagemDoPerfil, perfilDaMaquina } from '@/domain/perfil-telha'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { resumoDeDesconto } from '@/domain/desconto-orcamento'
 import { hojeSP } from '@/domain/kanban'
+import { ehPorUnidade, metragemTotal } from '@/domain/unidade-de-venda'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -162,7 +163,9 @@ export default async function OrcamentoPage({
 
   // Perfis distintos do orçamento, na ordem em que aparecem nos itens. Um
   // desenho por modelo, sem repetir.
-  const perfis = [...new Set(produtos.map((p) => p.maquina).filter(Boolean))]
+  // Só de telha: a cumieira guarda o perfil para o preço, e o desenho de uma
+  // telha trapezoidal num orçamento só de cumieira descreveria o que não se vendeu.
+  const perfis = [...new Set(produtos.filter((p) => !ehPorUnidade(p)).map((p) => p.maquina).filter(Boolean))]
     .map((m) => perfilDaMaquina(m))
     .filter((p): p is NonNullable<typeof p> => p != null)
     .map((perfil) => ({ perfil, imagemSrc: imagemExistente(perfil.maquina) }))
@@ -171,7 +174,9 @@ export default async function OrcamentoPage({
   // valor total, pro cliente ver valor nisso". Em reais, não em % — R$ 4.160,00
   // é dinheiro que ele deixou de pagar; "4,9%" é propaganda.
   const resumo = resumoDeDesconto(produtos)
-  const metrosTotal = Math.round(produtos.reduce((a, p) => a + p.quantidade_m, 0) * 100) / 100
+  // Peça (parafuso, cumieira) guarda as PEÇAS em `quantidade_m`: somar aqui
+  // transformaria 500 parafusos em 500 metros de telha no papel.
+  const metrosTotal = metragemTotal(produtos)
 
   // AS OPÇÕES DE PAGAMENTO (Rodrigo, 14/09/2026) — recalculadas a partir do
   // total ATUAL: o impresso é gerado toda vez, e ler valores congelados seria

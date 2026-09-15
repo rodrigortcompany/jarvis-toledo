@@ -9,7 +9,7 @@ import { round2 } from './area'
 /** Coluna EXPEDIÇÃO atrás de flag — decisão pendente do cliente (spec §3.2 / DECISOES.md). */
 export const EXPEDICAO_HABILITADA = false
 
-export type TipoProduto = 'TRAPEZIO_100' | 'TRAPEZIO_25' | 'TRAPEZIO_40' | 'SANDUICHE' | 'FORRO' | 'OUTRO'
+export type TipoProduto = 'TRAPEZIO_100' | 'TRAPEZIO_25' | 'TRAPEZIO_40' | 'SANDUICHE' | 'FORRO' | 'CUMIEIRA' | 'PARAFUSO' | 'OUTRO'
 
 /** Regra de destaque configurável (toledo_produtos.regras_destaque, JSONB) — PLANO 0.3. */
 export interface RegraDestaque {
@@ -28,6 +28,8 @@ export interface ItemCard {
   comFilme: boolean
   areaM2: number
   telhas: number
+  /** Peça por unidade (cumieira, 15/09/2026): quantas peças. `null`/ausente em telha. */
+  pecas?: number | null
   regrasDestaque: RegraDestaque[]
 }
 
@@ -188,6 +190,8 @@ const CATEGORIA_POR_TIPO: Record<TipoProduto, string> = {
   TRAPEZIO_40: 'TRAPÉZIO 40',
   SANDUICHE: 'SANDUICHE',
   FORRO: 'FORRO',
+  CUMIEIRA: 'CUMIEIRA',
+  PARAFUSO: 'PARAFUSO',
   OUTRO: 'SIMPLES', // galvalume simples etc. cai em OUTRO no catálogo
 }
 

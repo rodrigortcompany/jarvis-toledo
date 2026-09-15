@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { fmtNum } from '@/lib/data'
 import { Badge, PageHeader, Tabela, Td, Th, Vazio } from '@/components/ui'
 import { catalogoProdutosCRM, guardCRM } from '@/app/painel/crm/shared'
+import { rotuloTipoTelha } from '@/domain/precificacao'
 
 export default async function ProdutosCrmPage() {
   await guardCRM()
@@ -47,7 +48,15 @@ export default async function ProdutosCrmPage() {
                     <Badge v="azul">{p.tipo}</Badge>
                   </Td>
                   <Td className="text-right tnum">
-                    {p.precoM2 != null ? (
+                    {p.precoUnitario != null ? (
+                      // Parafuso: preço final por peça (15/09/2026).
+                      <span className="font-semibold text-grafite">
+                        R$ {fmtNum(p.precoUnitario)}
+                        <span className="ml-1 text-xs font-normal text-gray-400">/peça</span>
+                      </span>
+                    ) : p.unidadeVenda === 'UN' ? (
+                      <span className="text-xs text-gray-500">preço do metro da {p.matrizTipo ? rotuloTipoTelha(p.matrizTipo) : 'telha'}, por peça</span>
+                    ) : p.precoM2 != null ? (
                       <span className="font-semibold text-grafite">
                         R$ {fmtNum(p.precoM2)}
                         <span className="ml-1 text-xs font-normal text-gray-400">/m</span>

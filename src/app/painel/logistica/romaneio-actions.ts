@@ -14,6 +14,7 @@ import { tarefaPosEntrega } from '@/domain/cadencia'
 import { ehRetirada, TEXTO_RECUSA_CARGA } from '@/domain/carga'
 import { podeConfirmarRetirada, situacaoRetirada } from '@/domain/retirada'
 import { hojeSP } from '@/domain/kanban'
+import { baixarPecasDeRevenda } from '@/lib/estoque-saida'
 import type { RomaneioPayload, ResultadoLog } from '@/app/painel/logistica/tipos'
 
 const ROTA = '/painel/logistica/romaneios'
@@ -150,6 +151,13 @@ export async function moverStatusRomaneio(fd: FormData): Promise<void> {
     .select('id')
   if (error) redirect(`${back}?erro=${encodeURIComponent('Erro ao atualizar: ' + error.message)}`)
   if (!avancou || avancou.length === 0) redirect(`${back}?ok=${encodeURIComponent('Status já estava atualizado.')}`)
+
+  // A CARGA SAIU: os parafusos dela saem do estoque (15/09/2026). Idempotente e
+  // sem derrubar o status — ver `baixarPecasDeRevenda`.
+  if (para === 'EM_ROTA') {
+    const { data: naCarga } = await db().from('toledo_romaneio_pedidos').select('pedido_id').eq('romaneio_id', id)
+    for (const p of naCarga ?? []) await baixarPecasDeRevenda(p.pedido_id as string, perfil.user_id)
+  }
 
   const evento = eventoNotifDoStatus(para)
   if (evento) {
@@ -312,6 +320,8 @@ export async function confirmarRetirada(formData: FormData): Promise<void> {
 
   const { error } = await db().from('toledo_pedidos').update(patch).eq('id', pedido_id)
   if (error) redirect(`${ROTA}?erro=${encodeURIComponent(`Erro ao registrar: ${error.message}`)}`)
+  // Retirou: os parafusos saíram do galpão com ele (15/09/2026).
+  if (retirou) await baixarPecasDeRevenda(pedido_id, perfil.user_id)
 
   await registrarEventoStatus({
     entidade: 'pedido',

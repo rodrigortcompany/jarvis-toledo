@@ -26,6 +26,7 @@ import {
 import { fmtDataHoraSP } from '@/domain/kanban'
 import { textoDosLotes } from '@/domain/medidas-texto'
 import { COMPRIMENTO_MAX_M, comprimentoTotal, fmtComprimento, motivoDoComprimento, validarComprimento } from '@/domain/area'
+import { textoQuantidade, validarQuantidadePecas, type UnidadeVenda } from '@/domain/unidade-de-venda'
 import { facesPintaveis, motivoBloqueio, type CorBobina } from '@/domain/eletrostatica'
 import {
   TIPOS_TELHA,
@@ -167,7 +168,10 @@ export interface ProdutoNegocioView {
   descricao: string | null
   acabamento: string | null
   medidas: MedidaNegocio[]
+  /** Metros lineares; em peça (`unidade = 'UN'`), a quantidade de PEÇAS. */
   quantidade_m: number
+  /** 'UN' = parafuso, cumieira (15/09/2026). Ausente em registro antigo = metro. */
+  unidade?: UnidadeVenda
   preco_metro: number | null
   desconto_pct: number
   subtotal: number
@@ -203,6 +207,10 @@ export interface CatalogoProdutoView {
   /** Linha da matriz de preço que este produto É — define modelo e perfil. */
   matrizTipo: string | null
   matrizMaquina: string | null
+  /** 'UN' = peça por unidade (parafuso, cumieira). Ausente = telha em metro. */
+  unidadeVenda?: UnidadeVenda
+  /** Preço final por peça (parafuso). `null` na cumieira, que sai do metro da Telha Simples. */
+  precoUnitario?: number | null
 }
 
 interface Props {
@@ -376,6 +384,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
       cor_externa: string | null
       eletrostatica_superior: string | null
       eletrostatica_inferior: string | null
+      quantidade_pecas: number | null
     },
     aoSucesso: () => void,
   ) {
@@ -427,6 +436,7 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
       cor_externa: string | null
       eletrostatica_superior: string | null
       eletrostatica_inferior: string | null
+      quantidade_pecas: number | null
     },
     aoSucesso: () => void,
   ) {
@@ -634,7 +644,8 @@ export function PainelNegocio({ negocio, produtos, catalogo, matriz, motor, elet
                   </p>
                   {p.medidas.length > 0 && <p className="mt-0.5 text-xs text-gray-600">{resumoMedidas(p.medidas)}</p>}
                   <p className="mt-0.5 text-xs text-gray-500">
-                    {NUM_BR.format(p.quantidade_m)} m × {p.preco_metro != null ? reais(p.preco_metro) : '—'}/m
+                    {/* Peça é "12 un × R$ 1,30/un", não "12,00 m" (15/09/2026). */}
+                    {textoQuantidade(p.quantidade_m, p.unidade)} × {p.preco_metro != null ? reais(p.preco_metro) : '—'}/{p.unidade === 'UN' ? 'un' : 'm'}
                     {p.desconto_pct > 0 ? ` · ${NUM_BR.format(p.desconto_pct)}% desc.` : ''}
                   </p>
                 </div>
@@ -1379,6 +1390,8 @@ interface InicialProduto {
   acabamento: string
   preco: string
   linhas: LinhaMedida[]
+  /** Peças do item vendido por unidade; vazio em telha. */
+  pecas: string
   /** A cascata como foi vendida — ver a nota em `ProdutoNegocioView`. */
   tipoTelha: string
   maquina: string
@@ -1412,6 +1425,8 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
     corExterna: p.cor_externa ?? '',
     eletroSup: p.eletrostatica_superior ?? '',
     eletroInf: p.eletrostatica_inferior ?? '',
+    // Peça guarda as peças em `quantidade_m` (domain/unidade-de-venda).
+    pecas: p.unidade === 'UN' ? String(p.quantidade_m) : '',
     linhas: p.medidas.length
       ? p.medidas.map((m) => ({
           quantidade: String(m.quantidade),
@@ -1539,6 +1554,8 @@ function FormProduto({
       cor_externa: string | null
       eletrostatica_superior: string | null
       eletrostatica_inferior: string | null
+      /** Peças, quando o produto é vendido por unidade; `null` em telha. */
+      quantidade_pecas: number | null
     },
     aoSucesso: () => void,
   ) => void
@@ -1548,6 +1565,7 @@ function FormProduto({
   const [acabamento, setAcabamento] = useState(inicial?.acabamento ?? '')
   const [preco, setPreco] = useState(inicial?.preco ?? '') // R$/m² editável
   const [linhas, setLinhas] = useState<LinhaMedida[]>(inicial?.linhas?.length ? inicial.linhas : [novaLinha()])
+  const [pecas, setPecas] = useState(inicial?.pecas ?? '')
   // Pintura eletrostática: uma face pode ter cor e a outra não. Guarda o NOME
   // (não o id) — é isso que vai pro orçamento e pra folha de produção.
   const [eletroSup, setEletroSup] = useState(inicial?.eletroSup ?? '')
@@ -1638,6 +1656,19 @@ function FormProduto({
   const produtoDefineOTipo = Boolean(itemEscolhido?.matrizTipo)
   const produtoDefineOPerfil = Boolean(itemEscolhido?.matrizTipo && itemEscolhido?.matrizMaquina)
 
+  // ─── PEÇA POR UNIDADE (Rodrigo, 15/09/2026) ─────────────────────────────
+  //
+  // Parafuso: "o valor de venda já é esse ... mantem esses valores como finais".
+  // Sem cascata, sem medida, sem negociação: quantidade × preço do cadastro.
+  // Cumieira: "é o preço do m² da telha simples, cada unidade". A cascata da
+  // Telha Simples (perfil, cor, pintura nas duas faces) continua; a MEDIDA vira
+  // QUANTIDADE DE PEÇAS, e as peças fazem o papel dos metros na conta.
+  const porUnidade = itemEscolhido?.unidadeVenda === 'UN'
+  const precoFixo = porUnidade && itemEscolhido?.precoUnitario != null ? itemEscolhido.precoUnitario : null
+  const pecasLidas = validarQuantidadePecas(pecas)
+  /** A unidade que aparece nos rótulos de preço: "/m" ou "/peça". */
+  const porQuanto = porUnidade ? 'peça' : 'm'
+
   // METRAGEM AO VIVO = Σ (quantidade × comprimento). A largura NÃO entra: a telha é
   // vendida por metro linear e a largura já está embutida no preço do modelo.
   const medidasValidas = linhas
@@ -1650,7 +1681,9 @@ function FormProduto({
       pingadeira_tamanho_cm: l.pingadeira && l.tamanhoPing.trim() ? Number(l.tamanhoPing.replace(',', '.')) : null,
     }))
     .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
-  const m2 = comprimentoTotal(medidasValidas)
+  // Em peça, as PEÇAS fazem o papel dos metros: faixa, subtotal e desconto saem
+  // da mesma conta (ver domain/unidade-de-venda).
+  const m2 = porUnidade ? (pecasLidas.ok ? pecasLidas.qtd : 0) : comprimentoTotal(medidasValidas)
   const precoNum = preco.trim() ? Number(preco.replace(',', '.')) : null
   const subtotalVivo = 0 // recalculado abaixo, após resolver a tabela
 
@@ -1859,7 +1892,9 @@ function FormProduto({
   // Enquanto ninguém digitou, o valor corrente é o ideal — negociar é descer a
   // partir dele, nunca subir a partir do mínimo.
   const precoBase =
-    precoNum != null && Number.isFinite(precoNum) && precoNum > 0 ? precoNum : (valorIdealM ?? null)
+    precoFixo != null
+      ? precoFixo
+      : precoNum != null && Number.isFinite(precoNum) && precoNum > 0 ? precoNum : (valorIdealM ?? null)
   const precoFinal = precoBase
   const abaixoDoMinimo = precoBase != null && minimoM != null ? !validarPrecoPraticado(precoBase, minimoM).ok : false
   const subtotal = subtotalProdutoCRM(m2, precoBase, 0)
@@ -1887,6 +1922,7 @@ function FormProduto({
     setEletroSup('')
     setEletroInf('')
     setLinhas([novaLinha()])
+    setPecas('')
   }
 
   function enviar(e: React.FormEvent) {
@@ -1898,6 +1934,41 @@ function FormProduto({
     }
     if (ehLivre && !descricao.trim()) {
       setErroLocal('Descreva o item livre.')
+      return
+    }
+    // PEÇA: a quantidade no lugar das medidas. O servidor confere tudo de novo e
+    // lê o preço do parafuso do CADASTRO — o que vai daqui é só sugestão.
+    if (porUnidade) {
+      if (!pecasLidas.ok) {
+        setErroLocal(pecasLidas.motivo)
+        return
+      }
+      if (precoFixo == null && precoTabela && precoFinal != null) {
+        const v = validarPrecoPraticado(precoFinal, precoTabela.piso)
+        if (!v.ok) {
+          setErroLocal(v.motivo)
+          return
+        }
+      }
+      onAdicionar(
+        {
+          produto_id: produtoId,
+          descricao: null,
+          acabamento: null,
+          medidas: [],
+          preco_metro: precoBase,
+          desconto_pct: 0,
+          tipo_telha: precoFixo != null ? null : tipoEfetivo || null,
+          maquina: precoFixo != null ? null : maquinaEfetiva || null,
+          espessura_mm: null,
+          cor_interna: precoFixo != null ? null : corInternaEfetiva,
+          cor_externa: precoFixo != null ? null : corExternaEfetiva,
+          eletrostatica_superior: precoFixo != null ? null : eletroSup || null,
+          eletrostatica_inferior: precoFixo != null ? null : eletroInfEfetivo || null,
+          quantidade_pecas: pecasLidas.qtd,
+        },
+        limpar,
+      )
       return
     }
     // A combinação existe na matriz mas não na TABELA escolhida. Deixar salvar
@@ -1977,6 +2048,7 @@ function FormProduto({
         cor_externa: corExternaEfetiva,
         eletrostatica_superior: eletroSup || null,
         eletrostatica_inferior: eletroInfEfetivo || null,
+        quantidade_pecas: null,
       },
       limpar,
     )
@@ -2039,7 +2111,9 @@ function FormProduto({
       </div>
 
       {/* ── Cascata: modelo → máquina → EPS → cores (mapa mental 2.1) ──
-          Cada passo só mostra o que existe na tabela de preços. */}
+          Cada passo só mostra o que existe na tabela de preços. Parafuso não tem
+          cascata: o preço é o do cadastro. */}
+      {precoFixo == null && (
       <div className="mt-3 rounded-lg border border-verde/25 bg-verde/[0.03] p-3">
         <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Acabamento e preço</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2063,7 +2137,9 @@ function FormProduto({
                     onChange, então ao reabrir o form o texto saía sozinho,
                     como um travessão órfão. */}
                 <strong className="text-verde-escuro">{rotuloTipoTelha(tipoEfetivo)}</strong>{' '}
-                <span className="text-gray-400">— definido pelo produto</span>
+                <span className="text-gray-400">
+                  {porUnidade ? '— cada peça sai pelo preço do metro desta telha' : '— definido pelo produto'}
+                </span>
               </p>
               <div className="sm:col-span-2">
                 <Label>Modelo / máquina</Label>
@@ -2196,12 +2272,15 @@ function FormProduto({
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-xs text-gray-500">{temFaceInferior ? 'Face superior' : 'Pintura da chapa'}</span>
+                {/* Cumieira: "ambas as faces (interno e externo)" — Rodrigo, 15/09/2026. */}
+                <span className="mb-1 block text-xs text-gray-500">
+                  {porUnidade ? 'Face externa' : temFaceInferior ? 'Face superior' : 'Pintura da chapa'}
+                </span>
                 <Select value={eletroSup} onChange={(e) => setEletroSup(e.target.value)} disabled={!pintavel.superior}>
                   <option value="">— sem pintura —</option>
                   {pintavel.superior &&
                     eletrostaticas.map((c) => (
-                      <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
+                      <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/{porQuanto}</option>
                     ))}
                 </Select>
                 {!pintavel.superior && (
@@ -2215,12 +2294,12 @@ function FormProduto({
                   duas faces é vender pintura numa superfície que não existe. */}
               {temFaceInferior && (
                 <label className="block">
-                  <span className="mb-1 block text-xs text-gray-500">Face inferior</span>
+                  <span className="mb-1 block text-xs text-gray-500">{porUnidade ? 'Face interna' : 'Face inferior'}</span>
                   <Select value={eletroInf} onChange={(e) => setEletroInf(e.target.value)} disabled={!pintavel.inferior}>
                     <option value="">— sem pintura —</option>
                     {pintavel.inferior &&
                       eletrostaticas.map((c) => (
-                        <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/m</option>
+                        <option key={c.nome} value={c.nome}>{c.nome} · {reais(c.preco_m2)}/{porQuanto}</option>
                       ))}
                   </Select>
                   {!pintavel.inferior && (
@@ -2232,10 +2311,10 @@ function FormProduto({
             {tintaNoResumo > 0 && (
               <div className="mt-2 space-y-0.5 text-xs font-semibold text-verde-escuro">
                 <p>
-                  + {reais(tintaNoResumo)}/m de pintura
+                  + {reais(tintaNoResumo)}/{porQuanto} de pintura
                   {pinturaJaNoPreco && <span className="font-normal text-gray-400"> (já com margem, no preço)</span>}
                 </p>
-                {linhasEletrostatica(eletroSup || null, eletroInfEfetivo || null).map((l) => (
+                {linhasEletrostatica(eletroSup || null, eletroInfEfetivo || null, porUnidade).map((l) => (
                   <p key={l}>{l}</p>
                 ))}
               </div>
@@ -2247,10 +2326,13 @@ function FormProduto({
         {precoTabelaComTinta && (
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md bg-white px-3 py-2 text-sm">
             <span className="text-gray-500">
-              Faixa: <strong className="text-grafite">{ROTULO_FAIXA[precoTabelaComTinta.faixa]}</strong>
+              Faixa:{' '}
+              <strong className="text-grafite">
+                {porUnidade ? ROTULO_FAIXA[precoTabelaComTinta.faixa].replace(/ m$/, ' peças') : ROTULO_FAIXA[precoTabelaComTinta.faixa]}
+              </strong>
             </span>
             <span className="text-gray-500">
-              Valor: <strong className="text-grafite">{reais(precoTabelaComTinta.cheio)}</strong>/m
+              Valor: <strong className="text-grafite">{reais(precoTabelaComTinta.cheio)}</strong>/{porQuanto}
             </span>
             <span className="text-gray-500">
               Mínimo:{' '}
@@ -2259,7 +2341,7 @@ function FormProduto({
               ) : (
                 <strong className="text-amber-600">não definido</strong>
               )}
-              {precoTabelaComTinta.piso != null && <span>/m</span>}
+              {precoTabelaComTinta.piso != null && <span>/{porQuanto}</span>}
             </span>
             {precoTabelaComTinta.descontoMaximoPct != null && (
               <span className="text-gray-400">desconto máx. {NUM_BR.format(precoTabelaComTinta.descontoMaximoPct)}%</span>
@@ -2275,8 +2357,28 @@ function FormProduto({
           </p>
         )}
       </div>
+      )}
 
-      {/* Medidas (repetidor) */}
+      {/* PEÇA: quantidade de peças no lugar das medidas (15/09/2026). */}
+      {porUnidade ? (
+        <label className="mt-3 block max-w-[14rem]">
+          <Label>Quantidade de peças</Label>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            step="1"
+            value={pecas}
+            onChange={(e) => setPecas(e.target.value)}
+            placeholder="0"
+            aria-invalid={pecas.trim() !== '' && !pecasLidas.ok}
+          />
+          {pecas.trim() !== '' && !pecasLidas.ok && (
+            <span className="mt-1 block text-[11px] font-semibold text-perigo">{pecasLidas.motivo}</span>
+          )}
+        </label>
+      ) : (
+      /* Medidas (repetidor) */
       <div className="mt-3">
         <Label>Medidas</Label>
         <div className="space-y-2">
@@ -2297,6 +2399,7 @@ function FormProduto({
           + adicionar medida
         </button>
       </div>
+      )}
 
       {/* ── VALOR IDEAL · VALOR PRATICADO · MÍNIMO ──────────────────────────
           "Apenas mostrar na tela o valor ideal e valor mínimo que pode vender"
@@ -2304,16 +2407,34 @@ function FormProduto({
           e a única régua é o mínimo. Os dois números ficam LADO A LADO do campo
           porque a pergunta na hora da negociação é sempre "até quanto eu posso
           descer?" — e a resposta não pode estar em outra parte da tela. */}
+      {precoFixo != null ? (
+        // PARAFUSO: "mantem esses valores como finais" — um preço, sem ideal nem
+        // mínimo para negociar.
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <div className="flex flex-col justify-end">
+            <Label>Preço por peça</Label>
+            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-600">
+              {reais(precoFixo)}
+            </div>
+          </div>
+          <div className="flex flex-col justify-end sm:col-start-4">
+            <Label>Subtotal · {textoQuantidade(m2, 'UN')}</Label>
+            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-verde-escuro">
+              {reais(subtotal)}
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div className="flex flex-col justify-end">
           <Label>Valor ideal</Label>
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-600">
-            {valorIdealM != null ? `${reais(valorIdealM)}/m` : '—'}
+            {valorIdealM != null ? `${reais(valorIdealM)}/${porQuanto}` : '—'}
           </div>
         </div>
 
         <label className="block">
-          <Label>Valor de venda R$/m</Label>
+          <Label>Valor de venda R$/{porQuanto}</Label>
           <Input
             type="number"
             inputMode="decimal"
@@ -2339,17 +2460,18 @@ function FormProduto({
               abaixoDoMinimo ? 'border-red-300 bg-red-50 text-red-700' : 'border-gray-200 bg-gray-50 text-gray-600',
             )}
           >
-            {minimoM != null ? `${reais(minimoM)}/m` : '—'}
+            {minimoM != null ? `${reais(minimoM)}/${porQuanto}` : '—'}
           </div>
         </div>
 
         <div className="flex flex-col justify-end">
-          <Label>Subtotal · {NUM_BR.format(m2)} m</Label>
+          <Label>Subtotal · {textoQuantidade(m2, porUnidade ? 'UN' : 'M')}</Label>
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-verde-escuro">
             {reais(subtotal)}
           </div>
         </div>
       </div>
+      )}
 
       {/* ── AS TRÊS FAIXAS DE METRAGEM ──────────────────────────────────────
           "Deixar abaixo do preço a tabela de preço (relativa às 3 tabelas que
@@ -2358,14 +2480,16 @@ function FormProduto({
           A faixa em uso é destacada. Serve para a vendedora ver, na hora, que
           faltam poucos metros para o cliente cair na faixa melhor — é
           argumento de venda que só existe se estiver na tela. */}
-      {(baseDaTabela || composicao?.ok === true) && (
+      {precoFixo == null && (baseDaTabela || composicao?.ok === true) && (
         <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">
-            Tabela de preço por metragem · {ROTULO_TABELA[tabela]} · você está em {NUM_BR.format(m2)} m
+            {porUnidade ? 'Tabela de preço por quantidade' : 'Tabela de preço por metragem'} · {ROTULO_TABELA[tabela]} · você está em{' '}
+            {textoQuantidade(m2, porUnidade ? 'UN' : 'M')}
           </p>
           <div className="grid grid-cols-3 gap-2 text-center">
             {(['ABAIXO_50', 'ACIMA_50', 'ACIMA_100'] as const).map((f) => {
-              const rotulo = f === 'ABAIXO_50' ? 'até 50 m' : f === 'ACIMA_50' ? '50 a 100 m' : 'acima de 100 m'
+              const un = porUnidade ? 'peças' : 'm'
+              const rotulo = f === 'ABAIXO_50' ? `até 50 ${un}` : f === 'ACIMA_50' ? `50 a 100 ${un}` : `acima de 100 ${un}`
               // ⚠️ AS TRÊS FAIXAS TÊM QUE SAIR DA MESMA ORIGEM DO PREÇO PRATICADO.
               //
               // Este bloco calculava sempre pela matriz. Com o preço vindo dos
@@ -2413,7 +2537,7 @@ function FormProduto({
 
       {abaixoDoMinimo && precoTabela?.piso != null && (
         <p className="mt-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">
-          Esse desconto passa do mínimo. O menor valor permitido é {reais(precoTabela.piso)}/m
+          Esse desconto passa do mínimo. O menor valor permitido é {reais(precoTabela.piso)}/{porQuanto}
           {precoTabela.descontoMaximoPct != null && ` — no máximo ${NUM_BR.format(precoTabela.descontoMaximoPct)}% de desconto`}.
         </p>
       )}

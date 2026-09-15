@@ -3,6 +3,7 @@
 import 'server-only'
 import { db } from '@/lib/data'
 import {
+  comPedidosSemProducao,
   ehRetirada,
   motivoDeRecusaNaCarga,
   pedidoProntoParaCarga,
@@ -31,11 +32,23 @@ import type { PedidoProntoOpcao } from '@/app/painel/logistica/tipos'
  * (cada uma recorta a seguinte); a equivalência com a versão de antes da
  * extração está travada por teste em `domain/carga.test.ts`.
  */
+/**
+ * Pedidos liberados que não passam pela fábrica (só peças de revenda) e ainda
+ * não saíram — para as leituras de carga os tratarem como produção pronta.
+ */
+async function idsSemProducao(): Promise<string[]> {
+  const { data } = await db().from('toledo_pedidos').select('id').eq('sem_producao', true).is('retirado_em', null).limit(1000)
+  return (data ?? []).map((p) => p.id as string)
+}
+
 export async function listarPedidosProntos(incluirRomaneioId?: string | null): Promise<PedidoProntoOpcao[]> {
   // Traz TODAS as OPs (não só as finalizadas): sem as outras não dá para saber
   // se o pedido terminou por inteiro.
-  const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id, status, partes_total')
-  const opsLidas = (ops ?? []) as OpDoPedido[]
+  const [{ data: ops }, semProducao] = await Promise.all([
+    db().from('toledo_ordens_producao').select('pedido_id, status, partes_total'),
+    idsSemProducao(),
+  ])
+  const opsLidas = comPedidosSemProducao((ops ?? []) as OpDoPedido[], semProducao)
   const finalizados = pedidosComProducaoPronta(opsLidas)
   if (finalizados.length === 0) return []
 
@@ -123,9 +136,14 @@ export interface PedidoRetiradaFila {
  * confirmação tira da expedição a chance de conferir o que deu baixa hoje.
  */
 export async function listarFilaDeRetirada(): Promise<PedidoRetiradaFila[]> {
-  const { data: ops } = await db().from('toledo_ordens_producao').select('pedido_id, status')
+  const [{ data: opsBrutas }, semProducao] = await Promise.all([
+    db().from('toledo_ordens_producao').select('pedido_id, status'),
+    // Retirada de pedido só de parafuso também entra na fila (15/09/2026).
+    db().from('toledo_pedidos').select('id').eq('sem_producao', true).limit(1000),
+  ])
+  const ops = comPedidosSemProducao((opsBrutas ?? []) as OpDoPedido[], (semProducao.data ?? []).map((p) => p.id as string))
   const statusPorPedido = new Map<string, string[]>()
-  for (const o of ops ?? []) {
+  for (const o of ops) {
     const id = o.pedido_id as string
     if (!id) continue
     const lista = statusPorPedido.get(id) ?? []
@@ -197,11 +215,12 @@ export async function recusadosParaCarga(
 
   const [{ data: ops }, { data: peds }] = await Promise.all([
     db().from('toledo_ordens_producao').select('pedido_id, status').in('pedido_id', alvo),
-    db().from('toledo_pedidos').select('id, numero, cliente_retira, retirada_cliente').in('id', alvo),
+    db().from('toledo_pedidos').select('id, numero, cliente_retira, retirada_cliente, sem_producao').in('id', alvo),
   ])
 
+  const semProducao = ((peds ?? []) as { id: string; sem_producao: boolean | null }[]).filter((p) => p.sem_producao).map((p) => p.id)
   const statusPorPedido = new Map<string, string[]>()
-  for (const o of ops ?? []) {
+  for (const o of comPedidosSemProducao((ops ?? []) as OpDoPedido[], semProducao)) {
     const id = o.pedido_id as string
     if (!id) continue
     const lista = statusPorPedido.get(id) ?? []

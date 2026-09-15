@@ -11,6 +11,7 @@ import type { BadgeVariante } from '@/components/ui'
 import { corEtapa, type EtapaFunil } from '@/domain/crm'
 import { tabelaDe } from '@/domain/tabela-preco'
 import { cartaoAceitaTabela, entradaDaProposta, opcoesDePagamento, type OpcoesDePagamento } from '@/domain/taxa-cartao'
+import { unidadeDe, type UnidadeVenda } from '@/domain/unidade-de-venda'
 import type { MedidaNegocio } from './tipos'
 
 // Estilos de UI vivem em ./estilos (client-safe) e são re-exportados aqui para os
@@ -117,6 +118,13 @@ export interface CatalogoProdutoCRM {
    */
   matrizTipo: string | null
   matrizMaquina: string | null
+  /**
+   * 'UN' = peça vendida por unidade (parafuso, cumieira — 15/09/2026): o
+   * orçamento pede a QUANTIDADE de peças no lugar das medidas.
+   */
+  unidadeVenda: UnidadeVenda
+  /** Preço final por peça (parafuso). `null` na cumieira, que sai do metro da Telha Simples. */
+  precoUnitario: number | null
 }
 
 /** Hoje no fuso da fábrica (YYYY-MM-DD) — vigência da tabela de preço. */
@@ -130,7 +138,7 @@ export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
   const [{ data: prods }, { data: precos }] = await Promise.all([
     db()
       .from('toledo_produtos')
-      .select('id, nome, tipo, largura_util_m, matriz_tipo, matriz_maquina')
+      .select('id, nome, tipo, largura_util_m, matriz_tipo, matriz_maquina, unidade_venda, preco_unitario')
       // ⚠️ SÓ OS ATIVOS. Sem este filtro os produtos aposentados (os antigos
       // com máquina no nome) continuavam no seletor da venda, competindo com os
       // novos e deixando montar orçamento com item que a fábrica não usa mais.
@@ -157,6 +165,8 @@ export async function catalogoProdutosCRM(): Promise<CatalogoProdutoCRM[]> {
     // perguntar de novo o que a escolha do produto já respondeu.
     matrizTipo: (p.matriz_tipo as string | null) ?? null,
     matrizMaquina: (p.matriz_maquina as string | null) ?? null,
+    unidadeVenda: unidadeDe(p.unidade_venda),
+    precoUnitario: p.preco_unitario != null ? Number(p.preco_unitario) : null,
   }))
 }
 
@@ -167,7 +177,10 @@ export interface ProdutoNegocioRow {
   descricao: string | null
   acabamento: string | null
   medidas: MedidaNegocio[]
+  /** Metros lineares; em peça (`unidade = 'UN'`), a quantidade de PEÇAS. */
   quantidade_m: number
+  /** 'M' telha em metro · 'UN' peça por unidade (parafuso, cumieira). */
+  unidade: UnidadeVenda
   preco_metro: number | null
   desconto_pct: number
   /**
@@ -266,7 +279,7 @@ export async function opcoesDePagamentoDoNegocio(
 export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegocioRow[]> {
   const { data } = await db()
     .from('toledo_negocio_produtos')
-    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, preco_metro, desconto_pct, preco_cheio, custo_liquido_m, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, espessura_mm, cor_interna, cor_externa, produto:produto_id(nome)')
+    .select('id, produto_id, descricao, acabamento, medidas, quantidade_m, unidade, preco_metro, desconto_pct, preco_cheio, custo_liquido_m, subtotal, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, espessura_mm, cor_interna, cor_externa, produto:produto_id(nome)')
     .eq('negocio_id', negocioId)
     .order('created_at')
   return (
@@ -279,6 +292,7 @@ export async function produtosDoNegocio(negocioId: string): Promise<ProdutoNegoc
     acabamento: r.acabamento ?? null,
     medidas: Array.isArray(r.medidas) ? (r.medidas as MedidaNegocio[]) : [],
     quantidade_m: Number(r.quantidade_m),
+    unidade: unidadeDe(r.unidade),
     preco_metro: r.preco_metro != null ? Number(r.preco_metro) : null,
     desconto_pct: Number(r.desconto_pct),
     preco_cheio: r.preco_cheio != null ? Number(r.preco_cheio) : null,

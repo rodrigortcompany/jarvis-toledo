@@ -218,7 +218,7 @@ describe('a folha do orçamento — a mesma na versão simples e na segunda pág
       <FolhaOrcamento d={folha({ produtos: [item as never], metrosTotal: 28, opcoes: opcoes({ total: 3973.76, aceitaCartao: true }) })} />,
     )
     const itens = container.querySelector<HTMLElement>('table.orc-tab')!
-    expect([...itens.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Produto', 'Metros'])
+    expect([...itens.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Produto', 'Quantidade'])
     expect(texto(itens)).not.toMatch(/R\$/)
     expect(texto(itens)).toMatch(/Metragem total28,00 m/)
     const t = texto(container)
@@ -228,6 +228,26 @@ describe('a folha do orçamento — a mesma na versão simples e na segunda pág
     expect(t).toMatch(/Valor total no PIXR\$ 3\.973,76/)
     // O rodapé não fala mais de "valores por metro linear", que o papel não mostra.
     expect(t).not.toMatch(/por metro linear/)
+  })
+
+  it('🔴 parafuso e cumieira saem em peças e ficam fora da metragem (15/09/2026)', () => {
+    const base = { descricao: null, medidas: [], acabamento: null, eletrostatica_superior: null, eletrostatica_inferior: null }
+    const produtos = [
+      { ...base, id: 't', produtoNome: 'Telha Simples', maquina: 'TM25/1020', quantidade_m: 30.5, unidade: 'M', preco_metro: 50, subtotal: 1525 },
+      { ...base, id: 'p', produtoNome: 'PARAFUSO AUTOBROCANTE COSTURA (14X7/8) CBÇ SEXT', maquina: null, quantidade_m: 500, unidade: 'UN', preco_metro: 0.43, subtotal: 215 },
+      { ...base, id: 'c', produtoNome: 'Cumieira', maquina: 'TM25/1020', quantidade_m: 12, unidade: 'UN', preco_metro: 50, subtotal: 600, eletrostatica_superior: 'Branco', eletrostatica_inferior: 'Branco' },
+    ]
+    const { container } = render(<FolhaOrcamento d={folha({ produtos: produtos as never, metrosTotal: 30.5 })} />)
+    const linhasDaTabela = [...container.querySelectorAll<HTMLElement>('table.orc-tab tbody tr')].map((tr) => texto(tr.lastElementChild as HTMLElement))
+    expect(linhasDaTabela).toEqual(['30,50 m', '500 un', '12 un'])
+    expect(texto(container.querySelector<HTMLElement>('table.orc-tab')!)).toMatch(/Metragem total30,50 m/)
+  })
+
+  it('orçamento só de peças não mostra "Metragem total 0,00 m"', () => {
+    const peca = { id: 'p', produtoNome: 'Parafuso', maquina: null, descricao: null, medidas: [], acabamento: null, eletrostatica_superior: null, eletrostatica_inferior: null, quantidade_m: 100, unidade: 'UN', preco_metro: 1, subtotal: 100 }
+    const t = texto(render(<FolhaOrcamento d={folha({ produtos: [peca as never], metrosTotal: 0 })} />).container)
+    expect(t).not.toMatch(/Metragem total/)
+    expect(t).toMatch(/100 un/)
   })
 
   it('as observações saem quando preenchidas, uma por linha', () => {

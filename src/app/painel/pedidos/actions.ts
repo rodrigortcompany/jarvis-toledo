@@ -24,6 +24,7 @@ import { bloqueiaLiberacao, decidirAprovacao, podeAprovarDesconto } from '@/doma
 import { normalizarForma, validarFormaEConta } from '@/domain/forma-pagamento'
 import { AVISO_CARTAO_SEM_PAPEL, cartaoAceitaTabela } from '@/domain/taxa-cartao'
 import { tabelaDe } from '@/domain/tabela-preco'
+import { quantidadeDoItemDoPedido } from '@/domain/unidade-de-venda'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { podeLancarNota, validarNotaFiscal, STATUS_DIGITACAO_MANUAL } from '@/domain/nota-fiscal'
 import { num } from '@/app/painel/cadastros/shared'
@@ -468,7 +469,9 @@ export async function marcarPagamento(formData: FormData): Promise<void> {
     const r = await gerarOrdensProducao(pedido_id, perfil, {})
     if (r.ok) {
       revalidatePath('/painel/pcp')
-      extra = ` Produção iniciada automaticamente (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
+      extra = r.semProducao
+        ? ' Só peças de revenda: sem produção, liberado direto para a expedição.'
+        : ` Produção iniciada automaticamente (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).`
     } else if (!r.jaExiste) {
       extra =
         r.tipo === 'gate'
@@ -546,6 +549,7 @@ export async function enviarParaProducao(formData: FormData): Promise<void> {
   revalidatePath(ROTA_LISTA)
   revalidatePath(`${ROTA_LISTA}/${pedido_id}`)
   const n = r.opIds.length
+  if (r.semProducao) irCom(pedido_id, 'ok', 'Pedido só com peças de revenda: sem produção, liberado direto para a expedição.')
   irCom(pedido_id, 'ok', `Pedido enviado para produção (${n} OP${n > 1 ? 's' : ''})${r.overrideUsado ? ' com override registrado' : ''}.`)
 }
 
@@ -785,6 +789,7 @@ async function liberarEProduzir(
   const r = await gerarOrdensProducao(pedido_id, perfil, { override: true, motivoOverride: motivo })
   if (r.ok) {
     revalidatePath('/painel/pcp')
+    if (r.semProducao) return { liberou: true, jaEstava: false, extra: ' Só peças de revenda: sem produção, direto para a expedição.' }
     return { liberou: true, jaEstava: false, extra: ` Produção iniciada (${r.opIds.length} OP${r.opIds.length > 1 ? 's' : ''}).` }
   }
   if (r.jaExiste) return { liberou: true, jaEstava: false, extra: '' }
@@ -939,13 +944,18 @@ export async function definirPrecoItem(formData: FormData): Promise<void> {
   // somar o item novo) evita divergência se outro item também for corrigido.
   const { data: itens } = await db()
     .from('toledo_itens_pedido')
-    .select('preco_m2, desconto_pct, medidas:toledo_medidas(quantidade, comprimento_m)')
+    .select('preco_m2, desconto_pct, unidade, quantidade_un, medidas:toledo_medidas(quantidade, comprimento_m)')
     .eq('pedido_id', pedido_id)
   const valorProdutos =
     Math.round(
-      ((itens ?? []) as unknown as { preco_m2: number | null; desconto_pct: number | null; medidas: { quantidade: number; comprimento_m: number }[] }[]).reduce((acc, i) => {
+      ((itens ?? []) as unknown as { preco_m2: number | null; desconto_pct: number | null; unidade: string | null; quantidade_un: number | null; medidas: { quantidade: number; comprimento_m: number }[] }[]).reduce((acc, i) => {
         if (i.preco_m2 == null) return acc
-        const metros = (i.medidas ?? []).reduce((a, m) => a + Number(m.quantidade) * Number(m.comprimento_m), 0)
+        // Peça (15/09/2026) não tem medida: sem isto, o parafuso sumia do total
+        // quando outro item do pedido recebia preço.
+        const metros =
+          i.unidade === 'UN'
+            ? quantidadeDoItemDoPedido(i)
+            : (i.medidas ?? []).reduce((a, m) => a + Number(m.quantidade) * Number(m.comprimento_m), 0)
         return acc + metros * Number(i.preco_m2) * (1 - Number(i.desconto_pct ?? 0) / 100)
       }, 0) * 100,
     ) / 100

@@ -15,6 +15,7 @@ import { nomeComModelo, type PerfilTelha } from '@/domain/perfil-telha'
 import { BlocoPerfil } from '@/components/desenho-perfil'
 import { linhasEletrostatica } from '@/domain/precificacao'
 import { textoDosLotes } from '@/domain/medidas-texto'
+import { textoQuantidade } from '@/domain/unidade-de-venda'
 import type { OpcoesDePagamento } from '@/domain/taxa-cartao'
 import { BlocoPagamento } from './bloco-pagamento'
 import { EncaixarNaFolha } from './encaixar-na-folha'
@@ -132,7 +133,9 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
                       colunas"). O dinheiro aparece uma vez só, nas condições de
                       pagamento — entrada, saldo no cartão e à vista no PIX. */}
                   <th>Produto</th>
-                  <th style={{ textAlign: 'right', width: '26mm' }}>Metros</th>
+                  {/* "Quantidade", não "Metros": parafuso e cumieira se vendem por
+                      peça (Rodrigo, 15/09/2026) e dividem a tabela com a telha. */}
+                  <th style={{ textAlign: 'right', width: '26mm' }}>Quantidade</th>
                 </tr>
               </thead>
               <tbody>
@@ -165,7 +168,7 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
                       {/* PINTURA ELETROSTÁTICA descrita — pedido do Rodrigo
                           (29/07): "precisa estar descrito no orçamento". O
                           cliente está pagando por ela; tem que ler o que é. */}
-                      {linhasEletrostatica(p.eletrostatica_superior, p.eletrostatica_inferior).map((linha) => (
+                      {linhasEletrostatica(p.eletrostatica_superior, p.eletrostatica_inferior, p.unidade === 'UN').map((linha) => (
                         <div key={linha} style={{ fontSize: '10pt', color: VERDE, marginTop: '0.5mm', fontWeight: 600 }}>
                           {linha}
                         </div>
@@ -182,16 +185,19 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
                         </div>
                       )}
                     </td>
-                    <td style={{ textAlign: 'right' }}>{numero(p.quantidade_m)}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{textoQuantidade(p.quantidade_m, p.unidade)}</td>
                   </tr>
                 ))}
               </tbody>
+              {/* Metragem é só de telha: peça não entra (domain/unidade-de-venda). */}
+              {d.metrosTotal > 0 && (
               <tfoot>
                 <tr>
                   <td style={{ textAlign: 'right', fontSize: '10pt', color: CINZA, borderBottom: 'none', paddingTop: '1.5mm' }}>Metragem total</td>
                   <td style={{ textAlign: 'right', fontSize: '11pt', fontWeight: 700, borderBottom: 'none', paddingTop: '1.5mm' }}>{numero(d.metrosTotal)} m</td>
                 </tr>
               </tfoot>
+              )}
             </table>
           )}
         </section>

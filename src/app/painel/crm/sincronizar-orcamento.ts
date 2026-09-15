@@ -23,6 +23,7 @@ import { round2, comprimentoTotal, areaItem } from '@/domain/area'
 import { carregarCatalogo } from '@/lib/precificacao-insumos'
 import { chaveDaEspessuraNominal, composicaoDaTelha, tipoPorId } from '@/domain/composicao-telha'
 import { etapaAoOrcar, normalizarTelefone, type EtapaFunil } from '@/domain/crm'
+import { ehPorUnidade } from '@/domain/unidade-de-venda'
 import type { Perfil } from '@/lib/supabase/server'
 
 interface MedidaJson {
@@ -48,6 +49,9 @@ interface ProdutoDoNegocio {
   eletrostatica_superior: string | null
   eletrostatica_inferior: string | null
   subtotal: number | string | null
+  /** 'UN' = peça (parafuso, cumieira): as peças estão em `quantidade_m`. */
+  unidade: string | null
+  quantidade_m: number | string | null
   /** Custo por metro, congelado quando o item foi salvo no CRM (migration 063, Task 3). `null` em item anterior a ela. */
   custo_liquido_m: number | string | null
   custo_bruto_m: number | string | null
@@ -106,7 +110,7 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
       .select(
         `produto_id, descricao, acabamento, medidas, preco_metro, desconto_pct, espessura_mm,
          cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, maquina, tipo_telha, subtotal,
-         custo_liquido_m, custo_bruto_m`,
+         custo_liquido_m, custo_bruto_m, unidade, quantidade_m`,
       )
       .eq('negocio_id', negocioId)
     const produtos = ((prods ?? []) as unknown as ProdutoDoNegocio[]).filter((p) => p.produto_id)
@@ -115,7 +119,11 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
 
     // Sem produto com medida não há orçamento a espelhar. Um documento de valor
     // zero na lista de Orçamentos é ruído, não informação.
-    const comMedida = produtos.filter((p) => medidasDoJson(p.medidas).length > 0)
+    // PEÇA (parafuso, cumieira — 15/09/2026) não tem medida: vale a quantidade de
+    // peças. Sem isto, o parafuso somava no negócio e sumia do pedido.
+    const comMedida = produtos.filter((p) =>
+      ehPorUnidade(p) ? Math.round(Number(p.quantidade_m)) > 0 : medidasDoJson(p.medidas).length > 0,
+    )
     if (comMedida.length === 0) return
 
     // 🔴 TODO ORÇAMENTO PRECISA DE NÚMERO (Rodrigo, 07/08/2026: "não tem a porra
@@ -260,11 +268,14 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
     }
 
     for (const p of comMedida) {
-      const medidas = medidasDoJson(p.medidas)
-      const metros = comprimentoTotal(medidas)
+      const peca = ehPorUnidade(p)
+      const medidas = peca ? [] : medidasDoJson(p.medidas)
+      // Na peça, as PEÇAS fazem o papel dos metros (peso da cumieira pela mesma
+      // composição da telha de referência). Área de peça é zero: m² é telha.
+      const metros = peca ? Math.round(Number(p.quantidade_m)) : comprimentoTotal(medidas)
       // Largura não participa da venda (metro linear); 1 m mantém a área
       // numericamente igual aos metros, que é o que a produção lê hoje.
-      const area = areaItem(medidas, 1)
+      const area = peca ? 0 : areaItem(medidas, 1)
 
       // O peso da telha montada, pela mesma composição que faz o preço.
       // `isolante_tipo` sai do TIPO, não de um literal — ver o insert abaixo.
@@ -288,6 +299,10 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
         .insert({
           pedido_id: pedidoId,
           produto_id: p.produto_id,
+          // Peça viaja com a quantidade e SEM medida — uma medida de 1 m chegaria à
+          // folha da fábrica (ver domain/unidade-de-venda).
+          unidade: peca ? 'UN' : 'M',
+          quantidade_un: peca ? metros : null,
           cor: p.cor_externa ?? p.cor_interna,
           cor_superior: p.cor_externa,
           cor_inferior: p.cor_interna,
@@ -337,6 +352,7 @@ export async function sincronizarOrcamentoDoNegocio(negocioId: string, perfil: P
         .select('id')
         .maybeSingle()
       if (!item?.id) continue
+      if (peca) continue
 
       await db().from('toledo_medidas').insert(
         medidas.map((m, i) => ({

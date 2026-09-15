@@ -32,6 +32,8 @@ interface ItemRow {
   area_m2: number | string
   produto: { nome: string; tipo: string; regras_destaque: unknown } | null
   medidas: { quantidade: number }[]
+  unidade: string | null
+  quantidade_un: number | null
 }
 
 interface OpRow {
@@ -72,6 +74,7 @@ const TIPOS_FILTRO: { valor: TipoProduto; rotulo: string }[] = [
   { valor: 'TRAPEZIO_40', rotulo: 'Trapézio 40' },
   { valor: 'SANDUICHE', rotulo: 'Sanduíche' },
   { valor: 'FORRO', rotulo: 'Forro' },
+  { valor: 'CUMIEIRA', rotulo: 'Cumieira' },
   { valor: 'OUTRO', rotulo: 'Outro' },
 ]
 
@@ -87,6 +90,7 @@ function paraItemCard(r: ItemRow | null): ItemCard {
     comFilme: Boolean(r?.com_filme),
     areaM2: Number(r?.area_m2 ?? 0),
     telhas: (r?.medidas ?? []).reduce((acc, m) => acc + Number(m.quantidade), 0),
+    pecas: r?.unidade === 'UN' ? Number(r.quantidade_un ?? 0) : null,
     regrasDestaque: regras,
   }
 }
@@ -147,7 +151,7 @@ export default async function PcpPage({
            retirada_cliente, veiculo_previsto_id, veiculo:veiculo_previsto_id(identificacao),
            cliente:toledo_clientes(nome)),
          parte, partes_total,
-         op_itens:toledo_op_itens(item:toledo_itens_pedido(id, cor, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2,
+         op_itens:toledo_op_itens(item:toledo_itens_pedido(id, cor, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, area_m2, unidade, quantidade_un,
            produto:toledo_produtos(nome, tipo, regras_destaque),
            medidas:toledo_medidas(quantidade)))`,
       )
@@ -165,7 +169,7 @@ export default async function PcpPage({
     // `pedidosSemProducao`).
     db()
       .from('toledo_pedidos')
-      .select('id, numero, liberado_em, producao_gerada_em, cliente:toledo_clientes(nome)')
+      .select('id, numero, liberado_em, producao_gerada_em, sem_producao, cliente:toledo_clientes(nome)')
       .not('liberado_em', 'is', null)
       .limit(500),
   ])
@@ -182,8 +186,10 @@ export default async function PcpPage({
       numero: number
       liberado_em: string | null
       producao_gerada_em: string | null
+      sem_producao: boolean | null
       cliente: { nome: string } | null
-    }[]).map((p) => ({ ...p, temOp: comOp.has(p.id) })),
+      // Pedido só de parafuso não PRECISA de OP — não é buraco (15/09/2026).
+    }[]).map((p) => ({ ...p, temOp: comOp.has(p.id) || p.sem_producao === true })),
   ).map((p) => {
     const row = p as typeof p & { cliente?: { nome: string } | null }
     return { ...p, cliente: row.cliente?.nome ?? '—' }

@@ -64,10 +64,19 @@ export default async function ProdutosPage({
                       não é perfil — pode ser qualquer um. O campo continua no
                       banco porque máquinas e receitas indexam por ele; só deixou
                       de ser o que se mostra. */}
-                  <Badge v="azul">{p.matriz_tipo ? rotuloTipoTelha(p.matriz_tipo) : rotuloTipoProduto(p.tipo)}</Badge>
+                  {/* Peça mostra o próprio tipo: a cumieira guarda "Telha Simples" como
+                      referência de PREÇO, e o selo "Simples" diria que ela é telha. */}
+                  <Badge v="azul">
+                    {p.unidade_venda === 'UN' ? rotuloTipoProduto(p.tipo) : p.matriz_tipo ? rotuloTipoTelha(p.matriz_tipo) : rotuloTipoProduto(p.tipo)}
+                  </Badge>
+                  {p.unidade_venda === 'UN' && (
+                    <span className="ml-1.5 text-xs text-gray-500">
+                      por peça{p.preco_unitario != null ? ` · R$ ${fmtNum(Number(p.preco_unitario))}` : ''}
+                    </span>
+                  )}
                 </Td>
-                <Td className="text-right">{fmtNum(Number(p.largura_util_m))}</Td>
-                <Td className="text-right">{fmtNum(Number(p.comprimento_max_m))}</Td>
+                <Td className="text-right">{p.unidade_venda === 'UN' ? '—' : fmtNum(Number(p.largura_util_m))}</Td>
+                <Td className="text-right">{p.unidade_venda === 'UN' ? '—' : fmtNum(Number(p.comprimento_max_m))}</Td>
                 <Td className="text-gray-500 text-xs max-w-56">{(p.atributos.cores ?? []).join(', ') || '—'}</Td>
                 <Td className="text-gray-500 text-xs max-w-56">
                   {(p.atributos.isolantes ?? []).map((i) => `${i.tipo} ${i.espessuras_mm.join('/')}`).join(' · ') ||

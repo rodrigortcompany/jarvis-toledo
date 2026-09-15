@@ -86,6 +86,12 @@ export interface ProdutoNegocioPayload {
   /** Pintura eletrostática por face (nome da cor). Cobrada em R$/metro. */
   eletrostatica_superior?: string | null
   eletrostatica_inferior?: string | null
+  /**
+   * PEÇA POR UNIDADE (parafuso, cumieira — 15/09/2026): quantas peças. Só vale
+   * quando o PRODUTO do cadastro é vendido por unidade; quem decide é o servidor,
+   * lendo o cadastro, nunca este campo. Em telha fica vazio e valem as medidas.
+   */
+  quantidade_pecas?: number | null
 }
 
 /** Editar campos do negócio (dados comerciais, valor manual, previsão). */

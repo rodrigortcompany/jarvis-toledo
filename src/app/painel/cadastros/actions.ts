@@ -46,6 +46,9 @@ interface DadosProduto {
   comprimento_max_m: number
   peso_extra_fixo_kg_m2: number | null
   atributos: { cores: string[]; isolantes: { tipo: string; espessuras_mm: number[] }[]; semi: boolean }
+  unidade_venda: 'M' | 'UN'
+  preco_unitario: number | null
+  material_revenda_id: string | null
 }
 
 function lerProduto(fd: FormData, volta: string): DadosProduto {
@@ -53,23 +56,40 @@ function lerProduto(fd: FormData, volta: string): DadosProduto {
   const tipo = str(fd, 'tipo')
   const largura = num(fd.get('largura_util_m'))
   const comprimento = num(fd.get('comprimento_max_m'))
+  // PEÇA POR UNIDADE (parafuso, cumieira — 15/09/2026): não tem largura nem
+  // comprimento; tem preço por peça e, se for revenda, o material do estoque.
+  const unidade: 'M' | 'UN' = str(fd, 'unidade_venda') === 'UN' ? 'UN' : 'M'
+  const precoUnitario = num(fd.get('preco_unitario'))
   if (!nome) falhar(volta, 'Informe o nome do produto.')
   if (!TIPOS_PRODUTO.some((t) => t.valor === tipo)) falhar(volta, 'Tipo de produto inválido.')
-  if (largura == null || largura <= 0) falhar(volta, 'Largura útil (m) é obrigatória e deve ser maior que zero.')
-  if (comprimento == null || comprimento <= 0) falhar(volta, 'Comprimento máximo (m) é obrigatório e deve ser maior que zero.')
+  if (unidade === 'M') {
+    if (largura == null || largura <= 0) falhar(volta, 'Largura útil (m) é obrigatória e deve ser maior que zero.')
+    if (comprimento == null || comprimento <= 0) falhar(volta, 'Comprimento máximo (m) é obrigatório e deve ser maior que zero.')
+  }
+  if (unidade === 'UN' && precoUnitario != null && precoUnitario <= 0) falhar(volta, 'Preço por peça deve ser maior que zero.')
+  // 🔴 PEÇA COM PREÇO FIXO É REVENDA: tem que dizer de qual material do estoque
+  // sai. Sem ele, a ordem de produção a trataria como fabricada e travaria o
+  // pedido inteiro por falta de receita (revisão, 15/09/2026).
+  if (unidade === 'UN' && precoUnitario != null && !str(fd, 'material_revenda_id')) {
+    falhar(volta, 'Peça com preço por peça sai pronta do estoque: escolha o material do estoque (revenda).')
+  }
   const { isolantes, erro } = parseIsolantes(fd.get('isolantes'))
   if (erro) falhar(volta, erro)
   return {
     nome,
     tipo,
-    largura_util_m: largura,
-    comprimento_max_m: comprimento,
+    largura_util_m: unidade === 'M' ? largura! : largura ?? 0,
+    comprimento_max_m: unidade === 'M' ? comprimento! : comprimento ?? 0,
     peso_extra_fixo_kg_m2: num(fd.get('peso_extra_fixo_kg_m2')),
     atributos: {
       cores: parseLista(fd.get('cores')).map(normalizarCor),
       isolantes,
       semi: fd.get('semi') === 'on',
     },
+    unidade_venda: unidade,
+    // Telha não tem preço fixo nem material de revenda (constraint da 078).
+    preco_unitario: unidade === 'UN' ? precoUnitario : null,
+    material_revenda_id: unidade === 'UN' ? str(fd, 'material_revenda_id') || null : null,
   }
 }
 

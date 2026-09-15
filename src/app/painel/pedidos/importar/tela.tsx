@@ -16,6 +16,8 @@ export async function TelaImportarOrcamento() {
     .from('toledo_produtos')
     .select('id, nome, tipo, largura_util_m, comprimento_max_m, atributos')
     .eq('ativo', true)
+    // O papel do ERP antigo vira telha com medida; peça por unidade não casa aqui.
+    .eq('unidade_venda', 'M')
     .order('nome')
 
   const produtos: ProdutoOpcao[] = (data ?? []).map((r) =>

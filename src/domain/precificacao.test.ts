@@ -352,6 +352,13 @@ describe('linhasEletrostatica — um bloco por face', () => {
     expect(linhasEletrostatica(null, 'Branco')).toEqual(['Pintura eletrostática: FACE INFERIOR, cor Branco'])
   })
 
+  it('cumieira (peça) diz face EXTERNA e INTERNA — como o Kaique chamou', () => {
+    expect(linhasEletrostatica('Branco', 'Preto', true)).toEqual([
+      'Pintura eletrostática: FACE EXTERNA, cor Branco',
+      'Pintura eletrostática: FACE INTERNA, cor Preto',
+    ])
+  })
+
   it('duas faces viram DUAS linhas — nunca uma frase juntando as cores', () => {
     expect(linhasEletrostatica('Amarelo', 'Branco')).toEqual([
       'Pintura eletrostática: FACE SUPERIOR, cor Amarelo',

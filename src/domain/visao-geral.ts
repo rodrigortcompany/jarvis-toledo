@@ -32,6 +32,8 @@ export interface ProdutoDaVenda {
   negocio_id: string
   produto_id: string | null
   quantidade_m: number | string | null
+  /** 'UN' = peça (parafuso, cumieira): `quantidade_m` guarda PEÇAS, não metros. */
+  unidade?: string | null
   subtotal: number | string | null
   /** O embed `produto:produto_id(nome)`. O PostgREST tipa como lista e entrega objeto — aceita os dois. */
   produto: { nome: string | null } | { nome: string | null }[] | null
@@ -209,7 +211,9 @@ export function agregarVisaoGeral(linhas: LinhasVisaoGeral): VisaoGeral {
     const chave = item.produto_id ?? CHAVE_FORA_DO_CATALOGO
     const nome = item.produto_id ? (nomeNoCatalogo.get(item.produto_id) ?? nomeDoEmbed(item.produto) ?? PRODUTO_SEM_CADASTRO) : ITEM_FORA_DO_CATALOGO
     const atual = produtos.get(chave) ?? { nome, cm: 0, cent: 0 }
-    atual.cm += centesimos(item.quantidade_m)
+    // Peça vende em unidades: somar como metro poria "500 m" de parafuso no
+    // ranking de metragem (15/09/2026). O valor conta igual.
+    if (item.unidade !== 'UN') atual.cm += centesimos(item.quantidade_m)
     atual.cent += centesimos(item.subtotal)
     produtos.set(chave, atual)
   }

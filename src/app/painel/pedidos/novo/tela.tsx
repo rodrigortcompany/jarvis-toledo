@@ -25,6 +25,9 @@ export async function TelaNovoOrcamento({
       .from('toledo_produtos')
       .select('id, nome, tipo, largura_util_m, comprimento_max_m, peso_extra_fixo_kg_m2, atributos')
       .eq('ativo', true)
+      // Peça por unidade (parafuso, cumieira) entra pelo orçamento do negócio: esta
+      // tela só sabe medida, e `prepararItens` a recusaria no envio (15/09/2026).
+      .eq('unidade_venda', 'M')
       .order('nome'),
     db().from('toledo_clientes').select('id, nome, telefones').order('nome').limit(500),
     db().from('toledo_tabela_preco').select('produto_id, preco_m2, vigencia_inicio, vigencia_fim'),

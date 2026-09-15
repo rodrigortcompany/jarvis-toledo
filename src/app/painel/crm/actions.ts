@@ -31,6 +31,8 @@ import { aplicarCadenciaDaEtapa } from '@/app/painel/crm/cadencia-da-etapa'
 import { contatoNoCrm } from '@/lib/roleta-whatsapp'
 import { conflitoDeCarteira, type ContatoNoCrm } from '@/domain/roleta-whatsapp'
 import { comprimentoTotal, motivoDoComprimento, validarComprimento } from '@/domain/area'
+import { precoFixoDoProduto, unidadeDe, validarQuantidadePecas } from '@/domain/unidade-de-venda'
+import { custoEfetivo } from '@/app/painel/estoque/apoio'
 import { gerarTarefasCadencia, escolherCadencia, proximoDaEtapa, tarefaDoPasso, type PassoEtapa } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
 import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
@@ -698,6 +700,23 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
     // preço de varejo num orçamento de revenda (ver a nota em `tabelaDe`).
     const tabela = tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null)
 
+    // PEÇA POR UNIDADE (parafuso, cumieira) — outro caminho, decidido pelo CADASTRO.
+    const peca = await itemPorUnidade(payload, tabela)
+    if (peca && !peca.ok) return { ok: false, erro: peca.erro }
+    if (peca?.ok) {
+      const { data, error } = await db()
+        .from('toledo_negocio_produtos')
+        .insert({ negocio_id: payload.negocio_id, ...peca.linha })
+        .select('id')
+        .single()
+      if (error || !data) return { ok: false, erro: `Erro ao adicionar produto: ${error?.message ?? 'sem retorno'}` }
+      await recomputarValorEstimado(payload.negocio_id)
+      await sincronizarOrcamentoDoNegocio(payload.negocio_id, perfil)
+      await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_add', entidade: 'negocio', entidade_id: payload.negocio_id, depois: { produto_id: payload.produto_id, pecas: peca.pecas, subtotal: peca.linha.subtotal } })
+      revalidatePath(`${ROTA}/${payload.negocio_id}`)
+      return { ok: true, id: data.id }
+    }
+
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
     if (medidas.length === 0) return { ok: false, erro: 'Adicione ao menos uma medida (quantidade × comprimento).' }
@@ -847,6 +866,7 @@ export async function adicionarProdutoNegocio(payload: ProdutoNegocioPayload): P
         acabamento: limpo(payload.acabamento),
         medidas: medidasLimpa,
         quantidade_m: qtdM,
+        unidade: 'M',
         preco_metro: preco,
         tipo_telha: limpo(payload.tipo_telha),
         maquina: limpo(payload.maquina),
@@ -914,6 +934,20 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
     // `tabelaDe` devolve COM_NF para toda revenda, e o item novo sairia a
     // preço de varejo num orçamento de revenda (ver a nota em `tabelaDe`).
     const tabela = tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null)
+
+    // PEÇA POR UNIDADE — o mesmo desvio do lançamento. Editar pode trocar telha
+    // por peça (e vice-versa): a linha é regravada inteira nos dois caminhos.
+    const peca = await itemPorUnidade(payload, tabela)
+    if (peca && !peca.ok) return { ok: false, erro: peca.erro }
+    if (peca?.ok) {
+      const { error } = await db().from('toledo_negocio_produtos').update(peca.linha).eq('id', produtoNegocioId)
+      if (error) return { ok: false, erro: `Erro ao salvar: ${error.message}` }
+      await recomputarValorEstimado(pn.negocio_id)
+      await sincronizarOrcamentoDoNegocio(pn.negocio_id, perfil)
+      await auditar({ usuario_id: perfil.user_id, acao: 'crm.produto_editar', entidade: 'negocio', entidade_id: pn.negocio_id, depois: { produto_negocio_id: produtoNegocioId, pecas: peca.pecas, subtotal: peca.linha.subtotal } })
+      revalidatePath(`${ROTA}/${pn.negocio_id}`)
+      return { ok: true, id: produtoNegocioId }
+    }
 
     if (!payload.produto_id && !limpo(payload.descricao)) return { ok: false, erro: 'Escolha um produto do catálogo ou descreva o item.' }
     const medidas = (payload.medidas ?? []).filter((m) => Number(m.quantidade) > 0 && Number(m.comprimento_m) > 0)
@@ -1022,6 +1056,7 @@ export async function editarProdutoNegocio(produtoNegocioId: string, payload: Pr
         acabamento: limpo(payload.acabamento),
         medidas: medidasLimpa,
         quantidade_m: qtdM,
+        unidade: 'M',
         preco_metro: preco,
         tipo_telha: limpo(payload.tipo_telha),
         maquina: limpo(payload.maquina),
@@ -1288,7 +1323,7 @@ export async function definirTabelaPrecoNegocio(negocioId: string, escolha: Tabe
     const { data: itens } = await db()
       .from('toledo_negocio_produtos')
       .select(
-        'id, quantidade_m, preco_metro, preco_cheio, desconto_pct, tipo_telha, maquina, espessura_mm, cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, eletrostatica_preco_sup_m2, eletrostatica_preco_inf_m2',
+        'id, quantidade_m, unidade, preco_metro, preco_cheio, desconto_pct, tipo_telha, maquina, espessura_mm, cor_interna, cor_externa, eletrostatica_superior, eletrostatica_inferior, eletrostatica_preco_sup_m2, eletrostatica_preco_inf_m2',
       )
       .eq('negocio_id', negocioId)
 
@@ -1299,6 +1334,12 @@ export async function definirTabelaPrecoNegocio(negocioId: string, escolha: Tabe
     for (const it of (itens ?? []) as Record<string, unknown>[]) {
       const qtdM = Number(it.quantidade_m)
       if (!Number.isFinite(qtdM) || qtdM <= 0) continue
+      // PARAFUSO: "o mesmo preço nas três tabelas" (Rodrigo, 15/09/2026). Não há o
+      // que repreçar, e contá-lo como "item livre mantido" faria o aviso sugerir
+      // que ficou algo para conferir. A CUMIEIRA segue abaixo: ela tem tipo e
+      // perfil, e o preço dela é o metro da Telha Simples na tabela nova — com
+      // `qtdM` = peças, a mesma conta vale.
+      if (unidadeDe(it.unidade) === 'UN' && !it.tipo_telha) continue
       if (!it.tipo_telha || !it.maquina) {
         livres++
         continue
@@ -1434,6 +1475,139 @@ export async function definirTabelaPrecoNegocio(negocioId: string, escolha: Tabe
   } catch (e) {
     if (e instanceof AcessoNegado) return { ok: false, erro: 'Sem permissão.' }
     return { ok: false, erro: `Erro ao trocar a tabela: ${e instanceof Error ? e.message : 'desconhecido'}` }
+  }
+}
+
+/**
+ * PEÇA POR UNIDADE — parafuso e cumieira (Rodrigo, 15/09/2026).
+ *
+ * Devolve `null` quando o produto NÃO é peça (telha, item livre): aí segue o
+ * caminho das medidas, intocado. Quem decide é o CADASTRO, lido aqui — nunca o
+ * formulário, que só manda a quantidade.
+ *
+ * A linha devolvida já é a gravação inteira do item. Peça guarda as PEÇAS em
+ * `quantidade_m` (ver `domain/unidade-de-venda`): subtotal, desconto, custo e
+ * preço cheio são "valor × quantidade_m" no sistema todo e saem certos sem
+ * mudança.
+ *
+ * Duas espécies:
+ *   · PARAFUSO — preço FIXO do cadastro, igual nas três tabelas ("o valor de venda
+ *     já é esse ... mantem esses valores como finais"). O valor do payload é
+ *     ignorado: cheio = mínimo = preço. Custo congelado = custo do material de
+ *     estoque (referência = preço, "margem 0%", até entrar compra de verdade).
+ *   · CUMIEIRA — "é o preço do m² da telha simples, cada unidade". Mesma conta da
+ *     telha do `matriz_tipo`, com as peças no lugar dos metros: perfil, cor,
+ *     tabela, faixa e pintura eletrostática nas duas faces entram iguais. A
+ *     vendedora negocia como na telha, travada no mínimo.
+ */
+type ResultadoPeca = { ok: false; erro: string } | { ok: true; pecas: number; linha: Record<string, unknown> & { subtotal: number } }
+
+async function itemPorUnidade(payload: ProdutoNegocioPayload, tabela: TabelaPreco): Promise<ResultadoPeca | null> {
+  if (!payload.produto_id) return null
+  const { data: prod } = await db()
+    .from('toledo_produtos')
+    .select('id, unidade_venda, preco_unitario, material_revenda_id, matriz_tipo')
+    .eq('id', payload.produto_id)
+    .maybeSingle()
+  if (!prod || unidadeDe(prod.unidade_venda) !== 'UN') return null
+
+  const q = validarQuantidadePecas(payload.quantidade_pecas)
+  if (!q.ok) return { ok: false, erro: q.motivo }
+  const agora = new Date().toISOString()
+  const vazio = {
+    descricao: null,
+    acabamento: null,
+    medidas: [],
+    unidade: 'UN',
+    quantidade_m: q.qtd,
+    com_nf: comNfDe(tabela),
+    desconto_pct: 0,
+    espessura_mm: null,
+  }
+
+  const fixo = precoFixoDoProduto(prod as { unidade_venda: string; preco_unitario: number | string | null })
+  if (fixo) {
+    let custo: number | null = null
+    if (prod.material_revenda_id) {
+      const { data: mat } = await db().from('toledo_materiais').select('custo_medio, custo_referencia').eq('id', prod.material_revenda_id).maybeSingle()
+      if (mat) {
+        custo = custoEfetivo({
+          custo_medio: mat.custo_medio != null ? Number(mat.custo_medio) : null,
+          custo_referencia: mat.custo_referencia != null ? Number(mat.custo_referencia) : null,
+        }).valor
+      }
+    }
+    return {
+      ok: true,
+      pecas: q.qtd,
+      linha: {
+        ...vazio,
+        produto_id: prod.id,
+        preco_metro: fixo.cheio,
+        tipo_telha: null,
+        maquina: null,
+        cor_interna: null,
+        cor_externa: null,
+        preco_cheio: fixo.cheio,
+        preco_piso: fixo.piso,
+        eletrostatica_superior: null,
+        eletrostatica_inferior: null,
+        eletrostatica_preco_sup_m2: null,
+        eletrostatica_preco_inf_m2: null,
+        subtotal: subtotalProdutoCRM(q.qtd, fixo.cheio, 0),
+        // Nulo quando o material não tem custo: "não sei" — nunca zero, que no
+        // DRE vira margem de 100% (ver custo-historico.ts).
+        custo_liquido_m: custo,
+        custo_bruto_m: custo,
+        custo_congelado_em: custo != null ? agora : null,
+      },
+    }
+  }
+
+  // Peça sem preço fixo precisa de uma telha de referência para o preço.
+  if (!prod.matriz_tipo) {
+    return { ok: false, erro: 'Esta peça está sem preço. Cadastre o preço por peça em Cadastros › Produtos.' }
+  }
+  if (!limpo(payload.maquina)) return { ok: false, erro: 'Escolha o perfil da peça.' }
+  const sel: ProdutoNegocioPayload = { ...payload, tipo_telha: prod.matriz_tipo as string, espessura_mm: null, medidas: [] }
+
+  const bloqueio = await validarEletrostaticaNaFace(sel)
+  if (bloqueio) return { ok: false, erro: bloqueio }
+  const eletro = await precosEletrostatica(sel.eletrostatica_superior, sel.eletrostatica_inferior)
+  const tab = await precoVigenteDoItem(sel, q.qtd, tabela, adicionalEletrostaticoPorMetro(eletro.superior, eletro.inferior))
+  if (!tab) {
+    return {
+      ok: false,
+      erro: `Esta combinação não existe na tabela de preço (${[sel.tipo_telha, sel.maquina, sel.cor_interna, sel.cor_externa].filter(Boolean).join(' · ')}). Confira as opções ou fale com o Kaique.`,
+    }
+  }
+  const digitado = payload.preco_metro != null && Number.isFinite(payload.preco_metro) && payload.preco_metro > 0 ? Number(payload.preco_metro) : null
+  const preco = digitado ?? tab.cheio
+  const vp = validarPrecoPraticado(preco, tab.piso)
+  if (!vp.ok) return { ok: false, erro: vp.motivo }
+
+  return {
+    ok: true,
+    pecas: q.qtd,
+    linha: {
+      ...vazio,
+      produto_id: prod.id,
+      preco_metro: preco,
+      tipo_telha: sel.tipo_telha,
+      maquina: limpo(sel.maquina),
+      cor_interna: limpo(sel.cor_interna),
+      cor_externa: limpo(sel.cor_externa),
+      preco_cheio: tab.cheio,
+      preco_piso: tab.piso,
+      eletrostatica_superior: limpo(sel.eletrostatica_superior),
+      eletrostatica_inferior: limpo(sel.eletrostatica_inferior),
+      eletrostatica_preco_sup_m2: eletro.superior,
+      eletrostatica_preco_inf_m2: eletro.inferior,
+      subtotal: subtotalProdutoCRM(q.qtd, preco, 0),
+      custo_liquido_m: tab.custo?.liquido ?? null,
+      custo_bruto_m: tab.custo?.bruto ?? null,
+      custo_congelado_em: tab.custo ? agora : null,
+    },
   }
 }
 

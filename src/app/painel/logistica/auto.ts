@@ -14,7 +14,10 @@ async function cidadeDoPedido(pedidoId: string): Promise<string> {
 }
 
 async function pedidoTotalmenteFinalizado(pedidoId: string): Promise<boolean> {
+  // Pedido só de peças de revenda não tem OP: está pronto desde a liberação.
+  const { data: ped } = await db().from('toledo_pedidos').select('sem_producao').eq('id', pedidoId).maybeSingle()
   const { data } = await db().from('toledo_ordens_producao').select('status').eq('pedido_id', pedidoId)
+  if (ped?.sem_producao && (data ?? []).length === 0) return true
   // Mesma regra da lista de "prontos para carga" (domain/carga) — era aqui que
   // a versão CERTA morava, enquanto a tela de montar romaneio usava outra.
   return pedidoProntoParaCarga((data ?? []).map((o) => o.status as string))

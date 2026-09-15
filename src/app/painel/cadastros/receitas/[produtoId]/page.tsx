@@ -45,7 +45,7 @@ function consolidarPorMaterial(itens: ItemQtd[]): ItemQtd[] {
   return [...mapa.entries()].map(([material_id, qtd_por_metro]) => ({ material_id, qtd_por_metro }))
 }
 
-function ResumoConsumo({ itens, materiais }: { itens: ItemQtd[]; materiais: Map<string, MaterialRow> }) {
+function ResumoConsumo({ itens, materiais, por = 'm²' }: { itens: ItemQtd[]; materiais: Map<string, MaterialRow>; por?: string }) {
   if (itens.length === 0) return null
   const consolidado = consolidarPorMaterial(itens)
   let kgPorM2: number | null = 0
@@ -56,7 +56,7 @@ function ResumoConsumo({ itens, materiais }: { itens: ItemQtd[]; materiais: Map<
   }
   return (
     <div className="mt-3 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-xs text-gray-600">
-      <span className="font-semibold uppercase tracking-wide text-gray-500">Consumo por m²: </span>
+      <span className="font-semibold uppercase tracking-wide text-gray-500">Consumo por {por}: </span>
       {consolidado
         .map((c) => {
           const m = materiais.get(c.material_id)
@@ -65,7 +65,7 @@ function ResumoConsumo({ itens, materiais }: { itens: ItemQtd[]; materiais: Map<
         .join(' + ')}
       {' · '}
       <span className="font-semibold">
-        peso {kgPorM2 != null ? `≈ ${fmtNum(kgPorM2)} kg/m²` : 'incompleto (material sem peso/un)'}
+        peso {kgPorM2 != null ? `≈ ${fmtNum(kgPorM2)} kg/${por}` : 'incompleto (material sem peso/un)'}
       </span>
     </div>
   )
@@ -78,7 +78,7 @@ interface VarItemComNome extends ReceitaVarianteItemRow {
   material: { nome: string } | null
 }
 
-function SelectMaterial({ nome, atual, materiais }: { nome: string; atual?: string; materiais: MaterialRow[] }) {
+function SelectMaterial({ nome, atual, materiais, por = 'm²' }: { nome: string; atual?: string; materiais: MaterialRow[]; por?: string }) {
   return (
     <Select name={nome} required defaultValue={atual ?? ''}>
       <option value="" disabled>
@@ -86,7 +86,7 @@ function SelectMaterial({ nome, atual, materiais }: { nome: string; atual?: stri
       </option>
       {materiais.map((m) => (
         <option key={m.id} value={m.id}>
-          {m.nome} ({rotuloUnidade(m.unidade)}/m²)
+          {m.nome} ({rotuloUnidade(m.unidade)}/{por})
         </option>
       ))}
     </Select>
@@ -156,6 +156,9 @@ export default async function EditorReceitaPage({
     itensPorVariante.set(it.variante_id, lista)
   }
 
+  // PEÇA (cumieira, 15/09/2026): a receita é POR PEÇA — a OP multiplica pelas
+  // peças do pedido, não por metros.
+  const por = p.unidade_venda === 'UN' ? 'peça' : 'm²'
   const temPintura = (p.atributos.cores ?? []).length > 0
   const semFaceSuperior = temPintura && !base.some((b) => b.papel === 'FACE_SUPERIOR')
 
@@ -163,7 +166,7 @@ export default async function EditorReceitaPage({
     <div>
       <PageHeader
         titulo={`Receita — ${p.nome}`}
-        sub={`${rotuloTipoProduto(p.tipo)} · quantidades sempre POR m² de telha`}
+        sub={`${rotuloTipoProduto(p.tipo)} · quantidades sempre POR ${por === 'peça' ? 'PEÇA' : 'm² de telha'}`}
         acoes={
           <Link href="/painel/cadastros/receitas" className="text-sm font-semibold text-gray-500 hover:text-gray-800">
             ← Todas as receitas
@@ -206,10 +209,10 @@ export default async function EditorReceitaPage({
                 <input type="hidden" name="item_id" value={item.id} />
                 <label className="block grow min-w-56">
                   <Label>Material</Label>
-                  <SelectMaterial nome="material_id" atual={item.material_id} materiais={materiais} />
+                  <SelectMaterial por={por} nome="material_id" atual={item.material_id} materiais={materiais} />
                 </label>
                 <label className="block w-32">
-                  <Label>Qtd / m²</Label>
+                  <Label>Qtd / {por}</Label>
                   <Input name="qtd_por_metro" inputMode="decimal" required defaultValue={String(item.qtd_por_metro)} />
                 </label>
                 <label className="block w-44">
@@ -243,10 +246,10 @@ export default async function EditorReceitaPage({
           <input type="hidden" name="receita_id" value={receitaId} />
           <label className="block grow min-w-56">
             <Label>+ Material</Label>
-            <SelectMaterial nome="material_id" materiais={materiais} />
+            <SelectMaterial por={por} nome="material_id" materiais={materiais} />
           </label>
           <label className="block w-32">
-            <Label>Qtd / m²</Label>
+            <Label>Qtd / {por}</Label>
             <Input name="qtd_por_metro" inputMode="decimal" required placeholder="ex.: 3,7" />
           </label>
           <label className="block w-44">
@@ -263,7 +266,7 @@ export default async function EditorReceitaPage({
           <Btn>Adicionar à base</Btn>
         </form>
 
-        <ResumoConsumo itens={base} materiais={materiaisPorId} />
+        <ResumoConsumo por={por} itens={base} materiais={materiaisPorId} />
       </Card>
 
       {/* ── VARIANTES ── */}
@@ -327,10 +330,10 @@ export default async function EditorReceitaPage({
                     <input type="hidden" name="item_id" value={it.id} />
                     <label className="block grow min-w-56">
                       <Label>Material</Label>
-                      <SelectMaterial nome="material_id" atual={it.material_id} materiais={materiais} />
+                      <SelectMaterial por={por} nome="material_id" atual={it.material_id} materiais={materiais} />
                     </label>
                     <label className="block w-32">
-                      <Label>Qtd / m²</Label>
+                      <Label>Qtd / {por}</Label>
                       <Input name="qtd_por_metro" inputMode="decimal" required defaultValue={String(it.qtd_por_metro)} />
                     </label>
                     <Btn variante="secundario" className="px-3 py-2">
@@ -353,17 +356,17 @@ export default async function EditorReceitaPage({
               <input type="hidden" name="variante_id" value={v.id} />
               <label className="block grow min-w-56">
                 <Label>+ Material</Label>
-                <SelectMaterial nome="material_id" materiais={materiais} />
+                <SelectMaterial por={por} nome="material_id" materiais={materiais} />
               </label>
               <label className="block w-32">
-                <Label>Qtd / m²</Label>
+                <Label>Qtd / {por}</Label>
                 <Input name="qtd_por_metro" inputMode="decimal" required placeholder="ex.: 1" />
               </label>
               <Btn>Adicionar item</Btn>
             </form>
 
             {/* Base + variante = consumo total por m² */}
-            <ResumoConsumo itens={[...base, ...itens]} materiais={materiaisPorId} />
+            <ResumoConsumo por={por} itens={[...base, ...itens]} materiais={materiaisPorId} />
           </Card>
         )
       })}

@@ -57,6 +57,24 @@ describe('visão geral — vendas do mês', () => {
   })
 })
 
+describe('visão geral — peça vendida por unidade (15/09/2026)', () => {
+  it('🔴 parafuso entra no valor, mas não vira metro no ranking', () => {
+    const v = agregarVisaoGeral(
+      linhas({
+        vendas: [{ id: 'n1', vendedor_id: 'k', valor_estimado: 715 }],
+        produtos: [
+          item('n1', 'telha', 'Telha Simples', 10, 500),
+          { ...item('n1', 'parafuso', 'Parafuso costura', 500, 215), unidade: 'UN' },
+        ],
+      }),
+    )
+    expect(v.porProduto).toEqual([
+      { nome: 'Telha Simples', metros: 10, valor: 500 },
+      { nome: 'Parafuso costura', metros: 0, valor: 215 },
+    ])
+  })
+})
+
 describe('visão geral — vendas por vendedor', () => {
   it('do maior valor para o menor, com o apelido na frente do nome do perfil', () => {
     const v = agregarVisaoGeral(

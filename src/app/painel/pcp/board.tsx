@@ -692,6 +692,14 @@ function ItemBoard({ item }: { item: ItemCard }) {
           ))}
         </div>
       )}
+      {item.pecas != null ? (
+        // PEÇA (cumieira): quantas peças — não há telha, m² nem EPS (15/09/2026).
+        <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+          <span className="inline-flex items-center gap-1">
+            <Icone d={ICONE.caixa} className="text-orange-500" /> {item.pecas} {item.pecas === 1 ? 'peça' : 'peças'}
+          </span>
+        </div>
+      ) : (
       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-gray-600">
         <span className="inline-flex items-center gap-1">
           <Icone d={ICONE.caixa} className="text-orange-500" /> {item.telhas}
@@ -703,6 +711,7 @@ function ItemBoard({ item }: { item: ItemCard }) {
           <Icone d={ICONE.espessura} className="text-orange-500" /> {item.isolanteEspessuraMm ?? 0} mm
         </span>
       </div>
+      )}
     </div>
   )
 }

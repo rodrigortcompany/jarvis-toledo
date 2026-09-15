@@ -359,10 +359,14 @@ export function adicionalEletrostaticoPorMetro(
  *
  * Devolve [] quando não há pintura — quem chama decide se some ou mostra nada.
  */
-export function linhasEletrostatica(corSuperior: string | null, corInferior: string | null): string[] {
+export function linhasEletrostatica(corSuperior: string | null, corInferior: string | null, peca = false): string[] {
+  // Na PEÇA (cumieira) as faces são externa e interna — "é possivel colocar pintura
+  // eletrostática em ambas as faces (interno e externo)" (Rodrigo, 15/09/2026). A
+  // superior da telha é a externa (crm/sincronizar-orcamento: cor_superior = externa).
+  const [sup, inf] = peca ? ['FACE EXTERNA', 'FACE INTERNA'] : ['FACE SUPERIOR', 'FACE INFERIOR']
   const linhas: string[] = []
-  if (corSuperior) linhas.push(`Pintura eletrostática: FACE SUPERIOR, cor ${corSuperior}`)
-  if (corInferior) linhas.push(`Pintura eletrostática: FACE INFERIOR, cor ${corInferior}`)
+  if (corSuperior) linhas.push(`Pintura eletrostática: ${sup}, cor ${corSuperior}`)
+  if (corInferior) linhas.push(`Pintura eletrostática: ${inf}, cor ${corInferior}`)
   return linhas
 }
 

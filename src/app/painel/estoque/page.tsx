@@ -99,6 +99,9 @@ export default async function EstoquePage({
       .from('toledo_movimentacao_estoque')
       .select('material_id, qtd')
       .eq('tipo', 'CONSUMO')
+      // Só a baixa de PRODUÇÃO se compara com o calculado das OPs. A saída de
+      // parafuso (ref SAIDA:, 15/09/2026) não tem OP e apareceria como divergência.
+      .like('ref', 'OP:%')
       .gte('ts', inicioDiaSPISO(de))
       .lte('ts', fimDiaSPISO(ate)),
   ])

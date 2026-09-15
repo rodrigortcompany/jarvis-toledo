@@ -7,7 +7,7 @@ import { telasDaConfig, type ChavePainelTv, type ConfigTv } from '@/domain/paine
 import { agregarProducao, type LinhasProducao } from '@/domain/producao-agregada'
 import { linhasOuFalha, type Leitura } from '@/domain/leitura'
 import { agregarEntregas, type LinhaRomaneio, type LinhasEntregas, type PedidoEmAberto } from '@/domain/entregas-agregadas'
-import type { OpDoPedido, VinculoDeCarga } from '@/domain/carga'
+import { comPedidosSemProducao, type OpDoPedido, type VinculoDeCarga } from '@/domain/carga'
 import { funilAberto } from '@/domain/funil-agregado'
 import { agingDaCarteira, carteiraAReceber, recebidoNoPeriodo, totalAReceber } from '@/domain/financeiro-agregado'
 import { totalVencido } from '@/domain/recebivel'
@@ -247,7 +247,7 @@ async function consultarEntregas(hoje: string): Promise<LeiturasEntregas> {
       .limit(1000),
     db()
       .from('toledo_pedidos')
-      .select('id, cliente_retira, retirada_cliente, entregas:toledo_romaneio_pedidos(romaneio:romaneio_id!inner(status))')
+      .select('id, cliente_retira, retirada_cliente, sem_producao, entregas:toledo_romaneio_pedidos(romaneio:romaneio_id!inner(status))')
       .not('liberado_em', 'is', null)
       .is('retirado_em', null)
       .eq('entregas.romaneio.status', 'ENTREGUE')
@@ -267,11 +267,15 @@ async function consultarEntregas(hoje: string): Promise<LeiturasEntregas> {
     db().from('toledo_ordens_producao').select('pedido_id, status').in('pedido_id', ids).limit(5000),
     db().from('toledo_romaneio_pedidos').select('pedido_id, romaneio:romaneio_id(status)').in('pedido_id', ids).limit(5000),
   ])
+  // Pedido só de parafuso não tem OP e está pronto desde a liberação (15/09/2026) —
+  // a mesma regra da tela de Carregamento.
+  const semProducao = ((pedidos.data ?? []) as (PedidoEmAberto & { sem_producao?: boolean | null })[]).filter((p) => p.sem_producao).map((p) => p.id)
+  const opsComSemProducao = ops.error ? (ops as Leitura<OpDoPedido>) : ({ ...ops, data: comPedidosSemProducao((ops.data ?? []) as OpDoPedido[], semProducao) } as Leitura<OpDoPedido>)
   return [
     ativas as Leitura<LinhaRomaneio>,
     entreguesNoMes as Leitura<LinhaRomaneio>,
     pedidos,
-    ops as Leitura<OpDoPedido>,
+    opsComSemProducao,
     // O PostgREST tipa o embed `romaneio:romaneio_id(...)` como lista; na prática é um objeto.
     vinculos as unknown as Leitura<VinculoDeCarga>,
   ]
@@ -355,7 +359,7 @@ async function consultarVisaoGeral(hoje: string): Promise<LeiturasVisaoGeral> {
   const [produtos, apelidos, perfis] = await Promise.all([
     // 🔴 SEM `descricao`: é texto livre do orçamento e a rota é pública (ver
     // ITEM_FORA_DO_CATALOGO em domain/visao-geral.ts). O que não é lido não vaza.
-    db().from('toledo_negocio_produtos').select('negocio_id, produto_id, quantidade_m, subtotal, produto:produto_id(nome)').in('negocio_id', ids).limit(TETO_DE_LINHAS),
+    db().from('toledo_negocio_produtos').select('negocio_id, produto_id, quantidade_m, unidade, subtotal, produto:produto_id(nome)').in('negocio_id', ids).limit(TETO_DE_LINHAS),
     // `.in()` com lista vazia devolveria ZERO linhas sem erro — aqui isso até
     // seria o certo, mas não pergunta ao banco o que já se sabe.
     vendedorIds.length > 0 ? db().from('toledo_vendedores').select('user_id, apelido').in('user_id', vendedorIds) : Promise.resolve(NADA_LIDO),

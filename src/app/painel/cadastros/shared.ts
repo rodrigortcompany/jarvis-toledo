@@ -23,6 +23,8 @@ export const TIPOS_PRODUTO = [
   { valor: 'TRAPEZIO_100', rotulo: 'Trapézio 100' },
   { valor: 'SANDUICHE', rotulo: 'Sanduíche' },
   { valor: 'FORRO', rotulo: 'Forro' },
+  { valor: 'CUMIEIRA', rotulo: 'Cumieira' },
+  { valor: 'PARAFUSO', rotulo: 'Parafuso' },
   { valor: 'OUTRO', rotulo: 'Outro' },
 ] as const
 
@@ -148,6 +150,12 @@ export interface ProdutoRow {
    */
   matriz_tipo: string | null
   matriz_maquina: string | null
+  /** 'M' telha por metro · 'UN' peça por unidade (migration 078). */
+  unidade_venda: string
+  /** Preço final por peça (parafuso). */
+  preco_unitario: number | null
+  /** Material do estoque que sai na expedição (peça de revenda). */
+  material_revenda_id: string | null
 }
 
 export interface MaterialRow {

@@ -68,6 +68,9 @@ interface ItemRow {
   complementos: unknown
   observacoes: string | null
   area_m2: number
+  /** 'UN' = peça (cumieira, parafuso — 15/09/2026): sem medida, com `quantidade_un`. */
+  unidade: string | null
+  quantidade_un: number | null
 }
 
 interface MedidaRow {
@@ -225,7 +228,7 @@ export default async function PdfProducaoPage({
     db()
       .from('toledo_itens_pedido')
       .select(
-        'id, produto_id, cor_superior, cor_inferior, acabamento_forro, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, eletrostatica_superior, eletrostatica_inferior, complementos, observacoes, area_m2',
+        'id, produto_id, cor_superior, cor_inferior, acabamento_forro, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, eletrostatica_superior, eletrostatica_inferior, complementos, observacoes, area_m2, unidade, quantidade_un',
       )
       .eq('pedido_id', pedido.id)
       .order('id'),
@@ -233,9 +236,6 @@ export default async function PdfProducaoPage({
   const cliente = (clienteQ.data ?? null) as ClienteRow | null
   const vendedor = (vendedorQ.data ?? null) as { nome: string } | null
   const itens = (itensQ.data ?? []) as ItemRow[]
-  // Uma folha por GRUPO DE PRODUÇÃO — modelo + cor + EPS (mapa mental 4.1).
-  // Medidas diferentes do mesmo modelo/cor continuam na MESMA folha (exceção do Kaique).
-  const folhas = agruparFolhasProducao(itens)
 
   // ── Endereço: SEMPRE o de ENTREGA quando existir (golden 13338) ────────
   let endereco: EnderecoRow | null = null
@@ -271,7 +271,7 @@ export default async function PdfProducaoPage({
           .order('ordem', { ascending: true })
       : Promise.resolve({ data: [] }),
     produtoIds.length
-      ? db().from('toledo_produtos').select('id, nome').in('id', produtoIds)
+      ? db().from('toledo_produtos').select('id, nome, material_revenda_id').in('id', produtoIds)
       : Promise.resolve({ data: [] }),
   ])
   const medidasPorItem = new Map<string, MedidaRow[]>()
@@ -281,16 +281,27 @@ export default async function PdfProducaoPage({
     medidasPorItem.set(m.item_id, lista)
   }
   const produtoPorId = new Map<string, string>()
-  for (const p of (produtosQ.data ?? []) as { id: string; nome: string }[]) {
+  const deRevenda = new Set<string>()
+  for (const p of (produtosQ.data ?? []) as { id: string; nome: string; material_revenda_id: string | null }[]) {
     produtoPorId.set(p.id, p.nome)
+    if (p.material_revenda_id) deRevenda.add(p.id)
   }
+  // 🔴 PARAFUSO NÃO É PRODUZIDO (15/09/2026): não ganha folha — sai do estoque
+  // pronto. Vai para COMPLEMENTOS, que é onde a fábrica sempre leu "parafuso etc."
+  // do ERP antigo, para ser separado junto com o pedido.
+  const itensDeRevenda = itens.filter((i) => deRevenda.has(i.produto_id))
+  // Uma folha por GRUPO DE PRODUÇÃO — modelo + cor + EPS (mapa mental 4.1).
+  // Medidas diferentes do mesmo modelo/cor continuam na MESMA folha (exceção do Kaique).
+  const folhas = agruparFolhasProducao(itens.filter((i) => !deRevenda.has(i.produto_id)))
   // Uma medida com remonte já carimba a folha inteira: o operador precisa saber
   // que este pedido não sai só com os números ANTES de começar a cortar.
   const pedidoComRemonte = exigeDesenho((medidasQ.data ?? []) as MedidaRow[])
 
   // ── Blocos finais ──────────────────────────────────────────────────────
-  const complementos = itens
-    .flatMap((i) => (Array.isArray(i.complementos) ? i.complementos : []))
+  const complementos = [
+    ...itens.flatMap((i) => (Array.isArray(i.complementos) ? i.complementos : [])),
+    ...itensDeRevenda.map((i) => ({ nome: produtoPorId.get(i.produto_id) ?? 'PEÇA', quantidade: i.quantidade_un, unidade: 'UN' })),
+  ]
     .map(fmtComplemento)
     .filter((c): c is string => c != null)
 
@@ -462,7 +473,7 @@ export default async function PdfProducaoPage({
           // peça é pintada — a fábrica produzia cru. Agora cada FACE vira uma
           // tag própria: quem está na máquina lê rápido, e uma linha com duas
           // cores é exatamente onde se troca uma pela outra.
-          const tagsEletro = linhasEletrostatica(item.eletrostatica_superior, item.eletrostatica_inferior).map((l) =>
+          const tagsEletro = linhasEletrostatica(item.eletrostatica_superior, item.eletrostatica_inferior, item.unidade === 'UN').map((l) =>
             l.toUpperCase(),
           )
           const tagPintura =
@@ -562,6 +573,24 @@ export default async function PdfProducaoPage({
 
               <TituloSecao>MEDIDAS PARA PRODUÇÃO</TituloSecao>
               <div style={{ marginTop: '2.5mm' }}>
+                {/* PEÇA (cumieira): quantidade de peças, sem comprimento nem
+                    pingadeira — não existe medida para cortar. */}
+                {item.unidade === 'UN' && (
+                  <div
+                    style={{
+                      color: VERMELHO,
+                      fontWeight: 800,
+                      fontSize: '15.5pt',
+                      lineHeight: 1.5,
+                      background: '#FFF3C4',
+                      padding: '1mm 3mm',
+                      marginBottom: '1.5mm',
+                      borderLeft: `3mm solid ${VERMELHO}`,
+                    }}
+                  >
+                    • {fmtQtd2(Number(item.quantidade_un ?? 0))} PEÇAS
+                  </div>
+                )}
                 {medidas.map((m, i) => (
                   // A LINHA INTEIRA na cor da pingadeira (spec §2.3.6), GRIFADA (marca-texto)
                   // e em fonte maior — é o que o chão de fábrica lê primeiro.
@@ -619,10 +648,13 @@ export default async function PdfProducaoPage({
                 )}
               </div>
 
-              {/* Área persistida (src/domain/area.ts) — NÃO recalcular aqui (spec §4) */}
-              <div style={{ color: CINZA, fontWeight: 700, fontSize: '12pt', marginTop: '4mm' }}>
-                Área total: {fmtNum(Number(item.area_m2), 2)}
-              </div>
+              {/* Área persistida (src/domain/area.ts) — NÃO recalcular aqui (spec §4).
+                  Peça não tem área: "Área total: 0,00" seria um número falso. */}
+              {item.unidade !== 'UN' && (
+                <div style={{ color: CINZA, fontWeight: 700, fontSize: '12pt', marginTop: '4mm' }}>
+                  Área total: {fmtNum(Number(item.area_m2), 2)}
+                </div>
+              )}
             </section>
           )
         })}

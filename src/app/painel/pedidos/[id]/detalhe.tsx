@@ -55,6 +55,7 @@ import { BlocoLigacoes, BotaoLigar } from '@/app/painel/crm/[id]/bloco-ligacoes'
 import { BotoesImprimirOrcamento } from '@/app/orcamento/[id]/botoes-imprimir-orcamento'
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
+import { textoQuantidade } from '@/domain/unidade-de-venda'
 
 interface MedidaRow {
   quantidade: number
@@ -86,6 +87,9 @@ interface ItemRow {
   eletrostatica_inferior: string | null
   produto: { nome: string } | null
   medidas: MedidaRow[]
+  /** 'UN' = peça (parafuso, cumieira — 15/09/2026): quantidade de peças, sem medida. */
+  unidade: string | null
+  quantidade_un: number | null
 }
 
 function descItem(i: ItemRow): string {
@@ -297,6 +301,7 @@ export async function DetalheDocumento({
       .select(
         `id, cor, isolante_tipo, isolante_espessura_mm, pintura_face, pintura_cor, com_filme, observacoes,
          preco_m2, area_m2, maquina, cor_superior, cor_inferior, eletrostatica_superior, eletrostatica_inferior,
+         unidade, quantidade_un,
          produto:toledo_produtos(nome),
          medidas:toledo_medidas(quantidade, comprimento_m, largura_especial_cm, pingadeira, ordem,
                                remonte, remonte_posicao, remonte_tamanho_cm, remonte_pingadeira)`,
@@ -346,7 +351,11 @@ export async function DetalheDocumento({
     // conferência acusaria divergência que não existe (ver `tabelaDe`).
     const tabela = tabelaDe(neg?.com_nf, neg?.tabela_preco)
     linhasConferencia = itens.map((i) => {
-      const metros = i.medidas.reduce((a, m) => a + Number(m.quantidade) * Number(m.comprimento_m), 0)
+      // Peça: as peças fazem o papel dos metros (domain/unidade-de-venda).
+      const metros =
+        i.unidade === 'UN'
+          ? Number(i.quantidade_un ?? 0)
+          : i.medidas.reduce((a, m) => a + Number(m.quantidade) * Number(m.comprimento_m), 0)
       const tipo = tipoDoNomeDoProduto(i.produto?.nome)
       const base = {
         item: descItem(i),
@@ -574,6 +583,7 @@ export async function DetalheDocumento({
                 <Td className="font-medium">{i.produto?.nome ?? '—'}</Td>
                 <Td className="text-gray-600">{descItem(i) || '—'}</Td>
                 <Td>
+                  {i.unidade === 'UN' && <span className="font-semibold">{textoQuantidade(Number(i.quantidade_un ?? 0), 'UN')}</span>}
                   <ul className="space-y-0.5">
                     {[...i.medidas].sort((a, b) => a.ordem - b.ordem).map((m, k) => (
                       <li key={k} className={m.pingadeira ? 'text-green-700' : 'text-red-700'}>
@@ -589,13 +599,16 @@ export async function DetalheDocumento({
                     ))}
                   </ul>
                 </Td>
-                <Td className="text-right font-semibold">{fmtNum(Number(i.area_m2))}</Td>
+                <Td className="text-right font-semibold">{i.unidade === 'UN' ? '—' : fmtNum(Number(i.area_m2))}</Td>
                 {/* Preço em branco = pedido preso: com valor 0 ele nunca fica
                     PAGO e não fecha no financeiro. Deixa completar aqui em vez
                     de obrigar a refazer o pedido. */}
                 <Td className="text-right text-gray-500">
                   {i.preco_m2 != null && Number(i.preco_m2) > 0 ? (
-                    fmtNum(Number(i.preco_m2))
+                    <>
+                      {fmtNum(Number(i.preco_m2))}
+                      {i.unidade === 'UN' && <span className="text-[11px]">/un</span>}
+                    </>
                   ) : podeAgirPagamento ? (
                     <form action={definirPrecoItem} className="flex items-center justify-end gap-1">
                       <input type="hidden" name="pedido_id" value={pedido.id} />

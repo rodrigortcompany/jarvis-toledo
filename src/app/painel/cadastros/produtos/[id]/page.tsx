@@ -21,12 +21,20 @@ export default async function EditarProdutoPage({
   const sp = await searchParams
 
   const svc = db()
-  const [{ data: produto }, { data: receita }] = await Promise.all([
+  const [{ data: produto }, { data: receita }, { data: materiais }] = await Promise.all([
     svc.from('toledo_produtos').select('*').eq('id', id).maybeSingle(),
     svc.from('toledo_receitas').select('id').eq('produto_id', id).maybeSingle(),
+    svc.from('toledo_materiais').select('id, nome').eq('categoria', 'OUTRO').eq('unidade', 'un').eq('ativo', true).order('nome'),
   ])
   if (!produto) notFound()
   const p = produto as unknown as ProdutoRow
+  // O material atual SEMPRE na lista, mesmo inativo ou fora do filtro: senão
+  // salvar o produto por outro motivo apagava o vínculo em silêncio.
+  const materiaisRevenda = ((materiais ?? []) as { id: string; nome: string }[]).slice()
+  if (p.material_revenda_id && !materiaisRevenda.some((m) => m.id === p.material_revenda_id)) {
+    const { data: atual } = await svc.from('toledo_materiais').select('id, nome').eq('id', p.material_revenda_id).maybeSingle()
+    if (atual) materiaisRevenda.unshift(atual as { id: string; nome: string })
+  }
 
   return (
     <div>
@@ -48,7 +56,7 @@ export default async function EditarProdutoPage({
       <CadastrosTabs ativa="produtos" />
       <Banner erro={sp.erro} ok={sp.ok} />
 
-      <FormProduto produto={p} action={atualizarProduto} textoBotao="Salvar produto" />
+      <FormProduto produto={p} action={atualizarProduto} textoBotao="Salvar produto" materiaisRevenda={materiaisRevenda} />
 
       <Card className="p-5 mt-4 flex items-center justify-between gap-4 flex-wrap">
         <p className="text-sm text-gray-500">

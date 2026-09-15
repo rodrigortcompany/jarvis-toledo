@@ -52,6 +52,9 @@ interface ItemRow {
   pedido_id: string
   produto_id: string
   area_m2: number
+  /** 'UN' = peça (parafuso, cumieira — 15/09/2026): carrega-se por quantidade de peças. */
+  unidade: string | null
+  quantidade_un: number | null
 }
 
 /** 'YYYY-MM-DD' → 'dd/mm/aaaa'. Meio-dia -03:00 pra a data não voltar um dia. */
@@ -153,7 +156,7 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
         .from('toledo_pedidos')
         .select('id, numero, criado_em, previsao_entrega, cliente_id, endereco_entrega_id, cliente:cliente_id(nome, telefones)')
         .in('id', pedidoIds),
-      db().from('toledo_itens_pedido').select('id, pedido_id, produto_id, area_m2').in('pedido_id', pedidoIds),
+      db().from('toledo_itens_pedido').select('id, pedido_id, produto_id, area_m2, unidade, quantidade_un').in('pedido_id', pedidoIds),
     ])
     for (const p of (peds ?? []) as unknown as PedidoRow[]) pedidosMap.set(p.id, p)
     for (const it of (itens ?? []) as unknown as ItemRow[]) {
@@ -389,6 +392,17 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
                       itens.map((it) => {
                         const telhas = telhasPorItem.get(it.id) ?? 0
                         const nome = (produtoPorId.get(it.produto_id) ?? 'PRODUTO').toUpperCase()
+                        // PEÇA: "500 PEÇAS", sem m² — parafuso e cumieira não têm área.
+                        if (it.unidade === 'UN') {
+                          const pecas = Number(it.quantidade_un ?? 0)
+                          return (
+                            <div key={it.id} style={{ marginBottom: '1.5mm' }}>
+                              <div style={{ fontSize: '13.5pt', fontWeight: 700, lineHeight: 1.4 }}>
+                                • {nome} — {pecas} PEÇA{pecas === 1 ? '' : 'S'}
+                              </div>
+                            </div>
+                          )
+                        }
                         return (
                           <div key={it.id} style={{ marginBottom: '1.5mm' }}>
                             <div style={{ fontSize: '13.5pt', fontWeight: 700, lineHeight: 1.4 }}>

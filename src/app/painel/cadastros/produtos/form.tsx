@@ -11,10 +11,13 @@ export function FormProduto({
   produto,
   action,
   textoBotao,
+  materiaisRevenda = [],
 }: {
   produto?: ProdutoRow
   action: (fd: FormData) => Promise<void>
   textoBotao: string
+  /** Materiais em unidade que podem sair do estoque junto com o pedido (parafusos). */
+  materiaisRevenda?: { id: string; nome: string }[]
 }) {
   return (
     <Card className="p-5">
@@ -40,23 +43,54 @@ export function FormProduto({
           </Select>
         </label>
 
+        {/* VENDA POR UNIDADE (Rodrigo, 15/09/2026): parafuso e cumieira. */}
         <label className="md:col-span-2 block">
-          <Label>Largura útil (m) *</Label>
+          <Label>Vendido por *</Label>
+          <Select name="unidade_venda" defaultValue={produto?.unidade_venda ?? 'M'}>
+            <option value="M">Metro linear (telha)</option>
+            <option value="UN">Peça (unidade)</option>
+          </Select>
+        </label>
+
+        <label className="md:col-span-2 block">
+          <Label>Preço por peça (R$)</Label>
+          <Input
+            name="preco_unitario"
+            inputMode="decimal"
+            defaultValue={produto?.preco_unitario != null ? String(produto.preco_unitario) : ''}
+            placeholder="ex.: 1,30"
+          />
+          <p className="text-xs text-gray-500 mt-1">Preço final, igual nas três tabelas. Vazio na cumieira: ela sai do metro da Telha Simples.</p>
+        </label>
+
+        <label className="md:col-span-2 block">
+          <Label>Material do estoque (revenda)</Label>
+          <Select name="material_revenda_id" defaultValue={produto?.material_revenda_id ?? ''}>
+            <option value="">— fabricado, baixa pela produção —</option>
+            {materiaisRevenda.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nome}
+              </option>
+            ))}
+          </Select>
+          <p className="text-xs text-gray-500 mt-1">Peça pronta: sai do estoque quando o pedido sai.</p>
+        </label>
+
+        <label className="md:col-span-2 block">
+          <Label>Largura útil (m) · telha</Label>
           <Input
             name="largura_util_m"
             inputMode="decimal"
-            required
             defaultValue={produto ? String(produto.largura_util_m) : ''}
             placeholder="ex.: 1,00"
           />
         </label>
 
         <label className="md:col-span-2 block">
-          <Label>Comprimento máximo (m) *</Label>
+          <Label>Comprimento máximo (m) · telha</Label>
           <Input
             name="comprimento_max_m"
             inputMode="decimal"
-            required
             defaultValue={produto ? String(produto.comprimento_max_m) : ''}
             placeholder="ex.: 12,00"
           />

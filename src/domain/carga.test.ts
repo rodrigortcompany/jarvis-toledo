@@ -6,6 +6,8 @@ import {
   pedidoProntoParaCarga,
   pedidosProntosParaCarregar,
   motivoDeRecusaNaCarga,
+  comPedidosSemProducao,
+  pedidosComProducaoPronta,
   type VeiculoCapacidade,
 } from './carga'
 
@@ -296,5 +298,30 @@ describe('pedidosProntosParaCarregar — a mesma conta da tela de Carregamento',
         expect(novo, `semente ${semente}`).toEqual(prontosComoEra(ops, emCarga, peds, incluir))
       }
     })
+  })
+})
+
+describe('comPedidosSemProducao — pedido só de peças de revenda (15/09/2026)', () => {
+  // 🔴 Pedido só de parafusos não gera OP. A carga decide "pronto" pelas OPs, e
+  // sem esta regra ele nunca subia no caminhão — nem baixava o estoque.
+  it('conta como produção pronta quem não tem nada a fabricar', () => {
+    const ops = comPedidosSemProducao([{ pedido_id: 'telha', status: 'FINALIZADO' }], ['parafuso'])
+    expect(pedidosComProducaoPronta(ops)).toEqual(['telha', 'parafuso'])
+  })
+
+  it('não mascara OP de verdade: se o pedido tem OP, vale a OP', () => {
+    const ops = comPedidosSemProducao([{ pedido_id: 'p1', status: 'EM_PRODUCAO' }], ['p1'])
+    expect(pedidosComProducaoPronta(ops)).toEqual([])
+  })
+
+  it('entra na lista de prontos para carregar, e retirada continua fora', () => {
+    const ops = comPedidosSemProducao([], ['entrega', 'retira'])
+    const prontos = pedidosProntosParaCarregar({
+      ops,
+      vinculos: [],
+      pedidos: [{ id: 'entrega' }, { id: 'retira', cliente_retira: true }],
+    })
+    expect(prontos.map((p) => p.id)).toEqual(['entrega'])
+    expect(motivoDeRecusaNaCarga({}, ops.filter((o) => o.pedido_id === 'entrega').map((o) => o.status))).toBeNull()
   })
 })
