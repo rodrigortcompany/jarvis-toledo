@@ -7,6 +7,7 @@ import {
   decidirRoleta,
   lerMensagemUazapi,
   conflitoDeCarteira,
+  esperarAVezDoTelefone,
   origemDoLead,
   precisaDaConversa,
   proximaDaRoleta,
@@ -241,5 +242,29 @@ describe('🔴 conflitoDeCarteira — o lead manual não entra na carteira da ou
     expect(conflitoDeCarteira(ANTIGO_SEM_ABERTO, 'ana', nomeDe)).toBeNull()
     expect(conflitoDeCarteira(COM_ABERTO, 'bia', nomeDe)).toBeNull()
     expect(conflitoDeCarteira(NOVO, 'ana', nomeDe)).toBeNull()
+  })
+})
+
+describe('🔴 esperarAVezDoTelefone — uma mensagem por vez por telefone (a fila do n8n)', () => {
+  const semDormir = async () => {}
+  it('ocupado e depois livre: espera e segue com a reserva nova', async () => {
+    const respostas: ('ocupado' | 'nova')[] = ['ocupado', 'ocupado', 'nova']
+    const esperas: number[] = []
+    const r = await esperarAVezDoTelefone(async () => respostas.shift()!, { esperaMs: 1500, dormir: async (ms) => void esperas.push(ms) })
+    expect(r).toBe('nova')
+    expect(esperas).toEqual([1500, 1500])
+  })
+  it('mensagem repetida não espera', async () => {
+    let chamadas = 0
+    expect(await esperarAVezDoTelefone(async () => (chamadas++, 'repetida'), { dormir: semDormir })).toBe('repetida')
+    expect(chamadas).toBe(1)
+  })
+  it('esgotou as tentativas: devolve ocupado sem dormir depois da última', async () => {
+    let dormidas = 0
+    let chamadas = 0
+    const r = await esperarAVezDoTelefone(async () => (chamadas++, 'ocupado'), { tentativas: 4, dormir: async () => void dormidas++ })
+    expect(r).toBe('ocupado')
+    expect(chamadas).toBe(4)
+    expect(dormidas).toBe(3)
   })
 })

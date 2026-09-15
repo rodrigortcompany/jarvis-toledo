@@ -20,6 +20,7 @@ import {
   type Decisao,
   type MensagemRecebida,
   type ModoRoleta,
+  type Reserva,
   type ResumoConversa,
 } from '@/domain/roleta-whatsapp'
 
@@ -138,7 +139,15 @@ export async function lerConversaUazapi(cfg: ConfigRoleta, chatId: string): Prom
 export async function reservarMensagem(
   m: MensagemRecebida,
   modo: Exclude<ModoRoleta, 'DESLIGADA'>,
-): Promise<'nova' | 'repetida'> {
+): Promise<Reserva> {
+  // Reserva esquecida (função que morreu no meio) não pode travar o telefone para
+  // sempre: passados 2 minutos, ela é descartada.
+  await db()
+    .from('toledo_roleta_eventos')
+    .delete()
+    .eq('telefone', m.telefone)
+    .eq('decisao', 'PROCESSANDO')
+    .lt('recebido_em', new Date(Date.now() - 120_000).toISOString())
   const { error } = await db()
     .from('toledo_roleta_eventos')
     .insert({
@@ -150,7 +159,11 @@ export async function reservarMensagem(
       modo,
     })
   if (!error) return 'nova'
-  if (error.code === '23505') return 'repetida'
+  if (error.code === '23505') {
+    // Duas travas únicas: a do telefone (migration 077) é "espere a vez"; a do
+    // `mensagem_id` é reenvio da mesma mensagem.
+    return /um_processando_por_telefone/.test(`${error.message} ${error.details ?? ''}`) ? 'ocupado' : 'repetida'
+  }
   throw new Error(`roleta: falha ao reservar a mensagem: ${error.message}`)
 }
 

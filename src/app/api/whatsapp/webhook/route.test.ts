@@ -16,6 +16,11 @@ const lib = vi.hoisted(() => ({
   criarLeadDaRoleta: vi.fn(),
 }))
 vi.mock('@/lib/roleta-whatsapp', () => lib)
+// Mesma regra de espera, sem os 1,5s reais entre tentativas.
+vi.mock('@/domain/roleta-whatsapp', async (original) => {
+  const real = await original<typeof import('@/domain/roleta-whatsapp')>()
+  return { ...real, esperarAVezDoTelefone: (reservar: () => Promise<'nova' | 'repetida' | 'ocupado'>) => real.esperarAVezDoTelefone(reservar, { dormir: async () => {} }) }
+})
 
 import { POST } from './route'
 
@@ -169,6 +174,24 @@ describe('o que não é lead nem entra no registro', () => {
     lib.contatoNoCrm.mockResolvedValue({ ...NOVO, existe: true, negocioAberto: { vendedorId: 'bia' }, vendedoraDona: 'bia' })
     await POST(req(mensagem({ content: 'oi' })))
     expect(lib.lerConversaUazapi).not.toHaveBeenCalled()
+  })
+})
+
+describe('🔴 uma mensagem por vez por telefone', () => {
+  it('outra mensagem do mesmo contato em andamento: espera a vez e decide uma vez só', async () => {
+    lib.reservarMensagem.mockResolvedValueOnce('ocupado').mockResolvedValueOnce('ocupado').mockResolvedValue('nova')
+    const r = await POST(req(mensagem()))
+    expect(await r.json()).toMatchObject({ decisao: 'ROLETA' })
+    expect(lib.reservarMensagem).toHaveBeenCalledTimes(3)
+    expect(lib.girarRoleta).toHaveBeenCalledOnce()
+  })
+
+  it('a vez não chega: 503 sem decidir nada — a uazapi reenvia mais tarde', async () => {
+    lib.reservarMensagem.mockResolvedValue('ocupado')
+    const r = await POST(req(mensagem()))
+    expect(r.status).toBe(503)
+    expect(lib.contatoNoCrm).not.toHaveBeenCalled()
+    expect(lib.liberarMensagem).not.toHaveBeenCalled()
   })
 })
 

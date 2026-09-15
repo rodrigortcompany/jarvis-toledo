@@ -235,6 +235,32 @@ export function proximaDaRoleta(participantes: string[], ultima: string | null):
   return participantes[(i + 1) % participantes.length]
 }
 
+export type Reserva = 'nova' | 'repetida' | 'ocupado'
+
+/**
+ * 🔴 UMA MENSAGEM POR VEZ POR TELEFONE — o que o n8n fazia com a fila do RabbitMQ
+ * (`parallelMessages: 1`). "Oi" e "quero orçamento" do mesmo lead chegam juntos;
+ * sem esperar a vez, cada um veria o contato sem negócio e giraria a roleta.
+ *
+ * `ocupado` = outra mensagem do mesmo telefone está sendo decidida agora: espera e
+ * tenta de novo. Esgotadas as tentativas, devolve `ocupado` e a rota responde erro
+ * para a uazapi reenviar mais tarde.
+ */
+export async function esperarAVezDoTelefone(
+  reservar: () => Promise<Reserva>,
+  opcoes: { tentativas?: number; esperaMs?: number; dormir?: (ms: number) => Promise<void> } = {},
+): Promise<Reserva> {
+  const tentativas = opcoes.tentativas ?? 6
+  const esperaMs = opcoes.esperaMs ?? 1500
+  const dormir = opcoes.dormir ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)))
+  for (let i = 0; i < tentativas; i++) {
+    const r = await reservar()
+    if (r !== 'ocupado') return r
+    if (i < tentativas - 1) await dormir(esperaMs)
+  }
+  return 'ocupado'
+}
+
 /** Quando a rota precisa ler o histórico da conversa na uazapi. */
 export function precisaDaConversa(m: Pick<MensagemRecebida, 'anuncio' | 'deMim' | 'grupo'>, c: ContatoNoCrm): boolean {
   return !m.anuncio && !m.deMim && !m.grupo && !c.negocioAberto && !(c.existe && c.vendedoraDona)

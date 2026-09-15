@@ -16,7 +16,7 @@
 
 import { NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
-import { decidirRoleta, lerMensagemUazapi, precisaDaConversa, type Decisao } from '@/domain/roleta-whatsapp'
+import { decidirRoleta, esperarAVezDoTelefone, lerMensagemUazapi, precisaDaConversa, type Decisao } from '@/domain/roleta-whatsapp'
 import {
   aberturaSimuladaNoTeste,
   concluirEvento,
@@ -68,8 +68,11 @@ export async function POST(req: Request) {
   if (m.deMim || m.grupo) return ok({ ignorado: m.deMim ? 'mensagem da Toledo' : 'grupo' })
 
   const modo = cfg.modo
-  const reserva = await reservarMensagem(m, modo).catch(() => 'falhou' as const)
+  // Uma mensagem por vez por telefone: a segunda do mesmo lead espera a primeira
+  // terminar e, quando decide, já encontra o negócio aberto.
+  const reserva = await esperarAVezDoTelefone(() => reservarMensagem(m, modo)).catch(() => 'falhou' as const)
   if (reserva === 'repetida') return ok({ ignorado: 'mensagem repetida' })
+  if (reserva === 'ocupado') return NextResponse.json({ erro: 'outra mensagem deste contato em andamento' }, { status: 503 })
   if (reserva === 'falhou') return NextResponse.json({ erro: 'falha ao registrar' }, { status: 500 })
 
   let negocioId: string | null = null
