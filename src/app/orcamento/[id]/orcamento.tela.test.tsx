@@ -30,7 +30,8 @@ describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orça
     const t = texto(container)
     // Rodrigo, 15/09/2026: "Deixar somente a Entrada xxx 30% + saldo" e "esse saldo deve
     // ficar escrito: Saldo em até 12x: xxxxxxx. E abaixo as parcelas todas".
-    expect(linhas(container)).toEqual(['Entrada de 30% no PIX: R$ 3.000,00', 'Saldo em até 12x: R$ 7.000,00'])
+    expect(linhas(container)).toEqual(['Entrada de 30% no PIX: R$ 3.000,00', 'Saldo em até 12x:'])
+    // Rodrigo, 15/09/2026 (depois): "Tirar esse valor TOTAL do restante saldo" — com a tabela embaixo, só o rótulo.
     // A tabela vem DEPOIS da linha do saldo.
     const saldo = container.querySelector('[data-linha="saldo"]')!
     expect(saldo.compareDocumentPosition(container.querySelector('[data-parcelas]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -93,14 +94,14 @@ describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orça
     const t = texto(container)
     expect(t).toMatch(/Condição de pagamento fechada/)
     expect(t).not.toMatch(/Condições de pagamento/)
-    expect(linhas(container)).toEqual(['Entrada de 30% no PIX: R$ 3.000,00', 'Saldo em 6x: R$ 7.000,00'])
+    expect(linhas(container)).toEqual(['Entrada de 30% no PIX: R$ 3.000,00', 'Saldo em 6x:'])
     expect([...container.querySelectorAll<HTMLElement>('[data-parcelas]')].map((c) => c.dataset.parcelas)).toEqual(['6'])
     expect(container.querySelector('[data-condicao-especial]')).toBeNull()
   })
 
   it('entrada zero diz "Sem entrada" — não "Entrada de 0% · R$ 0,00"', () => {
     const { container } = render(<BlocoPagamento opcoes={opcoes({ total: 10_000, entradaPct: 0, aceitaCartao: true })} parcelasCombinadas={null} />)
-    expect(linhas(container)).toEqual(['Sem entrada', 'Saldo em até 12x: R$ 10.000,00'])
+    expect(linhas(container)).toEqual(['Sem entrada', 'Saldo em até 12x:'])
     expect(texto(container)).not.toMatch(/Entrada de 0%/)
     // Sem entrada, "saldo no PIX" seria o mesmo número do total: sai só o total.
     expect(texto(container)).not.toMatch(/Saldo no PIX/)
@@ -224,7 +225,7 @@ describe('a folha do orçamento — a mesma na versão simples e na segunda pág
     const t = texto(container)
     expect(t).not.toMatch(/TOTAL À VISTA|R\$ 141,92/)
     expect(t).not.toMatch(/^TOTAL$|\bTOTAL\b(?! NO)/m)
-    expect(linhas(container)).toEqual(['Entrada de 30% no PIX: R$ 1.192,13', 'Saldo em até 12x: R$ 2.781,63'])
+    expect(linhas(container)).toEqual(['Entrada de 30% no PIX: R$ 1.192,13', 'Saldo em até 12x:'])
     expect(t).toMatch(/Valor total no PIXR\$ 3\.973,76/)
     // O rodapé não fala mais de "valores por metro linear", que o papel não mostra.
     expect(t).not.toMatch(/por metro linear/)

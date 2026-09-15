@@ -82,8 +82,18 @@ export function BlocoPagamento({
                 'Sem entrada'
               )}
             </div>
+            {/* Com cartão, SÓ O RÓTULO (Rodrigo, 15/09/2026: "Tirar esse valor TOTAL do
+                restante saldo. Deixar somente 'Saldo em até 12x:' e a tabela abaixo"): a
+                tabela logo embaixo já diz quanto dá cada parcela. Sem cartão não há
+                tabela, e o valor fica — senão o saldo some da folha. */}
             <div data-linha="saldo">
-              {rotuloDoSaldo(opcoes, fechada)}: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</strong>
+              {opcoes.cartao.length > 0 ? (
+                `${rotuloDoSaldo(opcoes, fechada)}:`
+              ) : (
+                <>
+                  {rotuloDoSaldo(opcoes, fechada)}: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</strong>
+                </>
+              )}
             </div>
           </>
         )}
