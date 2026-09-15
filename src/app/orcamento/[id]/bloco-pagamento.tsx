@@ -74,9 +74,9 @@ export function BlocoPagamento({
               <table key={i} style={{ width: '100%', borderCollapse: 'collapse', fontVariantNumeric: 'tabular-nums' }}>
                 <thead>
                   <tr>
-                    {/* Sem a coluna de juros (Rodrigo, 14/09/2026: "tira essa barra dos
-                        JUROS: melhor"): o cliente escolhe pela parcela e pelo total. */}
-                    {['Vezes', 'Parcela', 'Total no cartão'].map((t, j) => (
+                    {/* Só vezes e parcela (Rodrigo, 14 e 15/09/2026: "tira essa barra dos
+                        JUROS" e "tira esse total"): o cliente escolhe pela parcela. */}
+                    {['Vezes', 'Parcela'].map((t, j) => (
                       <th
                         key={t}
                         style={{
@@ -115,7 +115,6 @@ export function BlocoPagamento({
                         <td style={{ ...celula, textAlign: 'right', fontSize: '9.5pt', fontWeight: 800, color: '#14181a' }}>
                           {reais(c.valorParcela)}
                         </td>
-                        <td style={{ ...celula, textAlign: 'right', fontSize: '8.5pt', color: CINZA }}>{reais(c.totalCliente)}</td>
                       </tr>
                     )
                   })}
