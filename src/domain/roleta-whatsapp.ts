@@ -83,26 +83,54 @@ export function lerMensagemUazapi(corpo: unknown): MensagemRecebida | null {
   const b = obj(corpo)
   if (texto(b.EventType) !== 'messages') return null
   const m = obj(b.message)
-  const chatId = texto(m.chatid) || texto(obj(b.chat).wa_chatid)
+  const chat = obj(b.chat)
+  const chatId = texto(m.chatid) || texto(chat.wa_chatid)
   const mensagemId = texto(m.messageid) || texto(m.id)
   if (!chatId || !mensagemId) return null
-
-  const telefone = normalizarTelefone(chatId.split('@')[0])
-  // O `contextInfo` do anúncio vem dentro de `content` quando a mensagem é do
-  // clique no anúncio (é onde o n8n lê). Aceita também na raiz da mensagem.
-  const ctx = { ...obj(m.contextInfo), ...obj(obj(m.content).contextInfo) }
-  const anuncio = texto(ctx.conversionSource) === 'FB_Ads' || texto(ctx.entryPointConversionSource) === 'click_to_chat_link'
 
   return {
     mensagemId,
     chatId,
-    telefone,
-    nome: texto(m.senderName) || texto(obj(b.chat).name) || null,
+    telefone: telefoneReal(m, chat),
+    nome: texto(m.senderName) || texto(chat.name) || null,
     deMim: m.fromMe === true,
     grupo: m.isGroup === true || chatId.endsWith('@g.us'),
-    anuncio,
+    anuncio: veioDeAnuncio(m),
     dono: texto(b.owner).replace(/\D/g, '') || null,
   }
+}
+
+/**
+ * 🔴 O NÚMERO DE VERDADE, não o `@lid`. O WhatsApp esconde o número de alguns
+ * contatos atrás de um identificador de privacidade (`21814877098113@lid`), e ele
+ * pode vir no `chatid`. A uazapi resolve o número real em `sender_pn` — é o que a
+ * RastreIA usa nesta mesma conta. Sem isso, o "telefone" do lead seria o LID: não
+ * casaria com a carteira e o cliente antigo cairia na roleta como novo.
+ */
+function telefoneReal(m: Obj, chat: Obj): string {
+  const jids = [texto(m.sender_pn), texto(m.chatid), texto(chat.wa_chatid), texto(m.sender)]
+  const doWhatsapp = jids.find((j) => j.endsWith('@s.whatsapp.net') || j.endsWith('@c.us'))
+  if (doWhatsapp) return normalizarTelefone(doWhatsapp.split('@')[0])
+  // Só LID nos JIDs: o `chat.phone` ("+55 48 3197-0469") ainda traz o número.
+  const telefoneDoChat = texto(chat.phone).replace(/\D/g, '')
+  if (telefoneDoChat.length >= 10) return normalizarTelefone(telefoneDoChat)
+  return ''
+}
+
+/**
+ * Lead de anúncio. Os dois critérios do n8n (nó "If") e mais os formatos que a
+ * uazapi passou a mandar depois (vistos pela RastreIA nesta conta): o referral do
+ * anúncio em `externalAdReply` (com `sourceID`/`ctwaClid`) e `track_source`.
+ */
+function veioDeAnuncio(m: Obj): boolean {
+  const conteudo = obj(m.content)
+  const contextos = [obj(m.contextInfo), obj(conteudo.contextInfo), obj(obj(conteudo.extendedTextMessage).contextInfo)]
+  for (const ctx of contextos) {
+    if (texto(ctx.conversionSource) === 'FB_Ads' || texto(ctx.entryPointConversionSource) === 'click_to_chat_link') return true
+    const ad = obj(ctx.externalAdReply)
+    if (texto(ad.sourceID) || texto(ad.sourceId) || texto(ad.ctwaClid) || texto(ctx.ctwaClid)) return true
+  }
+  return texto(m.track_source) === 'meta_ads'
 }
 
 /**

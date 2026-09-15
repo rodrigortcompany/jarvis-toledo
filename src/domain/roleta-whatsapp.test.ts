@@ -19,7 +19,8 @@ import {
 } from './roleta-whatsapp'
 
 /** O corpo real que a uazapi mandou ao n8n (pinData do fluxo), sem o token. */
-function corpoUazapi(sobre: { message?: Record<string, unknown>; EventType?: string } = {}) {
+type CorpoUazapi = { chat: Record<string, unknown>; message: Record<string, unknown>; [k: string]: unknown }
+function corpoUazapi(sobre: { message?: Record<string, unknown>; EventType?: string } = {}): CorpoUazapi {
   return {
     BaseUrl: 'https://toledometais.uazapi.com',
     EventType: sobre.EventType ?? 'messages',
@@ -84,6 +85,37 @@ describe('lerMensagemUazapi — o corpo real do webhook', () => {
     expect(lerMensagemUazapi({})).toBeNull()
     expect(lerMensagemUazapi(null)).toBeNull()
     expect(lerMensagemUazapi(corpoUazapi({ message: { messageid: '', id: '' } }))).toBeNull()
+  })
+
+  it('🔴 chatid em @lid: o telefone vem do sender_pn (o número real), não do identificador de privacidade', () => {
+    const r = lerMensagemUazapi(
+      corpoUazapi({ message: { chatid: '21814877098113@lid', sender: '21814877098113@lid', sender_pn: '5519992208392@s.whatsapp.net' } }),
+    )
+    expect(r?.telefone).toBe('19992208392')
+    // O histórico continua sendo pedido pelo chat como a uazapi o conhece.
+    expect(r?.chatId).toBe('21814877098113@lid')
+  })
+
+  it('só @lid nos identificadores: usa o chat.phone', () => {
+    const corpo = corpoUazapi({ message: { chatid: '21814877098113@lid', sender: '21814877098113@lid', sender_pn: '' } })
+    corpo.chat = { ...corpo.chat, wa_chatid: '21814877098113@lid', phone: '+55 19 99220-8392' }
+    expect(lerMensagemUazapi(corpo)?.telefone).toBe('19992208392')
+  })
+
+  it('sem número nenhum: telefone vazio (a decisão ignora), nunca o LID', () => {
+    const corpo = corpoUazapi({ message: { chatid: '21814877098113@lid', sender: '21814877098113@lid' } })
+    corpo.chat = { name: 'x', phone: '', wa_chatid: '21814877098113@lid' }
+    expect(lerMensagemUazapi(corpo)?.telefone).toBe('')
+  })
+
+  it('🔴 anúncio no formato novo da uazapi: externalAdReply com sourceID, ou track_source meta_ads', () => {
+    const ref = lerMensagemUazapi(corpoUazapi({ message: { content: { contextInfo: { externalAdReply: { sourceID: '120212345678', title: 'Telha' } } } } }))
+    const ext = lerMensagemUazapi(
+      corpoUazapi({ message: { content: { extendedTextMessage: { contextInfo: { externalAdReply: { ctwaClid: 'AfX'.padEnd(140, 'x') } } } } } }),
+    )
+    const track = lerMensagemUazapi(corpoUazapi({ message: { track_source: 'meta_ads', track_id: 'abc' } }))
+    expect([ref?.anuncio, ext?.anuncio, track?.anuncio]).toEqual([true, true, true])
+    expect(lerMensagemUazapi(corpoUazapi({ message: { content: 'oi' } }))?.anuncio).toBe(false)
   })
 
   it('mensagem da Toledo e de grupo são reconhecidas', () => {
