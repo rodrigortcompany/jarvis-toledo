@@ -17,6 +17,37 @@ export interface RegistroAuditoria {
   ts: string
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * A linha que vai para `toledo_auditoria`.
+ *
+ * 🔴 `entidade_id` é uuid no banco. As telas de configuração (margens, pintura,
+ * condições do orçamento, encargos, Painel TV, integrações, notificações, plano
+ * de contas) mandavam '1' ou 'ELETROSTATICA': o Postgres recusava a linha
+ * INTEIRA e, como a auditoria não derruba a ação, a mudança acontecia sem deixar
+ * rastro (achado em 15/09/2026). Registro singular não precisa de id — a
+ * entidade já diz qual é.
+ */
+export function linhaDeAuditoria(args: {
+  usuario_id: string
+  acao: string
+  entidade: string
+  entidade_id?: string | null
+  antes?: unknown
+  depois?: unknown
+}) {
+  const id = args.entidade_id ?? null
+  return {
+    usuario_id: args.usuario_id,
+    acao: args.acao,
+    entidade: args.entidade,
+    entidade_id: id != null && UUID.test(id) ? id : null,
+    antes: args.antes ?? null,
+    depois: args.depois ?? null,
+  }
+}
+
 /**
  * Rótulo humano de cada ação. Toda ação nova deve entrar aqui — o fallback
  * mostra o código cru, o que é feio mas honesto (melhor que inventar um nome).

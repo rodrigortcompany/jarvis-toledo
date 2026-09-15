@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areaDaAcao, descreverMudanca, frase, rotuloAcao } from './auditoria'
+import { areaDaAcao, descreverMudanca, frase, linhaDeAuditoria, rotuloAcao } from './auditoria'
 
 describe('rotuloAcao', () => {
   it('traduz a ação para linguagem de gente', () => {
@@ -138,5 +138,32 @@ describe('areaDaAcao — as ações que o log realmente grava (varredura 31/07)'
       'cargo.criar',
     ]
     for (const a of gravadas) expect(rotuloAcao(a)).not.toBe(a)
+  })
+})
+
+describe('linhaDeAuditoria', () => {
+  const base = { usuario_id: 'u1', acao: 'config.condicoes_orcamento', entidade: 'toledo_config_orcamento' }
+
+  // 🔴 A coluna `entidade_id` é uuid. Onze telas de configuração mandavam '1' ou
+  // 'ELETROSTATICA', o insert falhava calado e nenhuma mudança de margem, pintura
+  // ou condição do orçamento ficava no log (achado em 15/09/2026).
+  it('id que não é uuid vira null — senão o banco recusa a linha inteira', () => {
+    expect(linhaDeAuditoria({ ...base, entidade_id: '1', depois: { dias_validade: 3 } }).entidade_id).toBeNull()
+    expect(linhaDeAuditoria({ ...base, entidade_id: 'ELETROSTATICA' }).entidade_id).toBeNull()
+  })
+
+  it('uuid passa intacto', () => {
+    const id = '7a000000-0000-4000-8000-000000000001'
+    expect(linhaDeAuditoria({ ...base, entidade_id: id }).entidade_id).toBe(id)
+  })
+
+  it('o resto da linha não muda', () => {
+    expect(linhaDeAuditoria({ ...base, entidade_id: '1', antes: { a: 1 }, depois: { a: 2 } })).toEqual({
+      ...base,
+      entidade_id: null,
+      antes: { a: 1 },
+      depois: { a: 2 },
+    })
+    expect(linhaDeAuditoria(base)).toEqual({ ...base, entidade_id: null, antes: null, depois: null })
   })
 })

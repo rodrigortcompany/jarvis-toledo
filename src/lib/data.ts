@@ -10,6 +10,7 @@ import { headers } from 'next/headers'
 import { supabaseService, usuarioAtual, type Papel, type Perfil } from '@/lib/supabase/server'
 import { telaDaRota } from '@/app/painel/nav'
 import type { ContextoAlcada } from '@/domain/alcada'
+import { linhaDeAuditoria } from '@/domain/auditoria'
 
 export class AcessoNegado extends Error {
   constructor(msg = 'Acesso negado') {
@@ -145,14 +146,10 @@ export async function auditar(args: {
   antes?: unknown
   depois?: unknown
 }) {
-  await db().from('toledo_auditoria').insert({
-    usuario_id: args.usuario_id,
-    acao: args.acao,
-    entidade: args.entidade,
-    entidade_id: args.entidade_id ?? null,
-    antes: args.antes ?? null,
-    depois: args.depois ?? null,
-  })
+  const { error } = await db().from('toledo_auditoria').insert(linhaDeAuditoria(args))
+  // A auditoria não derruba a ação; mas falhar calada foi o que escondeu as
+  // telas de configuração do log por semanas. Fica ao menos no log do servidor.
+  if (error) console.error(`[auditoria] ${args.acao} não gravou: ${error.message}`)
 }
 
 /** Histórico de transição de status + auditoria de overrides (EVENTO_STATUS). */
