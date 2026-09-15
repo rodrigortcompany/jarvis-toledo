@@ -76,6 +76,23 @@ export function observacoesDoOrcamento(padrao: CondicoesPadrao, venda: Condicoes
   return [limpo(padrao.observacao_padrao), limpo(venda.orc_obs)].filter((s): s is string => s != null)
 }
 
+/**
+ * 🔴 AS OBSERVAÇÕES QUE SAEM NO ORÇAMENTO IMPRESSO (Rodrigo, 15/09/2026: "as
+ * observações precisam sair no orçamento também se tiver preenchidas").
+ *
+ * A padrão do cadastro, a do negócio (`orc_obs`) e — novo — a do pedido
+ * (`toledo_pedidos.observacoes`, o campo da tela do orçamento/pedido, que só ia
+ * para o PDF de produção). Só as preenchidas, na ordem, sem repetir texto igual.
+ */
+export function observacoesDoImpresso(padrao: CondicoesPadrao, venda: CondicoesDaVenda, obsDoPedido: string | null | undefined): string[] {
+  const vistas = new Set<string>()
+  return [...observacoesDoOrcamento(padrao, venda), limpo(obsDoPedido)].filter((s): s is string => {
+    if (s == null || vistas.has(s)) return false
+    vistas.add(s)
+    return true
+  })
+}
+
 /** Quantas condições a vendedora mudou — para a tela avisar que fugiu do padrão. */
 export function quantasAlteradas(padrao: CondicoesPadrao, venda: CondicoesDaVenda): number {
   return condicoesDoOrcamento(padrao, venda).filter((c) => c.alterada).length

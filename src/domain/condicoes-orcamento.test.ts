@@ -3,6 +3,7 @@ import {
   CONDICOES_FALLBACK,
   condicoesDoOrcamento,
   diasValidade,
+  observacoesDoImpresso,
   observacoesDoOrcamento,
   quantasAlteradas,
 } from './condicoes-orcamento'
@@ -70,5 +71,24 @@ describe('validade', () => {
     for (const v of [0, -5, 999, Number.NaN]) {
       expect(diasValidade({ ...PADRAO, dias_validade: v as number })).toBe(15)
     }
+  })
+})
+
+describe('🔴 observacoesDoImpresso — o que sai no orçamento (Rodrigo, 15/09/2026)', () => {
+  const padrao = { forma_pagamento: 'x', prazo_entrega: 'y', frete: 'z', dias_validade: 15, observacao_padrao: 'Preços válidos para pagamento conforme condições.' }
+  it('padrão, a do negócio e a do pedido — nessa ordem, só as preenchidas', () => {
+    expect(observacoesDoImpresso(padrao, { orc_obs: 'Entrega pela manhã.' } as never, 'Cliente retira as calhas.')).toEqual([
+      'Preços válidos para pagamento conforme condições.',
+      'Entrega pela manhã.',
+      'Cliente retira as calhas.',
+    ])
+  })
+  it('observação do pedido vazia ou só espaço não vira linha em branco', () => {
+    expect(observacoesDoImpresso({ ...padrao, observacao_padrao: null }, { orc_obs: null } as never, '   ')).toEqual([])
+  })
+  it('texto igual no negócio e no pedido sai uma vez só', () => {
+    expect(observacoesDoImpresso({ ...padrao, observacao_padrao: null }, { orc_obs: 'Entrega pela manhã.' } as never, ' Entrega pela manhã. ')).toEqual([
+      'Entrega pela manhã.',
+    ])
   })
 })

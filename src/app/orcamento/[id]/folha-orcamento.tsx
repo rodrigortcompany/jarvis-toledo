@@ -14,10 +14,9 @@ import type { ProdutoNegocioRow } from '@/app/painel/crm/shared'
 import { nomeComModelo, type PerfilTelha } from '@/domain/perfil-telha'
 import { BlocoPerfil } from '@/components/desenho-perfil'
 import { linhasEletrostatica } from '@/domain/precificacao'
-import { precoPraticado, type ResumoDesconto } from '@/domain/desconto-orcamento'
 import { textoDosLotes } from '@/domain/medidas-texto'
 import type { OpcoesDePagamento } from '@/domain/taxa-cartao'
-import { BlocoPagamento, EntradaESaldo } from './bloco-pagamento'
+import { BlocoPagamento } from './bloco-pagamento'
 import { EncaixarNaFolha } from './encaixar-na-folha'
 
 const VERDE = '#23803e'
@@ -25,7 +24,6 @@ const CINZA = '#5b6166'
 
 /** Mesmo formato de `fmtNum` (lib/data), sem arrastar o módulo server-only para cá. */
 const numero = (n: number) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
-const reais = (n: number) => `R$ ${numero(n)}`
 
 export interface DadosDaFolha {
   ehPedido: boolean
@@ -39,7 +37,6 @@ export interface DadosDaFolha {
   produtos: ProdutoNegocioRow[]
   perfis: { perfil: PerfilTelha; imagemSrc: string | null }[]
   metrosTotal: number
-  resumo: ResumoDesconto
   /** `null` quando não há total (orçamento sem itens). */
   opcoes: OpcoesDePagamento | null
   parcelasCombinadas: number | null
@@ -75,7 +72,7 @@ export function especificacaoDoItem(p: {
 }
 
 export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
-  const { produtos, resumo } = d
+  const { produtos } = d
   return (
     <div className="orc-folha" data-pagina="orcamento">
       <EncaixarNaFolha />
@@ -131,10 +128,11 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
             <table className="orc-tab">
               <thead>
                 <tr>
+                  {/* Sem R$/m e sem total por item (Rodrigo, 15/09/2026: "remover essas
+                      colunas"). O dinheiro aparece uma vez só, nas condições de
+                      pagamento — entrada, saldo no cartão e à vista no PIX. */}
                   <th>Produto</th>
-                  <th style={{ textAlign: 'right', width: '22mm' }}>Metros</th>
-                  <th style={{ textAlign: 'right', width: '28mm' }}>R$/m</th>
-                  <th style={{ textAlign: 'right', width: '30mm' }}>Total</th>
+                  <th style={{ textAlign: 'right', width: '26mm' }}>Metros</th>
                 </tr>
               </thead>
               <tbody>
@@ -185,14 +183,15 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
                       )}
                     </td>
                     <td style={{ textAlign: 'right' }}>{numero(p.quantidade_m)}</td>
-                    {/* O valor efetivamente cobrado. Antes saía `preco_metro`
-                        cru — que em item com desconto era o preço de TABELA, e
-                        não batia com o total da linha ao lado. */}
-                    <td style={{ textAlign: 'right' }}>{p.preco_metro != null ? reais(precoPraticado(p)) : '—'}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{reais(p.subtotal)}</td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td style={{ textAlign: 'right', fontSize: '10pt', color: CINZA, borderBottom: 'none', paddingTop: '1.5mm' }}>Metragem total</td>
+                  <td style={{ textAlign: 'right', fontSize: '11pt', fontWeight: 700, borderBottom: 'none', paddingTop: '1.5mm' }}>{numero(d.metrosTotal)} m</td>
+                </tr>
+              </tfoot>
             </table>
           )}
         </section>
@@ -229,48 +228,9 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
           </section>
         )}
 
-        {/* Total */}
-        <section style={{ marginTop: '4mm', display: 'flex', justifyContent: d.opcoes ? 'space-between' : 'flex-end', gap: '8mm' }}>
-          {d.opcoes && <EntradaESaldo opcoes={d.opcoes} />}
-          <div style={{ minWidth: '78mm' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', color: CINZA }}>
-              <span>Metragem total</span>
-              <span>{numero(d.metrosTotal)} m</span>
-            </div>
-            {resumo.temDesconto && (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', color: CINZA, marginTop: '1.5mm' }}>
-                  <span>Valor</span>
-                  <span>{reais(resumo.valorCheio)}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11pt', fontWeight: 700, color: VERDE, marginTop: '1mm' }}>
-                  <span>Desconto</span>
-                  <span>− {reais(resumo.desconto)}</span>
-                </div>
-              </>
-            )}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'baseline',
-                marginTop: '2mm',
-                paddingTop: '2.5mm',
-                borderTop: `2px solid ${VERDE}`,
-              }}
-            >
-              {/* "À VISTA" quando o papel também oferece cartão: o total é o preço
-                  sem juro, e as faixas abaixo dizem quanto custa parcelar.
-                  ⚠️ O TOTAL CONTINUA SENDO O DA VENDA. O juro é condição de
-                  pagamento; `toledo_pedidos.valor_total` alimenta receita, CMV e a
-                  base da nota, e não muda por causa da forma de pagamento. */}
-              <span style={{ fontSize: '12pt', fontWeight: 700 }}>
-                {d.opcoes && d.opcoes.cartao.length > 0 ? 'TOTAL À VISTA' : 'TOTAL'}
-              </span>
-              <span style={{ fontSize: '20pt', fontWeight: 800, color: VERDE }}>{reais(resumo.total)}</span>
-            </div>
-          </div>
-        </section>
+        {/* Sem o bloco de TOTAL (Rodrigo, 15/09/2026: "tirar esse TOTAL grande tbm.
+            Deixar somente a Entrada 30% + saldo em yyy no cartão"). O total da
+            compra aparece só na condição especial à vista, como "valor total no PIX". */}
 
         {/* 🔴 AS OPÇÕES DE PAGAMENTO, EM TODO ORÇAMENTO (Rodrigo, 14/09/2026):
             entrada (30% por padrão), o saldo em cada faixa do cartão e à vista no
@@ -314,8 +274,8 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
 
         <div style={{ borderTop: '1px solid #e6e9eb', margin: '4mm 0 2mm' }} />
         <p style={{ fontSize: '8.5pt', color: CINZA, lineHeight: 1.4, margin: 0 }}>
-          Os valores acima são por metro linear de telha e variam conforme a metragem total do pedido. Medidas e acabamentos
-          conforme especificado. Este documento não é documento fiscal.
+          Os valores variam conforme a metragem total do pedido. Medidas e acabamentos conforme especificado. Este documento não é
+          documento fiscal.
         </p>
       </div>
     </div>

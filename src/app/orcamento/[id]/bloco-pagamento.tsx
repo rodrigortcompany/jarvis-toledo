@@ -50,12 +50,33 @@ export function BlocoPagamento({
         {fechada ? 'Condição de pagamento fechada' : 'Condições de pagamento'}
       </div>
 
-      {opcoes.cartao.length > 0 && (
+      {/* 🔴 A LINHA QUE RESUME TUDO (Rodrigo, 15/09/2026: "Deixar somente a Entrada
+          xxx 30% + saldo xxxxxxx em yyy no cartão"): sem o bloco de total, é aqui que
+          o cliente lê quanto dá de entrada e quanto sobra para parcelar. */}
+      <div style={{ fontSize: '11pt', color: '#14181a', marginTop: '1.5mm', lineHeight: 1.5 }} data-resumo="entrada-saldo">
+        {!temSaldo ? (
+          <>
+            Pagamento integral na entrada: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</strong>
+          </>
+        ) : (
+          <>
+            {opcoes.entrada > 0 ? (
+              <>
+                Entrada de {formatarPct(opcoes.entradaPct)}% no PIX: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</strong>
+                {' + '}saldo de <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</strong>
+              </>
+            ) : (
+              <>
+                Sem entrada · saldo de <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</strong>
+              </>
+            )}
+            {opcoes.cartao.length > 0 && (fechada ? ' no cartão:' : ' no cartão de crédito em até 12x:')}
+          </>
+        )}
+      </div>
+
+      {opcoes.cartao.length > 0 && temSaldo && (
         <>
-          <div style={{ fontSize: '9.5pt', fontWeight: 700, color: '#14181a', marginTop: '1.5mm' }}>
-            Saldo no cartão de crédito{' '}
-            <span style={{ fontWeight: 400, color: CINZA }}>· os juros incidem só sobre o saldo; a entrada é paga em PIX</span>
-          </div>
           {/* 🔴 TODAS AS PARCELAS, DE 3x A 12x (Rodrigo, 14/09/2026: "é importante
               ter todas as parcelas pro lead escolher de forma mais fácil ... pode
               ficar menorzinho"). Dez cartões lado a lado não cabiam; em tabela, em
@@ -125,13 +146,15 @@ export function BlocoPagamento({
         </>
       )}
 
-      {temSaldo && !fechada && (
+      {/* 🔴 CONDIÇÃO ESPECIAL À VISTA (Rodrigo, 15/09/2026: "valor total no pix, e
+          tbm o valor pix do saldo"). Duas formas de pagar sem juros de cartão: tudo
+          no PIX de uma vez, ou a entrada e depois o saldo no PIX. Não é desconto —
+          é o preço sem os juros da maquininha. Venda fechada não oferece
+          alternativa: o papel repete o que foi combinado. */}
+      {!fechada && (
         <div
+          data-condicao-especial
           style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '4mm',
             marginTop: '2.5mm',
             padding: '2.5mm 3.5mm',
             background: VERDE_CLARO,
@@ -139,48 +162,24 @@ export function BlocoPagamento({
             borderRadius: '8px',
           }}
         >
-          <div>
-            <div style={{ fontSize: '10.5pt', fontWeight: 800, color: VERDE, letterSpacing: '.02em' }}>À VISTA NO PIX</div>
-            <div style={{ fontSize: '9.5pt', color: CINZA, marginTop: '0.5mm' }}>
-              {/* Sem cartão entre as opções, falar em "juros de cartão" apresentaria
-                  uma forma de pagamento que este orçamento não oferece. */}
-              {opcoes.cartao.length > 0 ? 'Saldo sem juros de cartão' : 'Saldo à vista'} · total da compra {reais(opcoes.pix.total)}
-            </div>
+          <div style={{ fontSize: '10.5pt', fontWeight: 800, color: VERDE, letterSpacing: '.02em' }}>
+            CONDIÇÃO ESPECIAL À VISTA NO PIX
+            {opcoes.cartao.length > 0 && <span style={{ fontSize: '9pt', fontWeight: 400, color: CINZA, letterSpacing: 0 }}> · sem juros de cartão</span>}
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '15pt', fontWeight: 800, color: VERDE, whiteSpace: 'nowrap' }}>{reais(opcoes.pix.saldo)}</div>
-            {opcoes.economiaNoPix != null && opcoes.economiaNoPix > 0 && (
-              <div style={{ fontSize: '8.5pt', color: CINZA, whiteSpace: 'nowrap' }}>
-                até {reais(opcoes.economiaNoPix)} a menos que no cartão
+          <div style={{ display: 'grid', gridTemplateColumns: temSaldo && opcoes.entrada > 0 ? '1fr 1fr' : '1fr', gap: '6mm', marginTop: '1.5mm' }}>
+            <div>
+              <div style={{ fontSize: '9.5pt', color: CINZA }}>Valor total no PIX</div>
+              <div style={{ fontSize: '15pt', fontWeight: 800, color: VERDE, whiteSpace: 'nowrap' }}>{reais(opcoes.pix.total)}</div>
+            </div>
+            {temSaldo && opcoes.entrada > 0 && (
+              <div>
+                <div style={{ fontSize: '9.5pt', color: CINZA }}>Saldo no PIX, depois da entrada</div>
+                <div style={{ fontSize: '15pt', fontWeight: 800, color: VERDE, whiteSpace: 'nowrap' }}>{reais(opcoes.pix.saldo)}</div>
               </div>
             )}
           </div>
         </div>
       )}
-
     </section>
-  )
-}
-
-/**
- * A entrada e o saldo, ao lado do total. Moram na linha do TOTAL, e não no
- * bloco de pagamento: aquele lado da folha ficava vazio, e uma faixa própria
- * empurrava as condições para uma terceira folha (medido: 328 mm numa A4 de 297).
- */
-export function EntradaESaldo({ opcoes }: { opcoes: OpcoesDePagamento }) {
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: '5mm', rowGap: '1mm', alignItems: 'baseline', alignSelf: 'end' }}>
-      {/* Sem entrada, "Entrada de 0% · PIX R$ 0,00" é linha que não diz nada. */}
-      {opcoes.entrada > 0 ? (
-        <>
-          <span style={{ fontSize: '10pt', color: CINZA }}>Entrada de {formatarPct(opcoes.entradaPct)}% · PIX</span>
-          <span style={{ fontSize: '12.5pt', fontWeight: 800, color: '#14181a', whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</span>
-        </>
-      ) : (
-        <span style={{ fontSize: '10pt', color: CINZA, gridColumn: '1 / -1' }}>Sem entrada</span>
-      )}
-      <span style={{ fontSize: '10pt', color: CINZA }}>{opcoes.saldo > 0 ? 'Saldo' : 'Saldo · quitado na entrada'}</span>
-      <span style={{ fontSize: '12.5pt', fontWeight: 800, color: '#14181a', whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</span>
-    </div>
   )
 }

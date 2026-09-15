@@ -29,7 +29,7 @@ import {
   CONDICOES_FALLBACK,
   condicoesDoOrcamento,
   diasValidade,
-  observacoesDoOrcamento,
+  observacoesDoImpresso,
   type CondicoesDaVenda,
   type CondicoesPadrao,
 } from '@/domain/condicoes-orcamento'
@@ -133,7 +133,7 @@ export default async function OrcamentoPage({
   // liberado é ORC, mesmo já tendo virado documento. Chamar de PEDIDO uma
   // proposta que o financeiro ainda não aprovou é prometer o que não foi aceito.
   const { data: docRow } = negocio.pedido_id
-    ? await db().from('toledo_pedidos').select('numero, criado_em, liberado_em').eq('id', negocio.pedido_id).maybeSingle()
+    ? await db().from('toledo_pedidos').select('numero, criado_em, liberado_em, observacoes').eq('id', negocio.pedido_id).maybeSingle()
     : { data: null }
   const numeroDoc = docRow ? rotuloDocumento(docRow) : null
   // Liberado pelo financeiro = virou PEDIDO. Mesmo sinal do resto do sistema.
@@ -151,7 +151,11 @@ export default async function OrcamentoPage({
   const padrao = (cfg as CondicoesPadrao | null) ?? CONDICOES_FALLBACK
   const daVenda = negocio as unknown as CondicoesDaVenda
   const condicoes = condicoesDoOrcamento(padrao, daVenda)
-  const observacoes = observacoesDoOrcamento(padrao, daVenda)
+  // 🔴 AS OBSERVAÇÕES DO PEDIDO TAMBÉM (Rodrigo, 15/09/2026: "as observações
+  // precisam sair no orçamento também se tiver preenchidas"). O campo da tela do
+  // orçamento/pedido só ia para o PDF de produção; agora entra junto com a
+  // observação padrão e a do negócio — só quando preenchido, sem repetir texto igual.
+  const observacoes = observacoesDoImpresso(padrao, daVenda, docRow?.observacoes as string | null | undefined)
   const validade = diasValidade(padrao)
 
   const produtos = await produtosDoNegocio(negocio.id)
@@ -266,7 +270,6 @@ export default async function OrcamentoPage({
           produtos,
           perfis,
           metrosTotal,
-          resumo,
           opcoes,
           parcelasCombinadas,
           condicaoFechada: fechada,

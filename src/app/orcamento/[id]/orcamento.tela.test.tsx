@@ -7,8 +7,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup, within } from '@testing-library/react'
 import { opcoesDePagamento, condicaoCartao } from '@/domain/taxa-cartao'
-import { resumoDeDesconto } from '@/domain/desconto-orcamento'
-import { BlocoPagamento, EntradaESaldo } from './bloco-pagamento'
+import { BlocoPagamento } from './bloco-pagamento'
 import { FolhaApresentacao, type DadosDaApresentacao } from './folha-apresentacao'
 import { FolhaOrcamento, type DadosDaFolha } from './folha-orcamento'
 
@@ -23,14 +22,13 @@ function opcoes(v: Parameters<typeof opcoesDePagamento>[0]) {
 }
 
 describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orçamento', () => {
-  it('10.000 com 30%: entrada, saldo, TODAS as parcelas de 3x a 12x e o PIX sem juros', () => {
-    const entrada = texto(render(<EntradaESaldo opcoes={opcoes({ total: 10_000, aceitaCartao: true })} />).container)
-    expect(entrada).toMatch(/Entrada de 30% · PIX\s*R\$ 3\.000,00/)
-    expect(entrada).toMatch(/Saldo\s*R\$ 7\.000,00/)
-    cleanup()
+  it('10.000 com 30%: "entrada + saldo no cartão", TODAS as parcelas de 3x a 12x e a condição especial à vista', () => {
     const { container } = render(<BlocoPagamento opcoes={opcoes({ total: 10_000, aceitaCartao: true })} parcelasCombinadas={null} />)
     const t = texto(container)
-    expect(t).toMatch(/os juros incidem só sobre o saldo; a entrada é paga em PIX/)
+    // Rodrigo, 15/09/2026: "Deixar somente a Entrada xxx 30% + saldo xxxxxxx em yyy no cartão".
+    expect(texto(container.querySelector<HTMLElement>('[data-resumo]')!)).toBe(
+      'Entrada de 30% no PIX: R$ 3.000,00 + saldo de R$ 7.000,00 no cartão de crédito em até 12x:',
+    )
     const cartoes = container.querySelectorAll<HTMLElement>('[data-parcelas]')
     // Rodrigo, 14/09/2026: "é importante ter todas as parcelas pro lead escolher".
     expect([...cartoes].map((c) => c.dataset.parcelas)).toEqual(['3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
@@ -43,13 +41,14 @@ describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orça
     expect(linha(cartoes[2])).toEqual(['5x', 'R$ 1.519,00'])
     expect(linha(cartoes[7])).toEqual(['10x', 'R$ 819,00'])
     expect(linha(cartoes[9])).toEqual(['12x', 'R$ 702,33'])
-    // Duas colunas de cinco: 3x–7x e 8x–12x, cada uma lida de cima para baixo.
     const tabelas = container.querySelectorAll('table')
     expect(tabelas).toHaveLength(2)
     expect([...tabelas[0].querySelectorAll<HTMLElement>('[data-parcelas]')].map((c) => c.dataset.parcelas)).toEqual(['3', '4', '5', '6', '7'])
-    expect(t).toMatch(/À VISTA NO PIX/)
-    expect(t).toMatch(/Saldo sem juros de cartão · total da compra R\$ 10\.000,00/)
-    expect(t).toMatch(/R\$ 7\.000,00\s*até R\$ 1\.428,00 a menos que no cartão/)
+    // Rodrigo, 15/09/2026: "condição especial por pagamento à vista (valor total no pix, e tbm o valor pix do saldo)".
+    const especial = texto(container.querySelector<HTMLElement>('[data-condicao-especial]')!)
+    expect(especial).toMatch(/CONDIÇÃO ESPECIAL À VISTA NO PIX · sem juros de cartão/)
+    expect(especial).toMatch(/Valor total no PIXR\$ 10\.000,00/)
+    expect(especial).toMatch(/Saldo no PIX, depois da entradaR\$ 7\.000,00/)
   })
 
   it('🔴 a parcela do papel é a MESMA do fechamento da venda — até o centavo', () => {
@@ -74,40 +73,39 @@ describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orça
     expect(within(destacadas[0]).getByText('COMBINADA')).toBeTruthy()
   })
 
-  it('🔴 quando a tabela não aceita cartão: só entrada, saldo e PIX', () => {
+  it('🔴 quando a tabela não aceita cartão: entrada + saldo e a condição à vista, sem falar em cartão', () => {
     const { container } = render(<BlocoPagamento opcoes={opcoes({ total: 10_000, aceitaCartao: false })} parcelasCombinadas={null} />)
     expect(container.querySelectorAll('[data-parcelas]')).toHaveLength(0)
-    expect(texto(container)).not.toMatch(/cartão de crédito|juros de/i)
-    expect(texto(container)).toMatch(/À VISTA NO PIX/)
-    expect(texto(container)).not.toMatch(/a menos que no cartão/)
+    expect(texto(container)).not.toMatch(/cartão/i)
+    expect(texto(container.querySelector<HTMLElement>('[data-resumo]')!)).toBe('Entrada de 30% no PIX: R$ 3.000,00 + saldo de R$ 7.000,00')
+    expect(texto(container)).toMatch(/Valor total no PIXR\$ 10\.000,00/)
   })
 
-  it('🔴 venda fechada: o papel repete a condição fechada e não oferece o PIX como alternativa', () => {
+  it('🔴 venda fechada: repete a condição fechada e não oferece alternativa à vista', () => {
     const o = opcoes({ total: 10_000, aceitaCartao: true })
     const soA6x = { ...o, cartao: o.cartao.filter((c) => c.parcelas === 6), economiaNoPix: null }
     const { container } = render(<BlocoPagamento opcoes={soA6x} parcelasCombinadas={6} fechada />)
     const t = texto(container)
     expect(t).toMatch(/Condição de pagamento fechada/)
     expect(t).not.toMatch(/Condições de pagamento/)
+    expect(texto(container.querySelector<HTMLElement>('[data-resumo]')!)).toMatch(/saldo de R\$ 7\.000,00 no cartão:$/)
     expect([...container.querySelectorAll<HTMLElement>('[data-parcelas]')].map((c) => c.dataset.parcelas)).toEqual(['6'])
-    expect(t).not.toMatch(/À VISTA NO PIX/)
-    expect(t).not.toMatch(/a menos que no cartão/)
+    expect(container.querySelector('[data-condicao-especial]')).toBeNull()
   })
 
   it('entrada zero diz "Sem entrada" — não "Entrada de 0% · R$ 0,00"', () => {
-    const t = texto(render(<EntradaESaldo opcoes={opcoes({ total: 10_000, entradaPct: 0, aceitaCartao: true })} />).container)
-    expect(t).toMatch(/Sem entrada/)
-    expect(t).not.toMatch(/Entrada de 0%/)
+    const { container } = render(<BlocoPagamento opcoes={opcoes({ total: 10_000, entradaPct: 0, aceitaCartao: true })} parcelasCombinadas={null} />)
+    expect(texto(container.querySelector<HTMLElement>('[data-resumo]')!)).toMatch(/^Sem entrada · saldo de R\$ 10\.000,00 no cartão/)
+    expect(texto(container)).not.toMatch(/Entrada de 0%/)
+    // Sem entrada, "saldo no PIX" seria o mesmo número do total: sai só o total.
+    expect(texto(container)).not.toMatch(/Saldo no PIX/)
   })
 
-  it('entrada de 100%: saldo quitado, sem cartão e sem caixa de PIX vazia', () => {
-    expect(texto(render(<EntradaESaldo opcoes={opcoes({ total: 10_000, entradaPct: 100, aceitaCartao: true })} />).container)).toMatch(
-      /Saldo · quitado na entrada/,
-    )
-    cleanup()
+  it('entrada de 100%: pagamento integral na entrada, sem tabela de cartão', () => {
     const { container } = render(<BlocoPagamento opcoes={opcoes({ total: 10_000, entradaPct: 100, aceitaCartao: true })} parcelasCombinadas={null} />)
-    expect(texto(container)).not.toMatch(/À VISTA NO PIX/)
+    expect(texto(container.querySelector<HTMLElement>('[data-resumo]')!)).toBe('Pagamento integral na entrada: R$ 10.000,00')
     expect(container.querySelectorAll('[data-parcelas]')).toHaveLength(0)
+    expect(texto(container)).not.toMatch(/Saldo no PIX/)
   })
 })
 
@@ -185,7 +183,6 @@ function folha(parcial: Partial<DadosDaFolha>): DadosDaFolha {
     produtos: [],
     perfis: [],
     metrosTotal: 0,
-    resumo: resumoDeDesconto([]),
     opcoes: null,
     parcelasCombinadas: null,
     condicoes: [{ rotulo: 'Frete', texto: 'A combinar conforme o local de entrega.' }],
@@ -196,17 +193,40 @@ function folha(parcial: Partial<DadosDaFolha>): DadosDaFolha {
 }
 
 describe('a folha do orçamento — a mesma na versão simples e na segunda página da completa', () => {
-  it('com opções de cartão, o total vira "TOTAL À VISTA", e a entrada, o saldo e as condições de pagamento aparecem', () => {
-    const t = texto(render(<FolhaOrcamento d={folha({ opcoes: opcoes({ total: 10_000, aceitaCartao: true }) })} />).container)
-    expect(t).toMatch(/TOTAL À VISTA/)
-    expect(t).toMatch(/Entrada de 30% · PIX\s*R\$ 3\.000,00/)
-    expect(t).toMatch(/Condições de pagamento/)
+  it('🔴 sem R$/m, sem total por item e sem o TOTAL grande — o dinheiro aparece só nas condições de pagamento', () => {
+    // Rodrigo, 15/09/2026: "remover essas colunas" (R$/M e TOTAL) e "tirar esse TOTAL grande tbm".
+    const item = {
+      id: 'i1',
+      produtoNome: 'Telha Termo',
+      maquina: 'TM 40/980',
+      descricao: null,
+      quantidade_m: 28,
+      preco_metro: 141.92,
+      subtotal: 3973.76,
+      medidas: [],
+      acabamento: null,
+      eletrostatica_superior: null,
+      eletrostatica_inferior: null,
+    }
+    const { container } = render(
+      <FolhaOrcamento d={folha({ produtos: [item as never], metrosTotal: 28, opcoes: opcoes({ total: 3973.76, aceitaCartao: true }) })} />,
+    )
+    const itens = container.querySelector<HTMLElement>('table.orc-tab')!
+    expect([...itens.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Produto', 'Metros'])
+    expect(texto(itens)).not.toMatch(/R\$/)
+    expect(texto(itens)).toMatch(/Metragem total28,00 m/)
+    const t = texto(container)
+    expect(t).not.toMatch(/TOTAL À VISTA|R\$ 141,92/)
+    expect(t).not.toMatch(/^TOTAL$|\bTOTAL\b(?! NO)/m)
+    expect(t).toMatch(/Entrada de 30% no PIX: R\$ 1\.192,13 \+ saldo de R\$ 2\.781,63/)
+    expect(t).toMatch(/Valor total no PIXR\$ 3\.973,76/)
+    // O rodapé não fala mais de "valores por metro linear", que o papel não mostra.
+    expect(t).not.toMatch(/por metro linear/)
   })
 
-  it('sem cartão entre as opções, o total é só "TOTAL"', () => {
-    const t = texto(render(<FolhaOrcamento d={folha({ opcoes: opcoes({ total: 10_000, aceitaCartao: false }) })} />).container)
-    expect(t).toMatch(/TOTAL(?! À VISTA)/)
-    expect(t).not.toMatch(/TOTAL À VISTA/)
+  it('as observações saem quando preenchidas, uma por linha', () => {
+    const t = texto(render(<FolhaOrcamento d={folha({ observacoes: ['Entrega pela manhã.', 'Cliente retira as calhas.'] })} />).container)
+    expect(t).toMatch(/ObservaçõesEntrega pela manhã\.\nCliente retira as calhas\./)
   })
 
   it('🔴 a folha inteira fica dentro do bloco que encolhe para caber no A4', () => {
