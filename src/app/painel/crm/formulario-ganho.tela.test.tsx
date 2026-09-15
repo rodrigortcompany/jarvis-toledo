@@ -11,12 +11,13 @@
 // MANDA — é o payload que o servidor valida de novo e grava.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, within, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { DadosConhecidosDoGanho } from '@/app/painel/crm/tipos'
 import type { ResultadoCep } from '@/domain/cep'
+import { hojeSP } from '@/domain/kanban'
 
-const NADA_CONHECIDO: DadosConhecidosDoGanho = { retira: null, endereco: null, cliente: null }
+const NADA_CONHECIDO: DadosConhecidosDoGanho = { retira: null, dataPrevista: null, endereco: null, cliente: null }
 const dadosConhecidos = vi.fn(async (..._a: unknown[]): Promise<DadosConhecidosDoGanho> => NADA_CONHECIDO)
 vi.mock('@/app/painel/crm/actions', () => ({ dadosParaGanho: (...a: unknown[]) => dadosConhecidos(...a) }))
 
@@ -53,8 +54,18 @@ const falta = () => screen.queryByRole('status')?.textContent ?? ''
 const campo = (nome: RegExp) => screen.getByRole('textbox', { name: nome }) as HTMLInputElement
 type U = ReturnType<typeof userEvent.setup>
 
+// O prazo é relativo a HOJE (a tela não aceita data passada): daqui a 10 dias.
+const EM_10_DIAS = (() => {
+  const d = new Date(`${hojeSP()}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 10)
+  return d.toISOString().slice(0, 10)
+})()
+const campoData = () => screen.getByLabelText(/Data prevista/) as HTMLInputElement
+const prazo = (iso = EM_10_DIAS) => fireEvent.change(campoData(), { target: { value: iso } })
+
 async function enderecoDeEntrega(u: U, comCep = true) {
   await u.click(screen.getByRole('radio', { name: 'Entregar no endereço' }))
+  prazo()
   if (comCep) await u.type(campo(/CEP/), '13970-000')
   await u.type(campo(/Rua/), 'Rua das Palmeiras')
   await u.type(campo(/Número/), '120')
@@ -85,6 +96,9 @@ describe('🔴 o botão só libera com o pedido completo', () => {
     await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
     await u.click(screen.getByRole('radio', { name: 'Cliente retira na fábrica' }))
     expect(screen.queryByRole('group', { name: /Cadastro do cliente/ })).toBeNull()
+    // Rodrigo, 15/09/2026: "Adicionar PRAZO/PREVISÃO na tela de GANHO".
+    expect(falta()).toMatch(/Informe a data prevista/)
+    prazo()
     expect(botaoConfirmar().disabled).toBe(false)
     await u.click(botaoConfirmar())
     expect(confirmar).toHaveBeenCalledWith({
@@ -95,6 +109,7 @@ describe('🔴 o botão só libera com o pedido completo', () => {
       obs_pagamento: null,
       entrega: { retira: true },
       cliente: null,
+      data_prevista: EM_10_DIAS,
     })
   })
 
@@ -105,6 +120,7 @@ describe('🔴 o botão só libera com o pedido completo', () => {
     await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
     await u.type(screen.getByRole('textbox', { name: /Combinado do pagamento/ }), 'Saldo na entrega')
     await u.click(screen.getByRole('radio', { name: 'Entregar no endereço' }))
+    prazo()
     await u.type(campo(/CEP/), '13970-000')
     await u.type(campo(/Rua/), 'Rua das Palmeiras')
     await u.type(campo(/Número/), '120')
@@ -133,6 +149,7 @@ describe('🔴 o botão só libera com o pedido completo', () => {
         endereco: { cep: '13970-000', logradouro: 'Rua das Palmeiras', numero: '120', complemento: '', bairro: 'Centro', cidade: 'Itapira', uf: 'SP', referencia: 'Portão azul' },
       },
       cliente: { nome: 'Maria da Silva', documento: '111.444.777-35', inscricaoEstadual: null, semInscricaoEstadual: false, email: null, endereco: null },
+      data_prevista: EM_10_DIAS,
     })
   })
 
@@ -246,6 +263,7 @@ describe('🔴 cadastro do cliente com papel', () => {
     const { u, confirmar } = montar()
     await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
     await u.click(screen.getByRole('radio', { name: 'Cliente retira na fábrica' }))
+    prazo()
     await cadastroPessoaFisica(u)
     expect(screen.queryByRole('checkbox', { name: 'O mesmo da entrega' })).toBeNull()
     expect(falta()).toMatch(/CEP do cliente/)
@@ -258,6 +276,44 @@ describe('🔴 cadastro do cliente com papel', () => {
     expect(botaoConfirmar().disabled).toBe(false)
     await u.click(botaoConfirmar())
     expect(confirmar.mock.calls[0][0].cliente.endereco).toEqual({ cep: '13970-000', logradouro: 'Rua Sete', numero: '10', complemento: '', bairro: 'Centro', cidade: 'Itapira', uf: 'SP' })
+  })
+})
+
+describe('🔴 prazo e campos obrigatórios', () => {
+  it('a data prevista muda de nome com a entrega, não aceita data passada e trava sem ela', async () => {
+    const { u } = montar({ tabela: 'SEM_NF' })
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    expect(campoData().closest('label')?.textContent).toMatch(/^Data prevista\*?$/)
+    await u.click(screen.getByRole('radio', { name: 'Cliente retira na fábrica' }))
+    expect(campoData().closest('label')?.textContent).toMatch(/Data prevista de retirada/)
+    expect(campoData().min).toBe(hojeSP())
+    prazo('2020-01-01')
+    expect(falta()).toMatch(/antes de hoje/)
+    expect(botaoConfirmar().disabled).toBe(true)
+    prazo()
+    expect(botaoConfirmar().disabled).toBe(false)
+    await u.click(screen.getByRole('radio', { name: 'Entregar no endereço' }))
+    expect(campoData().closest('label')?.textContent).toMatch(/Data prevista de entrega/)
+  })
+
+  it('* em todo campo obrigatório, e nenhum nos opcionais', async () => {
+    // Rodrigo, 15/09/2026: "colocar um * em campos obrigatórios".
+    const { u } = montar()
+    await u.click(screen.getByRole('radio', { name: 'Entregar no endereço' }))
+    const temAsterisco = (el: Element | null) => Boolean(el?.closest('label')?.querySelector('[aria-hidden="true"]')?.textContent === '*')
+    for (const nome of [/Meio do saldo/, /Rua/, /Número/, /Bairro/, /Cidade/, /Ponto de referência/, /CPF ou CNPJ/, /Nome completo/, /^CEP/]) {
+      const el = screen.queryByRole('textbox', { name: nome }) ?? screen.getByRole('combobox', { name: nome })
+      expect(temAsterisco(el), String(nome)).toBe(true)
+      expect(el.getAttribute('aria-required'), String(nome)).toBe('true')
+    }
+    expect(temAsterisco(screen.getByRole('combobox', { name: 'UF' }))).toBe(true)
+    expect(temAsterisco(campoData())).toBe(true)
+    for (const nome of [/Complemento/, /E-mail/, /Combinado do pagamento/]) {
+      const el = screen.getByRole('textbox', { name: nome })
+      expect(temAsterisco(el), String(nome)).toBe(false)
+      expect(el.closest('label')?.textContent, String(nome)).toMatch(/opcional/)
+    }
+    expect(screen.getByText(/são obrigatórios/).textContent).toBe('Campos com * são obrigatórios.')
   })
 })
 
@@ -288,12 +344,14 @@ describe('o que o sistema já conhece', () => {
   it('endereço e cadastro vêm preenchidos para confirmar, com a entrega marcada', async () => {
     dadosConhecidos.mockResolvedValueOnce({
       retira: false,
+      dataPrevista: EM_10_DIAS,
       endereco: { cep: '13970000', logradouro: 'Av. Brasil', numero: '9', complemento: '', bairro: 'Centro', cidade: 'Itapira', uf: 'SP', referencia: '' },
       cliente: { nome: 'Construtora Horizonte Ltda', documento: '11222333000181', inscricaoEstadual: '110042490114', semInscricaoEstadual: false, email: '', endereco: null },
     })
     montar()
     await waitFor(() => expect((screen.getByRole('radio', { name: 'Entregar no endereço' }) as HTMLElement).getAttribute('aria-checked')).toBe('true'))
     expect(campo(/Rua/).value).toBe('Av. Brasil')
+    expect(campoData().value).toBe(EM_10_DIAS)
     expect(campo(/CPF ou CNPJ/).value).toBe('11.222.333/0001-81')
     expect(campo(/Razão social/).value).toBe('Construtora Horizonte Ltda')
     expect(campo(/Inscrição estadual/).value).toBe('110042490114')

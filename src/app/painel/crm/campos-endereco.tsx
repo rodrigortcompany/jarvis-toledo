@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Input, Label, Select, cls } from '@/components/ui'
+import { Input, Label, Obrigatorio, Select, cls } from '@/components/ui'
 import { UFS } from '@/domain/acordo-do-ganho'
 import { mascararCep, soDigitosDoCep } from '@/domain/cep'
 import { contarLetras, limparDigitacao, temCaractereEstranho, textoSemSentido } from '@/domain/texto-sem-sentido'
@@ -104,15 +104,23 @@ export function CamposEndereco({
 
   const tocar = (nome: keyof CamposDoEndereco) => setTocados((t) => (t.has(nome) ? t : new Set(t).add(nome)))
 
-  function campoTexto(nome: keyof CamposDoEndereco, rotulo: string, extra: { classe: string; placeholder?: string; autoComplete?: string; maxLength?: number }) {
+  function campoTexto(
+    nome: keyof CamposDoEndereco,
+    rotulo: string,
+    extra: { classe: string; placeholder?: string; autoComplete?: string; maxLength?: number; opcional?: boolean },
+  ) {
     const aviso = tocados.has(nome) ? avisoDoCampo(nome, valor[nome]) : null
     const id = `${prefixo}-${nome}`
     return (
       <div className={extra.classe}>
         <label className="block">
-          <Label>{rotulo}</Label>
+          <Label>
+            {rotulo}
+            {extra.opcional ? <span className="font-normal text-gray-500"> (opcional)</span> : <Obrigatorio />}
+          </Label>
           <Input
             id={id}
+            aria-required={extra.opcional ? undefined : true}
             value={valor[nome]}
             onChange={(e) => mudar(nome, e.target.value)}
             onBlur={() => tocar(nome)}
@@ -145,9 +153,10 @@ export function CamposEndereco({
       <div className="col-span-6 sm:col-span-2">
         <label className="block">
           <Label>
-            CEP{!exigeCep && <span className="font-normal text-gray-500"> (opcional)</span>}
+            CEP{exigeCep ? <Obrigatorio /> : <span className="font-normal text-gray-500"> (opcional)</span>}
           </Label>
           <Input
+            aria-required={exigeCep || undefined}
             inputMode="numeric"
             value={valor.cep}
             onChange={(e) => void mudarCep(e.target.value)}
@@ -172,12 +181,15 @@ export function CamposEndereco({
       </div>
       {campoTexto('logradouro', 'Rua', { classe: 'col-span-6 sm:col-span-4', autoComplete: 'address-line1' })}
       {campoTexto('numero', 'Número', { classe: 'col-span-2', placeholder: 'ou s/n', maxLength: 20 })}
-      {campoTexto('complemento', 'Complemento (opcional)', { classe: 'col-span-4' })}
+      {campoTexto('complemento', 'Complemento', { classe: 'col-span-4', opcional: true })}
       {campoTexto('bairro', 'Bairro', { classe: 'col-span-6 sm:col-span-3' })}
       {campoTexto('cidade', 'Cidade', { classe: 'col-span-4 sm:col-span-2', autoComplete: 'address-level2' })}
       <label className="col-span-2 block sm:col-span-1">
-        <Label>UF</Label>
-        <Select value={valor.uf.toUpperCase()} onChange={(e) => mudar('uf', e.target.value)}>
+        <Label>
+          UF
+          <Obrigatorio />
+        </Label>
+        <Select aria-required="true" value={valor.uf.toUpperCase()} onChange={(e) => mudar('uf', e.target.value)}>
           <option value="">—</option>
           {UFS.map((uf) => (
             <option key={uf} value={uf}>

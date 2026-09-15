@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Archivo } from 'next/font/google'
 import { Clarity } from '@/components/Clarity'
+import { EnterComoTab } from '@/components/enter-como-tab'
 import './globals.css'
 
 const archivo = Archivo({
@@ -28,6 +29,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `data-clarity-unmask="true"` naquele elemento, um a um. */}
       <body data-clarity-mask="true">
         <Clarity />
+        {/* Enter pula para o próximo campo; salvar é no botão (15/09/2026). */}
+        <EnterComoTab />
         {children}
       </body>
     </html>

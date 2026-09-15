@@ -28,14 +28,15 @@
  */
 
 import { useEffect, useState, type FormEvent } from 'react'
-import { Btn, Input, Label, Select, Textarea, cls } from '@/components/ui'
+import { Btn, Input, Label, Obrigatorio, Select, Textarea, cls } from '@/components/ui'
 import { CamposCartao } from '@/app/painel/crm/campos-cartao'
 import { CamposEndereco, ENDERECO_VAZIO } from '@/app/painel/crm/campos-endereco'
 import { dadosParaGanho } from '@/app/painel/crm/actions'
 import { validarFechamento } from '@/domain/fechamento-venda'
 import { FORMAS, type FormaPagamento } from '@/domain/forma-pagamento'
 import { AVISO_CARTAO_SEM_PAPEL, ENTRADA_PADRAO_PCT, cartaoAceitaTabela } from '@/domain/taxa-cartao'
-import { validarEntregaDoGanho, validarMeiosDoGanho, type EntregaDoGanho, type ResultadoAcordo } from '@/domain/acordo-do-ganho'
+import { validarDataPrevista, validarEntregaDoGanho, validarMeiosDoGanho, type EntregaDoGanho, type ResultadoAcordo } from '@/domain/acordo-do-ganho'
+import { hojeSP } from '@/domain/kanban'
 import { mascararDocumento, tipoDoDocumento, validarCadastroParaNota, type CadastroParaNota } from '@/domain/cadastro-do-cliente'
 import { comNfDe, type TabelaPreco } from '@/domain/tabela-preco'
 import { limparDigitacao } from '@/domain/texto-sem-sentido'
@@ -52,6 +53,8 @@ export interface DadosDoGanho {
   entrega: EntregaDoGanho
   /** Só com papel; sem papel vai `null` e o servidor nem olha. */
   cliente: CadastroParaNota | null
+  /** O prazo combinado, em ISO — vira a Data Prevista da folha de produção. */
+  data_prevista: string
 }
 
 const CADASTRO_VAZIO = { nome: '', documento: '', inscricaoEstadual: '', semInscricaoEstadual: false, email: '' }
@@ -99,6 +102,8 @@ export function FormularioGanho({
   const [parcelas, setParcelas] = useState<number | null>(combinadoNoCartao ? inicial.parcelas : null)
   const [obs, setObs] = useState('')
   const [modoEntrega, setModoEntrega] = useState<'ENTREGA' | 'RETIRA' | ''>('')
+  const [dataPrevista, setDataPrevista] = useState('')
+  const hoje = hojeSP()
   const [endereco, setEndereco] = useState(ENDERECO_VAZIO)
   const [cepEntregaInexistente, setCepEntregaInexistente] = useState(false)
   const [cadastroCli, setCadastroCli] = useState(CADASTRO_VAZIO)
@@ -115,6 +120,8 @@ export function FormularioGanho({
       if (!vivo) return
       if (r.endereco) setEndereco((atual) => (vazio(atual) ? { ...ENDERECO_VAZIO, ...r.endereco } : atual))
       if (r.retira != null) setModoEntrega((atual) => atual || (r.retira ? 'RETIRA' : 'ENTREGA'))
+      const prazoGravado = r.dataPrevista
+      if (prazoGravado) setDataPrevista((atual) => atual || prazoGravado)
       const c = r.cliente
       if (c) {
         setCadastroCli((atual) =>
@@ -170,6 +177,8 @@ export function FormularioGanho({
       tabela,
     }),
     validarMeiosDoGanho({ total, entrada, entradaForma: temEntrada ? entradaForma || null : null, saldoForma: temSaldo ? saldoForma || null : null }),
+    // O prazo vem logo depois de escolher como a mercadoria sai.
+    entrega ? validarDataPrevista(dataPrevista, hoje) : validarEntregaDoGanho(null),
     validarEntregaDoGanho(entrega, { exigeCep: comPapel }),
     modoEntrega === 'ENTREGA' && cepEntregaInexistente ? falha('CEP da entrega não encontrado — confira os números.') : { ok: true },
     ...(comPapel
@@ -211,6 +220,7 @@ export function FormularioGanho({
       obs_pagamento: obs.trim() || null,
       entrega,
       cliente: comPapel ? cadastro : null,
+      data_prevista: dataPrevista,
     })
   }
 
@@ -232,6 +242,9 @@ export function FormularioGanho({
         <p className="mt-1 text-sm text-gray-600">
           Valor total do pedido: <strong className="text-grafite">{reais(total)}</strong>
         </p>
+        <p className="mt-0.5 text-[11px] text-gray-500">
+          Campos com <span className="font-bold text-grafite">*</span> são obrigatórios.
+        </p>
 
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
@@ -248,8 +261,11 @@ export function FormularioGanho({
           </label>
           {temEntrada && (
             <label className="block">
-              <Label>Meio da entrada</Label>
-              <Select value={entradaForma} onChange={(e) => setEntradaForma(e.target.value as FormaPagamento | '')}>
+              <Label>
+                Meio da entrada
+                <Obrigatorio />
+              </Label>
+              <Select aria-required="true" value={entradaForma} onChange={(e) => setEntradaForma(e.target.value as FormaPagamento | '')}>
                 <option value="">Escolha…</option>
                 {opcoesMeio(cartaoLiberado)}
               </Select>
@@ -264,8 +280,9 @@ export function FormularioGanho({
           <label className="mt-3 block">
             <Label>
               Meio do saldo · <span className="font-normal normal-case">{reais(saldo)}</span>
+              <Obrigatorio />
             </Label>
-            <Select value={saldoForma} onChange={(e) => trocarSaldoForma(e.target.value as FormaPagamento | '')}>
+            <Select aria-required="true" value={saldoForma} onChange={(e) => trocarSaldoForma(e.target.value as FormaPagamento | '')}>
               <option value="">Escolha…</option>
               {opcoesMeio(cartaoLiberado)}
             </Select>
@@ -285,7 +302,10 @@ export function FormularioGanho({
 
       {/* ── ENTREGA ───────────────────────────────────────────────────── */}
       <fieldset className="mt-5 border-t border-gray-100 pt-4">
-        <legend className="text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Entrega</legend>
+        <legend className="text-[11px] font-bold uppercase tracking-wide text-verde-escuro">
+          Entrega
+          <Obrigatorio />
+        </legend>
         <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Como a mercadoria sai">
           {(
             [
@@ -309,6 +329,16 @@ export function FormularioGanho({
           ))}
         </div>
 
+        {/* PRAZO (Rodrigo, 15/09/2026): "Adicionar PRAZO/PREVISÃO na tela de GANHO,
+            esse prazo deve sair na folha de Produção como Data Prevista". */}
+        <label className="mt-3 block sm:w-1/2">
+          <Label>
+            {modoEntrega === 'RETIRA' ? 'Data prevista de retirada' : modoEntrega === 'ENTREGA' ? 'Data prevista de entrega' : 'Data prevista'}
+            <Obrigatorio />
+          </Label>
+          <Input type="date" min={hoje} value={dataPrevista} onChange={(e) => setDataPrevista(e.target.value)} aria-required="true" className="tnum" />
+        </label>
+
         {modoEntrega === 'ENTREGA' && (
           <CamposEndereco prefixo="entrega" valor={endereco} onChange={setEndereco} exigeCep={comPapel} comReferencia onCepInexistente={setCepEntregaInexistente} />
         )}
@@ -318,13 +348,16 @@ export function FormularioGanho({
       {comPapel && (
         <fieldset className="mt-5 border-t border-gray-100 pt-4">
           <legend className="text-[11px] font-bold uppercase tracking-wide text-verde-escuro">Cadastro do cliente para a nota</legend>
-          <p className="mt-1 text-[11px] text-gray-500">Tudo obrigatório, menos o e-mail.</p>
           <div className="mt-3 grid grid-cols-6 gap-3">
             {/* Documento e inscrição lado a lado; o nome numa linha inteira, porque
                 razão social é longa ("11.222.333/0001-81" não cabia em 1/3 da janela). */}
             <label className="col-span-6 block sm:col-span-3">
-              <Label>CPF ou CNPJ</Label>
+              <Label>
+                CPF ou CNPJ
+                <Obrigatorio />
+              </Label>
               <Input
+                aria-required="true"
                 value={cadastroCli.documento}
                 onChange={(e) => mudarCadastro('documento', mascararDocumento(e.target.value))}
                 inputMode={/[A-Za-z]/.test(cadastroCli.documento) ? 'text' : 'numeric'}
@@ -337,8 +370,12 @@ export function FormularioGanho({
             {tipoDoc === 'PJ' && (
               <div className="col-span-6 sm:col-span-3">
                 <label className="block">
-                  <Label>Inscrição estadual</Label>
+                  <Label>
+                    Inscrição estadual
+                    {!cadastroCli.semInscricaoEstadual && <Obrigatorio />}
+                  </Label>
                   <Input
+                    aria-required={!cadastroCli.semInscricaoEstadual}
                     value={cadastroCli.semInscricaoEstadual ? '' : cadastroCli.inscricaoEstadual}
                     onChange={(e) => mudarCadastro('inscricaoEstadual', e.target.value.toUpperCase().replace(/[^0-9P.\-/ ]/g, ''))}
                     disabled={cadastroCli.semInscricaoEstadual}
@@ -363,8 +400,11 @@ export function FormularioGanho({
               </div>
             )}
             <label className="col-span-6 block">
-              <Label>{tipoDoc === 'PJ' ? 'Razão social' : tipoDoc === 'PF' ? 'Nome completo' : 'Nome completo ou razão social'}</Label>
-              <Input value={cadastroCli.nome} onChange={(e) => mudarCadastro('nome', limparDigitacao(e.target.value))} maxLength={120} autoComplete="off" />
+              <Label>
+                {tipoDoc === 'PJ' ? 'Razão social' : tipoDoc === 'PF' ? 'Nome completo' : 'Nome completo ou razão social'}
+                <Obrigatorio />
+              </Label>
+              <Input aria-required="true" value={cadastroCli.nome} onChange={(e) => mudarCadastro('nome', limparDigitacao(e.target.value))} maxLength={120} autoComplete="off" />
             </label>
             <label className="col-span-6 block">
               <Label>
@@ -375,7 +415,10 @@ export function FormularioGanho({
           </div>
 
           <div className="mt-4">
-            <span className="block text-sm font-medium text-gray-700">Endereço do cliente</span>
+            <span className="block text-sm font-medium text-gray-700">
+              Endereço do cliente
+              <Obrigatorio />
+            </span>
             {modoEntrega === 'ENTREGA' && (
               <label className="mt-1 flex items-center gap-2 text-sm text-grafite">
                 <input type="checkbox" className="size-4 accent-verde" checked={mesmoDaEntrega} onChange={(e) => setMesmoDaEntrega(e.target.checked)} />

@@ -26,7 +26,7 @@
  * cliente sobre o próprio preço. O que sobe é só a escolha do parcelamento.
  */
 
-import { Label, Select } from '@/components/ui'
+import { Label, Obrigatorio, Select } from '@/components/ui'
 import { FAIXA_DE_PARCELAS, PARCELAS_OFERECIDAS, condicaoCartao, rotuloParcelamento, ENTRADA_PADRAO_PCT } from '@/domain/taxa-cartao'
 import { margemDoCartao } from '@/domain/margem-do-cartao'
 
@@ -84,8 +84,12 @@ export function CamposCartao({
       </p>
 
       <label className="mt-3 block">
-        <Label>Em quantas vezes o saldo</Label>
+        <Label>
+          Em quantas vezes o saldo
+          <Obrigatorio />
+        </Label>
         <Select
+          aria-required="true"
           value={parcelas ?? ''}
           onChange={(e) => onParcelas(e.target.value === '' ? null : Number(e.target.value))}
         >

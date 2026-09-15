@@ -17,6 +17,7 @@
 
 import type { FormaPagamento } from '@/domain/forma-pagamento'
 import { contarLetras, temCaractereEstranho, textoSemSentido } from '@/domain/texto-sem-sentido'
+import { diasEntre, ehDataISO } from '@/domain/entrega'
 
 export type ResultadoAcordo = { ok: true } | { ok: false; motivo: string }
 
@@ -150,6 +151,28 @@ export function linhasDoEndereco(e: {
   const segunda = [txt(e.bairro), cidadeUf, cep.length === 8 ? `CEP ${cep.slice(0, 5)}-${cep.slice(5)}` : txt(e.cep)].filter(Boolean).join(' · ')
   const ref = txt(e.referencia)
   return [primeira, segunda, ref ? `Referência: ${ref}` : ''].filter(Boolean)
+}
+
+/** Um ano: data prevista além disso é ano digitado errado, não prazo. */
+export const DATA_PREVISTA_MAX_DIAS = 365
+
+/**
+ * A data prevista de entrega (ou de retirada) — o PRAZO combinado no Ganho.
+ *
+ * Rodrigo, 15/09/2026: "Adicionar PRAZO/PREVISÃO na tela de GANHO, esse prazo
+ * deve sair na folha de Produção como Data Prevista". É a PROMESSA do comercial
+ * (`data_maxima_entrega`, ver `domain/entrega`); a data real continua sendo a que
+ * o PCP lança.
+ *
+ * `hoje` vem de quem chama (`hojeSP`): data em ISO, sem fuso no meio.
+ */
+export function validarDataPrevista(data: string | null | undefined, hoje: string): ResultadoAcordo {
+  const d = txt(data)
+  if (!d) return { ok: false, motivo: 'Informe a data prevista — o prazo que foi combinado com o cliente.' }
+  if (!ehDataISO(d)) return { ok: false, motivo: 'Data prevista inválida — confira o dia.' }
+  if (d < hoje) return { ok: false, motivo: 'A data prevista não pode ser antes de hoje.' }
+  if (diasEntre(hoje, d) > DATA_PREVISTA_MAX_DIAS) return { ok: false, motivo: 'Data prevista a mais de um ano — confira o ano.' }
+  return { ok: true }
 }
 
 const reais = (n: number) => `R$ ${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`

@@ -4,6 +4,7 @@ import {
   linhasDoEndereco,
   linhasDoPagamentoAcordado,
   normalizarEndereco,
+  validarDataPrevista,
   validarEntregaDoGanho,
   validarMeiosDoGanho,
   type EnderecoDeEntrega,
@@ -178,5 +179,29 @@ describe('linhasDoPagamentoAcordado — o combinado, como o cliente lê', () => 
     expect(linhasDoPagamentoAcordado({ total: 5_000, entrada: 5_000, entradaForma: 'PIX', saldoForma: null, parcelas: null, saldoNoLink: null, obs: null })).toEqual([
       'Pagamento integral: R$ 5.000,00 no PIX',
     ])
+  })
+})
+
+describe('validarDataPrevista — o prazo combinado no Ganho', () => {
+  // Rodrigo, 15/09/2026: "Adicionar PRAZO/PREVISÃO na tela de GANHO, esse prazo deve
+  // sair na folha de Produção como Data Prevista".
+  const HOJE = '2026-09-15'
+  const motivo = (d: string | null) => {
+    const r = validarDataPrevista(d, HOJE)
+    return r.ok ? null : r.motivo
+  }
+
+  it('hoje, amanhã e daqui a um ano passam', () => {
+    expect(validarDataPrevista('2026-09-15', HOJE)).toEqual({ ok: true })
+    expect(validarDataPrevista('2026-09-30', HOJE)).toEqual({ ok: true })
+    expect(validarDataPrevista('2027-09-15', HOJE)).toEqual({ ok: true })
+  })
+
+  it('obrigatória, dia que existe, nunca no passado, e ano digitado errado não passa', () => {
+    expect(motivo('')).toMatch(/Informe a data prevista/)
+    expect(motivo(null)).toMatch(/Informe a data prevista/)
+    expect(motivo('2026-02-31')).toMatch(/inválida/)
+    expect(motivo('2026-09-14')).toMatch(/antes de hoje/)
+    expect(motivo('2206-09-20')).toMatch(/mais de um ano/)
   })
 })

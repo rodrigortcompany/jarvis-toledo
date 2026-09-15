@@ -36,6 +36,7 @@ interface PedidoRow {
   liberado_em: string | null
   previsao_producao: string | null
   previsao_entrega: string | null
+  data_maxima_entrega: string | null
   observacoes: string | null
 }
 
@@ -199,7 +200,7 @@ export default async function PdfProducaoPage({
   const { data: pedidoData } = await db()
     .from('toledo_pedidos')
     .select(
-      'id, numero, cliente_id, endereco_entrega_id, cliente_retira, vendedor_id, criado_em, vendido_em, liberado_em, previsao_producao, previsao_entrega, observacoes',
+      'id, numero, cliente_id, endereco_entrega_id, cliente_retira, vendedor_id, criado_em, vendido_em, liberado_em, previsao_producao, previsao_entrega, data_maxima_entrega, observacoes',
     )
     .eq('id', id)
     .maybeSingle()
@@ -381,9 +382,12 @@ export default async function PdfProducaoPage({
               style={{ height: '15mm', width: 'auto', maxWidth: 'none', flexShrink: 0, display: 'block' }}
             />
             <div style={{ flexShrink: 0, border: '1px solid #000', minWidth: '52mm', padding: '2mm 4mm', textAlign: 'center' }}>
-              <div style={{ fontSize: '10pt', fontWeight: 700 }}>PREVISÃO</div>
-              <div style={{ fontSize: '16pt', fontWeight: 700 }}>
-                {fmtDataSo(pedido.previsao_entrega ?? pedido.previsao_producao)}
+              {/* O PRAZO DO GANHO (Rodrigo, 15/09/2026: "esse prazo deve sair na folha de
+                  Produção como Data Prevista"): a promessa gravada no Ganho; pedido antigo
+                  sem ela cai na previsão que já existia. */}
+              <div style={{ fontSize: '10pt', fontWeight: 700 }}>DATA PREVISTA:</div>
+              <div style={{ fontSize: '16pt', fontWeight: 700 }} data-data-prevista>
+                {fmtDataSo(pedido.data_maxima_entrega ?? pedido.previsao_entrega ?? pedido.previsao_producao)}
               </div>
             </div>
           </div>

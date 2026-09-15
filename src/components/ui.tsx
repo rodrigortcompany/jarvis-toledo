@@ -75,6 +75,19 @@ export function Btn({
   )
 }
 
+/**
+ * O `*` de campo obrigatório (Rodrigo, 15/09/2026: "colocar um * em campos
+ * obrigatórios"). Grafite, não vermelho: vermelho é erro, e campo vazio ainda não
+ * é erro. `aria-hidden` porque quem lê a tela ouve o `aria-required` do campo.
+ */
+export function Obrigatorio() {
+  return (
+    <span aria-hidden="true" className="ml-0.5 font-bold text-grafite">
+      *
+    </span>
+  )
+}
+
 export function Label({ children, className }: { children: ReactNode; className?: string }) {
   return <span className={cls('block text-sm font-medium text-gray-700 mb-1', className)}>{children}</span>
 }

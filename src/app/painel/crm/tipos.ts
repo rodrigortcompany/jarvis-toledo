@@ -64,11 +64,19 @@ export interface MoverEtapaPayload {
    * Ver `domain/cadastro-do-cliente`.
    */
   cliente?: CadastroParaNota | null
+  /**
+   * PRAZO combinado com o cliente, em ISO (Rodrigo, 15/09/2026: "Adicionar
+   * PRAZO/PREVISÃO na tela de GANHO"). Vira `data_maxima_entrega` do pedido — a
+   * promessa do comercial — e sai na folha de produção como Data Prevista.
+   */
+  data_prevista?: string | null
 }
 
 /** O que o Ganho já conhece do pedido e do cliente (`dadosParaGanho`). Tudo texto: vai direto para os campos. */
 export interface DadosConhecidosDoGanho {
   retira: boolean | null
+  /** Prazo já gravado no pedido (ISO), para confirmar. */
+  dataPrevista: string | null
   endereco: { cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string; referencia: string } | null
   cliente: {
     nome: string

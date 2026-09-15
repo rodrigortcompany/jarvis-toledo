@@ -30,7 +30,8 @@ export default function LoginPage() {
     <main className="bg-toledo-verde min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="brand-rule rounded-t-2xl" />
-        <form onSubmit={entrar} className="bg-white rounded-b-2xl shadow-2xl p-8 space-y-5">
+        {/* Enter ENTRA: aqui não se salva nada, e é o que todo mundo espera (ver `enter-como-tab`). */}
+        <form onSubmit={entrar} data-enter-envia className="bg-white rounded-b-2xl shadow-2xl p-8 space-y-5">
           <div className="flex flex-col items-center gap-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/toledo-logo.png" alt="Toledo Metais" className="h-11 w-auto" />

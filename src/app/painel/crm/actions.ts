@@ -22,7 +22,7 @@ import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
 import { validarFechamento } from '@/domain/fechamento-venda'
-import { linhasDoEndereco, linhasDoPagamentoAcordado, normalizarEndereco, validarEntregaDoGanho, validarMeiosDoGanho } from '@/domain/acordo-do-ganho'
+import { linhasDoEndereco, linhasDoPagamentoAcordado, normalizarEndereco, validarDataPrevista, validarEntregaDoGanho, validarMeiosDoGanho } from '@/domain/acordo-do-ganho'
 import { normalizarCadastroParaNota, validarCadastroParaNota, type CadastroNormalizado } from '@/domain/cadastro-do-cliente'
 import { conflitoDeDocumento, gravarCadastroParaNota, gravarEnderecoDoCliente } from '@/lib/cadastro-do-cliente'
 import { normalizarForma } from '@/domain/forma-pagamento'
@@ -333,6 +333,8 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       const comPapel = comNfDe(tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null))
       const entrega = validarEntregaDoGanho(payload.entrega, { exigeCep: comPapel })
       if (!entrega.ok) return { ok: false, msg: entrega.motivo }
+      const prazo = validarDataPrevista(payload.data_prevista, hojeSP())
+      if (!prazo.ok) return { ok: false, msg: prazo.motivo }
       if (!doc?.cliente_id) return { ok: false, msg: 'Este orçamento está sem cliente cadastrado — abra o cliente antes de marcar Ganho.' }
 
       let cadastro: CadastroNormalizado | null = null
@@ -371,6 +373,15 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
         })
         if ('erro' in gravado) return { ok: false, msg: gravado.erro }
       }
+
+      // O PRAZO vai para o pedido como a promessa do comercial (`domain/entrega`), e
+      // também em `previsao_entrega`, que recebíveis e a folha de produção já leem —
+      // o mesmo par que o pedido lançado à mão grava.
+      const { error: ePrazo } = await db()
+        .from('toledo_pedidos')
+        .update({ data_maxima_entrega: payload.data_prevista, previsao_entrega: payload.data_prevista })
+        .eq('id', neg.pedido_id)
+      if (ePrazo) return { ok: false, msg: `Erro ao gravar a data prevista: ${ePrazo.message}` }
 
       const agora = new Date().toISOString()
       patch.fechamento_entrada_forma = entradaNum > 0 ? entradaForma : null
@@ -532,7 +543,8 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
         obs: (patch.fechamento_obs_pagamento as string | null) ?? null,
       })
       const entregaTxt = payload.entrega.retira ? 'Cliente retira na fábrica' : `Entrega: ${linhasDoEndereco(normalizarEndereco(payload.entrega.endereco)).join(' · ')}`
-      textoAtiv += ` Acordo: ${pagamento.join(' · ')}. ${entregaTxt}.`
+      const [a, m, d] = String(payload.data_prevista ?? '').split('-')
+      textoAtiv += ` Acordo: ${pagamento.join(' · ')}. ${entregaTxt}. Data prevista: ${d}/${m}/${a}.`
     }
 
     const { error } = await db().from('toledo_negocios').update(patch).eq('id', payload.negocio_id)
@@ -574,17 +586,23 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
  * Leitura só: quem grava é o Ganho (`moverEtapa`), depois de validar.
  */
 export async function dadosParaGanho(negocioId: string): Promise<DadosConhecidosDoGanho> {
-  const vazio: DadosConhecidosDoGanho = { retira: null, endereco: null, cliente: null }
+  const vazio: DadosConhecidosDoGanho = { retira: null, dataPrevista: null, endereco: null, cliente: null }
   try {
     const perfil = await guard()
     const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, pedido_id, cliente_id').eq('id', negocioId).maybeSingle()
     if (!neg || !ehDono(perfil, neg.vendedor_id)) return vazio
     let retira: boolean | null = null
+    let dataPrevista: string | null = null
     let enderecoId: string | null = null
     let clienteId = (neg.cliente_id as string | null) ?? null
     if (neg.pedido_id) {
-      const { data: ped } = await db().from('toledo_pedidos').select('cliente_retira, endereco_entrega_id, cliente_id').eq('id', neg.pedido_id).maybeSingle()
+      const { data: ped } = await db()
+        .from('toledo_pedidos')
+        .select('cliente_retira, endereco_entrega_id, cliente_id, data_maxima_entrega, previsao_entrega')
+        .eq('id', neg.pedido_id)
+        .maybeSingle()
       retira = ped?.cliente_retira === true ? true : ped?.endereco_entrega_id ? false : null
+      dataPrevista = ((ped?.data_maxima_entrega ?? ped?.previsao_entrega) as string | null) ?? null
       enderecoId = (ped?.endereco_entrega_id as string | null) ?? null
       clienteId = (ped?.cliente_id as string | null) ?? clienteId
     }
@@ -626,7 +644,7 @@ export async function dadosParaGanho(negocioId: string): Promise<DadosConhecidos
         }
       }
     }
-    return { retira, endereco: achado ? endereco(achado) : null, cliente }
+    return { retira, dataPrevista, endereco: achado ? endereco(achado) : null, cliente }
   } catch {
     return vazio
   }
