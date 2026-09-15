@@ -22,6 +22,7 @@ import { escopoVendedor, opcoesDePagamentoDoNegocio, produtosDoNegocio } from '@
 import { imagemDoPerfil, perfilDaMaquina } from '@/domain/perfil-telha'
 import { rotuloDocumento } from '@/domain/numeracao'
 import { resumoDeDesconto } from '@/domain/desconto-orcamento'
+import { linhasDoEndereco, linhasDoPagamentoAcordado } from '@/domain/acordo-do-ganho'
 import { hojeSP } from '@/domain/kanban'
 import { ehPorUnidade, metragemTotal } from '@/domain/unidade-de-venda'
 import { existsSync } from 'node:fs'
@@ -46,6 +47,14 @@ interface NegocioRow {
   criado_em: string
   vendedor_id: string | null
   pedido_id: string | null
+  /** O acordo do Ganho (15/09/2026). */
+  fechado_em: string | null
+  fechamento_forma_pagamento: string | null
+  fechamento_entrada_forma: string | null
+  fechamento_obs_pagamento: string | null
+  entrada_valor: number | string | null
+  cartao_parcelas: number | null
+  cartao_saldo_no_link: number | string | null
   cliente: { nome: string; telefones: string[] | null; cpf_cnpj: string | null } | null
   vendedor: { nome: string } | null
 }
@@ -110,6 +119,8 @@ export default async function OrcamentoPage({
     .select(
       `id, contato_nome, contato_telefone, cidade, criado_em, vendedor_id, pedido_id,
        orc_obs, orc_forma_pagamento, orc_prazo_entrega, orc_frete,
+       fechado_em, fechamento_forma_pagamento, fechamento_entrada_forma, fechamento_obs_pagamento,
+       entrada_valor, cartao_parcelas, cartao_saldo_no_link,
        cliente:cliente_id(nome, telefones, cpf_cnpj),
        vendedor:vendedor_id(nome)`,
     )
@@ -134,7 +145,11 @@ export default async function OrcamentoPage({
   // liberado é ORC, mesmo já tendo virado documento. Chamar de PEDIDO uma
   // proposta que o financeiro ainda não aprovou é prometer o que não foi aceito.
   const { data: docRow } = negocio.pedido_id
-    ? await db().from('toledo_pedidos').select('numero, criado_em, liberado_em, observacoes').eq('id', negocio.pedido_id).maybeSingle()
+    ? await db()
+        .from('toledo_pedidos')
+        .select('numero, criado_em, liberado_em, observacoes, valor_total, cliente_retira, endereco:endereco_entrega_id(logradouro, numero, complemento, bairro, cidade, uf, cep, referencia)')
+        .eq('id', negocio.pedido_id)
+        .maybeSingle()
     : { data: null }
   const numeroDoc = docRow ? rotuloDocumento(docRow) : null
   // Liberado pelo financeiro = virou PEDIDO. Mesmo sinal do resto do sistema.
@@ -151,7 +166,10 @@ export default async function OrcamentoPage({
   // Config ausente não deixa o orçamento sem condições: cai no padrão de fábrica.
   const padrao = (cfg as CondicoesPadrao | null) ?? CONDICOES_FALLBACK
   const daVenda = negocio as unknown as CondicoesDaVenda
-  const condicoes = condicoesDoOrcamento(padrao, daVenda)
+  // Venda fechada: a forma de pagamento sai do ACORDO do Ganho, impresso no bloco
+  // próprio — repetir aqui o texto padrão ("A combinar com o vendedor") desmentiria
+  // o combinado logo acima.
+  const condicoes = condicoesDoOrcamento(padrao, daVenda).filter((c) => !(negocio.fechado_em && c.rotulo === 'Forma de pagamento'))
   // 🔴 AS OBSERVAÇÕES DO PEDIDO TAMBÉM (Rodrigo, 15/09/2026: "as observações
   // precisam sair no orçamento também se tiver preenchidas"). O campo da tela do
   // orçamento/pedido só ia para o PDF de produção; agora entra junto com a
@@ -184,6 +202,30 @@ export default async function OrcamentoPage({
   // (`entradaDaProposta`), e quem decide se o cartão entra é o helper do CRM —
   // ver o porquê em `opcoesDePagamentoDoNegocio`.
   const { opcoes, parcelasCombinadas, fechada } = await opcoesDePagamentoDoNegocio(negocio.id, resumo.total)
+
+  // O ACORDO DO GANHO (Rodrigo, 15/09/2026): valor total, pagamento combinado e
+  // entrega. Só em venda fechada — proposta continua com as opções de pagamento.
+  const doc = docRow as unknown as {
+    valor_total: number | string | null
+    cliente_retira: boolean | null
+    endereco: Parameters<typeof linhasDoEndereco>[0] | null
+  } | null
+  const totalDoPedido = doc?.valor_total != null ? Number(doc.valor_total) : resumo.total
+  const acordo = negocio.fechado_em
+    ? {
+        total: totalDoPedido,
+        pagamento: linhasDoPagamentoAcordado({
+          total: totalDoPedido,
+          entrada: Number(negocio.entrada_valor ?? 0),
+          entradaForma: negocio.fechamento_entrada_forma,
+          saldoForma: negocio.fechamento_forma_pagamento,
+          parcelas: negocio.cartao_parcelas,
+          saldoNoLink: negocio.cartao_saldo_no_link != null ? Number(negocio.cartao_saldo_no_link) : null,
+          obs: negocio.fechamento_obs_pagamento,
+        }),
+        entrega: doc?.cliente_retira ? ['Cliente retira na fábrica'] : doc?.endereco ? linhasDoEndereco(doc.endereco) : null,
+      }
+    : null
 
   const clienteNome = negocio.cliente?.nome ?? negocio.contato_nome ?? '—'
   const clienteTel = negocio.cliente?.telefones?.[0] ?? negocio.contato_telefone ?? null
@@ -281,6 +323,7 @@ export default async function OrcamentoPage({
           condicoes,
           validadeDias: validade,
           observacoes,
+          acordo,
         }}
       />
     </>

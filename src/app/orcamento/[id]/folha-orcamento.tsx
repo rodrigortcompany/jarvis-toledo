@@ -18,6 +18,7 @@ import { textoDosLotes } from '@/domain/medidas-texto'
 import { textoQuantidade } from '@/domain/unidade-de-venda'
 import type { OpcoesDePagamento } from '@/domain/taxa-cartao'
 import { BlocoPagamento } from './bloco-pagamento'
+import { BlocoAcordo, type AcordoNoPapel } from './bloco-acordo'
 import { EncaixarNaFolha } from './encaixar-na-folha'
 
 const VERDE = '#23803e'
@@ -46,6 +47,11 @@ export interface DadosDaFolha {
   condicoes: { rotulo: string; texto: string }[]
   validadeDias: number
   observacoes: string[]
+  /**
+   * O ACORDO DO GANHO (15/09/2026): venda fechada imprime valor total, pagamento
+   * combinado e entrega no lugar das opções de pagamento. `null` enquanto não fechou.
+   */
+  acordo?: AcordoNoPapel | null
 }
 
 /**
@@ -242,7 +248,14 @@ export function FolhaOrcamento({ d }: { d: DadosDaFolha }) {
             entrada (30% por padrão), o saldo em cada faixa do cartão e à vista no
             PIX. Substitui o bloco que só aparecia com uma condição de cartão já
             combinada — a condição combinada agora é destacada entre as faixas. */}
-        {d.opcoes && <BlocoPagamento opcoes={d.opcoes} parcelasCombinadas={d.parcelasCombinadas} fechada={d.condicaoFechada} />}
+        {/* 🔴 VENDA FECHADA IMPRIME O COMBINADO (Rodrigo, 15/09/2026: "No pedido, precisa
+            estar como ficou acordado o pagamento, endereço completo da entrega (com
+            referência), e valor total, meios de pagamentos"). */}
+        {d.acordo ? (
+          <BlocoAcordo acordo={d.acordo} />
+        ) : (
+          d.opcoes && <BlocoPagamento opcoes={d.opcoes} parcelasCombinadas={d.parcelasCombinadas} fechada={d.condicaoFechada} />
+        )}
 
         {/* Condição e forma de pagamento — o pedido literal do Kaique */}
         <section style={{ marginTop: '4mm' }}>

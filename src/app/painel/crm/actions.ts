@@ -22,6 +22,8 @@ import { baseNaTabela, comNfDe, ROTULO_TABELA, tabelaDe, type TabelaPreco } from
 import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
 import { validarFechamento } from '@/domain/fechamento-venda'
+import { linhasDoEndereco, linhasDoPagamentoAcordado, normalizarEndereco, validarEntregaDoGanho, validarMeiosDoGanho } from '@/domain/acordo-do-ganho'
+import { normalizarForma } from '@/domain/forma-pagamento'
 import { AVISO_CARTAO_SEM_PAPEL, AVISO_PARCELAMENTO_FORA_DA_TABELA, cartaoAceitaTabela, condicaoCartao, interpretarEntradaPct } from '@/domain/taxa-cartao'
 import { margemDoCartao, somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
@@ -304,7 +306,7 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       if (!neg.pedido_id) {
         return { ok: false, msg: 'Anexe os produtos e gere o orçamento antes de marcar Ganho.' }
       }
-      const { data: doc } = await db().from('toledo_pedidos').select('valor_total').eq('id', neg.pedido_id).maybeSingle()
+      const { data: doc } = await db().from('toledo_pedidos').select('valor_total, cliente_id').eq('id', neg.pedido_id).maybeSingle()
       const v = validarFechamento({
         forma_pagamento: payload.forma_pagamento,
         entrada_valor: payload.entrada_valor,
@@ -314,7 +316,69 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       })
       if (!v.ok) return { ok: false, msg: v.motivo }
 
+      // 🔴 O PEDIDO NASCE COMPLETO (Rodrigo, 15/09/2026): "dali pra frente já tem
+      // que ter todos os dados". Meio da entrada, meio do saldo e entrega — o
+      // servidor confere de novo, o modal é só a primeira porta.
+      const totalDoc = doc?.valor_total != null ? Number(doc.valor_total) : 0
+      const entradaNum = Number(payload.entrada_valor ?? 0)
+      const entradaForma = normalizarForma(payload.entrada_forma)
+      const saldoForma = normalizarForma(payload.forma_pagamento)
+      const meios = validarMeiosDoGanho({ total: totalDoc, entrada: entradaNum, entradaForma, saldoForma })
+      if (!meios.ok) return { ok: false, msg: meios.motivo }
+      const entrega = validarEntregaDoGanho(payload.entrega)
+      if (!entrega.ok) return { ok: false, msg: entrega.motivo }
+      if (!doc?.cliente_id) return { ok: false, msg: 'Este orçamento está sem cliente cadastrado — abra o cliente antes de marcar Ganho.' }
+
+      // A ENTREGA vai para o PEDIDO (é de lá que romaneio, carga e folha de
+      // produção leem) e o endereço mora no CLIENTE. Mesmo CEP + número + rua é
+      // o mesmo endereço: atualiza em vez de duplicar a ficha a cada venda.
+      if (payload.entrega!.retira) {
+        const { error: eRet } = await db().from('toledo_pedidos').update({ cliente_retira: true, endereco_entrega_id: null }).eq('id', neg.pedido_id)
+        if (eRet) return { ok: false, msg: `Erro ao gravar a retirada: ${eRet.message}` }
+      } else {
+        const end = normalizarEndereco(payload.entrega!.endereco)
+        const { data: iguais } = await db()
+          .from('toledo_enderecos')
+          .select('id, logradouro')
+          .eq('cliente_id', doc.cliente_id)
+          .eq('cep', end.cep)
+          .eq('numero', end.numero)
+        const mesmo = ((iguais ?? []) as { id: string; logradouro: string | null }[]).find(
+          (e) => String(e.logradouro ?? '').trim().toLowerCase() === end.logradouro.toLowerCase(),
+        )
+        const campos = {
+          logradouro: end.logradouro,
+          numero: end.numero,
+          complemento: end.complemento,
+          bairro: end.bairro,
+          cidade: end.cidade,
+          uf: end.uf,
+          cep: end.cep,
+          referencia: end.referencia,
+        }
+        let enderecoId = mesmo?.id ?? null
+        if (enderecoId) {
+          const { error: eUpd } = await db().from('toledo_enderecos').update(campos).eq('id', enderecoId)
+          if (eUpd) return { ok: false, msg: `Erro ao gravar o endereço: ${eUpd.message}` }
+        } else {
+          const { data: novo, error: eIns } = await db()
+            .from('toledo_enderecos')
+            .insert({ cliente_id: doc.cliente_id, rotulo: 'Entrega', ...campos })
+            .select('id')
+            .single()
+          if (eIns || !novo) return { ok: false, msg: `Erro ao gravar o endereço: ${eIns?.message ?? 'sem retorno'}` }
+          enderecoId = novo.id as string
+        }
+        const { error: ePed } = await db()
+          .from('toledo_pedidos')
+          .update({ endereco_entrega_id: enderecoId, cliente_retira: false })
+          .eq('id', neg.pedido_id)
+        if (ePed) return { ok: false, msg: `Erro ao amarrar o endereço ao pedido: ${ePed.message}` }
+      }
+
       const agora = new Date().toISOString()
+      patch.fechamento_entrada_forma = entradaNum > 0 ? entradaForma : null
+      patch.fechamento_obs_pagamento = limpo(payload.obs_pagamento)
       patch.ganho_em = agora
       // 🔴 SAIR DA PERDA AO GANHAR. Um negócio perdido e depois reaberto e ganho
       // ficaria com `ganho_em` E `perdido_em` preenchidos: contaria 1 ganho + 1
@@ -458,6 +522,23 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       textoAtiv = `Marcado como PERDIDO (${motivo}${payload.motivo_perda_obs ? `: ${payload.motivo_perda_obs}` : ''}).`
     }
 
+    if (payload.para === 'VENDIDO' && payload.entrega) {
+      // O acordo inteiro no histórico — é onde a aprovação vai ler.
+      const { data: docTotal } = await db().from('toledo_pedidos').select('valor_total').eq('id', neg.pedido_id as string).maybeSingle()
+      const total = docTotal?.valor_total != null ? Number(docTotal.valor_total) : 0
+      const pagamento = linhasDoPagamentoAcordado({
+        total,
+        entrada: Number(patch.entrada_valor ?? 0),
+        entradaForma: (patch.fechamento_entrada_forma as string | null) ?? null,
+        saldoForma: String(payload.forma_pagamento ?? '').toUpperCase() || null,
+        parcelas: (patch.cartao_parcelas as number | null) ?? null,
+        saldoNoLink: (patch.cartao_saldo_no_link as number | null) ?? null,
+        obs: (patch.fechamento_obs_pagamento as string | null) ?? null,
+      })
+      const entregaTxt = payload.entrega.retira ? 'Cliente retira na fábrica' : `Entrega: ${linhasDoEndereco(normalizarEndereco(payload.entrega.endereco)).join(' · ')}`
+      textoAtiv += ` Acordo: ${pagamento.join(' · ')}. ${entregaTxt}.`
+    }
+
     const { error } = await db().from('toledo_negocios').update(patch).eq('id', payload.negocio_id)
     if (error) return { ok: false, msg: `Erro ao mover: ${error.message}` }
 
@@ -485,6 +566,60 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
   } catch (e) {
     if (e instanceof AcessoNegado) return { ok: false, msg: e.message }
     return { ok: false, msg: 'Erro inesperado ao mover etapa.' }
+  }
+}
+
+/**
+ * O ENDEREÇO QUE O GANHO JÁ CONHECE — para a vendedora confirmar, não redigitar.
+ *
+ * Ordem: a entrega já amarrada ao pedido; senão, o último endereço do cliente.
+ * Leitura só: quem grava é o Ganho (`moverEtapa`), depois de validar.
+ */
+export async function enderecoParaGanho(negocioId: string): Promise<{
+  retira: boolean | null
+  endereco: {
+    cep: string
+    logradouro: string
+    numero: string
+    complemento: string
+    bairro: string
+    cidade: string
+    uf: string
+    referencia: string
+  } | null
+}> {
+  const vazio = { retira: null, endereco: null }
+  try {
+    const perfil = await guard()
+    const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, pedido_id, cliente_id').eq('id', negocioId).maybeSingle()
+    if (!neg || !ehDono(perfil, neg.vendedor_id)) return vazio
+    let retira: boolean | null = null
+    let enderecoId: string | null = null
+    let clienteId = (neg.cliente_id as string | null) ?? null
+    if (neg.pedido_id) {
+      const { data: ped } = await db().from('toledo_pedidos').select('cliente_retira, endereco_entrega_id, cliente_id').eq('id', neg.pedido_id).maybeSingle()
+      retira = ped?.cliente_retira === true ? true : ped?.endereco_entrega_id ? false : null
+      enderecoId = (ped?.endereco_entrega_id as string | null) ?? null
+      clienteId = (ped?.cliente_id as string | null) ?? clienteId
+    }
+    const colunas = 'cep, logradouro, numero, complemento, bairro, cidade, uf, referencia'
+    let achado: Record<string, unknown> | null = null
+    if (enderecoId) {
+      const { data } = await db().from('toledo_enderecos').select(colunas).eq('id', enderecoId).maybeSingle()
+      achado = data
+    } else if (clienteId) {
+      const { data } = await db().from('toledo_enderecos').select(colunas).eq('cliente_id', clienteId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      achado = data
+    }
+    const t = (v: unknown) => String(v ?? '')
+    return {
+      retira,
+      endereco: achado
+        ? { cep: t(achado.cep), logradouro: t(achado.logradouro), numero: t(achado.numero), complemento: t(achado.complemento), bairro: t(achado.bairro), cidade: t(achado.cidade), uf: t(achado.uf), referencia: t(achado.referencia) }
+        : null,
+    }
+  } catch {
+    return vazio
   }
 }
 

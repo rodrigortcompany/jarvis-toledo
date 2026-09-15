@@ -34,6 +34,9 @@ interface EnderecoRow {
   cidade: string | null
   uf: string | null
   cep: string | null
+  /** Migration 081: o motorista precisa achar a obra. */
+  complemento?: string | null
+  referencia?: string | null
 }
 
 interface PedidoRow {
@@ -81,7 +84,7 @@ function fmtDataSo(d: string | null | undefined): string {
 /** Endereço completo em texto corrido, grande e legível pra digitar no GPS. */
 function fmtEndereco(e: EnderecoRow | null): string {
   if (!e) return '—'
-  const rua = [e.logradouro, e.numero ? `Nº ${e.numero}` : null].filter(Boolean).join(', ')
+  const rua = [e.logradouro, e.numero ? `Nº ${e.numero}` : null, e.complemento || null].filter(Boolean).join(', ')
   const bairro = e.bairro ? `Bairro: ${e.bairro}` : null
   const cidadeUf = [e.cidade, e.uf].filter(Boolean).join(', ')
   const cepCidade = [e.cep, cidadeUf].filter(Boolean).join(' - ')
@@ -191,13 +194,13 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
       comEntrega.length
         ? db()
             .from('toledo_enderecos')
-            .select('id, logradouro, numero, bairro, cidade, uf, cep')
+            .select('id, logradouro, numero, complemento, bairro, cidade, uf, cep, referencia')
             .in('id', comEntrega.map((p) => p.endereco_entrega_id as string))
         : Promise.resolve({ data: [] }),
       semEntrega.length
         ? db()
             .from('toledo_enderecos')
-            .select('cliente_id, logradouro, numero, bairro, cidade, uf, cep')
+            .select('cliente_id, logradouro, numero, complemento, bairro, cidade, uf, cep, referencia')
             .in('cliente_id', semEntrega.map((p) => p.cliente_id as string))
             .order('created_at', { ascending: true })
         : Promise.resolve({ data: [] }),
@@ -380,6 +383,11 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
                   >
                     {fmtEndereco(endereco)}
                   </div>
+                  {/* REFERÊNCIA pedida no Ganho (Rodrigo, 15/09/2026: "endereço completo
+                      da entrega (com referência)") — é o que acha a obra sem placa. */}
+                  {endereco?.referencia && (
+                    <div style={{ fontSize: '13pt', fontWeight: 700, marginTop: '1mm' }}>REFERÊNCIA: {endereco.referencia}</div>
+                  )}
                 </div>
 
                 {/* Itens — o que vai neste pedido (SEM valores) */}

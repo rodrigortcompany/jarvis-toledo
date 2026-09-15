@@ -39,9 +39,7 @@ import {
 import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { validarFechamento } from '@/domain/fechamento-venda'
-import { FORMAS, type FormaPagamento } from '@/domain/forma-pagamento'
-import { AVISO_CARTAO_SEM_PAPEL, ENTRADA_PADRAO_PCT, cartaoAceitaTabela } from '@/domain/taxa-cartao'
-import { CamposCartao } from '@/app/painel/crm/campos-cartao'
+import { FormularioGanho, type DadosDoGanho } from '@/app/painel/crm/formulario-ganho'
 import { BuscaCliente } from '@/components/busca-cliente'
 // Apelido: este arquivo já tem um `type Aviso` local (a mensagem em si).
 import { Aviso as PopupAviso } from '@/components/aviso'
@@ -114,6 +112,7 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
   const [novo, setNovo] = useState(abrirNovo)
   const [perdendo, setPerdendo] = useState<CardNegocio | null>(null)
   const [ganhando, setGanhando] = useState<CardNegocio | null>(null)
+  const [erroGanho, setErroGanho] = useState<string | null>(null)
   const [arrastando, setArrastando] = useState<CardNegocio | null>(null)
   const [sobre, setSobre] = useState<EtapaFunil | null>(null)
   // Navegar entre as etapas puxando o board com o mouse. O hook ignora cards e
@@ -172,17 +171,17 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
    * ⚠️ Sobe só a ESCOLHA do parcelamento — taxa e valor do link o servidor
    * recalcula da tabela da operadora, em `moverEtapa`.
    */
-  function ganhar(card: CardNegocio, forma: FormaPagamento, entrada: number, parcelas: number | null) {
-    setGanhando(null)
+  function ganhar(card: CardNegocio, dados: DadosDoGanho) {
+    setErroGanho(null)
     iniciar(async () => {
-      const r = await moverEtapa({
-        negocio_id: card.id,
-        para: 'VENDIDO',
-        forma_pagamento: forma,
-        entrada_valor: entrada,
-        cartao_parcelas: parcelas,
-      })
-      avisar(r.ok, r.msg)
+      const r = await moverEtapa({ negocio_id: card.id, para: 'VENDIDO', ...dados })
+      // Só fecha no sucesso: recusado, o formulário continua com o que foi digitado.
+      if (!r.ok) {
+        setErroGanho(r.msg)
+        return
+      }
+      setGanhando(null)
+      avisar(true, r.msg)
     })
   }
 
@@ -297,8 +296,12 @@ export function FunilBoard({ colunas, vendedoras, clientes, podeGerir, abrirNovo
         <ModalGanho
           card={ganhando}
           pendente={pendente}
-          onFechar={() => setGanhando(null)}
-          onConfirmar={(forma, entrada, parcelas) => ganhar(ganhando, forma, entrada, parcelas)}
+          erro={erroGanho}
+          onFechar={() => {
+            setGanhando(null)
+            setErroGanho(null)
+          }}
+          onConfirmar={(dados) => ganhar(ganhando, dados)}
         />
       )}
     </div>
@@ -626,7 +629,9 @@ function BotaoMini({
 function Modal({ children, onFechar }: { children: React.ReactNode; onFechar: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onFechar}>
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+      {/* Altura máxima e rolagem: o Ganho com endereço passa da altura do notebook,
+          e sem isto o botão de confirmar ficava fora da tela (15/09/2026). */}
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-xl">
         <Card className="p-5">{children}</Card>
       </div>
     </div>
@@ -852,65 +857,26 @@ function ModalPerda({
 }
 
 /**
- * MODAL DE GANHO — forma de pagamento + entrada (Rodrigo, 11/08/2026): "quando
- * mover para a parte de Ganho vai pedir qual é a forma de pagamento, quanto
- * que é o valor de entrada, e daí sim vai ficar em amarelo, vai passar pela
- * aprovação... após aprovado vai entrar para o PCP na produção."
+ * MODAL DE GANHO — o formulário único do fechamento (`formulario-ganho.tsx`).
  *
- * Forma de pagamento reaproveita a lista de `domain/forma-pagamento.ts`
- * (Dinheiro/PIX/Cartão — já usada no registro de pagamento dos pedidos), em
- * vez de inventar uma lista nova só para este modal.
+ * Rodrigo, 11/08/2026: "quando mover para a parte de Ganho vai pedir qual é a
+ * forma de pagamento, quanto que é o valor de entrada". Desde 15/09/2026 pede
+ * também os meios da entrada e do saldo, o combinado e a entrega — "dali pra
+ * frente já tem que ter todos os dados". O mesmo formulário da tela do negócio.
  */
 function ModalGanho({
   card,
   pendente,
+  erro,
   onFechar,
   onConfirmar,
 }: {
   card: CardNegocio
   pendente: boolean
+  erro: string | null
   onFechar: () => void
-  onConfirmar: (forma: FormaPagamento, entrada: number, parcelas: number | null) => void
+  onConfirmar: (dados: DadosDoGanho) => void
 }) {
-  // ⚠️ COMEÇA VAZIO, mesma regra do motivo de perda (Rodrigo, 04/08/2026): uma
-  // forma pré-marcada deixaria confirmar sem a vendedora realmente escolher.
-  const [forma, setForma] = useState<FormaPagamento | ''>('')
-  const [entradaTxt, setEntradaTxt] = useState('')
-  const [parcelas, setParcelas] = useState<number | null>(null)
-  const total = card.valorEstimado ?? 0
-  const entradaNum = entradaTxt.trim() === '' ? 0 : Number(entradaTxt.replace(',', '.'))
-  // Texto que não vira número (ex.: "abc") não pode virar 0 silenciosamente —
-  // isso deixaria passar uma entrada inválida como se fosse "sem entrada".
-  const entradaEhNumero = Number.isFinite(entradaNum)
-  // Mesma regra do servidor (validarFechamento) — o botão só libera quando o
-  // SERVIDOR de fato aceitaria, sem reescrever as três checagens aqui.
-  const validacao = validarFechamento({
-    forma_pagamento: forma || null,
-    entrada_valor: entradaEhNumero ? entradaNum : -1,
-    valor_total: total,
-    cartao_parcelas: parcelas,
-    tabela: card.tabela,
-  })
-  const cartaoLiberado = cartaoAceitaTabela(card.tabela)
-
-  /**
-   * Cartão traz a entrada da PROPOSTA (`orc_entrada_pct`, 30% por padrão desde
-   * 14/09/2026) para o campo de entrada — e só se ele estiver vazio, para não
-   * apagar o que a vendedora já digitou. Mesma decisão do modal do painel do
-   * negócio; ver a nota longa lá.
-   */
-  function trocarForma(nova: FormaPagamento | '') {
-    setForma(nova)
-    if (nova !== 'CARTAO') {
-      setParcelas(null)
-      return
-    }
-    if (entradaTxt.trim() === '' && total > 0) {
-      const pct = card.entradaPctProposta ?? ENTRADA_PADRAO_PCT
-      setEntradaTxt((Math.round(((total * pct) / 100) * 100) / 100).toFixed(2))
-    }
-  }
-
   return (
     <Modal onFechar={onFechar}>
       <h3 className="text-base font-bold text-grafite">Marcar como Ganho</h3>
@@ -918,58 +884,17 @@ function ModalGanho({
         <span className="font-semibold text-gray-700">{card.cliente}</span> fica com a tarjinha amarela até a
         aprovação (Kaique, Jefferson ou financeiro) — depois entra para o PCP.
       </p>
-      <label className="mt-4 block">
-        <Label>Forma de pagamento</Label>
-        <Select value={forma} onChange={(e) => trocarForma(e.target.value as FormaPagamento | '')}>
-          <option value="">Escolha a forma…</option>
-          {FORMAS.map((f) => {
-            // Mesma decisão do modal do painel do negócio: cartão visível e
-            // desabilitado, com a regra no rótulo, em vez de sumir da lista.
-            const barrada = f.valor === 'CARTAO' && !cartaoLiberado
-            return (
-              <option key={f.valor} value={f.valor} disabled={barrada}>
-                {barrada ? `${f.rotulo} — só com papel` : f.rotulo}
-              </option>
-            )
-          })}
-        </Select>
-        {!cartaoLiberado && <span className="mt-1 block text-[11px] text-gray-400">{AVISO_CARTAO_SEM_PAPEL}</span>}
-      </label>
-      <label className="mt-3 block">
-        <Label>{forma === 'CARTAO' ? 'Entrada em PIX' : 'Valor de entrada (opcional)'}</Label>
-        <Input
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="0.01"
-          value={entradaTxt}
-          onChange={(e) => setEntradaTxt(e.target.value)}
-          placeholder="0,00"
+      <div className="mt-4">
+        <FormularioGanho
+          negocioId={card.id}
+          total={card.valorEstimado ?? 0}
+          tabela={card.tabela}
+          inicial={{ parcelas: null, entrada: null, entradaPctProposta: card.entradaPctProposta }}
+          pendente={pendente}
+          erro={erro}
+          onVoltar={onFechar}
+          onConfirmar={onConfirmar}
         />
-        <span className="mt-1 block text-[11px] text-gray-400">
-          Total do orçamento: {BRL.format(total)} — a entrada não pode passar disso.
-        </span>
-      </label>
-      {forma === 'CARTAO' && (
-        <CamposCartao
-          total={total}
-          entrada={entradaEhNumero ? entradaNum : 0}
-          parcelas={parcelas}
-          onParcelas={setParcelas}
-        />
-      )}
-      <div className="mt-5 flex justify-end gap-2">
-        <Btn type="button" variante="fantasma" onClick={onFechar}>
-          Voltar
-        </Btn>
-        <Btn
-          type="button"
-          variante="primario"
-          disabled={pendente || forma === '' || !validacao.ok}
-          onClick={() => forma !== '' && onConfirmar(forma, entradaEhNumero ? entradaNum : 0, parcelas)}
-        >
-          Confirmar Ganho
-        </Btn>
       </div>
     </Modal>
   )

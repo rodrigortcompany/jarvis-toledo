@@ -51,6 +51,9 @@ interface EnderecoRow {
   cidade: string | null
   uf: string | null
   cep: string | null
+  /** Migration 081: o motorista precisa achar a obra. */
+  complemento?: string | null
+  referencia?: string | null
 }
 
 interface ItemRow {
@@ -113,7 +116,7 @@ function fmtQtd2(n: number): string {
  */
 function fmtEndereco(e: EnderecoRow | null): string {
   if (!e) return '—'
-  const rua = [e.logradouro, e.numero ? `Nº ${e.numero}` : null].filter(Boolean).join(', ')
+  const rua = [e.logradouro, e.numero ? `Nº ${e.numero}` : null, e.complemento || null].filter(Boolean).join(', ')
   const bairro = e.bairro ? `Bairro: ${e.bairro}` : null
   const cidadeUf = [e.cidade, e.uf].filter(Boolean).join(', ')
   const cepCidade = [e.cep, cidadeUf].filter(Boolean).join(' - ')
@@ -242,14 +245,14 @@ export default async function PdfProducaoPage({
   if (pedido.endereco_entrega_id) {
     const { data } = await db()
       .from('toledo_enderecos')
-      .select('logradouro, numero, bairro, cidade, uf, cep')
+      .select('logradouro, numero, complemento, bairro, cidade, uf, cep, referencia')
       .eq('id', pedido.endereco_entrega_id)
       .maybeSingle()
     endereco = (data ?? null) as EnderecoRow | null
   } else if (pedido.cliente_id) {
     const { data } = await db()
       .from('toledo_enderecos')
-      .select('logradouro, numero, bairro, cidade, uf, cep')
+      .select('logradouro, numero, complemento, bairro, cidade, uf, cep, referencia')
       .eq('cliente_id', pedido.cliente_id)
       .order('created_at', { ascending: true })
       .limit(1)
@@ -455,6 +458,7 @@ export default async function PdfProducaoPage({
                   cliente. Pendência registrada; resolver em migration futura. */}
               <div>TELEFONE: {cliente?.telefones?.[0] ?? '—'}</div>
               <div>ENDEREÇO: {fmtEndereco(endereco)}</div>
+              {endereco?.referencia && <div>REFERÊNCIA: {endereco.referencia}</div>}
               <div>VENDEDOR: {vendedor?.nome ?? '—'}</div>
               <div>DATA: {fmtData(pedido.vendido_em ?? pedido.criado_em)}</div>
             </div>

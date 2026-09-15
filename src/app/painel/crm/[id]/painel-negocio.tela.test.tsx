@@ -94,11 +94,9 @@ describe('🔴 Ganho: cartão é sempre com papel', () => {
     const ganho = screen.getAllByRole('button').find((b) => (b.textContent ?? '').trim() === rotuloEtapa('VENDIDO'))
     expect(ganho).toBeDefined()
     await u.click(ganho!)
-    // O select da forma de pagamento é o único com "Escolha a forma…".
-    const forma = screen
-      .getAllByRole('combobox')
-      .find((s) => within(s).queryByRole('option', { name: 'Escolha a forma…' })) as HTMLSelectElement
-    expect(forma).toBeDefined()
+    // Desde 15/09/2026 o Ganho pede o meio da entrada e o do SALDO separados; é
+    // no saldo que o cartão entra.
+    const forma = screen.getByRole('combobox', { name: /Meio do saldo/ }) as HTMLSelectElement
     return within(forma).getByRole('option', { name: /^Cartão/ }) as HTMLOptionElement
   }
 

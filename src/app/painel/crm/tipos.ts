@@ -1,6 +1,7 @@
 // Payloads client↔server do CRM. Sem imports de Next/Supabase (client-safe).
 
 import type { EtapaFunil, TipoFunil, MotivoPerda } from '@/domain/crm'
+import type { EntregaDoGanho } from '@/domain/acordo-do-ganho'
 
 /**
  * `aviso` é para o caso que deu certo MAS o usuário precisa saber de algo — hoje
@@ -48,6 +49,14 @@ export interface MoverEtapaPayload {
    * condição que ninguém combinou. Ver `domain/taxa-cartao.ts`.
    */
   cartao_parcelas?: number | null
+  /**
+   * O ACORDO DO GANHO (Rodrigo, 15/09/2026): "assim que arrastar pra dentro da
+   * etapa GANHO, precisa solicitar todas essas informações". `forma_pagamento`
+   * acima é o meio do SALDO; a entrada tem o seu. Ver `domain/acordo-do-ganho`.
+   */
+  entrada_forma?: string | null
+  obs_pagamento?: string | null
+  entrega?: EntregaDoGanho | null
 }
 
 /** Cadastro de vendedora (cria auth user + perfil). Admin-only. */

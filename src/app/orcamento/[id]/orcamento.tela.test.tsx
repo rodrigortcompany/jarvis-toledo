@@ -250,6 +250,34 @@ describe('a folha do orçamento — a mesma na versão simples e na segunda pág
     expect(t).toMatch(/100 un/)
   })
 
+  it('🔴 venda fechada imprime o ACORDO: valor total, pagamento combinado e entrega — sem o cardápio de parcelas', () => {
+    // Rodrigo, 15/09/2026: "No pedido, precisa estar como ficou acordado o pagamento,
+    // endereço completo da entrega (com referência), e valor total, meios de pagamentos".
+    const acordo = {
+      total: 13_377.84,
+      pagamento: ['Entrada: R$ 4.013,35 no PIX', 'Saldo: R$ 9.364,49 no cartão em 6x de R$ 1.719,94'],
+      entrega: ['Rua das Palmeiras, 120 — Galpão 2', 'Centro · Itapira/SP · CEP 13970-000', 'Referência: Portão azul'],
+    }
+    const { container } = render(
+      <FolhaOrcamento d={folha({ ehPedido: true, validaAte: null, acordo, opcoes: opcoes({ total: 13_377.84, aceitaCartao: true }) })} />,
+    )
+    expect(texto(container.querySelector<HTMLElement>('[data-total]')!)).toBe('R$ 13.377,84')
+    const pagamento = texto(container.querySelector<HTMLElement>('[data-pagamento]')!)
+    expect(pagamento).toMatch(/Pagamento acordadoEntrada: R\$ 4\.013,35 no PIXSaldo: R\$ 9\.364,49 no cartão em 6x de R\$ 1\.719,94/)
+    const entrega = texto(container.querySelector<HTMLElement>('[data-entrega]')!)
+    expect(entrega).toMatch(/Rua das Palmeiras, 120 — Galpão 2/)
+    expect(entrega).toMatch(/Referência: Portão azul/)
+    // Fechada não oferece alternativas: some a tabela de parcelas e a condição à vista.
+    expect(container.querySelector('[data-parcelas]')).toBeNull()
+    expect(container.querySelector('[data-condicao-especial]')).toBeNull()
+  })
+
+  it('retirada na fábrica sai como tal, sem endereço', () => {
+    const acordo = { total: 5_000, pagamento: ['Pagamento integral: R$ 5.000,00 no PIX'], entrega: ['Cliente retira na fábrica'] }
+    const t = texto(render(<FolhaOrcamento d={folha({ acordo })} />).container)
+    expect(t).toMatch(/EntregaCliente retira na fábrica/)
+  })
+
   it('as observações saem quando preenchidas, uma por linha', () => {
     const t = texto(render(<FolhaOrcamento d={folha({ observacoes: ['Entrega pela manhã.', 'Cliente retira as calhas.'] })} />).container)
     expect(t).toMatch(/ObservaçõesEntrega pela manhã\.\nCliente retira as calhas\./)
