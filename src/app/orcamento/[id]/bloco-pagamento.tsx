@@ -24,8 +24,6 @@ const VERDE_CLARO = '#e9f3ec'
 
 /** Mesmo formato de `fmtNum` (lib/data), sem arrastar o módulo server-only para cá. */
 const reais = (n: number) => `R$ ${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`
-/** Sempre uma casa na tabela: "17%" ao lado de "13,6%" desalinhava a coluna. */
-const pctTabela = (n: number) => `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(n)}%`
 
 export function BlocoPagamento({
   opcoes,
@@ -76,7 +74,9 @@ export function BlocoPagamento({
               <table key={i} style={{ width: '100%', borderCollapse: 'collapse', fontVariantNumeric: 'tabular-nums' }}>
                 <thead>
                   <tr>
-                    {['Vezes', 'Parcela', 'Juros', 'Total no cartão'].map((t, j) => (
+                    {/* Sem a coluna de juros (Rodrigo, 14/09/2026: "tira essa barra dos
+                        JUROS: melhor"): o cliente escolhe pela parcela e pelo total. */}
+                    {['Vezes', 'Parcela', 'Total no cartão'].map((t, j) => (
                       <th
                         key={t}
                         style={{
@@ -115,7 +115,6 @@ export function BlocoPagamento({
                         <td style={{ ...celula, textAlign: 'right', fontSize: '9.5pt', fontWeight: 800, color: '#14181a' }}>
                           {reais(c.valorParcela)}
                         </td>
-                        <td style={{ ...celula, textAlign: 'right', fontSize: '8pt', color: CINZA }}>{pctTabela(c.taxaPct)}</td>
                         <td style={{ ...celula, textAlign: 'right', fontSize: '8.5pt', color: CINZA }}>{reais(c.totalCliente)}</td>
                       </tr>
                     )

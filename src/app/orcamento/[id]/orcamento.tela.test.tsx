@@ -34,13 +34,15 @@ describe('🔴 condições de pagamento — entrada, cartão e PIX em todo orça
     const cartoes = container.querySelectorAll<HTMLElement>('[data-parcelas]')
     // Rodrigo, 14/09/2026: "é importante ter todas as parcelas pro lead escolher".
     expect([...cartoes].map((c) => c.dataset.parcelas)).toEqual(['3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])
-    // Em tabela: vezes, parcela, juros e total no cartão, lidos pelo cabeçalho.
-    expect(t).toMatch(/VezesParcelaJurosTotal no cartão/)
+    // Em tabela: vezes, parcela e total no cartão — a coluna de juros saiu
+    // (Rodrigo, 14/09/2026: "tira essa barra dos JUROS: melhor").
+    expect(t).toMatch(/VezesParcelaTotal no cartão/)
+    expect(container.querySelector('table')!.textContent).not.toMatch(/Juros|\d%/)
     const linha = (el: HTMLElement) => [...el.querySelectorAll('td')].map((td) => texto(td))
-    expect(linha(cartoes[0])).toEqual(['3x', 'R$ 2.452,33', '5,1%', 'R$ 10.357,00'])
-    expect(linha(cartoes[2])).toEqual(['5x', 'R$ 1.519,00', '8,5%', 'R$ 10.595,00'])
-    expect(linha(cartoes[9])).toEqual(['12x', 'R$ 702,33', '20,4%', 'R$ 11.428,00'])
-    expect(linha(cartoes[7])).toEqual(['10x', 'R$ 819,00', '17,0%', 'R$ 11.190,00'])
+    expect(linha(cartoes[0])).toEqual(['3x', 'R$ 2.452,33', 'R$ 10.357,00'])
+    expect(linha(cartoes[2])).toEqual(['5x', 'R$ 1.519,00', 'R$ 10.595,00'])
+    expect(linha(cartoes[7])).toEqual(['10x', 'R$ 819,00', 'R$ 11.190,00'])
+    expect(linha(cartoes[9])).toEqual(['12x', 'R$ 702,33', 'R$ 11.428,00'])
     // Duas colunas de cinco: 3x–7x e 8x–12x, cada uma lida de cima para baixo.
     const tabelas = container.querySelectorAll('table')
     expect(tabelas).toHaveLength(2)
