@@ -55,11 +55,32 @@ function montar(produtos: unknown[] = []) {
 const botao = (re: RegExp) => screen.getAllByRole('button').find((b) => re.test(b.textContent ?? ''))! as HTMLButtonElement
 const quantidade = () => screen.getByLabelText('Quantidade de peças') as HTMLInputElement
 
+describe('seletor de produto (Rodrigo, 15/09/2026)', () => {
+  it('🔴 parafusos num botão só, que abre as opções — e tudo em maiúsculas', async () => {
+    const u = userEvent.setup()
+    montar()
+    const rotulos = () => screen.getAllByRole('button').map((b) => (b.textContent ?? '').trim())
+    // Fechado: nenhum parafuso solto na lista, um botão PARAFUSOS com a contagem.
+    expect(rotulos().some((t) => /AUTOBROCANTE/.test(t))).toBe(false)
+    expect(rotulos()).toContain('PARAFUSOS1 opções')
+    expect(rotulos()).toContain('CUMIEIRA')
+    expect(rotulos().some((t) => t === 'Cumieira')).toBe(false)
+    await u.click(botao(/^PARAFUSOS/))
+    expect(screen.getByText('Qual parafuso')).toBeTruthy()
+    // Dentro do grupo, sem repetir a palavra PARAFUSO em cada botão.
+    expect(rotulos()).toContain('AUTOBROCANTE COSTURA (14X7/8) CBÇ SEXT')
+    // Voltar para outro produto fecha o grupo.
+    await u.click(botao(/^CUMIEIRA/))
+    expect(screen.queryByText('Qual parafuso')).toBeNull()
+  })
+})
+
 describe('🔴 parafuso: quantidade × preço final do cadastro', () => {
   it('troca as medidas pela quantidade de peças e some a cascata', async () => {
     const u = userEvent.setup()
     montar()
-    await u.click(botao(/^PARAFUSO AUTOBROCANTE COSTURA/))
+    await u.click(botao(/^PARAFUSOS/))
+    await u.click(botao(/^AUTOBROCANTE COSTURA/))
     expect(quantidade()).toBeTruthy()
     expect(screen.queryByText('Medidas')).toBeNull()
     expect(screen.queryByText(/Acabamento e preço/i)).toBeNull()
@@ -72,7 +93,8 @@ describe('🔴 parafuso: quantidade × preço final do cadastro', () => {
   it('500 peças: subtotal R$ 215,00 e o payload leva a quantidade, sem medida', async () => {
     const u = userEvent.setup()
     montar()
-    await u.click(botao(/^PARAFUSO AUTOBROCANTE COSTURA/))
+    await u.click(botao(/^PARAFUSOS/))
+    await u.click(botao(/^AUTOBROCANTE COSTURA/))
     await u.type(quantidade(), '500')
     expect(document.body.textContent).toMatch(/Subtotal · 500 unR\$ 215,00/)
     await u.click(screen.getByRole('button', { name: 'Adicionar produto' }))
@@ -92,7 +114,8 @@ describe('🔴 parafuso: quantidade × preço final do cadastro', () => {
   it('quantidade quebrada não sai da tela', async () => {
     const u = userEvent.setup()
     montar()
-    await u.click(botao(/^PARAFUSO AUTOBROCANTE COSTURA/))
+    await u.click(botao(/^PARAFUSOS/))
+    await u.click(botao(/^AUTOBROCANTE COSTURA/))
     await u.type(quantidade(), '2.5')
     await u.click(screen.getByRole('button', { name: 'Adicionar produto' }))
     expect(adicionar).not.toHaveBeenCalled()
@@ -104,7 +127,7 @@ describe('🔴 cumieira: preço da Telha Simples por peça, pintura nas duas fac
   async function ateOPreco() {
     const u = userEvent.setup()
     montar()
-    await u.click(botao(/^Cumieira/))
+    await u.click(botao(/^CUMIEIRA/))
     const perfis = screen.getAllByRole('button').filter((b) => /^TM\d/.test(b.textContent ?? ''))
     expect(perfis.length).toBeGreaterThan(0)
     await u.click(perfis[0])

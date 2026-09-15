@@ -102,6 +102,8 @@ function reais(n: number): string {
 }
 // Marcador do Select para "item fora do catálogo" (descrição livre).
 const ITEM_LIVRE = '__livre__'
+/** O botão que agrupa os parafusos no seletor de produto (Rodrigo, 15/09/2026). */
+const GRUPO_PARAFUSOS = '__parafusos__'
 
 /**
  * Resumo das medidas no card do produto.
@@ -1488,6 +1490,12 @@ function FormProduto({
   const [corExterna, setCorExterna] = useState(inicial?.corExterna ?? '')
 
   const ehLivre = produtoId === ITEM_LIVRE
+  const parafusos = catalogo.filter((c) => c.tipo === 'PARAFUSO')
+  const outrosProdutos = catalogo.filter((c) => c.tipo !== 'PARAFUSO')
+  const ehParafuso = parafusos.some((c) => c.id === produtoId)
+  const [parafusosAbertos, setParafusosAbertos] = useState(false)
+  // Editando um parafuso, o grupo já abre com ele marcado.
+  const grupoParafusosAberto = parafusosAbertos || ehParafuso
   const catItem = produtoId && produtoId !== ITEM_LIVRE ? catalogo.find((c) => c.id === produtoId) : null
 
   function escolherProduto(valor: string) {
@@ -1982,19 +1990,46 @@ function FormProduto({
             cascata de cinco passos que muda conforme a escolha anterior. */}
         <div className="block">
           <Label>Produto</Label>
+          {/* 🔴 PARAFUSOS NUM BOTÃO SÓ (Rodrigo, 15/09/2026: "os parafusos estão todos
+              avulsos, deveria selecionar Parafusos -> e dps abrir as opções dos
+              parafusos pra selecionar qual vai ser. Pra diminuir o volume dos
+              itens."). E tudo em MAIÚSCULAS, telha inclusive ("Todos os produtos
+              com letras maiúsculas") — só na tela; o cadastro guarda o nome como foi escrito. */}
           <EscolhaBotoes
             opcoes={[
               // Sem o "— sem preço": o preço não vem mais do produto e sim da
               // matriz, resolvida pela cascata abaixo. O aviso dizia que o
               // produto não tinha preço quando ele tem.
-              ...catalogo.map((c) => ({ valor: c.id, rotulo: c.nome })),
-              { valor: ITEM_LIVRE, rotulo: 'Item livre', sub: 'fora do catálogo' },
+              ...outrosProdutos.map((c) => ({ valor: c.id, rotulo: c.nome.toUpperCase() })),
+              ...(parafusos.length > 0 ? [{ valor: GRUPO_PARAFUSOS, rotulo: 'PARAFUSOS', sub: `${parafusos.length} opções` }] : []),
+              { valor: ITEM_LIVRE, rotulo: 'ITEM LIVRE', sub: 'fora do catálogo' },
             ]}
-            valor={produtoId}
-            onEscolher={escolherProduto}
+            valor={grupoParafusosAberto ? GRUPO_PARAFUSOS : produtoId}
+            onEscolher={(v) => {
+              if (v === GRUPO_PARAFUSOS) {
+                setParafusosAbertos(true)
+                // Abrir o grupo não escolhe parafuso nenhum: o produto anterior sai,
+                // senão a cascata dele ficaria valendo por baixo da lista.
+                if (!ehParafuso) escolherProduto('')
+                return
+              }
+              setParafusosAbertos(false)
+              escolherProduto(v)
+            }}
             vazio="Nenhum produto no catálogo. Cadastre em Produtos."
           />
         </div>
+
+        {grupoParafusosAberto && (
+          <div className="block">
+            <Label>Qual parafuso</Label>
+            <EscolhaBotoes
+              opcoes={parafusos.map((c) => ({ valor: c.id, rotulo: c.nome.toUpperCase().replace(/^PARAFUSO\s+/, '') }))}
+              valor={produtoId}
+              onEscolher={escolherProduto}
+            />
+          </div>
+        )}
 
         {ehLivre && (
           <label className="block">
