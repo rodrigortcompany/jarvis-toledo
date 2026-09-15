@@ -128,7 +128,7 @@ export default async function ClientesGanhosPage({
             <tr>
               <Th>Cliente</Th>
               <Th>Telefone</Th>
-              {gestao && <Th>Vendedora</Th>}
+              {gestao && <Th>Vendedora responsável</Th>}
               <Th className="text-right">Compras</Th>
               <Th className="text-right">Total comprado</Th>
               <Th className="text-right">Ticket médio</Th>
@@ -144,7 +144,19 @@ export default async function ClientesGanhosPage({
                   </Link>
                 </Td>
                 <Td className="whitespace-nowrap text-gray-600">{c.telefone ?? '—'}</Td>
-                {gestao && <Td className="text-gray-600">{c.donaId ? (nomeDe.get(c.donaId) ?? '—') : <span className="text-amber-700">sem dona</span>}</Td>}
+                {gestao && (
+                  <Td>
+                    {/* A dona em selo, não em cinza (Rodrigo, 15/09/2026: "mais destacado
+                        quem é a vendedora responsável"). */}
+                    {c.donaId ? (
+                      <span className="inline-flex whitespace-nowrap rounded-full bg-verde-claro px-2.5 py-0.5 text-xs font-bold text-verde-escuro">
+                        {nomeDe.get(c.donaId) ?? 'Vendedora sem cadastro'}
+                      </span>
+                    ) : (
+                      <span className="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">Sem responsável</span>
+                    )}
+                  </Td>
+                )}
                 <Td className="text-right tnum">{c.compras}</Td>
                 <Td className="whitespace-nowrap text-right font-semibold tnum text-verde-escuro">{reais(c.totalComprado)}</Td>
                 <Td className="whitespace-nowrap text-right tnum text-gray-600">{reais(c.ticketMedio)}</Td>

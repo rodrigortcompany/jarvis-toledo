@@ -12,7 +12,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db, fmtData, fmtNum } from '@/lib/data'
-import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, type BadgeVariante } from '@/components/ui'
+import { Badge, Card, Kpi, PageHeader, Tabela, Td, Th, cls, type BadgeVariante } from '@/components/ui'
 import { badgeEtapa, escopoVendedor, guardCRM } from '@/app/painel/crm/shared'
 import { rotuloEtapa, rotuloMotivo } from '@/domain/crm'
 import { hrefDocumento, rotuloDocumento } from '@/domain/numeracao'
@@ -57,6 +57,12 @@ const COR_SITUACAO: Record<SituacaoCompra, BadgeVariante> = {
 }
 
 const reais = (n: number) => `R$ ${fmtNum(n)}`
+/** "Júlia Lima" → "JL"; um nome só → as duas primeiras letras. */
+const iniciais = (nome: string) => {
+  const partes = nome.trim().split(/\s+/).filter(Boolean)
+  const letras = partes.length > 1 ? partes[0][0] + partes[partes.length - 1][0] : (partes[0] ?? '?').slice(0, 2)
+  return letras.toUpperCase()
+}
 
 export default async function ClienteHistoricoPage({ params }: { params: Promise<{ id: string }> }) {
   const { perfil } = await guardCRM()
@@ -133,16 +139,37 @@ export default async function ClienteHistoricoPage({ params }: { params: Promise
     <div>
       <PageHeader
         titulo={cliente.nome as string}
-        sub={[
-          h.resumo.primeiraCompra ? `Cliente desde ${fmtData(h.resumo.primeiraCompra)}` : 'Ainda sem compra',
-          dona ? `Vendedora: ${nomeDe.get(dona) ?? '—'}` : 'Sem vendedora dona',
-        ].join(' · ')}
+        sub={h.resumo.primeiraCompra ? `Cliente desde ${fmtData(h.resumo.primeiraCompra)}` : 'Ainda sem compra'}
         acoes={
           <Link href="/painel/crm/clientes" className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
             ← Clientes
           </Link>
         }
       />
+
+      {/* 🔴 A DONA DO CLIENTE EM DESTAQUE (Rodrigo, 15/09/2026: "tem que ficar mais
+          destacado quem é a vendedora responsável por esse cliente"). Era um trecho
+          cinza no subtítulo; é a primeira coisa que se pergunta antes de ligar para
+          o cliente, e é a carteira que a roleta protege. */}
+      <Card className={cls('mb-4 flex items-center gap-3 p-4', dona ? '!border-verde/30 !bg-verde-claro/60' : '!border-amber-300 !bg-amber-50')}>
+        <span
+          className={cls(
+            'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-extrabold',
+            dona ? 'bg-verde text-white' : 'bg-amber-100 text-amber-800',
+          )}
+          aria-hidden
+        >
+          {dona ? iniciais(nomeDe.get(dona) ?? '?') : '?'}
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Vendedora responsável</p>
+          {dona ? (
+            <p className="truncate text-xl font-extrabold text-grafite">{nomeDe.get(dona) ?? 'Vendedora sem cadastro'}</p>
+          ) : (
+            <p className="text-base font-bold text-amber-800">Sem vendedora responsável — só a gestão vê este cliente</p>
+          )}
+        </div>
+      </Card>
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Kpi titulo="Compras" valor={String(h.resumo.compras)} v="verde" />
