@@ -108,10 +108,12 @@ export function hrefDocumento(doc: DocumentoNumerado & { id: string }, origem?: 
  * do Next e não sobrevive a um F5. O `?de=` fica no endereço, então funciona
  * até em link colado no WhatsApp.
  */
-export type OrigemNavegacao = 'funil'
+/** `clientes`: aberto do histórico do cliente (Comercial › Clientes, 15/09/2026). */
+export type OrigemNavegacao = 'funil' | 'clientes'
 
 /** Para onde o "Voltar" leva. Sem origem conhecida, cai na lista do tipo. */
 export function hrefVoltar(liberadoEm: string | null | undefined, origem?: string | null): string {
   if (origem === 'funil') return '/painel/crm'
+  if (origem === 'clientes') return '/painel/crm/clientes'
   return tipoDocumento(liberadoEm) === 'PEDIDO' ? '/painel/pedidos' : '/painel/orcamentos'
 }

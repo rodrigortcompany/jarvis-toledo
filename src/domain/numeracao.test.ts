@@ -76,6 +76,8 @@ describe('Voltar devolve para onde a pessoa veio', () => {
   it('veio do funil, volta pro funil — mesmo sendo pedido', () => {
     expect(hrefVoltar('2026-08-04T10:00:00Z', 'funil')).toBe('/painel/crm')
     expect(hrefVoltar(null, 'funil')).toBe('/painel/crm')
+    // Aberto do histórico do cliente, volta para a aba Clientes.
+    expect(hrefVoltar('2026-08-04T10:00:00Z', 'clientes')).toBe('/painel/crm/clientes')
   })
 
   it('sem origem, cai na lista do tipo do documento', () => {
