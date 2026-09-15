@@ -8,6 +8,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, Btn, Card, Input, Label, Select, Textarea } from '@/components/ui'
 import { Aviso } from '@/components/aviso'
+import { avisoComprimentoMm, avisoDetalheMm, cmDeMm, lerMm, mascararMm, metrosDeMm, mmDoComprimento } from '@/domain/milimetros'
 import {
   areaItem,
   areaMedida,
@@ -76,12 +77,35 @@ const MEDIDA_VAZIA: MedidaForm = {
   remonte_pingadeira: false,
 }
 
+/**
+ * 🔴 OS CAMPOS DE MEDIDA SÃO MILÍMETROS desde 15/09/2026 (Rodrigo: "TODAS AS
+ * MEDIDAS ... tudo em mm"). O payload segue em metro e centímetro, como o banco:
+ * a conversão é aqui, e só aqui.
+ */
+const metrosDoCampo = (texto: string): number | null => {
+  const mm = lerMm(texto)
+  return mm == null ? null : metrosDeMm(mm)
+}
+const cmDoCampo = (texto: string): number | null => {
+  const mm = lerMm(texto)
+  return mm == null ? null : cmDeMm(mm)
+}
+
+/** A primeira medida digitada em metro/centímetro no campo de mm, com o endereço dela. */
+function avisoDeMm(m: MedidaForm): string | null {
+  return (
+    avisoComprimentoMm(lerMm(m.comprimento)) ??
+    (m.pingadeira === 'COM' ? avisoDetalheMm(lerMm(m.pingadeira_tamanho), 'pingadeira') : null) ??
+    (m.remonte_posicao !== '' ? avisoDetalheMm(lerMm(m.remonte_tamanho), 'remonte') : null)
+  )
+}
+
 /** Campos de remonte prontos para o payload (a ponta é o interruptor da cascata). */
 function remonteDaMedida(m: MedidaForm) {
   return {
     remonte: m.remonte_posicao !== '',
     remonte_posicao: m.remonte_posicao === '' ? null : m.remonte_posicao,
-    remonte_tamanho_cm: m.remonte_posicao === '' ? null : numForm(m.remonte_tamanho),
+    remonte_tamanho_cm: m.remonte_posicao === '' ? null : cmDoCampo(m.remonte_tamanho),
     remonte_pingadeira: m.remonte_posicao !== '' && m.remonte_pingadeira,
   }
 }
@@ -192,7 +216,7 @@ export function FormPedido({
     let telhas = 0
     for (const m of item.medidas) {
       const q = numForm(m.quantidade)
-      const c = numForm(m.comprimento)
+      const c = metrosDoCampo(m.comprimento)
       let erroC: string | null = null
       // ⚠️ SEM O `&& produto`: o teto de 10 m da casa não depende de haver
       // produto escolhido. Enquanto dependia, digitar o comprimento antes de
@@ -204,6 +228,7 @@ export function FormPedido({
         })
         if (!v.ok) erroC = motivoDoComprimento(v)
       }
+      if (!erroC && m.comprimento.replace(/\D/g, '').length > 0) erroC = avisoComprimentoMm(lerMm(m.comprimento))
       errosComprimento.push(erroC)
       if (q != null && q > 0 && c != null && c > 0 && produto) {
         medidasValidas.push({
@@ -213,7 +238,7 @@ export function FormPedido({
           // A pingadeira soma ao metro cobrado (5,00 + 3 cm = 5,03) — o preview
           // tem que mostrar o mesmo total que o servidor vai gravar.
           pingadeira: m.pingadeira === 'COM',
-          pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+          pingadeira_tamanho_cm: m.pingadeira === 'COM' ? cmDoCampo(m.pingadeira_tamanho) : null,
           // O remonte soma ao metro cobrado — o preview TEM que mostrar o mesmo
           // total que o servidor grava (preview que mente já custou caro aqui).
           ...remonteDaMedida(m),
@@ -282,15 +307,17 @@ export function FormPedido({
         const m = item.medidas[j]
         if (!m.quantidade.trim() && !m.comprimento.trim()) continue // linha em branco
         const q = numForm(m.quantidade)
-        const c = numForm(m.comprimento)
+        const c = metrosDoCampo(m.comprimento)
         if (q == null || q <= 0 || !Number.isInteger(q)) return setErro(`Item ${i + 1}, medida ${j + 1}: quantidade de telhas inválida.`)
         if (c == null || c <= 0) return setErro(`Item ${i + 1}, medida ${j + 1}: comprimento inválido.`)
+        const avisoMm = avisoDeMm(m)
+        if (avisoMm) return setErro(`Item ${i + 1}, medida ${j + 1}: ${avisoMm}`)
         medidas.push({
           quantidade: q,
           comprimento_m: c,
           largura_especial_cm: null,
           pingadeira: m.pingadeira === 'COM',
-          pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+          pingadeira_tamanho_cm: m.pingadeira === 'COM' ? cmDoCampo(m.pingadeira_tamanho) : null,
           // Remonte só viaja no payload: não entra em área nem em metro linear
           // (ver domain/remonte). Quem lê é a folha do PCP.
           ...remonteDaMedida(m),
@@ -480,8 +507,8 @@ export function FormPedido({
                     {/* O NÚMERO QUE VALE, não o do cadastro. Os produtos trazem
                         12 m, mas a fábrica para em 10 — dizer 12 aqui é
                         prometer o que o próprio sistema recusa depois. */}
-                    Largura útil {fmt(produto.largura_util_m)} m · comprimento máx{' '}
-                    {fmt(Math.min(COMPRIMENTO_MAX_M, produto.comprimento_max_m))} m
+                    Largura útil {mmDoComprimento(produto.largura_util_m)} · comprimento máx{' '}
+                    {mmDoComprimento(Math.min(COMPRIMENTO_MAX_M, produto.comprimento_max_m))}
                   </p>
                 )}
               </div>
@@ -570,13 +597,13 @@ export function FormPedido({
               <div className="space-y-2">
                 {item.medidas.map((m, mIdx) => {
                   const q = numForm(m.quantidade)
-                  const comp = numForm(m.comprimento)
+                  const comp = metrosDoCampo(m.comprimento)
                   const medidaLinha: Medida = {
                     quantidade: q ?? 0,
                     comprimento_m: comp ?? 0,
                     largura_especial_cm: null,
                     pingadeira: m.pingadeira === 'COM',
-                    pingadeira_tamanho_cm: m.pingadeira === 'COM' ? numForm(m.pingadeira_tamanho) : null,
+                    pingadeira_tamanho_cm: m.pingadeira === 'COM' ? cmDoCampo(m.pingadeira_tamanho) : null,
                     ...remonteDaMedida(m),
                   }
                   const areaLinha =
@@ -599,17 +626,14 @@ export function FormPedido({
                         />
                         <span className="text-gray-400 text-sm">telhas ×</span>
                         <Input
-                          className="!w-28"
-                          type="number"
-                          min="0"
-                          max={COMPRIMENTO_MAX_M}
-                          step="0.01"
+                          className="!w-28 tnum"
                           value={m.comprimento}
-                          onChange={(e) => mudarMedida(idx, mIdx, { comprimento: e.target.value })}
-                          placeholder="4,85"
-                          inputMode="decimal"
+                          onChange={(e) => mudarMedida(idx, mIdx, { comprimento: mascararMm(e.target.value) })}
+                          placeholder="4.850"
+                          inputMode="numeric"
+                          aria-label="Comprimento em milímetros"
                         />
-                        <span className="text-gray-400 text-sm">m</span>
+                        <span className="text-gray-400 text-sm">mm</span>
                         <Select
                           className="!w-44"
                           value={m.pingadeira}
@@ -627,10 +651,10 @@ export function FormPedido({
                           <Input
                             className="!w-32"
                             value={m.pingadeira_tamanho}
-                            onChange={(e) => mudarMedida(idx, mIdx, { pingadeira_tamanho: e.target.value })}
-                            placeholder="pingadeira cm"
-                            inputMode="decimal"
-                            title="Tamanho da pingadeira em cm"
+                            onChange={(e) => mudarMedida(idx, mIdx, { pingadeira_tamanho: mascararMm(e.target.value) })}
+                            placeholder="pingadeira mm"
+                            inputMode="numeric"
+                            title="Tamanho da pingadeira em mm"
                           />
                         )}
                         {/* A vendedora precisa ver que a pingadeira entrou na conta —
@@ -640,7 +664,7 @@ export function FormPedido({
                             className="rounded bg-green-50 px-1.5 py-0.5 text-[11px] font-bold text-green-700"
                             title="Comprimento cobrado = telha + pingadeira"
                           >
-                            = {fmt(efetivo)} m
+                            = {mmDoComprimento(efetivo)}
                           </span>
                         )}
                         <span className={`text-sm font-semibold ${m.pingadeira === 'COM' ? 'text-green-700' : 'text-red-700'}`}>
@@ -682,10 +706,10 @@ export function FormPedido({
                             <Input
                               className="!w-28"
                               value={m.remonte_tamanho}
-                              onChange={(e) => mudarMedida(idx, mIdx, { remonte_tamanho: e.target.value })}
-                              placeholder="remonte cm"
-                              inputMode="decimal"
-                              title="Tamanho do remonte em cm"
+                              onChange={(e) => mudarMedida(idx, mIdx, { remonte_tamanho: mascararMm(e.target.value) })}
+                              placeholder="remonte mm"
+                              inputMode="numeric"
+                              title="Tamanho do remonte em mm"
                             />
                             <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
                               <input

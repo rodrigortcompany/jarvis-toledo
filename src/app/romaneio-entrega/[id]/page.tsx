@@ -14,6 +14,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AcessoNegado, db, exigirPapel, fmtData, fmtNum } from '@/lib/data'
 import { dataPorExtenso } from '@/domain/entrega'
 import { BotaoImprimir } from '@/app/pdf-producao/[id]/botao-imprimir'
+import { mmDoComprimento } from '@/domain/milimetros'
 
 const AMARELO = '#FFF3C4' // marca-texto do telefone/endereço (o que o motorista usa)
 
@@ -422,7 +423,7 @@ export default async function RomaneioEntregaPage({ params }: { params: Promise<
                             </div>
                             {(medidasPorItem.get(it.id) ?? []).map((m, k) => (
                               <div key={k} style={{ fontSize: '12pt', fontWeight: 700, color: '#333', marginLeft: '5mm', lineHeight: 1.4 }}>
-                                — {String(m.quantidade).padStart(2, '0')} × {fmtNum(m.comprimento_m, 2)} m{m.pingadeira ? ' · COM PINGADEIRA' : ''}
+                                — Qtd: {String(m.quantidade).padStart(2, '0')} x Tam: {mmDoComprimento(m.comprimento_m)}{m.pingadeira ? ' · COM PINGADEIRA' : ''}
                               </div>
                             ))}
                           </div>

@@ -11,6 +11,7 @@ import { parsearPedidoVenda, type ImportacaoExtraida, type ItemExtraido } from '
 import { areaItem } from '@/domain/area'
 import { extrairTextoPdf, importarPedido } from '@/app/painel/pedidos/actions'
 import type { ImportacaoPayload, ItemPayload, ProdutoOpcao } from '@/app/painel/pedidos/tipos'
+import { mmDosCm, qtdTam } from '@/domain/milimetros'
 
 function normalizar(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim()
@@ -216,8 +217,8 @@ export function FormImportar({ produtos }: { produtos: ProdutoOpcao[] }) {
                 <ul className="mt-2 text-sm space-y-0.5">
                   {it.medidas.map((m, k) => (
                     <li key={k} className={m.pingadeira ? 'text-green-700' : 'text-red-700'}>
-                      {String(m.quantidade).padStart(2, '0')} × {m.comprimento_m.toFixed(2)}
-                      {m.largura_especial_cm != null ? ` (de ${m.largura_especial_cm} cm)` : ''} {m.pingadeira ? 'COM' : 'SEM'} PINGADEIRA
+                      {qtdTam(m.quantidade, m.comprimento_m)}
+                      {m.largura_especial_cm != null ? ` (de ${mmDosCm(m.largura_especial_cm)})` : ''} {m.pingadeira ? 'COM' : 'SEM'} PINGADEIRA
                     </li>
                   ))}
                 </ul>

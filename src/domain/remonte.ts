@@ -20,6 +20,8 @@
  * campos porque são duas dobras em lugares diferentes da mesma peça.
  */
 
+import { fmtMm, mmDeCm } from '@/domain/milimetros'
+
 export type PosicaoRemonte = 'SUPERIOR' | 'INFERIOR'
 
 export const POSICOES_REMONTE: { valor: PosicaoRemonte; rotulo: string }[] = [
@@ -60,7 +62,7 @@ export function validarRemonte(m: Remonte): ValidacaoRemonte {
   }
   const cm = Number(m.remonte_tamanho_cm)
   if (m.remonte_tamanho_cm != null && (!Number.isFinite(cm) || cm <= 0)) {
-    return { ok: false, erro: 'Tamanho do remonte inválido — informe os centímetros ou deixe em branco.' }
+    return { ok: false, erro: 'Tamanho do remonte inválido — informe os milímetros ou deixe em branco.' }
   }
   return { ok: true }
 }
@@ -91,14 +93,15 @@ export function normalizarRemonte(m: Remonte): {
 
 /**
  * Linha do remonte para a FOLHA DE PRODUÇÃO, em caixa alta como o resto da folha.
- * Ex.: "REMONTE SUPERIOR 15 CM C/ PINGADEIRA". Sem remonte → null (a folha
+ * Ex.: "REMONTE SUPERIOR 150 MM C/ PINGADEIRA" — em milímetros desde 15/09/2026
+ * ("TODAS AS MEDIDAS DA PRODUÇÃO DEVEM VIR EM MM"); o banco segue em cm. Sem remonte → null (a folha
  * simplesmente não imprime a linha).
  */
 export function rotuloRemonte(m: Remonte): string | null {
   if (!temRemonte(m)) return null
   const partes = ['REMONTE', m.remonte_posicao === 'SUPERIOR' ? 'SUPERIOR' : 'INFERIOR']
   const cm = Number(m.remonte_tamanho_cm)
-  if (Number.isFinite(cm) && cm > 0) partes.push(`${fmtCm(cm)} CM`)
+  if (Number.isFinite(cm) && cm > 0) partes.push(`${fmtMm(mmDeCm(cm))} MM`)
   if (m.remonte_pingadeira) partes.push('C/ PINGADEIRA')
   return partes.join(' ')
 }
@@ -106,9 +109,4 @@ export function rotuloRemonte(m: Remonte): string | null {
 /** Alguma medida do pedido tem remonte? É o gatilho do aviso na folha. */
 export function exigeDesenho(medidas: Remonte[]): boolean {
   return medidas.some(temRemonte)
-}
-
-/** Centímetros sem casa decimal inútil (15 → "15", 12.5 → "12,5"). */
-function fmtCm(n: number): string {
-  return (Math.round(n * 100) / 100).toString().replace('.', ',')
 }

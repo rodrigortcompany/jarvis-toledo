@@ -396,12 +396,13 @@ describe('a linha de medidas separa um lote do outro', () => {
     montar()
     // O matcher normaliza espaço (inclusive nbsp), então aqui é um espaço só —
     // o respiro de verdade é o `\u00A0`, travado em `medidas-texto.test.ts`.
-    expect(screen.getByText('6 × 7,00 m | 10 × 4,00 m')).toBeTruthy()
+    // Em mm desde 15/09/2026 ("Qtd: 10 x Tam: 5,000 mm").
+    expect(screen.getByText('Qtd: 6 x Tam: 7.000 mm | Qtd: 10 x Tam: 4.000 mm')).toBeTruthy()
   })
 
   it('🔴 e NÃO com o pontinho que ninguém via', () => {
     montar()
-    const linha = [...document.querySelectorAll('p')].find((p) => /7,00 m/.test(p.textContent ?? ''))!
+    const linha = [...document.querySelectorAll('p')].find((p) => /7\.000 mm/.test(p.textContent ?? ''))!
     expect(linha.textContent).not.toContain('·')
   })
 

@@ -5,7 +5,7 @@
 import Link from 'next/link'
 import { db } from '@/lib/data'
 import { Card, PageHeader } from '@/components/ui'
-import { fmtComprimento } from '@/domain/area'
+import { campoMmDeCm, campoMmDeMetros } from '@/domain/milimetros'
 import { carregarCatalogoReceitas, diaSP, guardCriarOrcamento, montarPesoInfo } from '@/app/painel/pedidos/shared'
 import { normalizarProdutoOpcao, type PesoProdutoInfo, type ProdutoOpcao } from '@/app/painel/pedidos/tipos'
 import { FormPedido } from '@/app/painel/pedidos/novo/form-pedido'
@@ -132,16 +132,16 @@ export async function TelaNovoOrcamento({
     .filter((np) => np.produto_id && produtoAtivo.has(np.produto_id))
     .map((np) => {
       const meds = Array.isArray(np.medidas)
-        ? (np.medidas as { quantidade: number; comprimento_m: number; pingadeira: boolean }[])
+        ? (np.medidas as { quantidade: number; comprimento_m: number; pingadeira: boolean; tamanho_pingadeira_cm?: number | null }[])
         : []
       const medidas =
         meds.length > 0
           ? meds.map((m) => ({
               quantidade: String(m.quantidade ?? ''),
-              // 2 casas + vírgula (call: "5,4" → "5,40" pra produção não se confundir)
-              comprimento: fmtComprimento(m.comprimento_m),
+              // Em mm, como o campo (15/09/2026): 5,4 m chega "5.400".
+              comprimento: campoMmDeMetros(m.comprimento_m),
               pingadeira: (m.pingadeira ? 'COM' : 'SEM') as 'SEM' | 'COM',
-              pingadeira_tamanho: '',
+              pingadeira_tamanho: m.pingadeira ? campoMmDeCm(m.tamanho_pingadeira_cm) : '',
               // Remonte ainda não existe no produto do funil — entra aqui, no
               // orçamento, que é onde a medida final é fechada.
               remonte_posicao: '' as '' | 'SUPERIOR' | 'INFERIOR',

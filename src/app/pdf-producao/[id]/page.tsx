@@ -15,6 +15,7 @@ import { agruparFolhasProducao, rotuloFolha } from '@/domain/folha-producao'
 import { linhasEletrostatica } from '@/domain/precificacao'
 import { rotuloDocumento, numeroComAno } from '@/domain/numeracao'
 import { AVISO_DESENHO, exigeDesenho, rotuloRemonte } from '@/domain/remonte'
+import { mmDoComprimento, mmDosCm } from '@/domain/milimetros'
 import { BotaoImprimir } from './botao-imprimir'
 
 // Cores do original (spec §2.3) — cada destaque existe porque a produção já errou aquilo (PLANO §0.3).
@@ -618,14 +619,16 @@ export default async function PdfProducaoPage({
                     }}
                   >
                     <span>
-                      • {fmtQtd2(m.quantidade)} TELHAS DE {fmtNum(Number(m.comprimento_m), 2)}
+                      {/* EM MILÍMETROS (Rodrigo, 15/09/2026: "TODAS AS MEDIDAS DA PRODUÇÃO
+                          DEVEM VIR EM MM" — "Qtd: 10 x Tam: 5.000 mm"). */}
+                      • QTD: {fmtQtd2(m.quantidade)} X TAM: {mmDoComprimento(m.comprimento_m).toUpperCase()}
                     </span>
                     {m.largura_especial_cm != null && (
-                      <span style={{ marginLeft: '12mm' }}>DE {fmtInteiro(Number(m.largura_especial_cm))} CM</span>
+                      <span style={{ marginLeft: '12mm' }}>DE {mmDosCm(m.largura_especial_cm).toUpperCase()}</span>
                     )}
                     <span style={{ marginLeft: 'auto' }}>
                       {m.pingadeira
-                        ? `COM PINGADEIRA${m.pingadeira_tamanho_cm != null ? ` ${fmtInteiro(Number(m.pingadeira_tamanho_cm))} CM` : ''}`
+                        ? `COM PINGADEIRA${m.pingadeira_tamanho_cm != null ? ` ${mmDosCm(m.pingadeira_tamanho_cm).toUpperCase()}` : ''}`
                         : 'SEM PINGADEIRA'}
                     </span>
                   </div>
@@ -649,7 +652,7 @@ export default async function PdfProducaoPage({
                         background: '#FFF7ED',
                       }}
                     >
-                      ↳ {fmtQtd2(m.quantidade)} DE {fmtNum(Number(m.comprimento_m), 2)} — {rotuloRemonte(m)} ·{' '}
+                      ↳ QTD: {fmtQtd2(m.quantidade)} X TAM: {mmDoComprimento(m.comprimento_m).toUpperCase()} — {rotuloRemonte(m)} ·{' '}
                       {AVISO_DESENHO}
                     </div>
                   ) : null,

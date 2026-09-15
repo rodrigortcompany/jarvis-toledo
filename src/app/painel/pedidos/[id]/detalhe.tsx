@@ -56,6 +56,7 @@ import { BotoesImprimirOrcamento } from '@/app/orcamento/[id]/botoes-imprimir-or
 import { ligacoesDoNegocio, ramalDoUsuario } from '@/app/painel/crm/ligacoes-dados'
 import { CONDICOES_FALLBACK, type CondicoesDaVenda, type CondicoesPadrao } from '@/domain/condicoes-orcamento'
 import { textoQuantidade } from '@/domain/unidade-de-venda'
+import { mmDosCm, qtdTam } from '@/domain/milimetros'
 
 interface MedidaRow {
   quantidade: number
@@ -587,8 +588,8 @@ export async function DetalheDocumento({
                   <ul className="space-y-0.5">
                     {[...i.medidas].sort((a, b) => a.ordem - b.ordem).map((m, k) => (
                       <li key={k} className={m.pingadeira ? 'text-green-700' : 'text-red-700'}>
-                        {String(m.quantidade).padStart(2, '0')} × {fmtNum(Number(m.comprimento_m))}
-                        {m.largura_especial_cm != null ? ` (de ${m.largura_especial_cm} cm)` : ''} {m.pingadeira ? 'COM' : 'SEM'} PINGADEIRA
+                        {qtdTam(m.quantidade, m.comprimento_m)}
+                        {m.largura_especial_cm != null ? ` (de ${mmDosCm(m.largura_especial_cm)})` : ''} {m.pingadeira ? 'COM' : 'SEM'} PINGADEIRA
                         {/* Remonte é peça de desenho — some da linha se não houver. */}
                         {rotuloRemonte(m) && (
                           <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">

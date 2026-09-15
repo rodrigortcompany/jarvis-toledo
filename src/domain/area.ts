@@ -1,6 +1,8 @@
 // Cálculo de área — a moeda universal do sistema é o m² (PLANO 0.3).
 // Golden test: 06 × 4,85 m com largura útil 1,00 = 29,10 m².
 
+import { mmDoComprimento } from '@/domain/milimetros'
+
 export interface Medida {
   quantidade: number
   /** Comprimento da telha COMO DIGITADO — é o que a fábrica lê na folha. */
@@ -166,10 +168,11 @@ export function validarComprimento(comprimentoM: number, lim: LimiteComprimento 
 
 /** A frase que a tela e o servidor mostram — a mesma nos dois, de propósito. */
 export function motivoDoComprimento(v: Exclude<ValidacaoComprimento, { ok: true }>): string {
-  const n = fmtComprimento(v.limite_m)
-  if (v.motivo === 'EXCEDE_MAXIMO') return `Comprimento máximo é ${n} m — a fábrica não produz telha maior.`
-  if (v.motivo === 'EXCEDE_PRODUTO') return `Este produto vai até ${n} m.`
-  return `Não cabe na frota: a maior carroceria ativa tem ${n} m.`
+  // Em milímetros, como a vendedora digita desde 15/09/2026 (`domain/milimetros`).
+  const n = mmDoComprimento(v.limite_m)
+  if (v.motivo === 'EXCEDE_MAXIMO') return `Comprimento máximo é ${n} — a fábrica não produz telha maior.`
+  if (v.motivo === 'EXCEDE_PRODUTO') return `Este produto vai até ${n}.`
+  return `Não cabe na frota: a maior carroceria ativa tem ${n}.`
 }
 
 /**

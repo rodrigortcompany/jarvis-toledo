@@ -25,7 +25,8 @@ import {
 } from '@/domain/crm'
 import { fmtDataHoraSP } from '@/domain/kanban'
 import { textoDosLotes } from '@/domain/medidas-texto'
-import { COMPRIMENTO_MAX_M, comprimentoTotal, fmtComprimento, motivoDoComprimento, validarComprimento } from '@/domain/area'
+import { COMPRIMENTO_MAX_M, comprimentoTotal, motivoDoComprimento, validarComprimento } from '@/domain/area'
+import { avisoComprimentoMm, avisoDetalheMm, campoMmDeCm, campoMmDeMetros, cmDeMm, lerMm, mascararMm, metrosDeMm, mmDeMetros, mmDoComprimento } from '@/domain/milimetros'
 import { textoQuantidade, validarQuantidadePecas, type UnidadeVenda } from '@/domain/unidade-de-venda'
 import { facesPintaveis, motivoBloqueio, type CorBobina } from '@/domain/eletrostatica'
 import {
@@ -1279,11 +1280,38 @@ function ModalEditarTarefa({
 
 // ── Formulário: anexar produto por MEDIDAS (spec da telha) ───────────────────
 
+/**
+ * Uma linha de medida como está no campo. 🔴 `comprimento` e `tamanhoPing` são
+ * MILÍMETROS digitados ("5.000", "100") desde 15/09/2026 — a conversão para o
+ * metro/centímetro gravado é `linhaParaMedida`, e só ela.
+ */
 interface LinhaMedida {
   quantidade: string
   comprimento: string
   pingadeira: boolean
   tamanhoPing: string
+}
+
+/** Campo (mm) → medida gravada (m e cm). Comprimento vazio vira NaN e cai no filtro. */
+function linhaParaMedida(l: LinhaMedida) {
+  const mm = lerMm(l.comprimento)
+  const pingMm = l.pingadeira ? lerMm(l.tamanhoPing) : null
+  return {
+    quantidade: Number(l.quantidade.replace(',', '.')),
+    comprimento_m: mm == null ? Number.NaN : metrosDeMm(mm),
+    pingadeira: l.pingadeira,
+    tamanho_cm: pingMm == null ? null : cmDeMm(pingMm),
+  }
+}
+
+/** A primeira linha preenchida com medida digitada em metro, ou pingadeira em cm. */
+function avisoDasLinhas(linhas: LinhaMedida[]): string | null {
+  for (const l of linhas) {
+    if (!l.quantidade.trim() && !l.comprimento.trim()) continue
+    const aviso = avisoComprimentoMm(lerMm(l.comprimento)) ?? (l.pingadeira ? avisoDetalheMm(lerMm(l.tamanhoPing), 'pingadeira') : null)
+    if (aviso) return aviso
+  }
+  return null
 }
 function novaLinha(): LinhaMedida {
   return { quantidade: '', comprimento: '', pingadeira: false, tamanhoPing: '' }
@@ -1335,9 +1363,9 @@ function produtoParaInicial(p: ProdutoNegocioView): InicialProduto {
     linhas: p.medidas.length
       ? p.medidas.map((m) => ({
           quantidade: String(m.quantidade),
-          comprimento: String(m.comprimento_m),
+          comprimento: campoMmDeMetros(m.comprimento_m),
           pingadeira: Boolean(m.pingadeira),
-          tamanhoPing: m.tamanho_pingadeira_cm != null ? String(m.tamanho_pingadeira_cm) : '',
+          tamanhoPing: campoMmDeCm(m.tamanho_pingadeira_cm),
         }))
       : [novaLinha()],
   }
@@ -1583,13 +1611,14 @@ function FormProduto({
   // METRAGEM AO VIVO = Σ (quantidade × comprimento). A largura NÃO entra: a telha é
   // vendida por metro linear e a largura já está embutida no preço do modelo.
   const medidasValidas = linhas
-    .map((l) => ({
-      quantidade: Number(l.quantidade.replace(',', '.')),
-      comprimento_m: Number(l.comprimento.replace(',', '.')),
+    .map(linhaParaMedida)
+    .map((m) => ({
+      quantidade: m.quantidade,
+      comprimento_m: m.comprimento_m,
       // Pingadeira soma ao metro cobrado (5,00 + 3 cm = 5,03) — o preview do
       // orçamento tem que bater com o que o servidor grava.
-      pingadeira: l.pingadeira,
-      pingadeira_tamanho_cm: l.pingadeira && l.tamanhoPing.trim() ? Number(l.tamanhoPing.replace(',', '.')) : null,
+      pingadeira: m.pingadeira,
+      pingadeira_tamanho_cm: m.tamanho_cm,
     }))
     .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
   // Em peça, as PEÇAS fazem o papel dos metros: faixa, subtotal e desconto saem
@@ -1899,13 +1928,15 @@ function FormProduto({
         return
       }
     }
+    // Medida digitada em METRO no campo de mm ("5" de 5 metros) trava antes de tudo.
+    const avisoMm = avisoDasLinhas(linhas)
+    if (avisoMm) {
+      setErroLocal(avisoMm)
+      return
+    }
     const medidas: MedidaNegocio[] = linhas
-      .map((l) => ({
-        quantidade: Number(l.quantidade.replace(',', '.')),
-        comprimento_m: Number(l.comprimento.replace(',', '.')),
-        pingadeira: l.pingadeira,
-        tamanho_pingadeira_cm: l.pingadeira && l.tamanhoPing.trim() ? Number(l.tamanhoPing.replace(',', '.')) : null,
-      }))
+      .map(linhaParaMedida)
+      .map((m) => ({ quantidade: m.quantidade, comprimento_m: m.comprimento_m, pingadeira: m.pingadeira, tamanho_pingadeira_cm: m.tamanho_cm }))
       .filter((m) => Number.isFinite(m.quantidade) && m.quantidade > 0 && Number.isFinite(m.comprimento_m) && m.comprimento_m > 0)
     if (medidas.length === 0) {
       setErroLocal('Adicione ao menos uma medida (quantidade × comprimento).')
@@ -2491,7 +2522,7 @@ function FormProduto({
   )
 }
 
-/** Uma linha de medida: Quantidade × Comprimento + Pingadeira (Sim/Não → tamanho). */
+/** Uma linha de medida: Quantidade × Comprimento (mm) + Pingadeira (Sim/Não → tamanho em mm). */
 function LinhaMedidaInput({
   linha,
   onChange,
@@ -2501,8 +2532,19 @@ function LinhaMedidaInput({
   onChange: (l: LinhaMedida) => void
   onRemover: (() => void) | null
 }) {
-  const comprimentoNum = Number(String(linha.comprimento).replace(',', '.'))
-  const acimaDoTeto = Number.isFinite(comprimentoNum) && comprimentoNum > COMPRIMENTO_MAX_M
+  // O aviso de "digitou em metro" só depois de sair do campo: enquanto se digita
+  // "5000", o "5" ainda não é erro.
+  const [saiuDoComprimento, setSaiuDoComprimento] = useState(false)
+  const [saiuDaPingadeira, setSaiuDaPingadeira] = useState(false)
+  const comprimentoMm = lerMm(linha.comprimento)
+  const acimaDoTeto = comprimentoMm != null && comprimentoMm > (mmDeMetros(COMPRIMENTO_MAX_M) ?? 0)
+  const avisoComprimento = acimaDoTeto
+    ? `Máximo ${mmDoComprimento(COMPRIMENTO_MAX_M)}`
+    : saiuDoComprimento
+      ? avisoComprimentoMm(comprimentoMm)
+      : null
+  const avisoPingadeira = saiuDaPingadeira ? avisoDetalheMm(lerMm(linha.tamanhoPing), 'pingadeira') : null
+  const erro = 'border-red-400 focus:border-red-500 focus:ring-red-400'
 
   return (
     <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-2">
@@ -2512,29 +2554,21 @@ function LinhaMedidaInput({
           <Input type="number" inputMode="numeric" min="0" step="1" value={linha.quantidade} onChange={(e) => onChange({ ...linha, quantidade: e.target.value })} placeholder="0" />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold text-gray-500">Comprimento (m)</span>
-          {/* 🔴 O TETO APARECE NO CAMPO, não só no erro de envio.
-              `max` dá as setinhas e a validação nativa do navegador; o aviso
-              abaixo diz o número ANTES de a pessoa tentar salvar. Erro que só
-              chega no envio faz a vendedora refazer a linha inteira — e foi
-              assim que um "5000" passou batido no lugar de "5,00". */}
+          {/* 🔴 EM MILÍMETROS (Rodrigo, 15/09/2026: "TODAS AS MEDIDAS ... tudo em mm").
+              Texto com máscara, não `type=number`: o número precisa do ponto no
+              milhar ("5.000") e o campo numérico do navegador não mostra. O teto
+              e o "digitou em metro" aparecem no campo, antes de salvar. */}
+          <span className="mb-1 block text-[11px] font-semibold text-gray-500">Comprimento (mm)</span>
           <Input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            max={COMPRIMENTO_MAX_M}
-            step="0.01"
+            inputMode="numeric"
             value={linha.comprimento}
-            onChange={(e) => onChange({ ...linha, comprimento: e.target.value })}
-            placeholder="0,00"
-            aria-invalid={acimaDoTeto || undefined}
-            className={acimaDoTeto ? 'border-red-400 focus:border-red-500 focus:ring-red-400' : undefined}
+            onChange={(e) => onChange({ ...linha, comprimento: mascararMm(e.target.value) })}
+            onBlur={() => setSaiuDoComprimento(true)}
+            placeholder="5.000"
+            aria-invalid={avisoComprimento ? true : undefined}
+            className={cls('tnum', avisoComprimento && erro)}
           />
-          {acimaDoTeto && (
-            <span className="mt-1 block text-[11px] font-semibold text-red-700">
-              Máximo {fmtComprimento(COMPRIMENTO_MAX_M)} m
-            </span>
-          )}
+          {avisoComprimento && <span className="mt-1 block text-[11px] font-semibold text-red-700">{avisoComprimento}</span>}
         </label>
         <label className="block">
           <span className="mb-1 block text-[11px] font-semibold text-gray-500">Pingadeira</span>
@@ -2545,8 +2579,17 @@ function LinhaMedidaInput({
         </label>
         {linha.pingadeira ? (
           <label className="block">
-            <span className="mb-1 block text-[11px] font-semibold text-gray-500">Tam. pingadeira (cm)</span>
-            <Input type="number" inputMode="decimal" min="0" step="0.5" value={linha.tamanhoPing} onChange={(e) => onChange({ ...linha, tamanhoPing: e.target.value })} placeholder="0" />
+            <span className="mb-1 block text-[11px] font-semibold text-gray-500">Tam. pingadeira (mm)</span>
+            <Input
+              inputMode="numeric"
+              value={linha.tamanhoPing}
+              onChange={(e) => onChange({ ...linha, tamanhoPing: mascararMm(e.target.value) })}
+              onBlur={() => setSaiuDaPingadeira(true)}
+              placeholder="100"
+              aria-invalid={avisoPingadeira ? true : undefined}
+              className={cls('tnum', avisoPingadeira && erro)}
+            />
+            {avisoPingadeira && <span className="mt-1 block text-[11px] font-semibold text-red-700">{avisoPingadeira}</span>}
           </label>
         ) : (
           <div className="hidden sm:block" />

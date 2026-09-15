@@ -178,9 +178,9 @@ describe('validarComprimento', () => {
   })
 
   it('cada motivo tem a sua frase, e ela diz o número', () => {
-    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_MAXIMO', limite_m: 10 })).toContain('10,00 m')
-    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 8 })).toContain('8,00 m')
-    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_FROTA', limite_m: 9 })).toContain('9,00 m')
+    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_MAXIMO', limite_m: 10 })).toContain('10.000 mm')
+    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_PRODUTO', limite_m: 8 })).toContain('8.000 mm')
+    expect(motivoDoComprimento({ ok: false, motivo: 'EXCEDE_FROTA', limite_m: 9 })).toContain('9.000 mm')
   })
 })
 

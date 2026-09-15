@@ -66,7 +66,7 @@ describe('remonte — folha de produção', () => {
   it('monta a linha em caixa alta com posição, medida e pingadeira', () => {
     expect(
       rotuloRemonte({ remonte: true, remonte_posicao: 'SUPERIOR', remonte_tamanho_cm: 15, remonte_pingadeira: true }),
-    ).toBe('REMONTE SUPERIOR 15 CM C/ PINGADEIRA')
+    ).toBe('REMONTE SUPERIOR 150 MM C/ PINGADEIRA')
   })
 
   it('sem tamanho e sem pingadeira, imprime só a ponta', () => {
@@ -75,7 +75,7 @@ describe('remonte — folha de produção', () => {
 
   it('centímetro quebrado usa vírgula (pt-BR)', () => {
     expect(rotuloRemonte({ remonte: true, remonte_posicao: 'SUPERIOR', remonte_tamanho_cm: 12.5 })).toBe(
-      'REMONTE SUPERIOR 12,5 CM',
+      'REMONTE SUPERIOR 125 MM',
     )
   })
 

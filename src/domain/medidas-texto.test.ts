@@ -2,21 +2,22 @@ import { describe, it, expect } from 'vitest'
 import { textoDoLote, textoDosLotes, SEPARADOR_DE_LOTE } from './medidas-texto'
 
 describe('textoDoLote', () => {
-  it('escreve quantidade × comprimento com duas casas e vírgula', () => {
-    expect(textoDoLote({ quantidade: 6, comprimento_m: 7 })).toBe('6 × 7,00 m')
-    expect(textoDoLote({ quantidade: 10, comprimento_m: 4.5 })).toBe('10 × 4,50 m')
+  // Rodrigo, 15/09/2026: "Qtd: 10 x Tam: 5,000 mm" — escolheu o ponto no milhar.
+  it('🔴 escreve "Qtd: N x Tam: X mm", em milímetros com ponto no milhar', () => {
+    expect(textoDoLote({ quantidade: 6, comprimento_m: 7 })).toBe('Qtd: 6 x Tam: 7.000 mm')
+    expect(textoDoLote({ quantidade: 10, comprimento_m: 4.5 })).toBe('Qtd: 10 x Tam: 4.500 mm')
   })
 
-  it('comprimento quebrado não perde casa decimal', () => {
-    expect(textoDoLote({ quantidade: 1, comprimento_m: 3.456 })).toBe('1 × 3,46 m')
+  it('comprimento quebrado sai no milímetro, sem arredondar para centímetro', () => {
+    expect(textoDoLote({ quantidade: 1, comprimento_m: 3.456 })).toBe('Qtd: 1 x Tam: 3.456 mm')
   })
 
   it('pingadeira só aparece quando existe, com o tamanho quando tem', () => {
     expect(textoDoLote({ quantidade: 2, comprimento_m: 5, pingadeira: true, tamanho_pingadeira_cm: 8 })).toBe(
-      '2 × 5,00 m c/ pingadeira 8 cm',
+      'Qtd: 2 x Tam: 5.000 mm c/ pingadeira 80 mm',
     )
-    expect(textoDoLote({ quantidade: 2, comprimento_m: 5, pingadeira: true })).toBe('2 × 5,00 m c/ pingadeira')
-    expect(textoDoLote({ quantidade: 2, comprimento_m: 5, pingadeira: false })).toBe('2 × 5,00 m')
+    expect(textoDoLote({ quantidade: 2, comprimento_m: 5, pingadeira: true })).toBe('Qtd: 2 x Tam: 5.000 mm c/ pingadeira')
+    expect(textoDoLote({ quantidade: 2, comprimento_m: 5, pingadeira: false })).toBe('Qtd: 2 x Tam: 5.000 mm')
   })
 })
 
@@ -27,7 +28,7 @@ describe('textoDosLotes', () => {
       { quantidade: 6, comprimento_m: 7 },
       { quantidade: 10, comprimento_m: 4 },
     ])
-    expect(linha).toBe('6 × 7,00 m \u00A0|\u00A0 10 × 4,00 m')
+    expect(linha).toBe('Qtd: 6 x Tam: 7.000 mm \u00A0|\u00A0 Qtd: 10 x Tam: 4.000 mm')
     expect(linha).not.toContain('·')
   })
 
@@ -42,7 +43,7 @@ describe('textoDosLotes', () => {
   })
 
   it('um lote só não ganha separador', () => {
-    expect(textoDosLotes([{ quantidade: 6, comprimento_m: 7 }])).toBe('6 × 7,00 m')
+    expect(textoDosLotes([{ quantidade: 6, comprimento_m: 7 }])).toBe('Qtd: 6 x Tam: 7.000 mm')
   })
 
   it('sem medida, linha vazia — nunca uma barra solta', () => {
@@ -57,7 +58,7 @@ describe('textoDosLotes', () => {
       { quantidade: 10, comprimento_m: 4 },
       { quantidade: 2, comprimento_m: 9.5, pingadeira: true, tamanho_pingadeira_cm: 10 },
     ])
-    expect(l).toBe('6 × 7,00 m \u00A0|\u00A0 10 × 4,00 m \u00A0|\u00A0 2 × 9,50 m c/ pingadeira 10 cm')
+    expect(l).toBe('Qtd: 6 x Tam: 7.000 mm \u00A0|\u00A0 Qtd: 10 x Tam: 4.000 mm \u00A0|\u00A0 Qtd: 2 x Tam: 9.500 mm c/ pingadeira 100 mm')
     expect(l.split('|')).toHaveLength(3)
   })
 })

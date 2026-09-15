@@ -23,7 +23,7 @@
 // derivam sozinhas — a barra teria sido trocada num e esquecida no outro. Agora
 // é uma função, e quem quiser mudar o formato muda aqui.
 
-import { fmtComprimento } from '@/domain/area'
+import { mmDosCm, qtdTam } from '@/domain/milimetros'
 
 export interface LoteDeTelha {
   quantidade: number
@@ -50,17 +50,20 @@ export interface LoteDeTelha {
  */
 export const SEPARADOR_DE_LOTE = ' \u00A0|\u00A0 '
 
-/** Um lote: `6 × 7,00 m`, com a pingadeira quando existe. */
+/**
+ * Um lote: `Qtd: 6 x Tam: 7.000 mm`, com a pingadeira quando existe.
+ *
+ * 🔴 EM MILÍMETROS desde 15/09/2026 (Rodrigo: "nessa parte colocar por exemplo:
+ * Qtd: 10 x Tam: 5,000 mm — tudo em mm"). A conversão mora em `milimetros`.
+ */
 export function textoDoLote(m: LoteDeTelha): string {
-  // `fmtComprimento` é o formatador de comprimento que o resto do sistema já
-  // usa — não vale ter um segundo aqui só porque era uma linha.
-  const base = `${m.quantidade} × ${fmtComprimento(Number(m.comprimento_m))} m`
+  const base = qtdTam(m.quantidade, m.comprimento_m)
   if (!m.pingadeira) return base
-  const cm = m.tamanho_pingadeira_cm
-  return `${base} c/ pingadeira${cm ? ` ${cm} cm` : ''}`
+  const mm = m.tamanho_pingadeira_cm ? mmDosCm(m.tamanho_pingadeira_cm) : ''
+  return `${base} c/ pingadeira${mm ? ` ${mm}` : ''}`
 }
 
-/** A linha inteira: `6 × 7,00 m  |  10 × 4,00 m`. Vazia quando não há medida. */
+/** A linha inteira: `Qtd: 6 x Tam: 7.000 mm  |  Qtd: 10 x Tam: 4.000 mm`. Vazia sem medida. */
 export function textoDosLotes(medidas: LoteDeTelha[] | null | undefined): string {
   return (medidas ?? []).map(textoDoLote).join(SEPARADOR_DE_LOTE)
 }
