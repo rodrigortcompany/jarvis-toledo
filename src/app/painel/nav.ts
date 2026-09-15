@@ -167,6 +167,9 @@ export const SETORES: SetorNav[] = [
       // token de telefonia liga pra qualquer número do mundo, e a conta é da
       // Toledo (Rodrigo, 06/08/2026).
       { href: '/painel/configuracoes/integracoes', label: 'Integrações', icon: IC.config, papeis: ['admin'] },
+      // Quem recebe o lead do WhatsApp central (Rodrigo, 14/09/2026). Só admin: o
+      // modo LIGADA cria negócio na carteira das vendedoras.
+      { href: '/painel/configuracoes/roleta', label: 'Roleta do WhatsApp', icon: IC.users, papeis: ['admin'] },
       { href: '/painel/log', label: 'Log do sistema', icon: IC.cadastro, papeis: ['admin'] },
     ],
   },

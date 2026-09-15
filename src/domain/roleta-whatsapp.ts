@@ -1,0 +1,218 @@
+/**
+ * A ROLETA DO WHATSAPP — quem atende o lead que chega no número central.
+ *
+ * 🔴 ORIGEM (Rodrigo, 14/09/2026): "Integração de WhatsApp para roleta ... Vamos
+ * precisar ter a MESMA ROLETA, porém, o CRM será dentro do sistema deles".
+ *
+ * A roleta de hoje mora em dois fluxos do n8n de um terceiro ("[TOLEDOMETAIS] -
+ * Wa -> PIpedrive" e "- NextSDR"), que criam pessoa e negócio no Pipedrive. Este
+ * módulo reproduz AS DECISÕES daqueles fluxos, ramo a ramo, sem I/O — cada ramo
+ * tem teste com o nome do nó do n8n de onde veio.
+ *
+ * O que o n8n decide, por mensagem do WhatsApp central:
+ *
+ *   1. Mensagem da própria Toledo (`fromMe`) ou de um dos números internos: ignora.
+ *   2. LEAD DE ANÚNCIO (`conversionSource = FB_Ads` ou `entryPointConversionSource
+ *      = click_to_chat_link`): com negócio aberto, ignora; sem negócio aberto — seja
+ *      contato novo ou antigo —, vai para a ROLETA.
+ *   3. ORGÂNICO, primeira mensagem do cliente:
+ *      - conversa começada pela Toledo: ignora;
+ *      - começada pelo cliente e contato novo: ROLETA;
+ *      - começada pelo cliente e contato já existe: ignora.
+ *   4. ORGÂNICO, conversa em andamento: contato existente sem negócio aberto ganha
+ *      negócio novo com a MESMA vendedora (a carteira não se quebra); com negócio
+ *      aberto, ignora.
+ *
+ * ⚠️ UM RAMO DIVERGE DE PROPÓSITO: conversa em andamento com contato que o CRM não
+ * conhece. No n8n isso criava negócio para o usuário da integração — funcionava
+ * porque o Pipedrive já tinha a base inteira. O Toledo OS começou em 01/09 quase
+ * vazio: repetir a regra transformaria cada conversa antiga com cliente em "lead"
+ * no dia da virada. Aqui ela vira `SEM_DONA`: registrada para o gestor, sem criar
+ * negócio. Decisão a confirmar com o Rodrigo na virada.
+ *
+ * ⚠️ O ramo da ETIQUETA do WhatsApp (label `559185878164:1`) NÃO foi reproduzido:
+ * no n8n ele consulta a instância de OUTRO cliente ("marquesealves") sem token, ou
+ * seja, nunca funcionou.
+ */
+
+import { normalizarTelefone } from '@/domain/contato-obrigatorio'
+
+export type ModoRoleta = 'DESLIGADA' | 'TESTE' | 'LIGADA'
+export const MODOS_ROLETA: { valor: ModoRoleta; rotulo: string; explicacao: string }[] = [
+  { valor: 'DESLIGADA', rotulo: 'Desligada', explicacao: 'Mensagens do WhatsApp são recebidas e descartadas. Nada é criado.' },
+  {
+    valor: 'TESTE',
+    rotulo: 'Modo teste',
+    explicacao: 'Anota quem receberia cada lead, sem criar negócio. Serve para comparar com a roleta de hoje antes da virada.',
+  },
+  { valor: 'LIGADA', rotulo: 'Ligada', explicacao: 'Cada lead novo vira negócio em "Novo lead", na carteira da vendedora da vez.' },
+]
+
+export type Decisao = 'IGNORADO' | 'ROLETA' | 'MESMA_VENDEDORA' | 'SEM_DONA'
+
+/** A mensagem, como a uazapi manda — só o que a roleta usa. */
+export interface MensagemRecebida {
+  mensagemId: string
+  /** `5519...@s.whatsapp.net` — é por ele que a uazapi devolve o histórico. */
+  chatId: string
+  /** DDD + número, sem 55 e sem máscara (a chave de dedupe do CRM). */
+  telefone: string
+  nome: string | null
+  deMim: boolean
+  grupo: boolean
+  anuncio: boolean
+  /** Número dono da instância (o WhatsApp central), só dígitos. */
+  dono: string | null
+}
+
+type Obj = Record<string, unknown>
+const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {})
+const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+
+/**
+ * Lê o corpo do webhook da uazapi. Devolve `null` para o que não é mensagem
+ * (evento de etiqueta, presença, status) — a rota responde 200 e segue.
+ */
+export function lerMensagemUazapi(corpo: unknown): MensagemRecebida | null {
+  const b = obj(corpo)
+  if (texto(b.EventType) !== 'messages') return null
+  const m = obj(b.message)
+  const chatId = texto(m.chatid) || texto(obj(b.chat).wa_chatid)
+  const mensagemId = texto(m.messageid) || texto(m.id)
+  if (!chatId || !mensagemId) return null
+
+  const telefone = normalizarTelefone(chatId.split('@')[0])
+  // O `contextInfo` do anúncio vem dentro de `content` quando a mensagem é do
+  // clique no anúncio (é onde o n8n lê). Aceita também na raiz da mensagem.
+  const ctx = { ...obj(m.contextInfo), ...obj(obj(m.content).contextInfo) }
+  const anuncio = texto(ctx.conversionSource) === 'FB_Ads' || texto(ctx.entryPointConversionSource) === 'click_to_chat_link'
+
+  return {
+    mensagemId,
+    chatId,
+    telefone,
+    nome: texto(m.senderName) || texto(obj(b.chat).name) || null,
+    deMim: m.fromMe === true,
+    grupo: m.isGroup === true || chatId.endsWith('@g.us'),
+    anuncio,
+    dono: texto(b.owner).replace(/\D/g, '') || null,
+  }
+}
+
+/**
+ * O mesmo celular com e sem o nono dígito. Conta antiga de WhatsApp às vezes
+ * chega como `19 9220-8392` (10 dígitos) e o cadastro tem `19 99220-8392`.
+ */
+export function variantesDoTelefone(telefone: string): string[] {
+  const d = normalizarTelefone(telefone)
+  if (d.length === 11 && d[2] === '9') return [d, d.slice(0, 2) + d.slice(3)]
+  if (d.length === 10 && /[6-9]/.test(d[2])) return [d, `${d.slice(0, 2)}9${d.slice(2)}`]
+  return d ? [d] : []
+}
+
+/** O histórico da conversa na uazapi (`/message/find`), só o que decide. */
+export interface ResumoConversa {
+  /** O cliente mandou exatamente UMA mensagem até agora (nó "Edit Fields": `isFirstContact`). */
+  primeiroContato: boolean
+  /** Quem mandou a primeira mensagem da conversa (nó "Edit Fields": `initiatedBy`). */
+  iniciadaPor: 'cliente' | 'empresa' | null
+}
+
+export function resumirConversa(mensagens: unknown): ResumoConversa {
+  const lista = (Array.isArray(mensagens) ? mensagens : []).map(obj)
+  const doCliente = lista.filter((m) => m.fromMe === false)
+  const ordenada = [...lista].sort((a, b) => Number(a.messageTimestamp ?? 0) - Number(b.messageTimestamp ?? 0))
+  const primeira = ordenada[0]
+  return {
+    primeiroContato: doCliente.length === 1,
+    iniciadaPor: primeira ? (primeira.fromMe === true ? 'empresa' : 'cliente') : null,
+  }
+}
+
+/** O que o CRM sabe desse telefone. */
+export interface ContatoNoCrm {
+  existe: boolean
+  /** Vendedora com negócio ABERTO para o contato (o mais recente), se houver. */
+  negocioAberto: { vendedorId: string | null } | null
+  /** Dona da carteira: vendedora do negócio mais recente ou a do cadastro do cliente. */
+  vendedoraDona: string | null
+}
+
+export interface EntradaDecisao {
+  mensagem: MensagemRecebida
+  numerosIgnorados: string[]
+  contato: ContatoNoCrm
+  /** `null` quando o histórico não foi lido (só é preciso no orgânico). */
+  conversa: ResumoConversa | null
+}
+
+export interface Resultado {
+  decisao: Decisao
+  motivo: string
+  /** Em MESMA_VENDEDORA, quem recebe. */
+  vendedoraId?: string | null
+}
+
+const ig = (motivo: string): Resultado => ({ decisao: 'IGNORADO', motivo })
+
+export function decidirRoleta(e: EntradaDecisao): Resultado {
+  const { mensagem: m, contato: c } = e
+  // Nó "If5": só mensagem do CLIENTE.
+  if (m.deMim) return ig('Mensagem enviada pela Toledo.')
+  if (m.grupo) return ig('Mensagem de grupo.')
+  if (!m.telefone) return ig('Mensagem sem telefone.')
+  // Nó "If13": os números internos.
+  const ignorados = new Set(e.numerosIgnorados.flatMap(variantesDoTelefone))
+  if (variantesDoTelefone(m.telefone).some((t) => ignorados.has(t))) return ig('Número interno (lista de ignorados).')
+
+  if (m.anuncio) {
+    // Nós "Search a person" → "If10": anúncio só não roda a roleta com negócio aberto.
+    if (c.negocioAberto) return ig('Lead de anúncio com negócio aberto.')
+    return { decisao: 'ROLETA', motivo: c.existe ? 'Anúncio · contato antigo sem negócio aberto.' : 'Anúncio · contato novo.' }
+  }
+
+  // Orgânico com negócio aberto é ignorado em TODOS os ramos do n8n ("If3",
+  // "If9", "If11"). Decidir antes poupa a consulta do histórico na uazapi a cada
+  // mensagem de cliente que já está sendo atendido.
+  if (c.negocioAberto) return ig('Contato com negócio aberto.')
+
+  if (!e.conversa) return { decisao: 'SEM_DONA', motivo: 'Orgânico sem histórico da conversa (a uazapi não respondeu).' }
+
+  if (e.conversa.primeiroContato) {
+    // Nó "If9": a Toledo puxou a conversa — não é lead que chegou.
+    if (e.conversa.iniciadaPor === 'empresa') return ig('Conversa iniciada pela Toledo.')
+    // Nó "If8" → "If3": começou pelo cliente.
+    if (c.existe) return ig('Primeira mensagem de contato que já está no CRM.')
+    return { decisao: 'ROLETA', motivo: 'Orgânico · primeira mensagem de contato novo.' }
+  }
+
+  // Conversa em andamento — nós "Search a person4" → "If12" → "If11".
+  if (c.existe && c.vendedoraDona) {
+    return { decisao: 'MESMA_VENDEDORA', motivo: 'Cliente da carteira sem negócio aberto — volta para a mesma vendedora.', vendedoraId: c.vendedoraDona }
+  }
+  if (c.existe) return { decisao: 'SEM_DONA', motivo: 'Contato no CRM sem vendedora dona.' }
+  return { decisao: 'SEM_DONA', motivo: 'Conversa em andamento com contato que o CRM não conhece.' }
+}
+
+/**
+ * A vez de quem — nó "NextSDR": revezamento em ordem, voltando ao começo.
+ *
+ * Guarda a ÚLTIMA vendedora, não a posição: o n8n guardava o índice, e tirar uma
+ * vendedora do meio da lista pulava a vez da seguinte. Pela última, quem sai não
+ * embaralha a ordem de quem fica.
+ */
+export function proximaDaRoleta(participantes: string[], ultima: string | null): string | null {
+  if (participantes.length === 0) return null
+  const i = ultima ? participantes.indexOf(ultima) : -1
+  return participantes[(i + 1) % participantes.length]
+}
+
+/** Quando a rota precisa ler o histórico da conversa na uazapi. */
+export function precisaDaConversa(m: Pick<MensagemRecebida, 'anuncio' | 'deMim' | 'grupo'>, c: ContatoNoCrm): boolean {
+  return !m.anuncio && !m.deMim && !m.grupo && !c.negocioAberto
+}
+
+/** Origem gravada no negócio (o funil e os relatórios filtram por ela). */
+export function origemDoLead(m: Pick<MensagemRecebida, 'anuncio'>): string {
+  return m.anuncio ? 'WhatsApp · anúncio' : 'WhatsApp'
+}

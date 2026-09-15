@@ -27,8 +27,9 @@ import { margemDoCartao, somarCustoCongelado, somarPrecoCheio } from '@/domain/m
 import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type EtapaFunil, type MotivoPerda } from '@/domain/crm'
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
+import { aplicarCadenciaDaEtapa } from '@/app/painel/crm/cadencia-da-etapa'
 import { comprimentoTotal, motivoDoComprimento, validarComprimento } from '@/domain/area'
-import { gerarTarefasCadencia, escolherCadencia, primeiroDaEtapa, proximoDaEtapa, tarefaDoPasso, type PassoEtapa } from '@/domain/cadencia'
+import { gerarTarefasCadencia, escolherCadencia, proximoDaEtapa, tarefaDoPasso, type PassoEtapa } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
 import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
 import type { Perfil } from '@/lib/supabase/server'
@@ -70,57 +71,6 @@ async function tocar(negocioId: string) {
  * de funil. Best-effort — nunca derruba a criação do lead. As tarefas caem como
  * atividades tipo='TAREFA' (mesma fila "PARA HOJE" do restante do CRM).
  */
-/**
- * Cadência POR ETAPA e POR REALIZAÇÃO (migration 046 + docs/CADENCIA-PIPEDRIVE.md).
- *
- * Entrou na etapa → nasce UMA tarefa, a primeira daquela régua. Concluiu →
- * `nascerProximaDaCadencia` cria a próxima. Nunca existe fila: Thiago, 07/08 —
- * "se o vendedor vê seis atividades atrasadas, ele vai pro próximo dia".
- *
- * ⚠️ Não confundir com `aplicarCadenciaEntrada`, que roda no nascimento do lead
- * e cria a régua inteira de uma vez. As duas convivem: a de entrada usa passos
- * com `etapa` nula; esta, os passos com etapa preenchida.
- */
-async function aplicarCadenciaDaEtapa(
-  negocioId: string,
-  etapa: string,
-  vendedorId: string | null,
-  usuarioId: string,
-): Promise<void> {
-  const { data: passos } = await db()
-    .from('toledo_cadencia_passos')
-    .select('ordem, etapa, offset_dias, canal, titulo, mensagem, looping, cadencia_id')
-    .eq('etapa', etapa)
-    .order('ordem')
-  const lista = (passos ?? []) as unknown as (PassoEtapa & { cadencia_id: string })[]
-  const passo = primeiroDaEtapa(lista, etapa)
-  if (!passo) return
-
-  // Já existe tarefa aberta desta etapa? Então o negócio voltou para cá (ou
-  // alguém clicou duas vezes) e criar outra faria a régua duplicar.
-  const { data: jaTem } = await db()
-    .from('toledo_atividades_crm')
-    .select('id')
-    .eq('negocio_id', negocioId)
-    .eq('cadencia_etapa', etapa)
-    .eq('concluida', false)
-    .limit(1)
-  if ((jaTem ?? []).length > 0) return
-
-  const t = tarefaDoPasso(passo, hojeSP())
-  await db().from('toledo_atividades_crm').insert({
-    negocio_id: negocioId,
-    tipo: 'TAREFA',
-    texto: t.texto,
-    data_tarefa: t.data_tarefa,
-    usuario_id: vendedorId ?? usuarioId,
-    cadencia_id: (passo as PassoEtapa & { cadencia_id?: string }).cadencia_id ?? null,
-    cadencia_ordem: passo.ordem,
-    cadencia_etapa: etapa,
-    cadencia_ultima: proximoDaEtapa(lista, etapa, passo.ordem) === null,
-  })
-}
-
 /**
  * Concluiu uma tarefa de cadência → nasce a próxima da mesma etapa.
  *

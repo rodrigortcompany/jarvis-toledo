@@ -13,8 +13,9 @@ import { codigoPlausivel } from '@/domain/painel-tv'
 // máquina.
 // ⚠️ Igualdade EXATA, nunca startsWith (auditoria v4.8). Cada uma destas se
 // autoprotege: o webhook da API4COM exige Bearer + timingSafeEqual e recusa
-// tudo quando o segredo não está configurado.
-const ROTAS_PUBLICAS = ['/login', '/api/health', '/api/notif/cron', '/api/api4com/webhook']
+// tudo quando o segredo não está configurado. O do WhatsApp (roleta, 14/09/2026)
+// segue o mesmo modelo, com o segredo em Configurações › Roleta do WhatsApp.
+const ROTAS_PUBLICAS = ['/login', '/api/health', '/api/notif/cron', '/api/api4com/webhook', '/api/whatsapp/webhook']
 
 /**
  * O layout do /painel precisa saber QUAL rota está sendo aberta pra checar a
