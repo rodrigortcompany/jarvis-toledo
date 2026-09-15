@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest'
 import {
   decidirRoleta,
   lerMensagemUazapi,
+  conflitoDeCarteira,
   origemDoLead,
   precisaDaConversa,
   proximaDaRoleta,
@@ -132,10 +133,15 @@ describe('🔴 decidirRoleta — os ramos do n8n', () => {
     it('contato novo → roleta', () => {
       expect(decidirRoleta(entrada({ m: { anuncio: true }, contato: NOVO, conversa: null })).decisao).toBe('ROLETA')
     })
-    it('🔴 contato antigo SEM negócio aberto → roleta também (nó "If10" → NextSDR), não a vendedora antiga', () => {
+    it('🔴 cliente da carteira que volta por anúncio → a MESMA vendedora, não a roleta (diverge do n8n de propósito)', () => {
+      // Rodrigo, 14/09/2026: "pra nunca uma vendedora conseguir atender o mesmo
+      // cliente que a outra". No n8n ("If10" → NextSDR) ele caía com outra.
       const r = decidirRoleta(entrada({ m: { anuncio: true }, contato: ANTIGO_SEM_ABERTO, conversa: null }))
+      expect(r).toEqual({ decisao: 'MESMA_VENDEDORA', motivo: 'Cliente da carteira — volta para a mesma vendedora, sem roleta.', vendedoraId: 'ana' })
+    })
+    it('contato no CRM SEM dona que chega por anúncio → roleta', () => {
+      const r = decidirRoleta(entrada({ m: { anuncio: true }, contato: { existe: true, negocioAberto: null, vendedoraDona: null }, conversa: null }))
       expect(r.decisao).toBe('ROLETA')
-      expect(r.vendedoraId).toBeUndefined()
     })
     it('com negócio aberto → ignora (não duplica lead)', () => {
       expect(decidirRoleta(entrada({ m: { anuncio: true }, contato: COM_ABERTO, conversa: null })).decisao).toBe('IGNORADO')
@@ -152,10 +158,10 @@ describe('🔴 decidirRoleta — os ramos do n8n', () => {
     it('nó "If8" → "If3": iniciada pelo cliente, contato novo → roleta', () => {
       expect(decidirRoleta(entrada({ conversa: { primeiroContato: true, iniciadaPor: 'cliente' }, contato: NOVO })).decisao).toBe('ROLETA')
     })
-    it('nó "If3": iniciada pelo cliente, contato já existe → ignora', () => {
-      expect(decidirRoleta(entrada({ conversa: { primeiroContato: true, iniciadaPor: 'cliente' }, contato: ANTIGO_SEM_ABERTO })).decisao).toBe(
-        'IGNORADO',
-      )
+    it('🔴 iniciada pelo cliente, contato da carteira → a mesma vendedora', () => {
+      const r = decidirRoleta(entrada({ conversa: { primeiroContato: true, iniciadaPor: 'cliente' }, contato: ANTIGO_SEM_ABERTO }))
+      expect(r.decisao).toBe('MESMA_VENDEDORA')
+      expect(r.vendedoraId).toBe('ana')
     })
   })
 
@@ -164,7 +170,7 @@ describe('🔴 decidirRoleta — os ramos do n8n', () => {
     it('🔴 nó "If11": cliente da carteira sem negócio aberto → MESMA vendedora, sem roleta', () => {
       expect(decidirRoleta(entrada({ conversa: andamento, contato: ANTIGO_SEM_ABERTO }))).toEqual({
         decisao: 'MESMA_VENDEDORA',
-        motivo: 'Cliente da carteira sem negócio aberto — volta para a mesma vendedora.',
+        motivo: 'Cliente da carteira — volta para a mesma vendedora, sem roleta.',
         vendedoraId: 'ana',
       })
     })
@@ -185,6 +191,8 @@ describe('🔴 decidirRoleta — os ramos do n8n', () => {
       expect(decidirRoleta(entrada({ conversa, contato: COM_ABERTO })).decisao).toBe('IGNORADO')
     }
     expect(precisaDaConversa(msg(), COM_ABERTO)).toBe(false)
+    // Cliente com dona também não precisa: volta para ela em qualquer ramo.
+    expect(precisaDaConversa(msg(), ANTIGO_SEM_ABERTO)).toBe(false)
     expect(precisaDaConversa(msg(), NOVO)).toBe(true)
     expect(precisaDaConversa(msg({ anuncio: true }), NOVO)).toBe(false)
   })
@@ -216,4 +224,22 @@ describe('proximaDaRoleta — nó "NextSDR"', () => {
 it('a origem do negócio diz de onde o lead veio', () => {
   expect(origemDoLead({ anuncio: true })).toBe('WhatsApp · anúncio')
   expect(origemDoLead({ anuncio: false })).toBe('WhatsApp')
+})
+
+describe('🔴 conflitoDeCarteira — o lead manual não entra na carteira da outra', () => {
+  const nomes: Record<string, string> = { ana: 'Ana', bia: 'Bia' }
+  const nomeDe = (id: string) => nomes[id] ?? null
+  it('telefone com negócio aberto de outra vendedora: bloqueia e diz com quem', () => {
+    expect(conflitoDeCarteira(COM_ABERTO, 'ana', nomeDe)).toBe(
+      'Este telefone já tem negócio aberto com Bia. Uma vendedora não atende o cliente da outra.',
+    )
+  })
+  it('cliente da carteira de outra vendedora: bloqueia', () => {
+    expect(conflitoDeCarteira(ANTIGO_SEM_ABERTO, 'bia', nomeDe)).toBe('Este cliente é da carteira de Ana. Crie o lead na carteira dela.')
+  })
+  it('a própria dona pode criar; contato novo passa', () => {
+    expect(conflitoDeCarteira(ANTIGO_SEM_ABERTO, 'ana', nomeDe)).toBeNull()
+    expect(conflitoDeCarteira(COM_ABERTO, 'bia', nomeDe)).toBeNull()
+    expect(conflitoDeCarteira(NOVO, 'ana', nomeDe)).toBeNull()
+  })
 })

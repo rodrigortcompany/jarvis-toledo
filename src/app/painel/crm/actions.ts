@@ -28,6 +28,8 @@ import { podeMoverEtapa, MOTIVOS_PERDA, subtotalProdutoCRM, somaSubtotais, type 
 import { validarContatoMinimo } from '@/domain/contato-obrigatorio'
 import { sincronizarOrcamentoDoNegocio } from '@/app/painel/crm/sincronizar-orcamento'
 import { aplicarCadenciaDaEtapa } from '@/app/painel/crm/cadencia-da-etapa'
+import { contatoNoCrm } from '@/lib/roleta-whatsapp'
+import { conflitoDeCarteira, type ContatoNoCrm } from '@/domain/roleta-whatsapp'
 import { comprimentoTotal, motivoDoComprimento, validarComprimento } from '@/domain/area'
 import { gerarTarefasCadencia, escolherCadencia, proximoDaEtapa, tarefaDoPasso, type PassoEtapa } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
@@ -175,10 +177,24 @@ export async function criarNegocio(payload: NovoNegocioPayload): Promise<Resulta
     }
 
     let insert: Record<string, unknown>
+    let contato: ContatoNoCrm
     if ('id' in payload.cliente) {
-      const { data: cli } = await db().from('toledo_clientes').select('id').eq('id', payload.cliente.id).maybeSingle()
+      const { data: cli } = await db().from('toledo_clientes').select('id, vendedor_dono_id').eq('id', payload.cliente.id).maybeSingle()
       if (!cli) return { ok: false, erro: 'Cliente não encontrado.' }
       insert = { ...base, cliente_id: payload.cliente.id }
+      const { data: negs, error: eNegs } = await db()
+        .from('toledo_negocios')
+        .select('vendedor_id, etapa')
+        .eq('cliente_id', payload.cliente.id)
+        .order('criado_em', { ascending: false })
+      if (eNegs) return { ok: false, erro: `Erro ao conferir a carteira: ${eNegs.message}` }
+      const lista = (negs ?? []) as { vendedor_id: string | null; etapa: string }[]
+      const aberto = lista.find((n) => n.etapa !== 'VENDIDO' && n.etapa !== 'PERDIDO')
+      contato = {
+        existe: true,
+        negocioAberto: aberto ? { vendedorId: aberto.vendedor_id } : null,
+        vendedoraDona: (cli.vendedor_dono_id as string | null) ?? lista.find((n) => n.vendedor_id)?.vendedor_id ?? null,
+      }
     } else {
       // CONTATO MÍNIMO (Rodrigo, 04/08/2026): nome, WhatsApp e cidade passam a
       // ser obrigatórios no cadastro NOVO. Sem telefone a cadência dispara
@@ -195,7 +211,17 @@ export async function criarNegocio(payload: NovoNegocioPayload): Promise<Resulta
         contato_nome: limpo(payload.cliente.contato.nome),
         contato_telefone: v.telefone,
       }
+      contato = await contatoNoCrm(v.telefone)
     }
+
+    // 🔴 UMA VENDEDORA NÃO ATENDE O CLIENTE DA OUTRA (Rodrigo, 14/09/2026). A
+    // mesma regra da roleta do WhatsApp: telefone ou cliente com dona volta para a
+    // dona — inclusive quando é a gestão atribuindo.
+    const ids = [contato.negocioAberto?.vendedorId, contato.vendedoraDona].filter((x): x is string => Boolean(x))
+    const { data: donas } = ids.length ? await db().from('toledo_profiles').select('user_id, nome').in('user_id', ids) : { data: [] }
+    const nomes = new Map(((donas ?? []) as { user_id: string; nome: string }[]).map((d) => [d.user_id, d.nome]))
+    const conflito = conflitoDeCarteira(contato, vendedorId, (id) => nomes.get(id) ?? null)
+    if (conflito) return { ok: false, erro: conflito }
 
     const { data, error } = await db().from('toledo_negocios').insert(insert).select('id').single()
     if (error || !data) return { ok: false, erro: `Erro ao criar negócio: ${error?.message ?? 'sem retorno'}` }

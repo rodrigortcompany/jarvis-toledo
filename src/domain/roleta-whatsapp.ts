@@ -23,7 +23,13 @@
  *      negócio novo com a MESMA vendedora (a carteira não se quebra); com negócio
  *      aberto, ignora.
  *
- * ⚠️ UM RAMO DIVERGE DE PROPÓSITO: conversa em andamento com contato que o CRM não
+ * 🔴 A CARTEIRA MANDA (Rodrigo, 14/09/2026: "pra nunca uma vendedora conseguir
+ * atender o mesmo cliente que a outra"). No n8n, contato antigo que voltava por
+ * ANÚNCIO ia para a roleta — e caía com outra vendedora. Aqui, contato que já tem
+ * dona no Toledo OS volta SEMPRE para ela, em qualquer ramo; a roleta só distribui
+ * quem não tem dona. Com negócio aberto, a mensagem é ignorada (a dona já atende).
+ *
+ * ⚠️ OUTRO RAMO DIVERGE DE PROPÓSITO: conversa em andamento com contato que o CRM não
  * conhece. No n8n isso criava negócio para o usuário da integração — funcionava
  * porque o Pipedrive já tinha a base inteira. O Toledo OS começou em 01/09 quase
  * vazio: repetir a regra transformaria cada conversa antiga com cliente em "lead"
@@ -165,33 +171,55 @@ export function decidirRoleta(e: EntradaDecisao): Resultado {
   const ignorados = new Set(e.numerosIgnorados.flatMap(variantesDoTelefone))
   if (variantesDoTelefone(m.telefone).some((t) => ignorados.has(t))) return ig('Número interno (lista de ignorados).')
 
-  if (m.anuncio) {
-    // Nós "Search a person" → "If10": anúncio só não roda a roleta com negócio aberto.
-    if (c.negocioAberto) return ig('Lead de anúncio com negócio aberto.')
-    return { decisao: 'ROLETA', motivo: c.existe ? 'Anúncio · contato antigo sem negócio aberto.' : 'Anúncio · contato novo.' }
+  // Nós "If3"/"If10"/"If11": com negócio aberto ninguém mexe — a dona já atende.
+  // Decidir antes poupa a consulta do histórico na uazapi a cada mensagem.
+  if (c.negocioAberto) return ig('Contato com negócio aberto.')
+
+  // 🔴 A carteira manda: contato com dona volta para ela, venha de onde vier.
+  if (c.existe && c.vendedoraDona) {
+    return { decisao: 'MESMA_VENDEDORA', motivo: 'Cliente da carteira — volta para a mesma vendedora, sem roleta.', vendedoraId: c.vendedoraDona }
   }
 
-  // Orgânico com negócio aberto é ignorado em TODOS os ramos do n8n ("If3",
-  // "If9", "If11"). Decidir antes poupa a consulta do histórico na uazapi a cada
-  // mensagem de cliente que já está sendo atendido.
-  if (c.negocioAberto) return ig('Contato com negócio aberto.')
+  if (m.anuncio) {
+    // Nó "If": anúncio sem dona vai para a roleta, sem precisar do histórico.
+    return { decisao: 'ROLETA', motivo: c.existe ? 'Anúncio · contato sem vendedora dona.' : 'Anúncio · contato novo.' }
+  }
 
   if (!e.conversa) return { decisao: 'SEM_DONA', motivo: 'Orgânico sem histórico da conversa (a uazapi não respondeu).' }
 
   if (e.conversa.primeiroContato) {
     // Nó "If9": a Toledo puxou a conversa — não é lead que chegou.
     if (e.conversa.iniciadaPor === 'empresa') return ig('Conversa iniciada pela Toledo.')
-    // Nó "If8" → "If3": começou pelo cliente.
-    if (c.existe) return ig('Primeira mensagem de contato que já está no CRM.')
-    return { decisao: 'ROLETA', motivo: 'Orgânico · primeira mensagem de contato novo.' }
+    // Nó "If8": começou pelo cliente e ninguém é dona dele.
+    return { decisao: 'ROLETA', motivo: c.existe ? 'Orgânico · primeira mensagem de contato sem dona.' : 'Orgânico · primeira mensagem de contato novo.' }
   }
 
-  // Conversa em andamento — nós "Search a person4" → "If12" → "If11".
-  if (c.existe && c.vendedoraDona) {
-    return { decisao: 'MESMA_VENDEDORA', motivo: 'Cliente da carteira sem negócio aberto — volta para a mesma vendedora.', vendedoraId: c.vendedoraDona }
-  }
+  // Conversa em andamento sem dona — nós "Search a person4" → "If12".
   if (c.existe) return { decisao: 'SEM_DONA', motivo: 'Contato no CRM sem vendedora dona.' }
   return { decisao: 'SEM_DONA', motivo: 'Conversa em andamento com contato que o CRM não conhece.' }
+}
+
+/**
+ * 🔴 TRAVA DE CARTEIRA NO LEAD MANUAL — a mesma regra da roleta, do outro lado.
+ *
+ * Criar lead para um telefone que já é de outra vendedora é o jeito mais simples
+ * de duas atenderem o mesmo cliente. Devolve a mensagem para a tela, ou `null`
+ * quando pode seguir.
+ */
+export function conflitoDeCarteira(
+  contato: ContatoNoCrm,
+  vendedoraId: string | null,
+  nomeDe: (id: string) => string | null,
+): string | null {
+  const aberto = contato.negocioAberto?.vendedorId ?? null
+  if (aberto && aberto !== vendedoraId) {
+    return `Este telefone já tem negócio aberto com ${nomeDe(aberto) ?? 'outra vendedora'}. Uma vendedora não atende o cliente da outra.`
+  }
+  const dona = contato.vendedoraDona
+  if (dona && dona !== vendedoraId) {
+    return `Este cliente é da carteira de ${nomeDe(dona) ?? 'outra vendedora'}. Crie o lead na carteira dela.`
+  }
+  return null
 }
 
 /**
@@ -209,7 +237,7 @@ export function proximaDaRoleta(participantes: string[], ultima: string | null):
 
 /** Quando a rota precisa ler o histórico da conversa na uazapi. */
 export function precisaDaConversa(m: Pick<MensagemRecebida, 'anuncio' | 'deMim' | 'grupo'>, c: ContatoNoCrm): boolean {
-  return !m.anuncio && !m.deMim && !m.grupo && !c.negocioAberto
+  return !m.anuncio && !m.deMim && !m.grupo && !c.negocioAberto && !(c.existe && c.vendedoraDona)
 }
 
 /** Origem gravada no negócio (o funil e os relatórios filtram por ela). */
