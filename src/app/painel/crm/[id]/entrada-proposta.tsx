@@ -31,6 +31,7 @@ import {
   opcoesDePagamento,
 } from '@/domain/taxa-cartao'
 import type { TabelaPreco } from '@/domain/tabela-preco'
+import { rotuloDoSaldo } from '@/app/orcamento/[id]/bloco-pagamento'
 
 const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -140,7 +141,8 @@ export function EntradaProposta({
         {opcoes ? (
           <dl className="mt-3 space-y-1 border-t border-gray-100 pt-3 text-sm tabular-nums" aria-label="Prévia das opções de pagamento">
             <Linha rotulo={`Entrada em PIX (${formatarPct(opcoes.entradaPct)}%)`} valor={brl(opcoes.entrada)} />
-            <Linha rotulo="Saldo" valor={brl(opcoes.saldo)} forte />
+            {/* Mesmo rótulo do papel (Rodrigo, 15/09/2026: "Saldo em até 12x: xxxxxxx"). */}
+            <Linha rotulo={rotuloDoSaldo(opcoes)} valor={brl(opcoes.saldo)} forte />
             {opcoes.cartao.map((c) => (
               <Linha
                 key={c.parcelas}

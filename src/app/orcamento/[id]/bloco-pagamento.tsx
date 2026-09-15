@@ -25,6 +25,17 @@ const VERDE_CLARO = '#e9f3ec'
 /** Mesmo formato de `fmtNum` (lib/data), sem arrastar o módulo server-only para cá. */
 const reais = (n: number) => `R$ ${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`
 
+/**
+ * "Saldo em até 12x" — o teto sai da própria tabela, não de um 12 escrito à mão.
+ * Venda fechada tem uma faixa só: "Saldo em 6x". Tabela sem cartão: "Saldo".
+ */
+export function rotuloDoSaldo(opcoes: OpcoesDePagamento, fechada = false): string {
+  if (opcoes.cartao.length === 0) return 'Saldo'
+  const vezes = opcoes.cartao.map((c) => c.parcelas)
+  if (fechada && vezes.length === 1) return `Saldo em ${vezes[0]}x`
+  return `Saldo em até ${Math.max(...vezes)}x`
+}
+
 export function BlocoPagamento({
   opcoes,
   parcelasCombinadas,
@@ -50,27 +61,30 @@ export function BlocoPagamento({
         {fechada ? 'Condição de pagamento fechada' : 'Condições de pagamento'}
       </div>
 
-      {/* 🔴 A LINHA QUE RESUME TUDO (Rodrigo, 15/09/2026: "Deixar somente a Entrada
-          xxx 30% + saldo xxxxxxx em yyy no cartão"): sem o bloco de total, é aqui que
-          o cliente lê quanto dá de entrada e quanto sobra para parcelar. */}
+      {/* 🔴 ENTRADA E SALDO, UMA LINHA CADA (Rodrigo, 15/09/2026: "Deixar somente a
+          Entrada xxx 30% + saldo xxxxxxx em yyy no cartão" e, no mesmo dia, "esse
+          saldo deve ficar escrito: Saldo em até 12x: xxxxxxx. E abaixo as parcelas
+          todas"): sem o bloco de total, é aqui que o cliente lê quanto dá de entrada
+          e quanto sobra para parcelar — e a tabela logo abaixo parcela esse saldo. */}
       <div style={{ fontSize: '11pt', color: '#14181a', marginTop: '1.5mm', lineHeight: 1.5 }} data-resumo="entrada-saldo">
         {!temSaldo ? (
-          <>
+          <div data-linha="entrada">
             Pagamento integral na entrada: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</strong>
-          </>
+          </div>
         ) : (
           <>
-            {opcoes.entrada > 0 ? (
-              <>
-                Entrada de {formatarPct(opcoes.entradaPct)}% no PIX: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</strong>
-                {' + '}saldo de <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</strong>
-              </>
-            ) : (
-              <>
-                Sem entrada · saldo de <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</strong>
-              </>
-            )}
-            {opcoes.cartao.length > 0 && (fechada ? ' no cartão:' : ' no cartão de crédito em até 12x:')}
+            <div data-linha="entrada">
+              {opcoes.entrada > 0 ? (
+                <>
+                  Entrada de {formatarPct(opcoes.entradaPct)}% no PIX: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.entrada)}</strong>
+                </>
+              ) : (
+                'Sem entrada'
+              )}
+            </div>
+            <div data-linha="saldo">
+              {rotuloDoSaldo(opcoes, fechada)}: <strong style={{ whiteSpace: 'nowrap' }}>{reais(opcoes.saldo)}</strong>
+            </div>
           </>
         )}
       </div>

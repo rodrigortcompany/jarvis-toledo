@@ -32,7 +32,8 @@ describe('🔴 todo orçamento nasce com 30% de entrada e as opções do papel',
     montar()
     const t = previa()
     expect(t).toMatch(/Entrada em PIX \(30%\)R\$ 3\.000,00/)
-    expect(t).toMatch(/SaldoR\$ 7\.000,00/)
+    // O mesmo rótulo do papel (Rodrigo, 15/09/2026: "Saldo em até 12x: xxxxxxx").
+    expect(t).toMatch(/Saldo em até 12xR\$ 7\.000,00/)
     expect(t).toMatch(/Saldo em 3x · juros de 5,1%3x de R\$ 2\.452,33/)
     expect(t).toMatch(/Saldo em 12x · juros de 20,4%12x de R\$ 702,33/)
     expect(t).toMatch(/Saldo à vista no PIX · sem jurosR\$ 7\.000,00/)
@@ -67,6 +68,7 @@ describe('🔴 todo orçamento nasce com 30% de entrada e as opções do papel',
   it('🔴 sem papel, a prévia não oferece cartão', () => {
     montar({ tabela: 'SEM_NF' })
     expect(previa()).not.toMatch(/juros de/)
+    expect(previa()).not.toMatch(/em até/)
     expect(previa()).toMatch(/Saldo à vista no PIX/)
     expect(screen.getByText('Orçamento sem papel: o impresso não oferece cartão.')).toBeTruthy()
   })
