@@ -18,7 +18,9 @@ import { normalizarTelas, origemDaPermissao, telasPermitidas } from '@/domain/pe
 import { rotuloPapel } from '@/app/painel/equipe/papeis'
 import { definirTelasDaPessoa } from '@/app/painel/equipe/cargos/actions'
 import { SeletorTelas } from '@/app/painel/equipe/cargos/seletor-telas'
-import { criarRamalApi4com } from '@/app/painel/equipe/actions'
+import { criarRamalApi4com, editarCadastroPessoa } from '@/app/painel/equipe/actions'
+import { FormCadastro } from '@/app/painel/equipe/form-cadastro'
+import { emailDoLogin } from '@/lib/auth-admin'
 
 const EXPLICACAO: Record<string, string> = {
   admin: 'É administrador — enxerga todas as telas, sempre.',
@@ -57,6 +59,7 @@ export default async function AcessosDaPessoaPage({
     .eq('user_id', id)
     .maybeSingle()
   const ramal = String(vend?.ramal_api4com ?? '').trim()
+  const email = await emailDoLogin(id)
   // Quem liga: vendedor e admin (o Kaique tem o 1000). Quem não liga não precisa
   // de assento pago.
   const precisaDeRamal = Boolean(vend) || data.papel === 'vendedor' || data.papel === 'admin'
@@ -84,8 +87,8 @@ export default async function AcessosDaPessoaPage({
   return (
     <div>
       <PageHeader
-        titulo={`Acessos de ${p.nome}`}
-        sub="Escolha exatamente quais telas esta pessoa enxerga"
+        titulo={p.nome}
+        sub="Cadastro, telefonia e as telas que esta pessoa enxerga"
         acoes={
           <Link
             href="/painel/equipe"
@@ -98,6 +101,15 @@ export default async function AcessosDaPessoaPage({
 
       {sp.erro && <Card className="mb-4 border-red-300 bg-red-50 p-3 text-sm text-red-800">{sp.erro}</Card>}
       {sp.ok && <Card className="mb-4 border-verde/40 bg-verde-claro p-3 text-sm text-verde-escuro">{sp.ok}</Card>}
+
+      {/* O ADMIN EDITA TUDO (Rodrigo, 14/09/2026): nome, e-mail de login e senha. */}
+      <Card className="mb-4 p-4">
+        <p className="mb-3 text-sm font-bold text-grafite">Cadastro</p>
+        {email === null && (
+          <p className="mb-3 text-[11px] font-semibold text-amber-800">Não foi possível ler o e-mail de login agora. Salvar exige o e-mail preenchido.</p>
+        )}
+        <FormCadastro acao={editarCadastroPessoa} userId={p.user_id} nome={p.nome} email={email} pedirSenhaAtual={false} />
+      </Card>
 
       {precisaDeRamal && (
         <Card className={ramal ? 'mb-4 p-4' : 'mb-4 border-amber-300 bg-amber-50/70 p-4'}>

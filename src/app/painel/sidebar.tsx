@@ -196,10 +196,17 @@ function Conteudo({
           </form>
         ) : (
           <>
-            <div className="mb-2 px-1 text-sm">
+            {/* O nome leva a "Meu cadastro" (Rodrigo, 14/09/2026: "cada usuário edita
+                o seu próprio cadastro") — é onde todo mundo procura a própria conta. */}
+            <Link
+              href="/painel/meu-cadastro"
+              title="Meu cadastro — nome, e-mail e senha"
+              className="mb-2 block rounded-lg px-1 py-1 text-sm transition hover:bg-white/10"
+            >
               <div className="truncate font-semibold text-white">{nome.split(' ')[0]}</div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-ouro/80">{papel}</div>
-            </div>
+              <div className="mt-0.5 text-[11px] text-white/60 underline decoration-white/30 underline-offset-2">Meu cadastro</div>
+            </Link>
             <form action="/api/auth/sair" method="post">
               <button className="w-full rounded-lg border border-white/15 px-3 py-1.5 text-sm text-white/80 transition hover:bg-white/10">
                 Sair

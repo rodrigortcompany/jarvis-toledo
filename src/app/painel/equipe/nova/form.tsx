@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { Btn, Card, Input, Label, PageHeader, Select } from '@/components/ui'
 import { criarPessoa } from '@/app/painel/equipe/actions'
 import { PAPEIS, type PapelValor } from '@/app/painel/equipe/papeis'
+import { SENHA_MINIMA } from '@/domain/cadastro-usuario'
 
 export function FormNovaPessoa() {
   const router = useRouter()
@@ -28,7 +29,7 @@ export function FormNovaPessoa() {
     setErro(null)
     if (!nome.trim()) return setErro('Informe o nome da pessoa.')
     if (!email.trim().includes('@')) return setErro('Informe um e-mail válido para o login.')
-    if (senha.length < 6) return setErro('A senha precisa de pelo menos 6 caracteres.')
+    if (senha.length < SENHA_MINIMA) return setErro(`A senha precisa de pelo menos ${SENHA_MINIMA} caracteres.`)
     start(async () => {
       const r = await criarPessoa({ nome: nome.trim(), email: email.trim(), senha, papel })
       if (r.ok) {
@@ -75,7 +76,7 @@ export function FormNovaPessoa() {
                 type="password"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
-                placeholder="mínimo 6 caracteres"
+                placeholder={`mínimo ${SENHA_MINIMA} caracteres`}
                 autoComplete="new-password"
               />
               <p className="mt-1 text-xs text-gray-400">

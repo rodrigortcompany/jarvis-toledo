@@ -10,8 +10,11 @@
 import 'server-only'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { createClient } from '@supabase/supabase-js'
 import { AcessoNegado, auditar, db, exigirPapel } from '@/lib/data'
+import { authAdmin } from '@/lib/auth-admin'
+import { lerEdicaoCadastro, validarEmail, validarNome, validarSenhaNova } from '@/domain/cadastro-usuario'
+import { auditoriaDoCadastro, salvarCadastro } from '@/lib/cadastro-usuario'
+import { emailDoLogin } from '@/lib/auth-admin'
 import type { Perfil } from '@/lib/supabase/server'
 import { guardEquipe } from '@/app/painel/crm/shared'
 import { papelValido } from '@/app/painel/equipe/papeis'
@@ -22,21 +25,6 @@ import { randomBytes } from 'node:crypto'
 
 const ROTA = '/painel/equipe'
 
-function limpo(s: string | null | undefined): string | null {
-  const t = String(s ?? '').trim()
-  return t || null
-}
-
-/**
- * Client Admin do Supabase Auth (service role). Único ponto que fala com a
- * Admin API — precisa da SERVICE_ROLE_KEY; NUNCA exposto ao browser.
- */
-function authAdmin() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
-}
-
 // ── Criar pessoa (auth user + perfil) ───────────────────────────────────────
 
 export async function criarPessoa(payload: NovaVendedoraPayload): Promise<ResultadoCRM> {
@@ -44,13 +32,17 @@ export async function criarPessoa(payload: NovaVendedoraPayload): Promise<Result
     // ⚠️ exigirPapel('admin') com o argumento: SEM ele a checagem é desligada
     // e qualquer usuário logado poderia criar login e escolher o papel.
     const { perfil } = await exigirPapel('admin')
-    const nome = limpo(payload.nome)
-    const email = limpo(payload.email)?.toLowerCase() ?? null
-    const senha = String(payload.senha ?? '')
-
-    if (!nome) return { ok: false, erro: 'Informe o nome da pessoa.' }
-    if (!email || !email.includes('@') || email.length < 5) return { ok: false, erro: 'Informe um e-mail válido para o login.' }
-    if (senha.length < 6) return { ok: false, erro: 'A senha precisa de pelo menos 6 caracteres.' }
+    // Mesma regra da edição de cadastro (domain/cadastro-usuario): criar e editar
+    // não podem aceitar senhas diferentes.
+    const vNome = validarNome(payload.nome)
+    if (!vNome.ok) return { ok: false, erro: vNome.erro }
+    const vEmail = validarEmail(payload.email)
+    if (!vEmail.ok) return { ok: false, erro: vEmail.erro }
+    const vSenha = validarSenhaNova(payload.senha)
+    if (!vSenha.ok) return { ok: false, erro: vSenha.erro }
+    const nome = vNome.valor
+    const email = vEmail.valor
+    const senha = vSenha.valor
     if (!papelValido(payload.papel)) return { ok: false, erro: 'Selecione um papel válido.' }
 
     // 1) Cria o usuário no Supabase Auth já confirmado (login liberado na hora).
@@ -93,6 +85,50 @@ export async function criarPessoa(payload: NovaVendedoraPayload): Promise<Result
     if (e instanceof AcessoNegado) return { ok: false, erro: e.message }
     return { ok: false, erro: `Falha ao criar pessoa: ${e instanceof Error ? e.message : 'erro'}` }
   }
+}
+
+// ── Editar cadastro (nome, e-mail, senha) ────────────────────────────────────
+
+/**
+ * O ADMIN EDITA TUDO (Rodrigo, 14/09/2026: "coloque função de editar usuário
+ * (nome, email, senha), o adm edita tudo").
+ *
+ * Senha digitada pelo admin, diferente de `redefinirSenha` (que gera uma): aqui é
+ * para quando a pessoa está do lado e escolhe. Não pede a senha atual de ninguém —
+ * é o admin; a própria pessoa troca a dela em "Meu cadastro", e lá a atual é pedida.
+ */
+export async function editarCadastroPessoa(fd: FormData): Promise<void> {
+  const { perfil } = await guardEquipe() // admin
+  const userId = String(fd.get('user_id') ?? '')
+  const destino = `${ROTA}/${userId}`
+  if (!userId) redirect(`${ROTA}?erro=${encodeURIComponent('Pessoa não informada.')}`)
+
+  const { data: alvo } = await db().from('toledo_profiles').select('user_id, nome').eq('user_id', userId).maybeSingle()
+  if (!alvo) redirect(`${ROTA}?erro=${encodeURIComponent('Pessoa não encontrada.')}`)
+  const emailAtual = await emailDoLogin(userId)
+
+  const lido = lerEdicaoCadastro(
+    { nome: fd.get('nome'), email: fd.get('email'), senha: fd.get('senha'), confirmacao: fd.get('confirmacao') },
+    { nome: alvo!.nome as string, email: emailAtual },
+  )
+  if (!lido.ok) redirect(`${destino}?erro=${encodeURIComponent(lido.erro)}`)
+  const e = lido.valor
+  if (!e.mudouNome && !e.mudouEmail && !e.senha) redirect(`${destino}?ok=${encodeURIComponent('Nada mudou.')}`)
+
+  const r = await salvarCadastro(userId, e)
+  if (!r.ok) redirect(`${destino}?erro=${encodeURIComponent(r.erro)}`)
+
+  await auditar({
+    usuario_id: perfil.user_id,
+    acao: 'equipe.editar_cadastro',
+    entidade: 'profile',
+    entidade_id: userId,
+    ...auditoriaDoCadastro({ nome: alvo!.nome as string, email: emailAtual }, e),
+  })
+  revalidatePath(ROTA)
+  revalidatePath(destino)
+  const partes = [e.mudouNome && 'nome', e.mudouEmail && 'e-mail', e.senha && 'senha'].filter(Boolean).join(', ')
+  redirect(`${destino}?ok=${encodeURIComponent(`Cadastro de ${e.nome} salvo (${partes}).${e.mudouEmail ? ` O login agora é ${e.email}.` : ''}`)}`)
 }
 
 // ── Ativar / desativar acesso ────────────────────────────────────────────────
