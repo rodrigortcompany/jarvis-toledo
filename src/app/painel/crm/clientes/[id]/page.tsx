@@ -29,6 +29,7 @@ import {
   type PedidoDoCliente,
   type SituacaoCompra,
 } from '@/domain/clientes-ganhos'
+import { formatarDocumento } from '@/domain/cadastro-do-cliente'
 
 interface NegocioCompleto extends NegocioDoCliente {
   contato_nome: string | null
@@ -70,7 +71,7 @@ export default async function ClienteHistoricoPage({ params }: { params: Promise
   const escopo = escopoVendedor(perfil)
 
   const [{ data: cliente }, { data: negociosData }] = await Promise.all([
-    db().from('toledo_clientes').select('id, tipo, nome, cpf_cnpj, telefones, email, vendedor_dono_id, created_at').eq('id', id).maybeSingle(),
+    db().from('toledo_clientes').select('id, tipo, nome, cpf_cnpj, inscricao_estadual, sem_inscricao_estadual, telefones, email, vendedor_dono_id, created_at').eq('id', id).maybeSingle(),
     db()
       .from('toledo_negocios')
       .select(
@@ -205,8 +206,14 @@ export default async function ClienteHistoricoPage({ params }: { params: Promise
             </div>
             <div className="flex gap-2">
               <dt className="w-24 shrink-0 text-gray-500">{cliente.tipo === 'PJ' ? 'CNPJ' : 'CPF/CNPJ'}</dt>
-              <dd className="text-grafite tnum">{(cliente.cpf_cnpj as string | null) || '—'}</dd>
+              <dd className="text-grafite tnum">{cliente.cpf_cnpj ? formatarDocumento(cliente.cpf_cnpj as string) : '—'}</dd>
             </div>
+            {cliente.tipo === 'PJ' && (
+              <div className="flex gap-2">
+                <dt className="w-24 shrink-0 text-gray-500">Insc. estadual</dt>
+                <dd className="text-grafite tnum">{cliente.sem_inscricao_estadual ? 'Não tem' : (cliente.inscricao_estadual as string | null) || '—'}</dd>
+              </div>
+            )}
           </dl>
         </Card>
         <Card className="p-4">

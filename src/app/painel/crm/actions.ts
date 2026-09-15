@@ -23,6 +23,8 @@ import { facesPintaveis, motivoBloqueio } from '@/domain/eletrostatica'
 import { facesPintaveisDoTipo, tipoPorId } from '@/domain/composicao-telha'
 import { validarFechamento } from '@/domain/fechamento-venda'
 import { linhasDoEndereco, linhasDoPagamentoAcordado, normalizarEndereco, validarEntregaDoGanho, validarMeiosDoGanho } from '@/domain/acordo-do-ganho'
+import { normalizarCadastroParaNota, validarCadastroParaNota, type CadastroNormalizado } from '@/domain/cadastro-do-cliente'
+import { conflitoDeDocumento, gravarCadastroParaNota, gravarEnderecoDoCliente } from '@/lib/cadastro-do-cliente'
 import { normalizarForma } from '@/domain/forma-pagamento'
 import { AVISO_CARTAO_SEM_PAPEL, AVISO_PARCELAMENTO_FORA_DA_TABELA, cartaoAceitaTabela, condicaoCartao, interpretarEntradaPct } from '@/domain/taxa-cartao'
 import { margemDoCartao, somarCustoCongelado, somarPrecoCheio } from '@/domain/margem-do-cartao'
@@ -37,7 +39,7 @@ import { precoFixoDoProduto, unidadeDe, validarQuantidadePecas } from '@/domain/
 import { custoEfetivo } from '@/app/painel/estoque/apoio'
 import { gerarTarefasCadencia, escolherCadencia, proximoDaEtapa, tarefaDoPasso, type PassoEtapa } from '@/domain/cadencia'
 import { hojeSP } from '@/domain/kanban'
-import type { NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
+import type { DadosConhecidosDoGanho, NovoNegocioPayload, NovaAtividadePayload, MoverEtapaPayload, ProdutoNegocioPayload, EditarNegocioPayload, ResultadoCRM, RespostaCRM } from './tipos'
 import type { Perfil } from '@/lib/supabase/server'
 
 const ROTA = '/painel/crm'
@@ -325,55 +327,49 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
       const saldoForma = normalizarForma(payload.forma_pagamento)
       const meios = validarMeiosDoGanho({ total: totalDoc, entrada: entradaNum, entradaForma, saldoForma })
       if (!meios.ok) return { ok: false, msg: meios.motivo }
-      const entrega = validarEntregaDoGanho(payload.entrega)
+      // 🔴 COM PAPEL, A NOTA MANDA (Rodrigo, 15/09/2026): CEP obrigatório só
+      // com papel, e o cadastro do cliente — nome, CPF/CNPJ, inscrição estadual
+      // e endereço — completo antes do Ganho. Sem papel, nada disso trava.
+      const comPapel = comNfDe(tabelaDe(neg.com_nf as boolean | null, neg.tabela_preco as string | null))
+      const entrega = validarEntregaDoGanho(payload.entrega, { exigeCep: comPapel })
       if (!entrega.ok) return { ok: false, msg: entrega.motivo }
       if (!doc?.cliente_id) return { ok: false, msg: 'Este orçamento está sem cliente cadastrado — abra o cliente antes de marcar Ganho.' }
 
+      let cadastro: CadastroNormalizado | null = null
+      if (comPapel) {
+        const vc = validarCadastroParaNota(payload.cliente, payload.entrega)
+        if (!vc.ok) return { ok: false, msg: vc.motivo }
+        cadastro = normalizarCadastroParaNota(payload.cliente!)
+        const conflito = await conflitoDeDocumento(doc.cliente_id as string, neg.vendedor_id as string | null, cadastro)
+        if (conflito) return { ok: false, msg: conflito }
+      }
+
       // A ENTREGA vai para o PEDIDO (é de lá que romaneio, carga e folha de
-      // produção leem) e o endereço mora no CLIENTE. Mesmo CEP + número + rua é
-      // o mesmo endereço: atualiza em vez de duplicar a ficha a cada venda.
+      // produção leem) e o endereço mora no CLIENTE.
+      let enderecoEntregaId: string | null = null
       if (payload.entrega!.retira) {
         const { error: eRet } = await db().from('toledo_pedidos').update({ cliente_retira: true, endereco_entrega_id: null }).eq('id', neg.pedido_id)
         if (eRet) return { ok: false, msg: `Erro ao gravar a retirada: ${eRet.message}` }
       } else {
-        const end = normalizarEndereco(payload.entrega!.endereco)
-        const { data: iguais } = await db()
-          .from('toledo_enderecos')
-          .select('id, logradouro')
-          .eq('cliente_id', doc.cliente_id)
-          .eq('cep', end.cep)
-          .eq('numero', end.numero)
-        const mesmo = ((iguais ?? []) as { id: string; logradouro: string | null }[]).find(
-          (e) => String(e.logradouro ?? '').trim().toLowerCase() === end.logradouro.toLowerCase(),
-        )
-        const campos = {
-          logradouro: end.logradouro,
-          numero: end.numero,
-          complemento: end.complemento,
-          bairro: end.bairro,
-          cidade: end.cidade,
-          uf: end.uf,
-          cep: end.cep,
-          referencia: end.referencia,
-        }
-        let enderecoId = mesmo?.id ?? null
-        if (enderecoId) {
-          const { error: eUpd } = await db().from('toledo_enderecos').update(campos).eq('id', enderecoId)
-          if (eUpd) return { ok: false, msg: `Erro ao gravar o endereço: ${eUpd.message}` }
-        } else {
-          const { data: novo, error: eIns } = await db()
-            .from('toledo_enderecos')
-            .insert({ cliente_id: doc.cliente_id, rotulo: 'Entrega', ...campos })
-            .select('id')
-            .single()
-          if (eIns || !novo) return { ok: false, msg: `Erro ao gravar o endereço: ${eIns?.message ?? 'sem retorno'}` }
-          enderecoId = novo.id as string
-        }
+        const gravado = await gravarEnderecoDoCliente(doc.cliente_id as string, normalizarEndereco(payload.entrega!.endereco), 'Entrega')
+        if ('erro' in gravado) return { ok: false, msg: gravado.erro }
+        enderecoEntregaId = gravado.id
         const { error: ePed } = await db()
           .from('toledo_pedidos')
-          .update({ endereco_entrega_id: enderecoId, cliente_retira: false })
+          .update({ endereco_entrega_id: enderecoEntregaId, cliente_retira: false })
           .eq('id', neg.pedido_id)
         if (ePed) return { ok: false, msg: `Erro ao amarrar o endereço ao pedido: ${ePed.message}` }
+      }
+
+      if (cadastro) {
+        const gravado = await gravarCadastroParaNota({
+          clienteId: doc.cliente_id as string,
+          cadastro,
+          enderecoEntregaId,
+          usuarioId: perfil.user_id,
+          negocioId: neg.id as string,
+        })
+        if ('erro' in gravado) return { ok: false, msg: gravado.erro }
       }
 
       const agora = new Date().toISOString()
@@ -570,25 +566,15 @@ export async function moverEtapa(payload: MoverEtapaPayload): Promise<RespostaCR
 }
 
 /**
- * O ENDEREÇO QUE O GANHO JÁ CONHECE — para a vendedora confirmar, não redigitar.
+ * O QUE O GANHO JÁ CONHECE — endereço e cadastro, para a vendedora confirmar,
+ * não redigitar.
  *
- * Ordem: a entrega já amarrada ao pedido; senão, o último endereço do cliente.
+ * Endereço de entrega: o já amarrado ao pedido; senão, o último do cliente.
+ * Cadastro: o do cliente, com o endereço da nota quando ele já foi escolhido.
  * Leitura só: quem grava é o Ganho (`moverEtapa`), depois de validar.
  */
-export async function enderecoParaGanho(negocioId: string): Promise<{
-  retira: boolean | null
-  endereco: {
-    cep: string
-    logradouro: string
-    numero: string
-    complemento: string
-    bairro: string
-    cidade: string
-    uf: string
-    referencia: string
-  } | null
-}> {
-  const vazio = { retira: null, endereco: null }
+export async function dadosParaGanho(negocioId: string): Promise<DadosConhecidosDoGanho> {
+  const vazio: DadosConhecidosDoGanho = { retira: null, endereco: null, cliente: null }
   try {
     const perfil = await guard()
     const { data: neg } = await db().from('toledo_negocios').select('vendedor_id, pedido_id, cliente_id').eq('id', negocioId).maybeSingle()
@@ -602,7 +588,11 @@ export async function enderecoParaGanho(negocioId: string): Promise<{
       enderecoId = (ped?.endereco_entrega_id as string | null) ?? null
       clienteId = (ped?.cliente_id as string | null) ?? clienteId
     }
-    const colunas = 'cep, logradouro, numero, complemento, bairro, cidade, uf, referencia'
+    const colunas = 'id, cep, logradouro, numero, complemento, bairro, cidade, uf, referencia'
+    const t = (v: unknown) => String(v ?? '')
+    const endereco = (a: Record<string, unknown>) => ({
+      cep: t(a.cep), logradouro: t(a.logradouro), numero: t(a.numero), complemento: t(a.complemento), bairro: t(a.bairro), cidade: t(a.cidade), uf: t(a.uf), referencia: t(a.referencia),
+    })
     let achado: Record<string, unknown> | null = null
     if (enderecoId) {
       const { data } = await db().from('toledo_enderecos').select(colunas).eq('id', enderecoId).maybeSingle()
@@ -611,13 +601,32 @@ export async function enderecoParaGanho(negocioId: string): Promise<{
       const { data } = await db().from('toledo_enderecos').select(colunas).eq('cliente_id', clienteId).order('created_at', { ascending: false }).limit(1).maybeSingle()
       achado = data
     }
-    const t = (v: unknown) => String(v ?? '')
-    return {
-      retira,
-      endereco: achado
-        ? { cep: t(achado.cep), logradouro: t(achado.logradouro), numero: t(achado.numero), complemento: t(achado.complemento), bairro: t(achado.bairro), cidade: t(achado.cidade), uf: t(achado.uf), referencia: t(achado.referencia) }
-        : null,
+
+    let cliente: DadosConhecidosDoGanho['cliente'] = null
+    if (clienteId) {
+      const { data: c } = await db()
+        .from('toledo_clientes')
+        .select('nome, cpf_cnpj, inscricao_estadual, sem_inscricao_estadual, email, endereco_cadastro_id')
+        .eq('id', clienteId)
+        .maybeSingle()
+      if (c) {
+        let doCadastro: Record<string, unknown> | null = null
+        if (c.endereco_cadastro_id) {
+          const { data } = await db().from('toledo_enderecos').select(colunas).eq('id', c.endereco_cadastro_id).maybeSingle()
+          doCadastro = data
+        }
+        cliente = {
+          nome: t(c.nome),
+          documento: t(c.cpf_cnpj),
+          inscricaoEstadual: t(c.inscricao_estadual),
+          semInscricaoEstadual: c.sem_inscricao_estadual === true,
+          email: t(c.email),
+          // Endereço da nota igual ao da entrega (ou ainda não escolhido): "mesmo da entrega".
+          endereco: doCadastro && doCadastro.id !== enderecoId ? endereco(doCadastro) : null,
+        }
+      }
     }
+    return { retira, endereco: achado ? endereco(achado) : null, cliente }
   } catch {
     return vazio
   }

@@ -36,6 +36,16 @@ export function FormCliente({
         </label>
 
         <label className="md:col-span-3 block">
+          <Label>Inscrição estadual (só empresa)</Label>
+          <Input name="inscricao_estadual" defaultValue={cliente?.inscricao_estadual ?? ''} placeholder="só os números" />
+        </label>
+
+        <label className="md:col-span-3 flex items-center gap-2 self-end pb-2 text-sm text-gray-700">
+          <input type="checkbox" name="sem_inscricao_estadual" className="size-4 accent-verde" defaultChecked={cliente?.sem_inscricao_estadual ?? false} />
+          A empresa não tem inscrição estadual
+        </label>
+
+        <label className="md:col-span-3 block">
           <Label>Telefones (separe por vírgula)</Label>
           <Textarea
             name="telefones"

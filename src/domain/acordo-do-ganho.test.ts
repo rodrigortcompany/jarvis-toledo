@@ -41,7 +41,7 @@ describe('validarEntregaDoGanho', () => {
       return r.ok ? null : r.motivo
     }
     expect(faltando('cep')).toMatch(/CEP/)
-    expect(faltando('cep', '1397')).toMatch(/CEP com 8 números/)
+    expect(faltando('cep', '1397')).toMatch(/CEP da entrega com 8 números/)
     expect(faltando('logradouro')).toMatch(/rua/i)
     expect(faltando('numero')).toMatch(/número/)
     expect(faltando('bairro')).toMatch(/bairro/)
@@ -56,7 +56,50 @@ describe('validarEntregaDoGanho', () => {
   })
 
   it('"s/n" vale como número — obra de chácara não tem', () => {
-    expect(validarEntregaDoGanho({ retira: false, endereco: { ...ENDERECO, numero: 's/n' } })).toEqual({ ok: true })
+    for (const numero of ['s/n', 'S/N', 'sn', 's.n.', 'sem número', '45-B', 'km 12', 'Lote 3']) {
+      expect(validarEntregaDoGanho({ retira: false, endereco: { ...ENDERECO, numero } }), numero).toEqual({ ok: true })
+    }
+    const r = validarEntregaDoGanho({ retira: false, endereco: { ...ENDERECO, numero: 'perto' } })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.motivo).toMatch(/números da placa/)
+  })
+
+  it('🔴 CEP só é obrigatório com papel — sem papel pode faltar, mas se vier tem que ser CEP', () => {
+    // Rodrigo, 15/09/2026: "Tirar CEP obrigatório, tornar obrigatório se for com NF (com papel)."
+    const semCep = { retira: false as const, endereco: { ...ENDERECO, cep: '' } }
+    expect(validarEntregaDoGanho(semCep, { exigeCep: false })).toEqual({ ok: true })
+    const comPapel = validarEntregaDoGanho(semCep, { exigeCep: true })
+    expect(comPapel.ok).toBe(false)
+    if (!comPapel.ok) expect(comPapel.motivo).toMatch(/CEP da entrega.*papel/)
+    for (const cep of ['1397', '00000-000', '11111111']) {
+      expect(validarEntregaDoGanho({ retira: false, endereco: { ...ENDERECO, cep } }, { exigeCep: false }).ok, cep).toBe(false)
+    }
+  })
+
+  it('🔴 barra digitação sem sentido em rua, bairro, cidade, complemento e referência', () => {
+    // Rodrigo, 15/09/2026: "evitar por exemplo 'auahushsauhasuuhasua' textos assim nada a ver".
+    const lixo = (campo: keyof EnderecoDeEntrega, valor: string) => {
+      const r = validarEntregaDoGanho({ retira: false, endereco: { ...ENDERECO, [campo]: valor } })
+      return r.ok ? null : r.motivo
+    }
+    expect(lixo('logradouro', 'auahushsauhasuuhasua')).toMatch(/Confira a rua da entrega: "auahushsauhasuuhasua" não parece/)
+    expect(lixo('bairro', 'asdasd')).toMatch(/bairro/)
+    expect(lixo('cidade', 'kkkkkk')).toMatch(/cidade/)
+    expect(lixo('complemento', 'hahaha')).toMatch(/complemento/)
+    expect(lixo('referencia', 'ajsdhakjsdh')).toMatch(/referência/)
+    expect(lixo('referencia', 'ok')).toMatch(/referência/)
+    expect(lixo('logradouro', 'Rua 😀')).toMatch(/símbolo/)
+  })
+
+  it('endereço real de nome difícil passa', () => {
+    for (const [logradouro, bairro, cidade] of [
+      ['Rua Adhemar de Barros', 'Jd. Itapuã', 'Itapira'],
+      ['Rua Kretzschmar', 'Vila Schmidt', 'Pomerode'],
+      ['Av. Pio XII', 'Centro', 'Araraquara'],
+      ["Rua D'Oeste", 'Piripiri', 'Itaquaquecetuba'],
+    ]) {
+      expect(validarEntregaDoGanho({ retira: false, endereco: { ...ENDERECO, logradouro, bairro, cidade } }), logradouro).toEqual({ ok: true })
+    }
   })
 })
 

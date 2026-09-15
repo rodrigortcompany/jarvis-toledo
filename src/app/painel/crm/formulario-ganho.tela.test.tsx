@@ -3,20 +3,34 @@
 // "assim que arrastar pra dentro da etapa GANHO, precisa solicitar todas essas
 // informações, pq dali pra frente já tem que ter todos os dados."
 //
+// E, no mesmo dia: CEP obrigatório só com papel; CEP puxando o endereço;
+// "bloquear de digitar coisas NADA A VER"; e, com papel, o cadastro do cliente
+// completo (tudo menos o e-mail).
+//
 // O formulário é andado como a vendedora anda e, no fim, confere-se o que ele
 // MANDA — é o payload que o servidor valida de novo e grava.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { DadosConhecidosDoGanho } from '@/app/painel/crm/tipos'
+import type { ResultadoCep } from '@/domain/cep'
 
-const enderecoConhecido = vi.fn(async (..._a: unknown[]) => ({ retira: null as boolean | null, endereco: null as Record<string, string> | null }))
-vi.mock('@/app/painel/crm/actions', () => ({ enderecoParaGanho: (...a: unknown[]) => enderecoConhecido(...a) }))
+const NADA_CONHECIDO: DadosConhecidosDoGanho = { retira: null, endereco: null, cliente: null }
+const dadosConhecidos = vi.fn(async (..._a: unknown[]): Promise<DadosConhecidosDoGanho> => NADA_CONHECIDO)
+vi.mock('@/app/painel/crm/actions', () => ({ dadosParaGanho: (...a: unknown[]) => dadosConhecidos(...a) }))
+
+// Sem rede no teste: por padrão a busca "não responde", que não trava nada.
+const cep = vi.fn(async (..._a: unknown[]): Promise<ResultadoCep> => ({ ok: false, motivo: 'FORA_DO_AR' }))
+vi.mock('@/lib/buscar-cep', () => ({ buscarCep: (...a: unknown[]) => cep(...a) }))
 
 const { FormularioGanho } = await import('./formulario-ganho')
 
 afterEach(cleanup)
-beforeEach(() => enderecoConhecido.mockClear())
+beforeEach(() => {
+  dadosConhecidos.mockClear()
+  cep.mockClear()
+})
 
 function montar(opcoes: { tabela?: 'COM_NF' | 'SEM_NF'; parcelas?: number | null; entrada?: number | null } = {}) {
   const confirmar = vi.fn()
@@ -37,6 +51,24 @@ function montar(opcoes: { tabela?: 'COM_NF' | 'SEM_NF'; parcelas?: number | null
 const botaoConfirmar = () => screen.getByRole('button', { name: 'Confirmar Ganho' }) as HTMLButtonElement
 const falta = () => screen.queryByRole('status')?.textContent ?? ''
 const campo = (nome: RegExp) => screen.getByRole('textbox', { name: nome }) as HTMLInputElement
+type U = ReturnType<typeof userEvent.setup>
+
+async function enderecoDeEntrega(u: U, comCep = true) {
+  await u.click(screen.getByRole('radio', { name: 'Entregar no endereço' }))
+  if (comCep) await u.type(campo(/CEP/), '13970-000')
+  await u.type(campo(/Rua/), 'Rua das Palmeiras')
+  await u.type(campo(/Número/), '120')
+  await u.type(campo(/Bairro/), 'Centro')
+  await u.type(campo(/Cidade/), 'Itapira')
+  await u.selectOptions(screen.getByRole('combobox', { name: 'UF' }), 'SP')
+  await u.type(campo(/Ponto de referência/), 'Portão azul')
+}
+
+// CPF de exemplo com dígito certo — não é de ninguém.
+async function cadastroPessoaFisica(u: U) {
+  await u.type(campo(/CPF ou CNPJ/), '11144477735')
+  await u.type(campo(/Nome completo/), 'Maria da Silva')
+}
 
 describe('🔴 o botão só libera com o pedido completo', () => {
   it('abre travado e diz o que falta, na ordem: meio, depois entrega', async () => {
@@ -48,10 +80,11 @@ describe('🔴 o botão só libera com o pedido completo', () => {
     expect(falta()).toMatch(/endereço de entrega ou se o cliente retira/)
   })
 
-  it('cliente retira: PIX no saldo + retirada = confirma, sem endereço', async () => {
-    const { u, confirmar } = montar()
+  it('sem papel, cliente retira: PIX no saldo + retirada = confirma, sem endereço e sem cadastro', async () => {
+    const { u, confirmar } = montar({ tabela: 'SEM_NF' })
     await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
     await u.click(screen.getByRole('radio', { name: 'Cliente retira na fábrica' }))
+    expect(screen.queryByRole('group', { name: /Cadastro do cliente/ })).toBeNull()
     expect(botaoConfirmar().disabled).toBe(false)
     await u.click(botaoConfirmar())
     expect(confirmar).toHaveBeenCalledWith({
@@ -61,10 +94,11 @@ describe('🔴 o botão só libera com o pedido completo', () => {
       entrada_forma: null,
       obs_pagamento: null,
       entrega: { retira: true },
+      cliente: null,
     })
   })
 
-  it('entrega: endereço completo com referência, e entrada em dinheiro + saldo no PIX com o combinado', async () => {
+  it('com papel: entrega com referência, e o cadastro do cliente antes de liberar', async () => {
     const { u, confirmar } = montar()
     await u.type(screen.getByRole('spinbutton', { name: /Entrada/ }), '2000')
     await u.selectOptions(screen.getByRole('combobox', { name: /Meio da entrada/ }), 'DINHEIRO')
@@ -78,9 +112,14 @@ describe('🔴 o botão só libera com o pedido completo', () => {
     await u.type(campo(/Cidade/), 'Itapira')
     await u.selectOptions(screen.getByRole('combobox', { name: 'UF' }), 'SP')
     // Sem referência não sai — "endereço completo da entrega (com referência)".
-    expect(botaoConfirmar().disabled).toBe(true)
     expect(falta()).toMatch(/referência/)
     await u.type(campo(/Ponto de referência/), 'Portão azul')
+    // Com papel, a nota: "Todos são obrigatórios, menos email".
+    expect(botaoConfirmar().disabled).toBe(true)
+    expect(falta()).toMatch(/CPF ou o CNPJ/)
+    await cadastroPessoaFisica(u)
+    // Endereço do cliente: "o mesmo da entrega" já vem marcado.
+    expect((screen.getByRole('checkbox', { name: 'O mesmo da entrega' }) as HTMLInputElement).checked).toBe(true)
     expect(botaoConfirmar().disabled).toBe(false)
     await u.click(botaoConfirmar())
     expect(confirmar).toHaveBeenCalledWith({
@@ -93,6 +132,7 @@ describe('🔴 o botão só libera com o pedido completo', () => {
         retira: false,
         endereco: { cep: '13970-000', logradouro: 'Rua das Palmeiras', numero: '120', complemento: '', bairro: 'Centro', cidade: 'Itapira', uf: 'SP', referencia: 'Portão azul' },
       },
+      cliente: { nome: 'Maria da Silva', documento: '111.444.777-35', inscricaoEstadual: null, semInscricaoEstadual: false, email: null, endereco: null },
     })
   })
 
@@ -103,6 +143,121 @@ describe('🔴 o botão só libera com o pedido completo', () => {
     await u.click(screen.getByRole('radio', { name: 'Cliente retira na fábrica' }))
     expect(botaoConfirmar().disabled).toBe(true)
     expect(falta()).toMatch(/como a entrada vai ser paga/)
+  })
+})
+
+describe('🔴 CEP', () => {
+  it('sem papel o CEP é opcional — e o bloco do cadastro nem aparece', async () => {
+    const { u } = montar({ tabela: 'SEM_NF' })
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await enderecoDeEntrega(u, false)
+    expect(campo(/CEP/).closest('label')?.textContent).toMatch(/opcional/)
+    expect(screen.queryByRole('textbox', { name: /CPF ou CNPJ/ })).toBeNull()
+    expect(botaoConfirmar().disabled).toBe(false)
+  })
+
+  it('com papel o CEP é obrigatório', async () => {
+    const { u } = montar()
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await enderecoDeEntrega(u, false)
+    expect(botaoConfirmar().disabled).toBe(true)
+    expect(falta()).toMatch(/CEP da entrega/)
+  })
+
+  it('ao completar o CEP, puxa rua, bairro, cidade e estado — e o cursor vai para o número', async () => {
+    cep.mockResolvedValueOnce({ ok: true, endereco: { logradouro: 'Rua Coronel Pedro Penteado', bairro: 'Centro', cidade: 'Itapira', uf: 'SP' } })
+    const { u } = montar()
+    await u.click(screen.getByRole('radio', { name: 'Entregar no endereço' }))
+    await u.type(campo(/CEP/), '13974000')
+    expect(campo(/CEP/).value).toBe('13974-000')
+    await waitFor(() => expect(campo(/Rua/).value).toBe('Rua Coronel Pedro Penteado'))
+    expect(cep).toHaveBeenCalledWith('13974000')
+    expect(campo(/Bairro/).value).toBe('Centro')
+    expect(campo(/Cidade/).value).toBe('Itapira')
+    expect((screen.getByRole('combobox', { name: 'UF' }) as HTMLSelectElement).value).toBe('SP')
+    expect(document.activeElement).toBe(campo(/Número/))
+  })
+
+  it('CEP que não existe trava e diz no campo', async () => {
+    cep.mockResolvedValueOnce({ ok: false, motivo: 'NAO_EXISTE' })
+    const { u } = montar({ tabela: 'SEM_NF' })
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await enderecoDeEntrega(u)
+    await waitFor(() => expect(screen.getByText('CEP não encontrado — confira os números.')).toBeTruthy())
+    expect(botaoConfirmar().disabled).toBe(true)
+    expect(falta()).toMatch(/CEP da entrega não encontrado/)
+  })
+
+  it('busca fora do ar NÃO trava: pede o endereço à mão', async () => {
+    const { u } = montar({ tabela: 'SEM_NF' })
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await enderecoDeEntrega(u)
+    expect(screen.getByText(/Preencha o endereço à mão/)).toBeTruthy()
+    expect(botaoConfirmar().disabled).toBe(false)
+  })
+})
+
+describe('🔴 digitação sem sentido', () => {
+  it('"auahushsauhasuuhasua" na rua: aviso no campo ao sair dele e o botão não libera', async () => {
+    const { u } = montar({ tabela: 'SEM_NF' })
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await enderecoDeEntrega(u)
+    await u.clear(campo(/Rua/))
+    await u.type(campo(/Rua/), 'auahushsauhasuuhasua')
+    await u.tab()
+    expect(campo(/Rua/).getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText('Isso não parece um endereço de verdade — confira.')).toBeTruthy()
+    expect(botaoConfirmar().disabled).toBe(true)
+    expect(falta()).toMatch(/Confira a rua da entrega/)
+  })
+
+  it('símbolo e emoji nem entram no campo', async () => {
+    const { u } = montar({ tabela: 'SEM_NF' })
+    await u.click(screen.getByRole('radio', { name: 'Entregar no endereço' }))
+    await u.type(campo(/Rua/), 'Rua* das @Palmeiras$')
+    expect(campo(/Rua/).value).toBe('Rua das Palmeiras')
+  })
+})
+
+describe('🔴 cadastro do cliente com papel', () => {
+  it('CNPJ pede a inscrição estadual — ou a marca de que a empresa não tem', async () => {
+    const { u } = montar()
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await enderecoDeEntrega(u)
+    await u.type(campo(/CPF ou CNPJ/), '11222333000181')
+    expect(campo(/CPF ou CNPJ/).value).toBe('11.222.333/0001-81')
+    await u.type(campo(/Razão social/), 'Construtora Horizonte Ltda')
+    expect(falta()).toMatch(/inscrição estadual/)
+    await u.click(screen.getByRole('checkbox', { name: 'A empresa não tem inscrição estadual' }))
+    expect(campo(/Inscrição estadual/).disabled).toBe(true)
+    expect(botaoConfirmar().disabled).toBe(false)
+  })
+
+  it('CPF com dígito errado não passa', async () => {
+    const { u } = montar()
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await enderecoDeEntrega(u)
+    await u.type(campo(/CPF ou CNPJ/), '11144477736')
+    await u.type(campo(/Nome completo/), 'Maria da Silva')
+    expect(falta()).toMatch(/CPF inválido/)
+  })
+
+  it('quem retira na fábrica: o endereço do cliente é pedido à parte', async () => {
+    const { u, confirmar } = montar()
+    await u.selectOptions(screen.getByRole('combobox', { name: /Meio do saldo/ }), 'PIX')
+    await u.click(screen.getByRole('radio', { name: 'Cliente retira na fábrica' }))
+    await cadastroPessoaFisica(u)
+    expect(screen.queryByRole('checkbox', { name: 'O mesmo da entrega' })).toBeNull()
+    expect(falta()).toMatch(/CEP do cliente/)
+    await u.type(campo(/CEP/), '13970-000')
+    await u.type(campo(/Rua/), 'Rua Sete')
+    await u.type(campo(/Número/), '10')
+    await u.type(campo(/Bairro/), 'Centro')
+    await u.type(campo(/Cidade/), 'Itapira')
+    await u.selectOptions(screen.getByRole('combobox', { name: 'UF' }), 'SP')
+    expect(botaoConfirmar().disabled).toBe(false)
+    await u.click(botaoConfirmar())
+    expect(confirmar.mock.calls[0][0].cliente.endereco).toEqual({ cep: '13970-000', logradouro: 'Rua Sete', numero: '10', complemento: '', bairro: 'Centro', cidade: 'Itapira', uf: 'SP' })
   })
 })
 
@@ -129,16 +284,20 @@ describe('cartão', () => {
   })
 })
 
-describe('endereço que o sistema já conhece', () => {
-  it('vem preenchido para confirmar, com a entrega marcada', async () => {
-    enderecoConhecido.mockResolvedValueOnce({
+describe('o que o sistema já conhece', () => {
+  it('endereço e cadastro vêm preenchidos para confirmar, com a entrega marcada', async () => {
+    dadosConhecidos.mockResolvedValueOnce({
       retira: false,
       endereco: { cep: '13970000', logradouro: 'Av. Brasil', numero: '9', complemento: '', bairro: 'Centro', cidade: 'Itapira', uf: 'SP', referencia: '' },
+      cliente: { nome: 'Construtora Horizonte Ltda', documento: '11222333000181', inscricaoEstadual: '110042490114', semInscricaoEstadual: false, email: '', endereco: null },
     })
     montar()
     await waitFor(() => expect((screen.getByRole('radio', { name: 'Entregar no endereço' }) as HTMLElement).getAttribute('aria-checked')).toBe('true'))
     expect(campo(/Rua/).value).toBe('Av. Brasil')
-    expect(enderecoConhecido).toHaveBeenCalledWith('neg-1')
+    expect(campo(/CPF ou CNPJ/).value).toBe('11.222.333/0001-81')
+    expect(campo(/Razão social/).value).toBe('Construtora Horizonte Ltda')
+    expect(campo(/Inscrição estadual/).value).toBe('110042490114')
+    expect(dadosConhecidos).toHaveBeenCalledWith('neg-1')
   })
 })
 

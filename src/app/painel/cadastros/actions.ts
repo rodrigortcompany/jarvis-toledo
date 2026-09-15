@@ -6,6 +6,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { db, exigirPapel, auditar, registrarEventoStatus } from '@/lib/data'
+import { inscricaoEstadualValida, limparInscricaoEstadual } from '@/domain/cadastro-do-cliente'
 import {
   num,
   texto,
@@ -372,6 +373,8 @@ interface DadosCliente {
   tipo: 'PF' | 'PJ'
   nome: string
   cpf_cnpj: string | null
+  inscricao_estadual: string | null
+  sem_inscricao_estadual: boolean
   telefones: string[]
   email: string | null
 }
@@ -381,10 +384,15 @@ function lerCliente(fd: FormData, volta: string): DadosCliente {
   const tipo = str(fd, 'tipo')
   if (!nome) falhar(volta, 'Informe o nome / razão social.')
   if (tipo !== 'PF' && tipo !== 'PJ') falhar(volta, 'Tipo de cliente inválido.')
+  // Inscrição estadual é de empresa; "não tem" e o número não convivem (migration 082).
+  const ie = tipo === 'PJ' ? limparInscricaoEstadual(fd.get('inscricao_estadual')) : ''
+  if (ie && !inscricaoEstadualValida(ie)) falhar(volta, 'Inscrição estadual com 8 a 14 números — confira.')
   return {
     tipo,
     nome,
     cpf_cnpj: texto(fd.get('cpf_cnpj')),
+    inscricao_estadual: ie || null,
+    sem_inscricao_estadual: tipo === 'PJ' && !ie && fd.get('sem_inscricao_estadual') === 'on',
     telefones: parseLista(fd.get('telefones')),
     email: texto(fd.get('email')),
   }

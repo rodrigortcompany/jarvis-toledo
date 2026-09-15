@@ -210,6 +210,8 @@ export interface ClienteRow {
   tipo: 'PF' | 'PJ'
   nome: string
   cpf_cnpj: string | null
+  inscricao_estadual: string | null
+  sem_inscricao_estadual: boolean
   telefones: string[]
   email: string | null
   vendedor_dono_id: string | null

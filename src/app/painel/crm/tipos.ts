@@ -2,6 +2,7 @@
 
 import type { EtapaFunil, TipoFunil, MotivoPerda } from '@/domain/crm'
 import type { EntregaDoGanho } from '@/domain/acordo-do-ganho'
+import type { CadastroParaNota } from '@/domain/cadastro-do-cliente'
 
 /**
  * `aviso` é para o caso que deu certo MAS o usuário precisa saber de algo — hoje
@@ -57,6 +58,27 @@ export interface MoverEtapaPayload {
   entrada_forma?: string | null
   obs_pagamento?: string | null
   entrega?: EntregaDoGanho | null
+  /**
+   * Cadastro do cliente para a nota — só venda COM PAPEL (Rodrigo, 15/09/2026:
+   * "se tiver COM PAPEL (NF) aí é obrigatório esses dados"). Sem papel, ignorado.
+   * Ver `domain/cadastro-do-cliente`.
+   */
+  cliente?: CadastroParaNota | null
+}
+
+/** O que o Ganho já conhece do pedido e do cliente (`dadosParaGanho`). Tudo texto: vai direto para os campos. */
+export interface DadosConhecidosDoGanho {
+  retira: boolean | null
+  endereco: { cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string; referencia: string } | null
+  cliente: {
+    nome: string
+    documento: string
+    inscricaoEstadual: string
+    semInscricaoEstadual: boolean
+    email: string
+    /** `null` = o mesmo da entrega (ou ainda não escolhido). */
+    endereco: { cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string } | null
+  } | null
 }
 
 /** Cadastro de vendedora (cria auth user + perfil). Admin-only. */

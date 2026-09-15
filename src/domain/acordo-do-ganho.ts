@@ -16,6 +16,7 @@
  */
 
 import type { FormaPagamento } from '@/domain/forma-pagamento'
+import { contarLetras, temCaractereEstranho, textoSemSentido } from '@/domain/texto-sem-sentido'
 
 export type ResultadoAcordo = { ok: true } | { ok: false; motivo: string }
 
@@ -24,7 +25,8 @@ export const UFS = [
   'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO',
 ] as const
 
-export interface EnderecoDeEntrega {
+/** O endereço do cadastro do cliente (o da nota): tudo menos a referência. */
+export interface EnderecoDoCadastro {
   cep: string
   logradouro: string
   numero: string
@@ -32,6 +34,9 @@ export interface EnderecoDeEntrega {
   bairro: string
   cidade: string
   uf: string
+}
+
+export interface EnderecoDeEntrega extends EnderecoDoCadastro {
   /** "Endereço completo da entrega (com referência)": obrigatória. */
   referencia: string
 }
@@ -55,24 +60,75 @@ export function normalizarEndereco(e: EnderecoDeEntrega): EnderecoDeEntrega {
   }
 }
 
+const resumo = (s: string) => (s.length > 24 ? `${s.slice(0, 24)}…` : s)
+
+/** "s/n", "S/N", "sn", "s.n.", "sem número". */
+const SEM_NUMERO = /^(s\s*[./]?\s*n\.?|sem\s+n[uú]mero)$/i
+
+/** Um campo de texto do endereço: presente, sem símbolo estranho, com cara de nome. */
+function conferirTexto(valor: string, rotulo: string, minimoDeLetras: number): ResultadoAcordo | null {
+  if (temCaractereEstranho(valor)) return { ok: false, motivo: `Confira ${rotulo}: tem símbolo que não existe em endereço.` }
+  if (contarLetras(valor) < minimoDeLetras || textoSemSentido(valor)) {
+    return { ok: false, motivo: `Confira ${rotulo}: "${resumo(valor)}" não parece um endereço de verdade.` }
+  }
+  return null
+}
+
+/**
+ * Os campos de um endereço — o da entrega e o do cadastro usam a mesma régua.
+ *
+ * 🔴 CEP SÓ OBRIGATÓRIO COM PAPEL (Rodrigo, 15/09/2026: "Tirar CEP obrigatório,
+ * tornar obrigatório se for com NF"). Sem papel ele pode faltar — mas, se veio,
+ * tem que ser um CEP: 8 números, e não "00000-000".
+ *
+ * 🔴 NADA DE "auahushsauhasuuhasua" (mesmo dia): rua, bairro, cidade,
+ * complemento e referência passam por `textoSemSentido`.
+ */
+export function validarCamposDoEndereco(
+  e: EnderecoDoCadastro & { referencia?: string | null },
+  opcoes: { exigeCep: boolean; onde: 'da entrega' | 'do cliente' },
+): ResultadoAcordo {
+  const n = normalizarEndereco({ ...e, referencia: e.referencia ?? '' })
+  const { onde } = opcoes
+  if (!n.cep && opcoes.exigeCep) return { ok: false, motivo: `Informe o CEP ${onde} — venda com papel precisa dele na nota.` }
+  if (n.cep && n.cep.length !== 8) return { ok: false, motivo: `CEP ${onde} com 8 números.` }
+  if (n.cep && /^(\d)\1{7}$/.test(n.cep)) return { ok: false, motivo: `CEP ${onde} inválido — confira os números.` }
+  if (!n.logradouro) return { ok: false, motivo: `Informe a rua ${onde}.` }
+  const rua = conferirTexto(n.logradouro, `a rua ${onde}`, 3)
+  if (rua) return rua
+  if (!n.numero) return { ok: false, motivo: `Informe o número ${onde} (ou "s/n").` }
+  if (!SEM_NUMERO.test(n.numero) && (!/\d/.test(n.numero) || n.numero.length > 20 || textoSemSentido(n.numero) || temCaractereEstranho(n.numero))) {
+    return { ok: false, motivo: `Número ${onde}: use os números da placa (ex.: 120, 45-B, km 12) ou "s/n".` }
+  }
+  if (n.complemento) {
+    const comp = conferirTexto(n.complemento, `o complemento ${onde}`, 0)
+    if (comp) return comp
+  }
+  if (!n.bairro) return { ok: false, motivo: `Informe o bairro ${onde}.` }
+  const bairro = conferirTexto(n.bairro, `o bairro ${onde}`, 2)
+  if (bairro) return bairro
+  if (!n.cidade) return { ok: false, motivo: `Informe a cidade ${onde}.` }
+  const cidade = conferirTexto(n.cidade, `a cidade ${onde}`, 3)
+  if (cidade) return cidade
+  if (!(UFS as readonly string[]).includes(n.uf)) return { ok: false, motivo: `Escolha o estado ${onde}.` }
+  return { ok: true }
+}
+
 /**
  * A entrega pode fechar o Ganho?
  *
  * ⚠️ A REFERÊNCIA É OBRIGATÓRIA. Foi o pedido ("com referência"), e é o que o
  * motorista usa quando o número da obra não existe na placa.
  */
-export function validarEntregaDoGanho(e: EntregaDoGanho | null | undefined): ResultadoAcordo {
+export function validarEntregaDoGanho(e: EntregaDoGanho | null | undefined, opcoes: { exigeCep: boolean } = { exigeCep: true }): ResultadoAcordo {
   if (!e) return { ok: false, motivo: 'Informe o endereço de entrega ou se o cliente retira na fábrica.' }
   if (e.retira) return { ok: true }
-  const n = normalizarEndereco(e.endereco)
-  if (!n.cep) return { ok: false, motivo: 'Informe o CEP da entrega.' }
-  if (n.cep.length !== 8) return { ok: false, motivo: 'CEP com 8 números.' }
-  if (!n.logradouro) return { ok: false, motivo: 'Informe a rua da entrega.' }
-  if (!n.numero) return { ok: false, motivo: 'Informe o número da entrega (ou "s/n").' }
-  if (!n.bairro) return { ok: false, motivo: 'Informe o bairro da entrega.' }
-  if (!n.cidade) return { ok: false, motivo: 'Informe a cidade da entrega.' }
-  if (!(UFS as readonly string[]).includes(n.uf)) return { ok: false, motivo: 'Escolha o estado da entrega.' }
-  if (!n.referencia) return { ok: false, motivo: 'Informe um ponto de referência — é o que o motorista usa para achar a obra.' }
+  const campos = validarCamposDoEndereco(e.endereco, { exigeCep: opcoes.exigeCep, onde: 'da entrega' })
+  if (!campos.ok) return campos
+  const referencia = txt(e.endereco.referencia)
+  if (!referencia) return { ok: false, motivo: 'Informe um ponto de referência — é o que o motorista usa para achar a obra.' }
+  const ref = conferirTexto(referencia, 'o ponto de referência', 4)
+  if (ref) return ref
   return { ok: true }
 }
 
