@@ -1,0 +1,6834 @@
+{
+"planilha": "PREÇO 17-09-26 vendedores.xlsx",
+"aba": "ITENS",
+"extraido_em": "2026-09-17",
+"colunas": {
+"nf": [
+"+100 m",
+"+50 m",
+"-50 m"
+],
+"sem_nf": [
+"+100 m",
+"+50 m",
+"-50 m"
+]
+},
+"multiplicadores": {
+"nf": [
+1.65,
+1.8975,
+2.145
+],
+"sem_nf": [
+1.3,
+1.495,
+1.69
+],
+"revenda": 1.25
+},
+"linhas": [
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": "Natural 0,40",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM25/1020 – Natural 0,40",
+"nf": [
+31.338409987499997,
+36.03917148562499,
+40.739932983749995
+],
+"sem_nf": [
+32.824723750000004,
+37.7484323125,
+42.672140875000004
+],
+"revenda": 31.562234375
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": "Natural 0,50",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM25/1020 – Natural 0,50",
+"nf": [
+49.86830474999999,
+57.348550462499986,
+64.828796175
+],
+"sem_nf": [
+null,
+null,
+null
+],
+"revenda": null
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": "Branco",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM25/1020 – Branco Interno",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Branco",
+"produto": "TELHA SIMPLES TM25/1020 – Branco Externo",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": "Preto",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM25/1020 – Preto Interno",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Preto",
+"produto": "TELHA SIMPLES TM25/1020 – Preto Externo",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": "Cerâmica",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM25/1020 – Cerâmica Interno",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Cerâmica",
+"produto": "TELHA SIMPLES TM25/1020 – Cerâmica Externo",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": "Amadeirado",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM25/1020 – Amadeirado Interno",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Amadeirado",
+"produto": "TELHA SIMPLES TM25/1020 – Amadeirado Externo",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": "Grafite",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM25/1020 – Grafite Interno",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM25/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Grafite",
+"produto": "TELHA SIMPLES TM25/1020 – Grafite Externo",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": "Natural 0,40",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/980 – Natural 0,40",
+"nf": [
+31.338409987499997,
+36.03917148562499,
+40.739932983749995
+],
+"sem_nf": [
+32.824723750000004,
+37.7484323125,
+42.672140875000004
+],
+"revenda": 31.562234375
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": "Natural 0,50",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/980 – Natural 0,50",
+"nf": [
+49.86830474999999,
+57.348550462499986,
+64.828796175
+],
+"sem_nf": [
+null,
+null,
+null
+],
+"revenda": null
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": "Branco",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/980 – Branco Interno",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Branco",
+"produto": "TELHA SIMPLES TM40/980 – Branco Externo",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": "Preto",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/980 – Preto Interno",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Preto",
+"produto": "TELHA SIMPLES TM40/980 – Preto Externo",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": "Cerâmica",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/980 – Cerâmica Interno",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Cerâmica",
+"produto": "TELHA SIMPLES TM40/980 – Cerâmica Externo",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": "Amadeirado",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/980 – Amadeirado Interno",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Amadeirado",
+"produto": "TELHA SIMPLES TM40/980 – Amadeirado Externo",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": "Grafite",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/980 – Grafite Interno",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Grafite",
+"produto": "TELHA SIMPLES TM40/980 – Grafite Externo",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": "Natural 0,40",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/1020 – Natural 0,40",
+"nf": [
+31.338409987499997,
+36.03917148562499,
+40.739932983749995
+],
+"sem_nf": [
+32.824723750000004,
+37.7484323125,
+42.672140875000004
+],
+"revenda": 31.562234375
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": "Natural 0,50",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/1020 – Natural 0,50",
+"nf": [
+49.86830474999999,
+57.348550462499986,
+64.828796175
+],
+"sem_nf": [
+null,
+null,
+null
+],
+"revenda": null
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": "Branco",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/1020 – Branco Interno",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Branco",
+"produto": "TELHA SIMPLES TM40/1020 – Branco Externo",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": "Preto",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/1020 – Preto Interno",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Preto",
+"produto": "TELHA SIMPLES TM40/1020 – Preto Externo",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": "Cerâmica",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/1020 – Cerâmica Interno",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Cerâmica",
+"produto": "TELHA SIMPLES TM40/1020 – Cerâmica Externo",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": "Amadeirado",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/1020 – Amadeirado Interno",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Amadeirado",
+"produto": "TELHA SIMPLES TM40/1020 – Amadeirado Externo",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": "Grafite",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM40/1020 – Grafite Interno",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM40/1020",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Grafite",
+"produto": "TELHA SIMPLES TM40/1020 – Grafite Externo",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": "Natural 0,40",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM17/980 – Natural 0,40",
+"nf": [
+31.338409987499997,
+36.03917148562499,
+40.739932983749995
+],
+"sem_nf": [
+32.824723750000004,
+37.7484323125,
+42.672140875000004
+],
+"revenda": 31.562234375
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": "Natural 0,50",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM17/980 – Natural 0,50",
+"nf": [
+49.86830474999999,
+57.348550462499986,
+64.828796175
+],
+"sem_nf": [
+null,
+null,
+null
+],
+"revenda": null
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": "Branco",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM17/980 – Branco Interno",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Branco",
+"produto": "TELHA SIMPLES TM17/980 – Branco Externo",
+"nf": [
+43.6228043625,
+50.166225016874996,
+56.70964567125
+],
+"sem_nf": [
+39.044825624999994,
+44.90154946874999,
+50.758273312499995
+],
+"revenda": 37.54310156249999
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": "Preto",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM17/980 – Preto Interno",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Preto",
+"produto": "TELHA SIMPLES TM17/980 – Preto Externo",
+"nf": [
+44.43918434999999,
+51.105062002499984,
+57.77093965499999
+],
+"sem_nf": [
+39.7797075,
+45.746663625,
+51.71361975
+],
+"revenda": 38.24971875
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": "Cerâmica",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM17/980 – Cerâmica Interno",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Cerâmica",
+"produto": "TELHA SIMPLES TM17/980 – Cerâmica Externo",
+"nf": [
+44.71131101249999,
+51.41800766437498,
+58.12470431624999
+],
+"sem_nf": [
+40.024668125,
+46.028368343749996,
+52.0320685625
+],
+"revenda": 38.485257812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": "Amadeirado",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM17/980 – Amadeirado Interno",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Amadeirado",
+"produto": "TELHA SIMPLES TM17/980 – Amadeirado Externo",
+"nf": [
+53.41936421249999,
+61.43226884437499,
+69.44517347624999
+],
+"sem_nf": [
+47.863408125,
+55.04291934374999,
+62.2224305625
+],
+"revenda": 46.022507812499995
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": "Grafite",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM17/980 – Grafite Interno",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM17/980",
+"espessura_mm": null,
+"cor_interna": null,
+"cor_externa": "Grafite",
+"produto": "TELHA SIMPLES TM17/980 – Grafite Externo",
+"nf": [
+48.35780829,
+55.611479533499995,
+62.865150777000004
+],
+"sem_nf": [
+43.307140499999996,
+49.80321157499999,
+56.299282649999995
+],
+"revenda": 41.64148125
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM100/952",
+"espessura_mm": null,
+"cor_interna": "Natural 0,50",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM100/952 – Natural 0,50",
+"nf": [
+49.86830474999999,
+57.348550462499986,
+64.828796175
+],
+"sem_nf": [
+48.321000000000005,
+55.56915,
+62.81730000000001
+],
+"revenda": 46.462500000000006
+},
+{
+"tipo": "TELHA SIMPLES",
+"maquina": "TM100/952",
+"espessura_mm": null,
+"cor_interna": "Natural 0,60",
+"cor_externa": null,
+"produto": "TELHA SIMPLES TM100/952 – Natural 0,60",
+"nf": [
+63.536616,
+73.0671084,
+82.59760080000001
+],
+"sem_nf": [
+null,
+null,
+null
+],
+"revenda": null
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Natural 2 lados",
+"nf": [
+87.84497865,
+101.02172544749999,
+114.198472245
+],
+"sem_nf": [
+91.68238625000001,
+105.4347441875,
+119.18710212500001
+],
+"revenda": 88.156140625
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Branco 2 lados",
+"nf": [
+112.41376740000001,
+129.27583251000001,
+146.13789762000002
+],
+"sem_nf": [
+104.12258999999999,
+119.74097849999998,
+135.359367
+],
+"revenda": 100.11787499999998
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Preto 2 lados",
+"nf": [
+114.046527375,
+131.15350648125,
+148.2604855875
+],
+"sem_nf": [
+105.59235375,
+121.4312068125,
+137.27005987500002
+],
+"revenda": 101.531109375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Cerâmica 2 lados",
+"nf": [
+114.59078069999998,
+131.77939780499997,
+148.96801491
+],
+"sem_nf": [
+106.082275,
+121.99461624999998,
+137.9069575
+],
+"revenda": 102.00218749999999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Amadeirado 2 lados",
+"nf": [
+132.0068871,
+151.80792016499998,
+171.60895323
+],
+"sem_nf": [
+121.759755,
+140.02371824999997,
+158.2876815
+],
+"revenda": 117.07668749999999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Grafite 2 lados",
+"nf": [
+121.883775255,
+140.16634154324998,
+158.4489078315
+],
+"sem_nf": [
+112.64721974999999,
+129.54430271249998,
+146.441385675
+],
+"revenda": 108.31463437499998
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Natural Interno / Branco Externo",
+"nf": [
+100.12937302499999,
+115.14877897874999,
+130.1681849325
+],
+"sem_nf": [
+97.902488125,
+112.58786134374999,
+127.27323456250001
+],
+"revenda": 94.1370078125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Natural Interno / Preto Externo",
+"nf": [
+100.9457530125,
+116.087615964375,
+131.22947891625
+],
+"sem_nf": [
+98.63737,
+113.4329755,
+128.22858100000002
+],
+"revenda": 94.843625
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Natural Interno / Cerâmica Externo",
+"nf": [
+101.21787967499999,
+116.40056162624998,
+131.58324357749999
+],
+"sem_nf": [
+98.88233062500001,
+113.71468021875,
+128.54702981250003
+],
+"revenda": 95.07916406250001
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Natural Interno / Amadeirado Externo",
+"nf": [
+109.925932875,
+126.41482280624999,
+142.9037127375
+],
+"sem_nf": [
+106.721070625,
+122.72923121874999,
+138.7373918125
+],
+"revenda": 102.6164140625
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Natural Interno / Grafite Externo",
+"nf": [
+104.86437695250001,
+120.594033495375,
+136.32369003825002
+],
+"sem_nf": [
+102.164803,
+117.48952345,
+132.8142439
+],
+"revenda": 98.2353875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Branco Interno / Natural Externo",
+"nf": [
+100.12937302499999,
+115.14877897874999,
+130.1681849325
+],
+"sem_nf": [
+97.902488125,
+112.58786134374999,
+127.27323456250001
+],
+"revenda": 94.1370078125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Branco Interno / Preto Externo",
+"nf": [
+113.23014738750001,
+130.214669495625,
+147.19919160375002
+],
+"sem_nf": [
+104.857471875,
+120.58609265624999,
+136.31471343750002
+],
+"revenda": 100.8244921875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Branco Interno / Cerâmica Externo",
+"nf": [
+113.50227405000001,
+130.5276151575,
+147.552956265
+],
+"sem_nf": [
+105.10243249999999,
+120.86779737499998,
+136.63316225
+],
+"revenda": 101.06003125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Branco Interno / Amadeirado Externo",
+"nf": [
+122.21032725,
+140.54187633749999,
+158.87342542500002
+],
+"sem_nf": [
+112.94117250000001,
+129.882348375,
+146.82352425000002
+],
+"revenda": 108.59728125000001
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Branco Interno / Grafite Externo",
+"nf": [
+117.14877132750001,
+134.721087026625,
+152.29340272575
+],
+"sem_nf": [
+108.38490487499998,
+124.64264060624996,
+140.90037633749998
+],
+"revenda": 104.21625468749997
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Preto Interno / Natural Externo",
+"nf": [
+100.9457530125,
+116.087615964375,
+131.22947891625
+],
+"sem_nf": [
+98.63737,
+113.4329755,
+128.22858100000002
+],
+"revenda": 94.843625
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Preto Interno / Branco Externo",
+"nf": [
+113.23014738750001,
+130.214669495625,
+147.19919160375002
+],
+"sem_nf": [
+104.857471875,
+120.58609265624999,
+136.31471343750002
+],
+"revenda": 100.8244921875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Preto Interno / Cerâmica Externo",
+"nf": [
+114.31865403749998,
+131.46645214312497,
+148.61425024874998
+],
+"sem_nf": [
+105.837314375,
+121.71291153125,
+137.58850868750002
+],
+"revenda": 101.76664843750001
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Preto Interno / Amadeirado Externo",
+"nf": [
+123.0267072375,
+141.480713323125,
+159.93471940875
+],
+"sem_nf": [
+113.67605437499999,
+130.72746253124998,
+147.7788706875
+],
+"revenda": 109.3038984375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Preto Interno / Grafite Externo",
+"nf": [
+117.965151315,
+135.65992401225,
+153.35469670950002
+],
+"sem_nf": [
+109.11978675,
+125.48775476249999,
+141.855722775
+],
+"revenda": 104.922871875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Cerâmica Interno / Natural Externo",
+"nf": [
+101.21787967499999,
+116.40056162624998,
+131.58324357749999
+],
+"sem_nf": [
+98.88233062500001,
+113.71468021875,
+128.54702981250003
+],
+"revenda": 95.07916406250001
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Cerâmica Interno / Branco Externo",
+"nf": [
+113.50227405000001,
+130.5276151575,
+147.552956265
+],
+"sem_nf": [
+105.10243249999999,
+120.86779737499998,
+136.63316225
+],
+"revenda": 101.06003125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Cerâmica Interno / Preto Externo",
+"nf": [
+114.31865403749998,
+131.46645214312497,
+148.61425024874998
+],
+"sem_nf": [
+105.837314375,
+121.71291153125,
+137.58850868750002
+],
+"revenda": 101.76664843750001
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+123.2988339,
+141.793658985,
+160.28848407
+],
+"sem_nf": [
+113.92101500000001,
+131.00916725,
+148.09731950000003
+],
+"revenda": 109.5394375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+118.23727797749999,
+135.97286967412498,
+153.70846137074997
+],
+"sem_nf": [
+109.36474737499998,
+125.76945948124997,
+142.17417158749998
+],
+"revenda": 105.15841093749998
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Amadeirado Interno / Natural Externo",
+"nf": [
+109.925932875,
+126.41482280624999,
+142.9037127375
+],
+"sem_nf": [
+106.721070625,
+122.72923121874999,
+138.7373918125
+],
+"revenda": 102.6164140625
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Amadeirado Interno / Branco Externo",
+"nf": [
+122.21032725,
+140.54187633749999,
+158.87342542500002
+],
+"sem_nf": [
+112.94117250000001,
+129.882348375,
+146.82352425000002
+],
+"revenda": 108.59728125000001
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Amadeirado Interno / Preto Externo",
+"nf": [
+123.0267072375,
+141.480713323125,
+159.93471940875
+],
+"sem_nf": [
+113.67605437499999,
+130.72746253124998,
+147.7788706875
+],
+"revenda": 109.3038984375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+123.2988339,
+141.793658985,
+160.28848407
+],
+"sem_nf": [
+113.92101500000001,
+131.00916725,
+148.09731950000003
+],
+"revenda": 109.5394375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+126.94533117750001,
+145.987130854125,
+165.02893053075002
+],
+"sem_nf": [
+117.20348737500001,
+134.78401048125,
+152.3645335875
+],
+"revenda": 112.69566093750001
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Grafite Interno / Natural Externo",
+"nf": [
+104.86437695250001,
+120.594033495375,
+136.32369003825002
+],
+"sem_nf": [
+102.164803,
+117.48952345,
+132.8142439
+],
+"revenda": 98.2353875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Grafite Interno / Branco Externo",
+"nf": [
+117.14877132750001,
+134.721087026625,
+152.29340272575
+],
+"sem_nf": [
+108.38490487499998,
+124.64264060624996,
+140.90037633749998
+],
+"revenda": 104.21625468749997
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Grafite Interno / Preto Externo",
+"nf": [
+117.965151315,
+135.65992401225,
+153.35469670950002
+],
+"sem_nf": [
+109.11978675,
+125.48775476249999,
+141.855722775
+],
+"revenda": 104.922871875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+118.23727797749999,
+135.97286967412498,
+153.70846137074997
+],
+"sem_nf": [
+109.36474737499998,
+125.76945948124997,
+142.17417158749998
+],
+"revenda": 105.15841093749998
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 30mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+126.94533117750001,
+145.987130854125,
+165.02893053075002
+],
+"sem_nf": [
+117.20348737500001,
+134.78401048125,
+152.3645335875
+],
+"revenda": 112.69566093750001
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 30mm – Natural 2 lados",
+"nf": [
+78.656820825,
+90.45534394874998,
+102.2538670725
+],
+"sem_nf": [
+82.05845375,
+94.36722181249999,
+106.675989875
+],
+"revenda": 78.902359375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 30mm – Branco 2 lados",
+"nf": [
+103.225609575,
+118.70945101124998,
+134.1932924475
+],
+"sem_nf": [
+94.4986575,
+108.67345612499999,
+122.84825475
+],
+"revenda": 90.86409375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 30mm – Preto 2 lados",
+"nf": [
+104.85836954999999,
+120.58712498249999,
+136.31588041499998
+],
+"sem_nf": [
+95.96842124999999,
+110.36368443749998,
+124.75894762499999
+],
+"revenda": 92.277328125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 30mm – Cerâmica 2 lados",
+"nf": [
+105.40262287499998,
+121.21301630624997,
+137.02340973749997
+],
+"sem_nf": [
+96.4583425,
+110.927093875,
+125.39584525000001
+],
+"revenda": 92.74840624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 30mm – Amadeirado 2 lados",
+"nf": [
+122.81872927499998,
+141.24153866624997,
+159.66434805749998
+],
+"sem_nf": [
+112.13582249999999,
+128.95619587499996,
+145.77656925
+],
+"revenda": 107.82290624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 30mm – Grafite 2 lados",
+"nf": [
+112.69561743000001,
+129.5999600445,
+146.50430265900002
+],
+"sem_nf": [
+103.02328725000001,
+118.4767803375,
+133.93027342500002
+],
+"revenda": 99.060853125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 30mm – Natural Interno / Branco Externo",
+"nf": [
+90.94121519999999,
+104.58239747999998,
+118.22357975999999
+],
+"sem_nf": [
+88.27855562499998,
+101.52033896874997,
+114.76212231249998
+],
+"revenda": 84.88322656249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 30mm – Natural Interno / Preto Externo",
+"nf": [
+91.7575951875,
+105.521234465625,
+119.28487374375001
+],
+"sem_nf": [
+89.0134375,
+102.36545312499999,
+115.71746875
+],
+"revenda": 85.58984375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 30mm – Natural Interno / Cerâmica Externo",
+"nf": [
+92.02972184999999,
+105.83418012749998,
+119.63863840499998
+],
+"sem_nf": [
+89.25839812499999,
+102.64715784374998,
+116.03591756249999
+],
+"revenda": 85.82538281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 30mm – Natural Interno / Amadeirado Externo",
+"nf": [
+100.73777505,
+115.84844130749998,
+130.959107565
+],
+"sem_nf": [
+97.09713812499999,
+111.66170884374998,
+126.22627956249998
+],
+"revenda": 93.36263281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 30mm – Natural Interno / Grafite Externo",
+"nf": [
+95.6762191275,
+110.027651996625,
+124.37908486575002
+],
+"sem_nf": [
+92.5408705,
+106.42200107499998,
+120.30313165
+],
+"revenda": 88.98160625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 30mm – Branco Interno / Natural Externo",
+"nf": [
+90.94121519999999,
+104.58239747999998,
+118.22357975999999
+],
+"sem_nf": [
+88.27855562499998,
+101.52033896874997,
+114.76212231249998
+],
+"revenda": 84.88322656249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 30mm – Branco Interno / Preto Externo",
+"nf": [
+104.04198956249999,
+119.64828799687498,
+135.25458643125
+],
+"sem_nf": [
+95.23353937499998,
+109.51857028124996,
+123.80360118749998
+],
+"revenda": 91.57071093749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 30mm – Branco Interno / Cerâmica Externo",
+"nf": [
+104.31411622499999,
+119.96123365874998,
+135.6083510925
+],
+"sem_nf": [
+95.4785,
+109.80027499999998,
+124.12205
+],
+"revenda": 91.80624999999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 30mm – Branco Interno / Amadeirado Externo",
+"nf": [
+113.02216942499999,
+129.97549483874997,
+146.92882025249997
+],
+"sem_nf": [
+103.31723999999998,
+118.81482599999997,
+134.312412
+],
+"revenda": 99.34349999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 30mm – Branco Interno / Grafite Externo",
+"nf": [
+107.9606135025,
+124.15470552787498,
+140.34879755325
+],
+"sem_nf": [
+98.760972375,
+113.57511823124999,
+128.3892640875
+],
+"revenda": 94.9624734375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 30mm – Preto Interno / Natural Externo",
+"nf": [
+91.7575951875,
+105.521234465625,
+119.28487374375001
+],
+"sem_nf": [
+89.0134375,
+102.36545312499999,
+115.71746875
+],
+"revenda": 85.58984375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 30mm – Preto Interno / Branco Externo",
+"nf": [
+104.04198956249999,
+119.64828799687498,
+135.25458643125
+],
+"sem_nf": [
+95.23353937499998,
+109.51857028124996,
+123.80360118749998
+],
+"revenda": 91.57071093749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 30mm – Preto Interno / Cerâmica Externo",
+"nf": [
+105.13049621249998,
+120.90007064437496,
+136.66964507624996
+],
+"sem_nf": [
+96.21338187499998,
+110.64538915624998,
+125.07739643749998
+],
+"revenda": 92.51286718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 30mm – Preto Interno / Amadeirado Externo",
+"nf": [
+113.83854941249999,
+130.91433182437498,
+147.99011423624998
+],
+"sem_nf": [
+104.05212187499998,
+119.65994015624997,
+135.2677584375
+],
+"revenda": 100.05011718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 30mm – Preto Interno / Grafite Externo",
+"nf": [
+108.77699349,
+125.09354251349998,
+141.410091537
+],
+"sem_nf": [
+99.49585425,
+114.42023238749998,
+129.344610525
+],
+"revenda": 95.669090625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 30mm – Cerâmica Interno / Natural Externo",
+"nf": [
+92.02972184999999,
+105.83418012749998,
+119.63863840499998
+],
+"sem_nf": [
+89.25839812499999,
+102.64715784374998,
+116.03591756249999
+],
+"revenda": 85.82538281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 30mm – Cerâmica Interno / Branco Externo",
+"nf": [
+104.31411622499999,
+119.96123365874998,
+135.6083510925
+],
+"sem_nf": [
+95.4785,
+109.80027499999998,
+124.12205
+],
+"revenda": 91.80624999999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 30mm – Cerâmica Interno / Preto Externo",
+"nf": [
+105.13049621249998,
+120.90007064437496,
+136.66964507624996
+],
+"sem_nf": [
+96.21338187499998,
+110.64538915624998,
+125.07739643749998
+],
+"revenda": 92.51286718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 30mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+114.11067607499999,
+131.22727748624996,
+148.3438788975
+],
+"sem_nf": [
+104.29708249999999,
+119.94164487499998,
+135.58620725
+],
+"revenda": 100.28565624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 30mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+109.0491201525,
+125.40648817537499,
+141.76385619825
+],
+"sem_nf": [
+99.740814875,
+114.70193710624999,
+129.66305933750002
+],
+"revenda": 95.9046296875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 30mm – Amadeirado Interno / Natural Externo",
+"nf": [
+100.73777505,
+115.84844130749998,
+130.959107565
+],
+"sem_nf": [
+97.09713812499999,
+111.66170884374998,
+126.22627956249998
+],
+"revenda": 93.36263281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 30mm – Amadeirado Interno / Branco Externo",
+"nf": [
+113.02216942499999,
+129.97549483874997,
+146.92882025249997
+],
+"sem_nf": [
+103.31723999999998,
+118.81482599999997,
+134.312412
+],
+"revenda": 99.34349999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 30mm – Amadeirado Interno / Preto Externo",
+"nf": [
+113.83854941249999,
+130.91433182437498,
+147.99011423624998
+],
+"sem_nf": [
+104.05212187499998,
+119.65994015624997,
+135.2677584375
+],
+"revenda": 100.05011718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 30mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+114.11067607499999,
+131.22727748624996,
+148.3438788975
+],
+"sem_nf": [
+104.29708249999999,
+119.94164487499998,
+135.58620725
+],
+"revenda": 100.28565624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 30mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+117.75717335249999,
+135.42074935537497,
+153.08432535825
+],
+"sem_nf": [
+107.579554875,
+123.71648810624998,
+139.8534213375
+],
+"revenda": 103.44187968749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 30mm – Grafite Interno / Natural Externo",
+"nf": [
+95.6762191275,
+110.027651996625,
+124.37908486575002
+],
+"sem_nf": [
+92.5408705,
+106.42200107499998,
+120.30313165
+],
+"revenda": 88.98160625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 30mm – Grafite Interno / Branco Externo",
+"nf": [
+107.9606135025,
+124.15470552787498,
+140.34879755325
+],
+"sem_nf": [
+98.760972375,
+113.57511823124999,
+128.3892640875
+],
+"revenda": 94.9624734375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 30mm – Grafite Interno / Preto Externo",
+"nf": [
+108.77699349,
+125.09354251349998,
+141.410091537
+],
+"sem_nf": [
+99.49585425,
+114.42023238749998,
+129.344610525
+],
+"revenda": 95.669090625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 30mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+109.0491201525,
+125.40648817537499,
+141.76385619825
+],
+"sem_nf": [
+99.740814875,
+114.70193710624999,
+129.66305933750002
+],
+"revenda": 95.9046296875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 30mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+117.75717335249999,
+135.42074935537497,
+153.08432535825
+],
+"sem_nf": [
+107.579554875,
+123.71648810624998,
+139.8534213375
+],
+"revenda": 103.44187968749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 30mm – Natural 2 lados",
+"nf": [
+78.656820825,
+90.45534394874998,
+102.2538670725
+],
+"sem_nf": [
+82.05845375,
+94.36722181249999,
+106.675989875
+],
+"revenda": 78.902359375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 30mm – Branco 2 lados",
+"nf": [
+103.225609575,
+118.70945101124998,
+134.1932924475
+],
+"sem_nf": [
+94.4986575,
+108.67345612499999,
+122.84825475
+],
+"revenda": 90.86409375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 30mm – Preto 2 lados",
+"nf": [
+104.85836954999999,
+120.58712498249999,
+136.31588041499998
+],
+"sem_nf": [
+95.96842124999999,
+110.36368443749998,
+124.75894762499999
+],
+"revenda": 92.277328125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 30mm – Cerâmica 2 lados",
+"nf": [
+105.40262287499998,
+121.21301630624997,
+137.02340973749997
+],
+"sem_nf": [
+96.4583425,
+110.927093875,
+125.39584525000001
+],
+"revenda": 92.74840624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 30mm – Amadeirado 2 lados",
+"nf": [
+122.81872927499998,
+141.24153866624997,
+159.66434805749998
+],
+"sem_nf": [
+112.13582249999999,
+128.95619587499996,
+145.77656925
+],
+"revenda": 107.82290624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 30mm – Grafite 2 lados",
+"nf": [
+112.69561743000001,
+129.5999600445,
+146.50430265900002
+],
+"sem_nf": [
+103.02328725000001,
+118.4767803375,
+133.93027342500002
+],
+"revenda": 99.060853125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 30mm – Natural Interno / Branco Externo",
+"nf": [
+90.94121519999999,
+104.58239747999998,
+118.22357975999999
+],
+"sem_nf": [
+88.27855562499998,
+101.52033896874997,
+114.76212231249998
+],
+"revenda": 84.88322656249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 30mm – Natural Interno / Preto Externo",
+"nf": [
+91.7575951875,
+105.521234465625,
+119.28487374375001
+],
+"sem_nf": [
+89.0134375,
+102.36545312499999,
+115.71746875
+],
+"revenda": 85.58984375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 30mm – Natural Interno / Cerâmica Externo",
+"nf": [
+92.02972184999999,
+105.83418012749998,
+119.63863840499998
+],
+"sem_nf": [
+89.25839812499999,
+102.64715784374998,
+116.03591756249999
+],
+"revenda": 85.82538281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 30mm – Natural Interno / Amadeirado Externo",
+"nf": [
+100.73777505,
+115.84844130749998,
+130.959107565
+],
+"sem_nf": [
+97.09713812499999,
+111.66170884374998,
+126.22627956249998
+],
+"revenda": 93.36263281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 30mm – Natural Interno / Grafite Externo",
+"nf": [
+95.6762191275,
+110.027651996625,
+124.37908486575002
+],
+"sem_nf": [
+92.5408705,
+106.42200107499998,
+120.30313165
+],
+"revenda": 88.98160625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 30mm – Branco Interno / Natural Externo",
+"nf": [
+90.94121519999999,
+104.58239747999998,
+118.22357975999999
+],
+"sem_nf": [
+88.27855562499998,
+101.52033896874997,
+114.76212231249998
+],
+"revenda": 84.88322656249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 30mm – Branco Interno / Preto Externo",
+"nf": [
+104.04198956249999,
+119.64828799687498,
+135.25458643125
+],
+"sem_nf": [
+95.23353937499998,
+109.51857028124996,
+123.80360118749998
+],
+"revenda": 91.57071093749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 30mm – Branco Interno / Cerâmica Externo",
+"nf": [
+104.31411622499999,
+119.96123365874998,
+135.6083510925
+],
+"sem_nf": [
+95.4785,
+109.80027499999998,
+124.12205
+],
+"revenda": 91.80624999999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 30mm – Branco Interno / Amadeirado Externo",
+"nf": [
+113.02216942499999,
+129.97549483874997,
+146.92882025249997
+],
+"sem_nf": [
+103.31723999999998,
+118.81482599999997,
+134.312412
+],
+"revenda": 99.34349999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 30mm – Branco Interno / Grafite Externo",
+"nf": [
+107.9606135025,
+124.15470552787498,
+140.34879755325
+],
+"sem_nf": [
+98.760972375,
+113.57511823124999,
+128.3892640875
+],
+"revenda": 94.9624734375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 30mm – Preto Interno / Natural Externo",
+"nf": [
+91.7575951875,
+105.521234465625,
+119.28487374375001
+],
+"sem_nf": [
+89.0134375,
+102.36545312499999,
+115.71746875
+],
+"revenda": 85.58984375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 30mm – Preto Interno / Branco Externo",
+"nf": [
+104.04198956249999,
+119.64828799687498,
+135.25458643125
+],
+"sem_nf": [
+95.23353937499998,
+109.51857028124996,
+123.80360118749998
+],
+"revenda": 91.57071093749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 30mm – Preto Interno / Cerâmica Externo",
+"nf": [
+105.13049621249998,
+120.90007064437496,
+136.66964507624996
+],
+"sem_nf": [
+96.21338187499998,
+110.64538915624998,
+125.07739643749998
+],
+"revenda": 92.51286718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 30mm – Preto Interno / Amadeirado Externo",
+"nf": [
+113.83854941249999,
+130.91433182437498,
+147.99011423624998
+],
+"sem_nf": [
+104.05212187499998,
+119.65994015624997,
+135.2677584375
+],
+"revenda": 100.05011718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 30mm – Preto Interno / Grafite Externo",
+"nf": [
+108.77699349,
+125.09354251349998,
+141.410091537
+],
+"sem_nf": [
+99.49585425,
+114.42023238749998,
+129.344610525
+],
+"revenda": 95.669090625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 30mm – Cerâmica Interno / Natural Externo",
+"nf": [
+92.02972184999999,
+105.83418012749998,
+119.63863840499998
+],
+"sem_nf": [
+89.25839812499999,
+102.64715784374998,
+116.03591756249999
+],
+"revenda": 85.82538281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 30mm – Cerâmica Interno / Branco Externo",
+"nf": [
+104.31411622499999,
+119.96123365874998,
+135.6083510925
+],
+"sem_nf": [
+95.4785,
+109.80027499999998,
+124.12205
+],
+"revenda": 91.80624999999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 30mm – Cerâmica Interno / Preto Externo",
+"nf": [
+105.13049621249998,
+120.90007064437496,
+136.66964507624996
+],
+"sem_nf": [
+96.21338187499998,
+110.64538915624998,
+125.07739643749998
+],
+"revenda": 92.51286718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 30mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+114.11067607499999,
+131.22727748624996,
+148.3438788975
+],
+"sem_nf": [
+104.29708249999999,
+119.94164487499998,
+135.58620725
+],
+"revenda": 100.28565624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 30mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+109.0491201525,
+125.40648817537499,
+141.76385619825
+],
+"sem_nf": [
+99.740814875,
+114.70193710624999,
+129.66305933750002
+],
+"revenda": 95.9046296875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 30mm – Amadeirado Interno / Natural Externo",
+"nf": [
+100.73777505,
+115.84844130749998,
+130.959107565
+],
+"sem_nf": [
+97.09713812499999,
+111.66170884374998,
+126.22627956249998
+],
+"revenda": 93.36263281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 30mm – Amadeirado Interno / Branco Externo",
+"nf": [
+113.02216942499999,
+129.97549483874997,
+146.92882025249997
+],
+"sem_nf": [
+103.31723999999998,
+118.81482599999997,
+134.312412
+],
+"revenda": 99.34349999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 30mm – Amadeirado Interno / Preto Externo",
+"nf": [
+113.83854941249999,
+130.91433182437498,
+147.99011423624998
+],
+"sem_nf": [
+104.05212187499998,
+119.65994015624997,
+135.2677584375
+],
+"revenda": 100.05011718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 30mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+114.11067607499999,
+131.22727748624996,
+148.3438788975
+],
+"sem_nf": [
+104.29708249999999,
+119.94164487499998,
+135.58620725
+],
+"revenda": 100.28565624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 30mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+117.75717335249999,
+135.42074935537497,
+153.08432535825
+],
+"sem_nf": [
+107.579554875,
+123.71648810624998,
+139.8534213375
+],
+"revenda": 103.44187968749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 30mm – Grafite Interno / Natural Externo",
+"nf": [
+95.6762191275,
+110.027651996625,
+124.37908486575002
+],
+"sem_nf": [
+92.5408705,
+106.42200107499998,
+120.30313165
+],
+"revenda": 88.98160625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 30mm – Grafite Interno / Branco Externo",
+"nf": [
+107.9606135025,
+124.15470552787498,
+140.34879755325
+],
+"sem_nf": [
+98.760972375,
+113.57511823124999,
+128.3892640875
+],
+"revenda": 94.9624734375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 30mm – Grafite Interno / Preto Externo",
+"nf": [
+108.77699349,
+125.09354251349998,
+141.410091537
+],
+"sem_nf": [
+99.49585425,
+114.42023238749998,
+129.344610525
+],
+"revenda": 95.669090625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 30mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+109.0491201525,
+125.40648817537499,
+141.76385619825
+],
+"sem_nf": [
+99.740814875,
+114.70193710624999,
+129.66305933750002
+],
+"revenda": 95.9046296875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 30mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+117.75717335249999,
+135.42074935537497,
+153.08432535825
+],
+"sem_nf": [
+107.579554875,
+123.71648810624998,
+139.8534213375
+],
+"revenda": 103.44187968749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 30mm – Natural 2 lados",
+"nf": [
+78.656820825,
+90.45534394874998,
+102.2538670725
+],
+"sem_nf": [
+82.05845375,
+94.36722181249999,
+106.675989875
+],
+"revenda": 78.902359375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 30mm – Branco 2 lados",
+"nf": [
+103.225609575,
+118.70945101124998,
+134.1932924475
+],
+"sem_nf": [
+94.4986575,
+108.67345612499999,
+122.84825475
+],
+"revenda": 90.86409375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 30mm – Preto 2 lados",
+"nf": [
+104.85836954999999,
+120.58712498249999,
+136.31588041499998
+],
+"sem_nf": [
+95.96842124999999,
+110.36368443749998,
+124.75894762499999
+],
+"revenda": 92.277328125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 30mm – Cerâmica 2 lados",
+"nf": [
+105.40262287499998,
+121.21301630624997,
+137.02340973749997
+],
+"sem_nf": [
+96.4583425,
+110.927093875,
+125.39584525000001
+],
+"revenda": 92.74840624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 30mm – Amadeirado 2 lados",
+"nf": [
+122.81872927499998,
+141.24153866624997,
+159.66434805749998
+],
+"sem_nf": [
+112.13582249999999,
+128.95619587499996,
+145.77656925
+],
+"revenda": 107.82290624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 30mm – Grafite 2 lados",
+"nf": [
+112.69561743000001,
+129.5999600445,
+146.50430265900002
+],
+"sem_nf": [
+103.02328725000001,
+118.4767803375,
+133.93027342500002
+],
+"revenda": 99.060853125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 30mm – Natural Interno / Branco Externo",
+"nf": [
+90.94121519999999,
+104.58239747999998,
+118.22357975999999
+],
+"sem_nf": [
+88.27855562499998,
+101.52033896874997,
+114.76212231249998
+],
+"revenda": 84.88322656249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 30mm – Natural Interno / Preto Externo",
+"nf": [
+91.7575951875,
+105.521234465625,
+119.28487374375001
+],
+"sem_nf": [
+89.0134375,
+102.36545312499999,
+115.71746875
+],
+"revenda": 85.58984375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 30mm – Natural Interno / Cerâmica Externo",
+"nf": [
+92.02972184999999,
+105.83418012749998,
+119.63863840499998
+],
+"sem_nf": [
+89.25839812499999,
+102.64715784374998,
+116.03591756249999
+],
+"revenda": 85.82538281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 30mm – Natural Interno / Amadeirado Externo",
+"nf": [
+100.73777505,
+115.84844130749998,
+130.959107565
+],
+"sem_nf": [
+97.09713812499999,
+111.66170884374998,
+126.22627956249998
+],
+"revenda": 93.36263281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 30mm – Natural Interno / Grafite Externo",
+"nf": [
+95.6762191275,
+110.027651996625,
+124.37908486575002
+],
+"sem_nf": [
+92.5408705,
+106.42200107499998,
+120.30313165
+],
+"revenda": 88.98160625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 30mm – Branco Interno / Natural Externo",
+"nf": [
+90.94121519999999,
+104.58239747999998,
+118.22357975999999
+],
+"sem_nf": [
+88.27855562499998,
+101.52033896874997,
+114.76212231249998
+],
+"revenda": 84.88322656249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 30mm – Branco Interno / Preto Externo",
+"nf": [
+104.04198956249999,
+119.64828799687498,
+135.25458643125
+],
+"sem_nf": [
+95.23353937499998,
+109.51857028124996,
+123.80360118749998
+],
+"revenda": 91.57071093749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 30mm – Branco Interno / Cerâmica Externo",
+"nf": [
+104.31411622499999,
+119.96123365874998,
+135.6083510925
+],
+"sem_nf": [
+95.4785,
+109.80027499999998,
+124.12205
+],
+"revenda": 91.80624999999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 30mm – Branco Interno / Amadeirado Externo",
+"nf": [
+113.02216942499999,
+129.97549483874997,
+146.92882025249997
+],
+"sem_nf": [
+103.31723999999998,
+118.81482599999997,
+134.312412
+],
+"revenda": 99.34349999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 30mm – Branco Interno / Grafite Externo",
+"nf": [
+107.9606135025,
+124.15470552787498,
+140.34879755325
+],
+"sem_nf": [
+98.760972375,
+113.57511823124999,
+128.3892640875
+],
+"revenda": 94.9624734375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 30mm – Preto Interno / Natural Externo",
+"nf": [
+91.7575951875,
+105.521234465625,
+119.28487374375001
+],
+"sem_nf": [
+89.0134375,
+102.36545312499999,
+115.71746875
+],
+"revenda": 85.58984375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 30mm – Preto Interno / Branco Externo",
+"nf": [
+104.04198956249999,
+119.64828799687498,
+135.25458643125
+],
+"sem_nf": [
+95.23353937499998,
+109.51857028124996,
+123.80360118749998
+],
+"revenda": 91.57071093749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 30mm – Preto Interno / Cerâmica Externo",
+"nf": [
+105.13049621249998,
+120.90007064437496,
+136.66964507624996
+],
+"sem_nf": [
+96.21338187499998,
+110.64538915624998,
+125.07739643749998
+],
+"revenda": 92.51286718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 30mm – Preto Interno / Amadeirado Externo",
+"nf": [
+113.83854941249999,
+130.91433182437498,
+147.99011423624998
+],
+"sem_nf": [
+104.05212187499998,
+119.65994015624997,
+135.2677584375
+],
+"revenda": 100.05011718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 30mm – Preto Interno / Grafite Externo",
+"nf": [
+108.77699349,
+125.09354251349998,
+141.410091537
+],
+"sem_nf": [
+99.49585425,
+114.42023238749998,
+129.344610525
+],
+"revenda": 95.669090625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 30mm – Cerâmica Interno / Natural Externo",
+"nf": [
+92.02972184999999,
+105.83418012749998,
+119.63863840499998
+],
+"sem_nf": [
+89.25839812499999,
+102.64715784374998,
+116.03591756249999
+],
+"revenda": 85.82538281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 30mm – Cerâmica Interno / Branco Externo",
+"nf": [
+104.31411622499999,
+119.96123365874998,
+135.6083510925
+],
+"sem_nf": [
+95.4785,
+109.80027499999998,
+124.12205
+],
+"revenda": 91.80624999999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 30mm – Cerâmica Interno / Preto Externo",
+"nf": [
+105.13049621249998,
+120.90007064437496,
+136.66964507624996
+],
+"sem_nf": [
+96.21338187499998,
+110.64538915624998,
+125.07739643749998
+],
+"revenda": 92.51286718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 30mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+114.11067607499999,
+131.22727748624996,
+148.3438788975
+],
+"sem_nf": [
+104.29708249999999,
+119.94164487499998,
+135.58620725
+],
+"revenda": 100.28565624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 30mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+109.0491201525,
+125.40648817537499,
+141.76385619825
+],
+"sem_nf": [
+99.740814875,
+114.70193710624999,
+129.66305933750002
+],
+"revenda": 95.9046296875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 30mm – Amadeirado Interno / Natural Externo",
+"nf": [
+100.73777505,
+115.84844130749998,
+130.959107565
+],
+"sem_nf": [
+97.09713812499999,
+111.66170884374998,
+126.22627956249998
+],
+"revenda": 93.36263281249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 30mm – Amadeirado Interno / Branco Externo",
+"nf": [
+113.02216942499999,
+129.97549483874997,
+146.92882025249997
+],
+"sem_nf": [
+103.31723999999998,
+118.81482599999997,
+134.312412
+],
+"revenda": 99.34349999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 30mm – Amadeirado Interno / Preto Externo",
+"nf": [
+113.83854941249999,
+130.91433182437498,
+147.99011423624998
+],
+"sem_nf": [
+104.05212187499998,
+119.65994015624997,
+135.2677584375
+],
+"revenda": 100.05011718749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 30mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+114.11067607499999,
+131.22727748624996,
+148.3438788975
+],
+"sem_nf": [
+104.29708249999999,
+119.94164487499998,
+135.58620725
+],
+"revenda": 100.28565624999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 30mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+117.75717335249999,
+135.42074935537497,
+153.08432535825
+],
+"sem_nf": [
+107.579554875,
+123.71648810624998,
+139.8534213375
+],
+"revenda": 103.44187968749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 30mm – Grafite Interno / Natural Externo",
+"nf": [
+95.6762191275,
+110.027651996625,
+124.37908486575002
+],
+"sem_nf": [
+92.5408705,
+106.42200107499998,
+120.30313165
+],
+"revenda": 88.98160625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 30mm – Grafite Interno / Branco Externo",
+"nf": [
+107.9606135025,
+124.15470552787498,
+140.34879755325
+],
+"sem_nf": [
+98.760972375,
+113.57511823124999,
+128.3892640875
+],
+"revenda": 94.9624734375
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 30mm – Grafite Interno / Preto Externo",
+"nf": [
+108.77699349,
+125.09354251349998,
+141.410091537
+],
+"sem_nf": [
+99.49585425,
+114.42023238749998,
+129.344610525
+],
+"revenda": 95.669090625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 30mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+109.0491201525,
+125.40648817537499,
+141.76385619825
+],
+"sem_nf": [
+99.740814875,
+114.70193710624999,
+129.66305933750002
+],
+"revenda": 95.9046296875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 30mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+117.75717335249999,
+135.42074935537497,
+153.08432535825
+],
+"sem_nf": [
+107.579554875,
+123.71648810624998,
+139.8534213375
+],
+"revenda": 103.44187968749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM100/952",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,50",
+"cor_externa": "Natural 0,50",
+"produto": "TELHA TERMO TM100/952 30mm – Natural 2 lados 0,50",
+"nf": [
+115.71661034999998,
+133.07410190249996,
+150.43159345499998
+],
+"sem_nf": [
+113.05100625,
+130.00865718749998,
+146.966308125
+],
+"revenda": 108.702890625
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": null,
+"produto": "TELHA SEMI TERMO TM25/1020 30mm – Natural 0,40",
+"nf": [
+47.3184108375,
+54.416172463124994,
+61.51393408875
+],
+"sem_nf": [
+49.23373000000001,
+56.618789500000005,
+64.00384900000002
+],
+"revenda": 47.340125
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Branco",
+"produto": "TELHA SEMI TERMO TM25/1020 30mm – Branco Externo",
+"nf": [
+59.602805212499995,
+68.54322599437499,
+77.48364677625
+],
+"sem_nf": [
+55.45383187499999,
+63.77190665624999,
+72.08998143749999
+],
+"revenda": 53.32099218749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Preto",
+"produto": "TELHA SEMI TERMO TM25/1020 30mm – Preto Externo",
+"nf": [
+60.41918519999999,
+69.48206297999998,
+78.54494075999999
+],
+"sem_nf": [
+56.188713750000005,
+64.6170208125,
+73.04532787500001
+],
+"revenda": 54.027609375
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Cerâmica",
+"produto": "TELHA SEMI TERMO TM25/1020 30mm – Cerâmica Externo",
+"nf": [
+60.69131186249998,
+69.79500864187497,
+78.89870542124997
+],
+"sem_nf": [
+56.433674374999995,
+64.89872553125,
+73.36377668749999
+],
+"revenda": 54.26314843749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Amadeirado",
+"produto": "TELHA SEMI TERMO TM25/1020 30mm – Amadeirado Externo",
+"nf": [
+69.3993650625,
+79.80926982187499,
+90.21917458125
+],
+"sem_nf": [
+64.272414375,
+73.91327653124999,
+83.5541386875
+],
+"revenda": 61.80039843749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Grafite",
+"produto": "TELHA SEMI TERMO TM25/1020 30mm – Grafite Externo",
+"nf": [
+64.33780913999999,
+73.98848051099998,
+83.639151882
+],
+"sem_nf": [
+59.71614675,
+68.6735687625,
+77.630990775
+],
+"revenda": 57.419371874999996
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": null,
+"produto": "TELHA SEMI TERMO TM40/980 30mm – Natural 0,40",
+"nf": [
+47.3184108375,
+54.416172463124994,
+61.51393408875
+],
+"sem_nf": [
+49.23373000000001,
+56.618789500000005,
+64.00384900000002
+],
+"revenda": 47.340125
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Branco",
+"produto": "TELHA SEMI TERMO TM40/980 30mm – Branco Externo",
+"nf": [
+59.602805212499995,
+68.54322599437499,
+77.48364677625
+],
+"sem_nf": [
+55.45383187499999,
+63.77190665624999,
+72.08998143749999
+],
+"revenda": 53.32099218749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Preto",
+"produto": "TELHA SEMI TERMO TM40/980 30mm – Preto Externo",
+"nf": [
+60.41918519999999,
+69.48206297999998,
+78.54494075999999
+],
+"sem_nf": [
+56.188713750000005,
+64.6170208125,
+73.04532787500001
+],
+"revenda": 54.027609375
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Cerâmica",
+"produto": "TELHA SEMI TERMO TM40/980 30mm – Cerâmica Externo",
+"nf": [
+60.69131186249998,
+69.79500864187497,
+78.89870542124997
+],
+"sem_nf": [
+56.433674374999995,
+64.89872553125,
+73.36377668749999
+],
+"revenda": 54.26314843749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Amadeirado",
+"produto": "TELHA SEMI TERMO TM40/980 30mm – Amadeirado Externo",
+"nf": [
+69.3993650625,
+79.80926982187499,
+90.21917458125
+],
+"sem_nf": [
+64.272414375,
+73.91327653124999,
+83.5541386875
+],
+"revenda": 61.80039843749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Grafite",
+"produto": "TELHA SEMI TERMO TM40/980 30mm – Grafite Externo",
+"nf": [
+64.33780913999999,
+73.98848051099998,
+83.639151882
+],
+"sem_nf": [
+59.71614675,
+68.6735687625,
+77.630990775
+],
+"revenda": 57.419371874999996
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": "Natural 0,40",
+"cor_externa": null,
+"produto": "TELHA SEMI TERMO TM40/1020 30mm – Natural 0,40",
+"nf": [
+47.3184108375,
+54.416172463124994,
+61.51393408875
+],
+"sem_nf": [
+49.23373000000001,
+56.618789500000005,
+64.00384900000002
+],
+"revenda": 47.340125
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Branco",
+"produto": "TELHA SEMI TERMO TM40/1020 30mm – Branco Externo",
+"nf": [
+59.602805212499995,
+68.54322599437499,
+77.48364677625
+],
+"sem_nf": [
+55.45383187499999,
+63.77190665624999,
+72.08998143749999
+],
+"revenda": 53.32099218749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Preto",
+"produto": "TELHA SEMI TERMO TM40/1020 30mm – Preto Externo",
+"nf": [
+60.41918519999999,
+69.48206297999998,
+78.54494075999999
+],
+"sem_nf": [
+56.188713750000005,
+64.6170208125,
+73.04532787500001
+],
+"revenda": 54.027609375
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Cerâmica",
+"produto": "TELHA SEMI TERMO TM40/1020 30mm – Cerâmica Externo",
+"nf": [
+60.69131186249998,
+69.79500864187497,
+78.89870542124997
+],
+"sem_nf": [
+56.433674374999995,
+64.89872553125,
+73.36377668749999
+],
+"revenda": 54.26314843749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Amadeirado",
+"produto": "TELHA SEMI TERMO TM40/1020 30mm – Amadeirado Externo",
+"nf": [
+69.3993650625,
+79.80926982187499,
+90.21917458125
+],
+"sem_nf": [
+64.272414375,
+73.91327653124999,
+83.5541386875
+],
+"revenda": 61.80039843749999
+},
+{
+"tipo": "TELHA SEMI TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 30,
+"cor_interna": null,
+"cor_externa": "Grafite",
+"produto": "TELHA SEMI TERMO TM40/1020 30mm – Grafite Externo",
+"nf": [
+64.33780913999999,
+73.98848051099998,
+83.639151882
+],
+"sem_nf": [
+59.71614675,
+68.6735687625,
+77.630990775
+],
+"revenda": 57.419371874999996
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Natural 2 lados",
+"nf": [
+96.57180637499998,
+111.05757733124997,
+125.54334828749998
+],
+"sem_nf": [
+100.82310875,
+115.94657506249999,
+131.07004137500002
+],
+"revenda": 96.945296875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Branco 2 lados",
+"nf": [
+121.14059512499999,
+139.31168439374997,
+157.4827736625
+],
+"sem_nf": [
+113.26331249999998,
+130.25280937499997,
+147.24230624999998
+],
+"revenda": 108.90703124999999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Preto 2 lados",
+"nf": [
+122.7733551,
+141.189358365,
+159.60536163
+],
+"sem_nf": [
+114.73307625,
+131.94303768749998,
+149.152999125
+],
+"revenda": 110.32026562499999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Cerâmica 2 lados",
+"nf": [
+123.31760842499999,
+141.81524968875,
+160.3128909525
+],
+"sem_nf": [
+115.22299749999999,
+132.50644712499997,
+149.78989675
+],
+"revenda": 110.79134374999998
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Amadeirado 2 lados",
+"nf": [
+140.733714825,
+161.84377204874997,
+182.9538292725
+],
+"sem_nf": [
+130.9004775,
+150.535549125,
+170.17062075
+],
+"revenda": 125.86584375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Grafite 2 lados",
+"nf": [
+130.61060298,
+150.202193427,
+169.793783874
+],
+"sem_nf": [
+121.78794225,
+140.0561335875,
+158.324324925
+],
+"revenda": 117.10379062499999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Natural Interno / Branco Externo",
+"nf": [
+108.85620075,
+125.18463086249999,
+141.513060975
+],
+"sem_nf": [
+107.043210625,
+123.09969221875,
+139.15617381250001
+],
+"revenda": 102.92616406249999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Natural Interno / Preto Externo",
+"nf": [
+109.6725807375,
+126.12346784812499,
+142.57435495875
+],
+"sem_nf": [
+107.7780925,
+123.94480637499998,
+140.11152025
+],
+"revenda": 103.63278125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Natural Interno / Cerâmica Externo",
+"nf": [
+109.9447074,
+126.43641351,
+142.92811962
+],
+"sem_nf": [
+108.023053125,
+124.22651109374999,
+140.42996906250002
+],
+"revenda": 103.8683203125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Natural Interno / Amadeirado Externo",
+"nf": [
+118.6527606,
+136.45067468999997,
+154.24858878
+],
+"sem_nf": [
+115.86179312499999,
+133.24106209374997,
+150.6203310625
+],
+"revenda": 111.40557031249999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Natural Interno / Grafite Externo",
+"nf": [
+113.5912046775,
+130.629885379125,
+147.66856608075
+],
+"sem_nf": [
+111.3055255,
+128.001354325,
+144.69718315
+],
+"revenda": 107.02454375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Branco Interno / Natural Externo",
+"nf": [
+108.85620075,
+125.18463086249999,
+141.513060975
+],
+"sem_nf": [
+107.043210625,
+123.09969221875,
+139.15617381250001
+],
+"revenda": 102.92616406249999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Branco Interno / Preto Externo",
+"nf": [
+121.9569751125,
+140.250521379375,
+158.54406764625
+],
+"sem_nf": [
+113.998194375,
+131.09792353125,
+148.1976526875
+],
+"revenda": 109.61364843749999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Branco Interno / Cerâmica Externo",
+"nf": [
+122.22910177499999,
+140.56346704124996,
+158.89783230749998
+],
+"sem_nf": [
+114.24315499999999,
+131.37962824999997,
+148.5161015
+],
+"revenda": 109.84918749999999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Branco Interno / Amadeirado Externo",
+"nf": [
+130.937154975,
+150.57772822125,
+170.2183014675
+],
+"sem_nf": [
+122.081895,
+140.39417924999998,
+158.7064635
+],
+"revenda": 117.3864375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Branco Interno / Grafite Externo",
+"nf": [
+125.87559905250001,
+144.756938910375,
+163.63827876825002
+],
+"sem_nf": [
+117.52562737499998,
+135.15447148124997,
+152.7833155875
+],
+"revenda": 113.00541093749999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Preto Interno / Natural Externo",
+"nf": [
+109.6725807375,
+126.12346784812499,
+142.57435495875
+],
+"sem_nf": [
+107.7780925,
+123.94480637499998,
+140.11152025
+],
+"revenda": 103.63278125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Preto Interno / Branco Externo",
+"nf": [
+121.9569751125,
+140.250521379375,
+158.54406764625
+],
+"sem_nf": [
+113.998194375,
+131.09792353125,
+148.1976526875
+],
+"revenda": 109.61364843749999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Preto Interno / Cerâmica Externo",
+"nf": [
+123.04548176249999,
+141.50230402687498,
+159.95912629125
+],
+"sem_nf": [
+114.978036875,
+132.22474240625,
+149.47144793750002
+],
+"revenda": 110.5558046875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Preto Interno / Amadeirado Externo",
+"nf": [
+131.7535349625,
+151.516565206875,
+171.27959545125
+],
+"sem_nf": [
+122.81677687499999,
+141.23929340624997,
+159.66180993749998
+],
+"revenda": 118.09305468749999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Preto Interno / Grafite Externo",
+"nf": [
+126.69197904,
+145.695775896,
+164.69957275200002
+],
+"sem_nf": [
+118.26050925,
+135.9995856375,
+153.738662025
+],
+"revenda": 113.712028125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Cerâmica Interno / Natural Externo",
+"nf": [
+109.9447074,
+126.43641351,
+142.92811962
+],
+"sem_nf": [
+108.023053125,
+124.22651109374999,
+140.42996906250002
+],
+"revenda": 103.8683203125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Cerâmica Interno / Branco Externo",
+"nf": [
+122.22910177499999,
+140.56346704124996,
+158.89783230749998
+],
+"sem_nf": [
+114.24315499999999,
+131.37962824999997,
+148.5161015
+],
+"revenda": 109.84918749999999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Cerâmica Interno / Preto Externo",
+"nf": [
+123.04548176249999,
+141.50230402687498,
+159.95912629125
+],
+"sem_nf": [
+114.978036875,
+132.22474240625,
+149.47144793750002
+],
+"revenda": 110.5558046875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+132.025661625,
+151.82951086875,
+171.63336011250001
+],
+"sem_nf": [
+123.0617375,
+141.520998125,
+159.98025875000002
+],
+"revenda": 118.32859375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+126.9641057025,
+146.008721557875,
+165.05333741325
+],
+"sem_nf": [
+118.50546987499999,
+136.28129035624997,
+154.05711083749998
+],
+"revenda": 113.9475671875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Amadeirado Interno / Natural Externo",
+"nf": [
+118.6527606,
+136.45067468999997,
+154.24858878
+],
+"sem_nf": [
+115.86179312499999,
+133.24106209374997,
+150.6203310625
+],
+"revenda": 111.40557031249999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Amadeirado Interno / Branco Externo",
+"nf": [
+130.937154975,
+150.57772822125,
+170.2183014675
+],
+"sem_nf": [
+122.081895,
+140.39417924999998,
+158.7064635
+],
+"revenda": 117.3864375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Amadeirado Interno / Preto Externo",
+"nf": [
+131.7535349625,
+151.516565206875,
+171.27959545125
+],
+"sem_nf": [
+122.81677687499999,
+141.23929340624997,
+159.66180993749998
+],
+"revenda": 118.09305468749999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+132.025661625,
+151.82951086875,
+171.63336011250001
+],
+"sem_nf": [
+123.0617375,
+141.520998125,
+159.98025875000002
+],
+"revenda": 118.32859375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+135.6721589025,
+156.022982737875,
+176.37380657325002
+],
+"sem_nf": [
+126.344209875,
+145.29584135624998,
+164.2474728375
+],
+"revenda": 121.4848171875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Grafite Interno / Natural Externo",
+"nf": [
+113.5912046775,
+130.629885379125,
+147.66856608075
+],
+"sem_nf": [
+111.3055255,
+128.001354325,
+144.69718315
+],
+"revenda": 107.02454375
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Grafite Interno / Branco Externo",
+"nf": [
+125.87559905250001,
+144.756938910375,
+163.63827876825002
+],
+"sem_nf": [
+117.52562737499998,
+135.15447148124997,
+152.7833155875
+],
+"revenda": 113.00541093749999
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Grafite Interno / Preto Externo",
+"nf": [
+126.69197904,
+145.695775896,
+164.69957275200002
+],
+"sem_nf": [
+118.26050925,
+135.9995856375,
+153.738662025
+],
+"revenda": 113.712028125
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+126.9641057025,
+146.008721557875,
+165.05333741325
+],
+"sem_nf": [
+118.50546987499999,
+136.28129035624997,
+154.05711083749998
+],
+"revenda": 113.9475671875
+},
+{
+"tipo": "TELHA TERMOFORRO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMOFORRO TM40/980 50mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+135.6721589025,
+156.022982737875,
+176.37380657325002
+],
+"sem_nf": [
+126.344209875,
+145.29584135624998,
+164.2474728375
+],
+"revenda": 121.4848171875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 50mm – Natural 2 lados",
+"nf": [
+85.92276989999999,
+98.81118538499999,
+111.69960087
+],
+"sem_nf": [
+89.66901125000001,
+103.1193629375,
+116.56971462500002
+],
+"revenda": 86.220203125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 50mm – Branco 2 lados",
+"nf": [
+110.49155865000002,
+127.06529244750001,
+143.63902624500003
+],
+"sem_nf": [
+102.10921499999999,
+117.42559724999998,
+132.74197949999999
+],
+"revenda": 98.18193749999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 50mm – Preto 2 lados",
+"nf": [
+112.124318625,
+128.94296641875,
+145.7616142125
+],
+"sem_nf": [
+103.57897875,
+119.11582556249999,
+134.652672375
+],
+"revenda": 99.59517187499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 50mm – Cerâmica 2 lados",
+"nf": [
+112.66857194999999,
+129.56885774249997,
+146.469143535
+],
+"sem_nf": [
+104.0689,
+119.67923499999999,
+135.28957
+],
+"revenda": 100.06625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 50mm – Amadeirado 2 lados",
+"nf": [
+130.08467835000002,
+149.5973801025,
+169.11008185500003
+],
+"sem_nf": [
+119.74637999999999,
+137.70833699999997,
+155.67029399999998
+],
+"revenda": 115.14074999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 50mm – Grafite 2 lados",
+"nf": [
+119.96156650500001,
+137.95580148075,
+155.95003645650002
+],
+"sem_nf": [
+110.63384475,
+127.22892146249998,
+143.82399817499999
+],
+"revenda": 106.37869687499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 50mm – Natural Interno / Branco Externo",
+"nf": [
+98.20716427499998,
+112.93823891624997,
+127.66931355749998
+],
+"sem_nf": [
+95.889113125,
+110.27248009374999,
+124.6558470625
+],
+"revenda": 92.20107031249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 50mm – Natural Interno / Preto Externo",
+"nf": [
+99.0235442625,
+113.87707590187499,
+128.73060754125
+],
+"sem_nf": [
+96.62399500000001,
+111.11759425,
+125.61119350000001
+],
+"revenda": 92.9076875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 50mm – Natural Interno / Cerâmica Externo",
+"nf": [
+99.29567092499998,
+114.19002156374997,
+129.0843722025
+],
+"sem_nf": [
+96.868955625,
+111.39929896874999,
+125.92964231250001
+],
+"revenda": 93.14322656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 50mm – Natural Interno / Amadeirado Externo",
+"nf": [
+108.00372412499999,
+124.20428274374999,
+140.40484136249998
+],
+"sem_nf": [
+104.70769562499999,
+120.41384996874997,
+136.1200043125
+],
+"revenda": 100.68047656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 50mm – Natural Interno / Grafite Externo",
+"nf": [
+102.9421682025,
+118.38349343287499,
+133.82481866325
+],
+"sem_nf": [
+100.151428,
+115.17414219999999,
+130.1968564
+],
+"revenda": 96.29945
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 50mm – Branco Interno / Natural Externo",
+"nf": [
+98.20716427499998,
+112.93823891624997,
+127.66931355749998
+],
+"sem_nf": [
+95.889113125,
+110.27248009374999,
+124.6558470625
+],
+"revenda": 92.20107031249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 50mm – Branco Interno / Preto Externo",
+"nf": [
+111.30793863750002,
+128.004129433125,
+144.70032022875003
+],
+"sem_nf": [
+102.84409687499999,
+118.27071140624999,
+133.69732593749998
+],
+"revenda": 98.88855468749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 50mm – Branco Interno / Cerâmica Externo",
+"nf": [
+111.5800653,
+128.31707509499998,
+145.05408489
+],
+"sem_nf": [
+103.0890575,
+118.55241612499998,
+134.01577475
+],
+"revenda": 99.12409374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 50mm – Branco Interno / Amadeirado Externo",
+"nf": [
+120.28811850000001,
+138.331336275,
+156.37455405000003
+],
+"sem_nf": [
+110.92779749999998,
+127.56696712499998,
+144.20613674999998
+],
+"revenda": 106.66134374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 50mm – Branco Interno / Grafite Externo",
+"nf": [
+115.22656257750002,
+132.510546964125,
+149.79453135075002
+],
+"sem_nf": [
+106.37152987499998,
+122.32725935624997,
+138.28298883749997
+],
+"revenda": 102.28031718749997
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 50mm – Preto Interno / Natural Externo",
+"nf": [
+99.0235442625,
+113.87707590187499,
+128.73060754125
+],
+"sem_nf": [
+96.62399500000001,
+111.11759425,
+125.61119350000001
+],
+"revenda": 92.9076875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 50mm – Preto Interno / Branco Externo",
+"nf": [
+111.30793863750002,
+128.004129433125,
+144.70032022875003
+],
+"sem_nf": [
+102.84409687499999,
+118.27071140624999,
+133.69732593749998
+],
+"revenda": 98.88855468749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 50mm – Preto Interno / Cerâmica Externo",
+"nf": [
+112.39644528749999,
+129.25591208062497,
+146.11537887375
+],
+"sem_nf": [
+103.823939375,
+119.39753028124998,
+134.9711211875
+],
+"revenda": 99.83071093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 50mm – Preto Interno / Amadeirado Externo",
+"nf": [
+121.10449848750001,
+139.270173260625,
+157.43584803375
+],
+"sem_nf": [
+111.66267937499998,
+128.41208128124998,
+145.16148318749998
+],
+"revenda": 107.36796093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 50mm – Preto Interno / Grafite Externo",
+"nf": [
+116.042942565,
+133.44938394975,
+150.8558253345
+],
+"sem_nf": [
+107.10641174999999,
+123.17237351249999,
+139.238335275
+],
+"revenda": 102.98693437499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 50mm – Cerâmica Interno / Natural Externo",
+"nf": [
+99.29567092499998,
+114.19002156374997,
+129.0843722025
+],
+"sem_nf": [
+96.868955625,
+111.39929896874999,
+125.92964231250001
+],
+"revenda": 93.14322656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 50mm – Cerâmica Interno / Branco Externo",
+"nf": [
+111.5800653,
+128.31707509499998,
+145.05408489
+],
+"sem_nf": [
+103.0890575,
+118.55241612499998,
+134.01577475
+],
+"revenda": 99.12409374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 50mm – Cerâmica Interno / Preto Externo",
+"nf": [
+112.39644528749999,
+129.25591208062497,
+146.11537887375
+],
+"sem_nf": [
+103.823939375,
+119.39753028124998,
+134.9711211875
+],
+"revenda": 99.83071093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 50mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+121.37662515000001,
+139.5831189225,
+157.78961269500002
+],
+"sem_nf": [
+111.90763999999999,
+128.693786,
+145.479932
+],
+"revenda": 107.6035
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 50mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+116.31506922749999,
+133.76232961162498,
+151.20958999574998
+],
+"sem_nf": [
+107.35137237499998,
+123.45407823124997,
+139.55678408749998
+],
+"revenda": 103.22247343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 50mm – Amadeirado Interno / Natural Externo",
+"nf": [
+108.00372412499999,
+124.20428274374999,
+140.40484136249998
+],
+"sem_nf": [
+104.70769562499999,
+120.41384996874997,
+136.1200043125
+],
+"revenda": 100.68047656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 50mm – Amadeirado Interno / Branco Externo",
+"nf": [
+120.28811850000001,
+138.331336275,
+156.37455405000003
+],
+"sem_nf": [
+110.92779749999998,
+127.56696712499998,
+144.20613674999998
+],
+"revenda": 106.66134374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 50mm – Amadeirado Interno / Preto Externo",
+"nf": [
+121.10449848750001,
+139.270173260625,
+157.43584803375
+],
+"sem_nf": [
+111.66267937499998,
+128.41208128124998,
+145.16148318749998
+],
+"revenda": 107.36796093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 50mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+121.37662515000001,
+139.5831189225,
+157.78961269500002
+],
+"sem_nf": [
+111.90763999999999,
+128.693786,
+145.479932
+],
+"revenda": 107.6035
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM25/1020 50mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+125.02312242750001,
+143.776590791625,
+162.53005915575002
+],
+"sem_nf": [
+115.190112375,
+132.46862923125,
+149.7471460875
+],
+"revenda": 110.75972343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM25/1020 50mm – Grafite Interno / Natural Externo",
+"nf": [
+102.9421682025,
+118.38349343287499,
+133.82481866325
+],
+"sem_nf": [
+100.151428,
+115.17414219999999,
+130.1968564
+],
+"revenda": 96.29945
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM25/1020 50mm – Grafite Interno / Branco Externo",
+"nf": [
+115.22656257750002,
+132.510546964125,
+149.79453135075002
+],
+"sem_nf": [
+106.37152987499998,
+122.32725935624997,
+138.28298883749997
+],
+"revenda": 102.28031718749997
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM25/1020 50mm – Grafite Interno / Preto Externo",
+"nf": [
+116.042942565,
+133.44938394975,
+150.8558253345
+],
+"sem_nf": [
+107.10641174999999,
+123.17237351249999,
+139.238335275
+],
+"revenda": 102.98693437499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM25/1020 50mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+116.31506922749999,
+133.76232961162498,
+151.20958999574998
+],
+"sem_nf": [
+107.35137237499998,
+123.45407823124997,
+139.55678408749998
+],
+"revenda": 103.22247343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM25/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM25/1020 50mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+125.02312242750001,
+143.776590791625,
+162.53005915575002
+],
+"sem_nf": [
+115.190112375,
+132.46862923125,
+149.7471460875
+],
+"revenda": 110.75972343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 50mm – Natural 2 lados",
+"nf": [
+85.92276989999999,
+98.81118538499999,
+111.69960087
+],
+"sem_nf": [
+89.66901125000001,
+103.1193629375,
+116.56971462500002
+],
+"revenda": 86.220203125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 50mm – Branco 2 lados",
+"nf": [
+110.49155865000002,
+127.06529244750001,
+143.63902624500003
+],
+"sem_nf": [
+102.10921499999999,
+117.42559724999998,
+132.74197949999999
+],
+"revenda": 98.18193749999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 50mm – Preto 2 lados",
+"nf": [
+112.124318625,
+128.94296641875,
+145.7616142125
+],
+"sem_nf": [
+103.57897875,
+119.11582556249999,
+134.652672375
+],
+"revenda": 99.59517187499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 50mm – Cerâmica 2 lados",
+"nf": [
+112.66857194999999,
+129.56885774249997,
+146.469143535
+],
+"sem_nf": [
+104.0689,
+119.67923499999999,
+135.28957
+],
+"revenda": 100.06625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 50mm – Amadeirado 2 lados",
+"nf": [
+130.08467835000002,
+149.5973801025,
+169.11008185500003
+],
+"sem_nf": [
+119.74637999999999,
+137.70833699999997,
+155.67029399999998
+],
+"revenda": 115.14074999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 50mm – Grafite 2 lados",
+"nf": [
+119.96156650500001,
+137.95580148075,
+155.95003645650002
+],
+"sem_nf": [
+110.63384475,
+127.22892146249998,
+143.82399817499999
+],
+"revenda": 106.37869687499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 50mm – Natural Interno / Branco Externo",
+"nf": [
+98.20716427499998,
+112.93823891624997,
+127.66931355749998
+],
+"sem_nf": [
+95.889113125,
+110.27248009374999,
+124.6558470625
+],
+"revenda": 92.20107031249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 50mm – Natural Interno / Preto Externo",
+"nf": [
+99.0235442625,
+113.87707590187499,
+128.73060754125
+],
+"sem_nf": [
+96.62399500000001,
+111.11759425,
+125.61119350000001
+],
+"revenda": 92.9076875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 50mm – Natural Interno / Cerâmica Externo",
+"nf": [
+99.29567092499998,
+114.19002156374997,
+129.0843722025
+],
+"sem_nf": [
+96.868955625,
+111.39929896874999,
+125.92964231250001
+],
+"revenda": 93.14322656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 50mm – Natural Interno / Amadeirado Externo",
+"nf": [
+108.00372412499999,
+124.20428274374999,
+140.40484136249998
+],
+"sem_nf": [
+104.70769562499999,
+120.41384996874997,
+136.1200043125
+],
+"revenda": 100.68047656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 50mm – Natural Interno / Grafite Externo",
+"nf": [
+102.9421682025,
+118.38349343287499,
+133.82481866325
+],
+"sem_nf": [
+100.151428,
+115.17414219999999,
+130.1968564
+],
+"revenda": 96.29945
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 50mm – Branco Interno / Natural Externo",
+"nf": [
+98.20716427499998,
+112.93823891624997,
+127.66931355749998
+],
+"sem_nf": [
+95.889113125,
+110.27248009374999,
+124.6558470625
+],
+"revenda": 92.20107031249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 50mm – Branco Interno / Preto Externo",
+"nf": [
+111.30793863750002,
+128.004129433125,
+144.70032022875003
+],
+"sem_nf": [
+102.84409687499999,
+118.27071140624999,
+133.69732593749998
+],
+"revenda": 98.88855468749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 50mm – Branco Interno / Cerâmica Externo",
+"nf": [
+111.5800653,
+128.31707509499998,
+145.05408489
+],
+"sem_nf": [
+103.0890575,
+118.55241612499998,
+134.01577475
+],
+"revenda": 99.12409374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 50mm – Branco Interno / Amadeirado Externo",
+"nf": [
+120.28811850000001,
+138.331336275,
+156.37455405000003
+],
+"sem_nf": [
+110.92779749999998,
+127.56696712499998,
+144.20613674999998
+],
+"revenda": 106.66134374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 50mm – Branco Interno / Grafite Externo",
+"nf": [
+115.22656257750002,
+132.510546964125,
+149.79453135075002
+],
+"sem_nf": [
+106.37152987499998,
+122.32725935624997,
+138.28298883749997
+],
+"revenda": 102.28031718749997
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 50mm – Preto Interno / Natural Externo",
+"nf": [
+99.0235442625,
+113.87707590187499,
+128.73060754125
+],
+"sem_nf": [
+96.62399500000001,
+111.11759425,
+125.61119350000001
+],
+"revenda": 92.9076875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 50mm – Preto Interno / Branco Externo",
+"nf": [
+111.30793863750002,
+128.004129433125,
+144.70032022875003
+],
+"sem_nf": [
+102.84409687499999,
+118.27071140624999,
+133.69732593749998
+],
+"revenda": 98.88855468749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 50mm – Preto Interno / Cerâmica Externo",
+"nf": [
+112.39644528749999,
+129.25591208062497,
+146.11537887375
+],
+"sem_nf": [
+103.823939375,
+119.39753028124998,
+134.9711211875
+],
+"revenda": 99.83071093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 50mm – Preto Interno / Amadeirado Externo",
+"nf": [
+121.10449848750001,
+139.270173260625,
+157.43584803375
+],
+"sem_nf": [
+111.66267937499998,
+128.41208128124998,
+145.16148318749998
+],
+"revenda": 107.36796093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 50mm – Preto Interno / Grafite Externo",
+"nf": [
+116.042942565,
+133.44938394975,
+150.8558253345
+],
+"sem_nf": [
+107.10641174999999,
+123.17237351249999,
+139.238335275
+],
+"revenda": 102.98693437499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 50mm – Cerâmica Interno / Natural Externo",
+"nf": [
+99.29567092499998,
+114.19002156374997,
+129.0843722025
+],
+"sem_nf": [
+96.868955625,
+111.39929896874999,
+125.92964231250001
+],
+"revenda": 93.14322656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 50mm – Cerâmica Interno / Branco Externo",
+"nf": [
+111.5800653,
+128.31707509499998,
+145.05408489
+],
+"sem_nf": [
+103.0890575,
+118.55241612499998,
+134.01577475
+],
+"revenda": 99.12409374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 50mm – Cerâmica Interno / Preto Externo",
+"nf": [
+112.39644528749999,
+129.25591208062497,
+146.11537887375
+],
+"sem_nf": [
+103.823939375,
+119.39753028124998,
+134.9711211875
+],
+"revenda": 99.83071093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 50mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+121.37662515000001,
+139.5831189225,
+157.78961269500002
+],
+"sem_nf": [
+111.90763999999999,
+128.693786,
+145.479932
+],
+"revenda": 107.6035
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 50mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+116.31506922749999,
+133.76232961162498,
+151.20958999574998
+],
+"sem_nf": [
+107.35137237499998,
+123.45407823124997,
+139.55678408749998
+],
+"revenda": 103.22247343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 50mm – Amadeirado Interno / Natural Externo",
+"nf": [
+108.00372412499999,
+124.20428274374999,
+140.40484136249998
+],
+"sem_nf": [
+104.70769562499999,
+120.41384996874997,
+136.1200043125
+],
+"revenda": 100.68047656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 50mm – Amadeirado Interno / Branco Externo",
+"nf": [
+120.28811850000001,
+138.331336275,
+156.37455405000003
+],
+"sem_nf": [
+110.92779749999998,
+127.56696712499998,
+144.20613674999998
+],
+"revenda": 106.66134374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 50mm – Amadeirado Interno / Preto Externo",
+"nf": [
+121.10449848750001,
+139.270173260625,
+157.43584803375
+],
+"sem_nf": [
+111.66267937499998,
+128.41208128124998,
+145.16148318749998
+],
+"revenda": 107.36796093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 50mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+121.37662515000001,
+139.5831189225,
+157.78961269500002
+],
+"sem_nf": [
+111.90763999999999,
+128.693786,
+145.479932
+],
+"revenda": 107.6035
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/980 50mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+125.02312242750001,
+143.776590791625,
+162.53005915575002
+],
+"sem_nf": [
+115.190112375,
+132.46862923125,
+149.7471460875
+],
+"revenda": 110.75972343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/980 50mm – Grafite Interno / Natural Externo",
+"nf": [
+102.9421682025,
+118.38349343287499,
+133.82481866325
+],
+"sem_nf": [
+100.151428,
+115.17414219999999,
+130.1968564
+],
+"revenda": 96.29945
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/980 50mm – Grafite Interno / Branco Externo",
+"nf": [
+115.22656257750002,
+132.510546964125,
+149.79453135075002
+],
+"sem_nf": [
+106.37152987499998,
+122.32725935624997,
+138.28298883749997
+],
+"revenda": 102.28031718749997
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/980 50mm – Grafite Interno / Preto Externo",
+"nf": [
+116.042942565,
+133.44938394975,
+150.8558253345
+],
+"sem_nf": [
+107.10641174999999,
+123.17237351249999,
+139.238335275
+],
+"revenda": 102.98693437499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/980 50mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+116.31506922749999,
+133.76232961162498,
+151.20958999574998
+],
+"sem_nf": [
+107.35137237499998,
+123.45407823124997,
+139.55678408749998
+],
+"revenda": 103.22247343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/980",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/980 50mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+125.02312242750001,
+143.776590791625,
+162.53005915575002
+],
+"sem_nf": [
+115.190112375,
+132.46862923125,
+149.7471460875
+],
+"revenda": 110.75972343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 50mm – Natural 2 lados",
+"nf": [
+85.92276989999999,
+98.81118538499999,
+111.69960087
+],
+"sem_nf": [
+89.66901125000001,
+103.1193629375,
+116.56971462500002
+],
+"revenda": 86.220203125
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 50mm – Branco 2 lados",
+"nf": [
+110.49155865000002,
+127.06529244750001,
+143.63902624500003
+],
+"sem_nf": [
+102.10921499999999,
+117.42559724999998,
+132.74197949999999
+],
+"revenda": 98.18193749999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 50mm – Preto 2 lados",
+"nf": [
+112.124318625,
+128.94296641875,
+145.7616142125
+],
+"sem_nf": [
+103.57897875,
+119.11582556249999,
+134.652672375
+],
+"revenda": 99.59517187499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 50mm – Cerâmica 2 lados",
+"nf": [
+112.66857194999999,
+129.56885774249997,
+146.469143535
+],
+"sem_nf": [
+104.0689,
+119.67923499999999,
+135.28957
+],
+"revenda": 100.06625
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 50mm – Amadeirado 2 lados",
+"nf": [
+130.08467835000002,
+149.5973801025,
+169.11008185500003
+],
+"sem_nf": [
+119.74637999999999,
+137.70833699999997,
+155.67029399999998
+],
+"revenda": 115.14074999999998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 50mm – Grafite 2 lados",
+"nf": [
+119.96156650500001,
+137.95580148075,
+155.95003645650002
+],
+"sem_nf": [
+110.63384475,
+127.22892146249998,
+143.82399817499999
+],
+"revenda": 106.37869687499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 50mm – Natural Interno / Branco Externo",
+"nf": [
+98.20716427499998,
+112.93823891624997,
+127.66931355749998
+],
+"sem_nf": [
+95.889113125,
+110.27248009374999,
+124.6558470625
+],
+"revenda": 92.20107031249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 50mm – Natural Interno / Preto Externo",
+"nf": [
+99.0235442625,
+113.87707590187499,
+128.73060754125
+],
+"sem_nf": [
+96.62399500000001,
+111.11759425,
+125.61119350000001
+],
+"revenda": 92.9076875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 50mm – Natural Interno / Cerâmica Externo",
+"nf": [
+99.29567092499998,
+114.19002156374997,
+129.0843722025
+],
+"sem_nf": [
+96.868955625,
+111.39929896874999,
+125.92964231250001
+],
+"revenda": 93.14322656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 50mm – Natural Interno / Amadeirado Externo",
+"nf": [
+108.00372412499999,
+124.20428274374999,
+140.40484136249998
+],
+"sem_nf": [
+104.70769562499999,
+120.41384996874997,
+136.1200043125
+],
+"revenda": 100.68047656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,40",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 50mm – Natural Interno / Grafite Externo",
+"nf": [
+102.9421682025,
+118.38349343287499,
+133.82481866325
+],
+"sem_nf": [
+100.151428,
+115.17414219999999,
+130.1968564
+],
+"revenda": 96.29945
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 50mm – Branco Interno / Natural Externo",
+"nf": [
+98.20716427499998,
+112.93823891624997,
+127.66931355749998
+],
+"sem_nf": [
+95.889113125,
+110.27248009374999,
+124.6558470625
+],
+"revenda": 92.20107031249998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 50mm – Branco Interno / Preto Externo",
+"nf": [
+111.30793863750002,
+128.004129433125,
+144.70032022875003
+],
+"sem_nf": [
+102.84409687499999,
+118.27071140624999,
+133.69732593749998
+],
+"revenda": 98.88855468749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 50mm – Branco Interno / Cerâmica Externo",
+"nf": [
+111.5800653,
+128.31707509499998,
+145.05408489
+],
+"sem_nf": [
+103.0890575,
+118.55241612499998,
+134.01577475
+],
+"revenda": 99.12409374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 50mm – Branco Interno / Amadeirado Externo",
+"nf": [
+120.28811850000001,
+138.331336275,
+156.37455405000003
+],
+"sem_nf": [
+110.92779749999998,
+127.56696712499998,
+144.20613674999998
+],
+"revenda": 106.66134374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Branco",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 50mm – Branco Interno / Grafite Externo",
+"nf": [
+115.22656257750002,
+132.510546964125,
+149.79453135075002
+],
+"sem_nf": [
+106.37152987499998,
+122.32725935624997,
+138.28298883749997
+],
+"revenda": 102.28031718749997
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 50mm – Preto Interno / Natural Externo",
+"nf": [
+99.0235442625,
+113.87707590187499,
+128.73060754125
+],
+"sem_nf": [
+96.62399500000001,
+111.11759425,
+125.61119350000001
+],
+"revenda": 92.9076875
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 50mm – Preto Interno / Branco Externo",
+"nf": [
+111.30793863750002,
+128.004129433125,
+144.70032022875003
+],
+"sem_nf": [
+102.84409687499999,
+118.27071140624999,
+133.69732593749998
+],
+"revenda": 98.88855468749998
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 50mm – Preto Interno / Cerâmica Externo",
+"nf": [
+112.39644528749999,
+129.25591208062497,
+146.11537887375
+],
+"sem_nf": [
+103.823939375,
+119.39753028124998,
+134.9711211875
+],
+"revenda": 99.83071093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 50mm – Preto Interno / Amadeirado Externo",
+"nf": [
+121.10449848750001,
+139.270173260625,
+157.43584803375
+],
+"sem_nf": [
+111.66267937499998,
+128.41208128124998,
+145.16148318749998
+],
+"revenda": 107.36796093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Preto",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 50mm – Preto Interno / Grafite Externo",
+"nf": [
+116.042942565,
+133.44938394975,
+150.8558253345
+],
+"sem_nf": [
+107.10641174999999,
+123.17237351249999,
+139.238335275
+],
+"revenda": 102.98693437499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 50mm – Cerâmica Interno / Natural Externo",
+"nf": [
+99.29567092499998,
+114.19002156374997,
+129.0843722025
+],
+"sem_nf": [
+96.868955625,
+111.39929896874999,
+125.92964231250001
+],
+"revenda": 93.14322656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 50mm – Cerâmica Interno / Branco Externo",
+"nf": [
+111.5800653,
+128.31707509499998,
+145.05408489
+],
+"sem_nf": [
+103.0890575,
+118.55241612499998,
+134.01577475
+],
+"revenda": 99.12409374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 50mm – Cerâmica Interno / Preto Externo",
+"nf": [
+112.39644528749999,
+129.25591208062497,
+146.11537887375
+],
+"sem_nf": [
+103.823939375,
+119.39753028124998,
+134.9711211875
+],
+"revenda": 99.83071093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 50mm – Cerâmica Interno / Amadeirado Externo",
+"nf": [
+121.37662515000001,
+139.5831189225,
+157.78961269500002
+],
+"sem_nf": [
+111.90763999999999,
+128.693786,
+145.479932
+],
+"revenda": 107.6035
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Cerâmica",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 50mm – Cerâmica Interno / Grafite Externo",
+"nf": [
+116.31506922749999,
+133.76232961162498,
+151.20958999574998
+],
+"sem_nf": [
+107.35137237499998,
+123.45407823124997,
+139.55678408749998
+],
+"revenda": 103.22247343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 50mm – Amadeirado Interno / Natural Externo",
+"nf": [
+108.00372412499999,
+124.20428274374999,
+140.40484136249998
+],
+"sem_nf": [
+104.70769562499999,
+120.41384996874997,
+136.1200043125
+],
+"revenda": 100.68047656249999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 50mm – Amadeirado Interno / Branco Externo",
+"nf": [
+120.28811850000001,
+138.331336275,
+156.37455405000003
+],
+"sem_nf": [
+110.92779749999998,
+127.56696712499998,
+144.20613674999998
+],
+"revenda": 106.66134374999999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 50mm – Amadeirado Interno / Preto Externo",
+"nf": [
+121.10449848750001,
+139.270173260625,
+157.43584803375
+],
+"sem_nf": [
+111.66267937499998,
+128.41208128124998,
+145.16148318749998
+],
+"revenda": 107.36796093749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 50mm – Amadeirado Interno / Cerâmica Externo",
+"nf": [
+121.37662515000001,
+139.5831189225,
+157.78961269500002
+],
+"sem_nf": [
+111.90763999999999,
+128.693786,
+145.479932
+],
+"revenda": 107.6035
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Amadeirado",
+"cor_externa": "Grafite",
+"produto": "TELHA TERMO TM40/1020 50mm – Amadeirado Interno / Grafite Externo",
+"nf": [
+125.02312242750001,
+143.776590791625,
+162.53005915575002
+],
+"sem_nf": [
+115.190112375,
+132.46862923125,
+149.7471460875
+],
+"revenda": 110.75972343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Natural 0,40",
+"produto": "TELHA TERMO TM40/1020 50mm – Grafite Interno / Natural Externo",
+"nf": [
+102.9421682025,
+118.38349343287499,
+133.82481866325
+],
+"sem_nf": [
+100.151428,
+115.17414219999999,
+130.1968564
+],
+"revenda": 96.29945
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Branco",
+"produto": "TELHA TERMO TM40/1020 50mm – Grafite Interno / Branco Externo",
+"nf": [
+115.22656257750002,
+132.510546964125,
+149.79453135075002
+],
+"sem_nf": [
+106.37152987499998,
+122.32725935624997,
+138.28298883749997
+],
+"revenda": 102.28031718749997
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Preto",
+"produto": "TELHA TERMO TM40/1020 50mm – Grafite Interno / Preto Externo",
+"nf": [
+116.042942565,
+133.44938394975,
+150.8558253345
+],
+"sem_nf": [
+107.10641174999999,
+123.17237351249999,
+139.238335275
+],
+"revenda": 102.98693437499999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Cerâmica",
+"produto": "TELHA TERMO TM40/1020 50mm – Grafite Interno / Cerâmica Externo",
+"nf": [
+116.31506922749999,
+133.76232961162498,
+151.20958999574998
+],
+"sem_nf": [
+107.35137237499998,
+123.45407823124997,
+139.55678408749998
+],
+"revenda": 103.22247343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM40/1020",
+"espessura_mm": 50,
+"cor_interna": "Grafite",
+"cor_externa": "Amadeirado",
+"produto": "TELHA TERMO TM40/1020 50mm – Grafite Interno / Amadeirado Externo",
+"nf": [
+125.02312242750001,
+143.776590791625,
+162.53005915575002
+],
+"sem_nf": [
+115.190112375,
+132.46862923125,
+149.7471460875
+],
+"revenda": 110.75972343749999
+},
+{
+"tipo": "TELHA TERMO",
+"maquina": "TM100/952",
+"espessura_mm": 50,
+"cor_interna": "Natural 0,50",
+"cor_externa": "Natural 0,50",
+"produto": "TELHA TERMO TM100/952 50mm – Natural 2 lados 0,50",
+"nf": [
+122.982559425,
+141.42994333875,
+159.8773272525
+],
+"sem_nf": [
+120.66156375,
+138.7607983125,
+156.860032875
+],
+"revenda": 116.02073437499999
+}
+]
+}

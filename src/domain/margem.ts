@@ -202,16 +202,15 @@ export function precosNaFaixa(custo: CustoComposicao, m: Margens, faixa: FaixaMe
     faixa,
     comPapel: arredondar(markup(custo.totalLiquido, m.com_papel[faixa])),
     semPapel: arredondar(markup(custo.totalBruto, m.sem_papel[faixa])),
-    // 🔴 REVENDA SAI DO CUSTO LÍQUIDO, como o com papel.
+    // 🔴 REVENDA SAI DO CUSTO BRUTO — a planilha do Kaique manda (17/09/2026).
     //
-    // Quem revende é lojista, e lojista precisa de nota para creditar o imposto
-    // na entrada — não existe revenda sem documento. Partir do bruto cobraria do
-    // revendedor um custo de imposto que a Toledo credita, e o preço sairia alto
-    // pelo motivo errado.
-    //
-    // ⚠️ Isto é raciocínio, não instrução do Kaique. Se a revenda dele for sem
-    // nota, a base muda aqui — e só aqui.
-    revenda: m.revenda ? arredondar(markup(custo.totalLiquido, m.revenda[faixa])) : null,
+    // Nasceu saindo do LÍQUIDO, por raciocínio fiscal: lojista credita imposto,
+    // logo o custo dele seria o líquido. A planilha "PREÇO 17-09-26 vendedores"
+    // diz o contrário e é ela que vale: em 353 dos 358 produtos a coluna
+    // "Preço Revenda" é exatamente `custo BRUTO × 1,25` — conferido duas vezes,
+    // uma pelo custo do sistema e outra refazendo a conta pelas células de custo
+    // da própria planilha.
+    revenda: m.revenda ? arredondar(markup(custo.totalBruto, m.revenda[faixa])) : null,
   }
 }
 
@@ -259,28 +258,25 @@ export function precoCalculado(
   // debaixo dela, para o caso de a escolha chegar por importação ou script.
   const daTabela = tabela === 'SEM_NF' ? semPapel : tabela === 'REVENDA' ? (revenda ?? comPapel) : comPapel
 
-  // 🔴 SEM PAPEL É MAIS BARATO QUE COM PAPEL. SEMPRE. É REGRA DE NEGÓCIO.
+  // 🔴 O PREÇO É O DA TABELA ESCOLHIDA — SEM TETO (Rodrigo, 17/09/2026).
   //
-  // Rodrigo, 09/09/2026: "SEM NF precisa ser mais barato". Não é preferência
-  // nem meta — é o que a venda sem nota SIGNIFICA. Nenhuma combinação de custo
-  // e markup pode produzir o contrário na tela da vendedora.
+  // Existiu aqui um grampo `Math.min(daTabela, comPapel)`, posto em 09/09/2026
+  // por uma frase dele ("SEM NF precisa ser mais barato"). Ele rebaixava o sem
+  // papel até o com papel sempre que o cadastro produzia a inversão — e, com os
+  // markups de setembro, isso acontecia em 18 dos 371 produtos (os de chapa
+  // Natural 0,40 e alguns Termoforro, onde a razão bruto/líquido chega a 1,33).
   //
-  // O que acontecia sem esta linha: com a razão bruto/líquido em 1,33 (bobina
-  // com ICMS de 18%), `1,25 × 1,33 = 1,66` contra `1,50` do com papel, e a
-  // Telha Termo saía a R$ 93,65 sem papel contra R$ 85,86 com papel. Sem erro,
-  // sem aviso, com cara de preço apurado.
+  // O efeito prático: nesses produtos as duas tabelas mostravam o MESMO número,
+  // e trocar C/ Papel ↔ S/ Papel não mudava nada na tela. Foi assim que o
+  // defeito apareceu, em 17/09, com a vendedora achando que o botão não
+  // funcionava.
   //
-  // ⚠️ O GRAMPO ANTIGO NÃO PEGAVA ISSO. `Math.min(semPapel, cheio)`, logo
-  // abaixo, protege o PISO — e na tabela SEM_NF o `cheio` JÁ ERA o sem papel,
-  // então ele se comparava consigo mesmo e passava reto. A trava do piso e a
-  // ordem entre as tabelas são duas perguntas diferentes.
-  //
-  // ⚠️ E O TETO NÃO É SILENCIOSO. `tetoDoComPapel` sobe junto para a tela poder
-  // dizer que grampeou: quando ele é `true`, o cadastro está furado (custo ou
-  // markup), e esconder isso trocaria um preço errado por um preço certo com a
-  // causa enterrada. Quem vê o aviso vai consertar a origem.
-  const cheio = Math.min(daTabela, comPapel)
-  const tetoDoComPapel = cheio < daTabela
+  // A planilha "PREÇO 17-09-26 vendedores", que o Rodrigo mandou seguir no mesmo
+  // dia, tem esses produtos com o sem nota ACIMA do com nota — é a tabela real
+  // da casa, não um descuido. Quem decide a ordem entre as duas é o markup, na
+  // tela de Margens, e ela AVISA quando a ordem inverte (lista os produtos e o
+  // teto por faixa). Aqui o preço é o da tabela pedida, e ponto.
+  const cheio = daTabela
 
   // 🔴 O MÍNIMO NUNCA PODE FICAR ACIMA DO IDEAL.
   //
@@ -305,7 +301,6 @@ export function precoCalculado(
     cheio,
     piso,
     descontoMaximoPct: cheio <= 0 ? null : arredondar(100 * (1 - piso / cheio)),
-    tetoDoComPapel,
   }
 }
 

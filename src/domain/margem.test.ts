@@ -572,23 +572,26 @@ describe('markup de revenda', () => {
   }
   const SEM_REVENDA: Margens = { ...COM_REVENDA, revenda: null }
 
-  it('🔴 a revenda sai do custo LÍQUIDO, como o com papel', () => {
-    // 20 × 1,30 = 26. Se saísse do bruto (26), daria 33,80.
+  it('🔴 a revenda sai do custo BRUTO — a planilha do Kaique manda (17/09/2026)', () => {
+    // 26 × 1,30 = 33,80. Nasceu saindo do líquido (daria 26,00) por raciocínio
+    // fiscal; a planilha "PREÇO 17-09-26 vendedores" mostrou que a casa faz pelo
+    // bruto — 353 dos 358 produtos batem em `bruto × 1,25`, na vírgula.
     const p = precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100')
-    expect(p.revenda).toBe(26)
-    expect(p.revenda).not.toBe(33.8)
+    expect(p.revenda).toBe(33.8)
+    expect(p.revenda).not.toBe(26)
   })
 
   it('cada faixa usa o seu markup', () => {
-    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100').revenda).toBe(26) // 20 × 1,30
-    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_50').revenda).toBe(26.6) // 20 × 1,33
-    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ABAIXO_50').revenda).toBe(27) // 20 × 1,35
+    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100').revenda).toBe(33.8) // 26 × 1,30
+    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_50').revenda).toBe(34.58) // 26 × 1,33
+    expect(precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ABAIXO_50').revenda).toBe(35.1) // 26 × 1,35
   })
 
-  it('🔴 revenda sai MAIS BARATA que o varejo com papel', () => {
-    // É o desenho do negócio: quem revende compra melhor porque revende.
-    const p = precosNaFaixa(CUSTO_REV, COM_REVENDA, 'ACIMA_100')
-    expect(p.revenda!).toBeLessThan(p.comPapel)
+  it('a ordem entre revenda e varejo é decidida pelo MARKUP, não por esta função', () => {
+    // Com o markup da planilha (25% sobre o bruto) a revenda fica abaixo do
+    // com papel; com um markup alto, acima. Quem escolhe é a tela de Margens.
+    const planilha: Margens = { ...COM_REVENDA, revenda: { ACIMA_100: 25, ACIMA_50: 25, ABAIXO_50: 25 } }
+    expect(precosNaFaixa(CUSTO_REV, planilha, 'ACIMA_100').revenda).toBe(32.5) // 26 × 1,25
   })
 
   it('⚠️ contra o SEM PAPEL a ordem não é garantida — e o motivo é conhecido', () => {
@@ -621,8 +624,9 @@ describe('markup de revenda', () => {
   })
 
   it('com revenda configurada, precoCalculado usa ela', () => {
+    // 26 (bruto) × 1,30 — a revenda passou a sair do bruto em 17/09/2026.
     const p = precoCalculado(CUSTO_REV, COM_REVENDA, 300, 'REVENDA')
-    expect(p.cheio).toBe(26)
+    expect(p.cheio).toBe(33.8)
   })
 
   it('a margem do TIPO herda a revenda do padrão quando o tipo não tem', () => {
@@ -676,68 +680,69 @@ describe('🔴 o formulário só liga a revenda com as TRÊS faixas preenchidas'
   })
 })
 
-// ─── SEM PAPEL É MAIS BARATO. PONTO. ────────────────────────────────────────
+// ─── O PREÇO É O DA TABELA ESCOLHIDA ────────────────────────────────────────
 //
-// 🔴 REGRA DE NEGÓCIO, NÃO PREFERÊNCIA (Rodrigo, 09/09/2026: "SEM NF precisa
-// ser mais barato").
+// 🔴 A PLANILHA MANDA (Rodrigo, 17/09/2026): "tem que ficar igual ela"
+// (PREÇO 17-09-26 vendedores.xlsx).
 //
-// Até aqui o sistema deixava sair invertido quando a configuração produzia
-// isso: com a razão bruto/líquido em 1,33 (bobina com ICMS de 18%), `1,25 ×
-// 1,33 > 1,50` e a Telha Termo saía a R$ 93,65 sem papel contra R$ 85,86 com
-// papel — na tela da vendedora, com cara de preço certo.
+// Entre 09/09 e 17/09 houve aqui um grampo que rebaixava o sem papel até o com
+// papel, posto por uma frase dele ("SEM NF precisa ser mais barato"). O efeito
+// medido em 17/09: nos 18 produtos onde a razão bruto/líquido é alta (chapa
+// Natural 0,40, alguns Termoforro), as duas tabelas mostravam o MESMO número e
+// trocar C/ Papel ↔ S/ Papel não mudava o preço na tela da vendedora.
 //
-// O grampo que existia (`Math.min(semPapel, cheio)`) só protegia o PISO: na
-// tabela SEM_NF, `cheio` JÁ ERA o sem papel, então ele se comparava consigo
-// mesmo e passava.
-describe('🔴 o preço sem papel NUNCA passa o com papel', () => {
-  // Custo real da Telha Termo Natural 0,40 + EPS 30 (medido contra o cadastro
-  // em 09/09/2026), que é onde a inversão aparece.
-  const TERMO = { totalLiquido: 50.5056, totalBruto: 66.8905, itens: [], custoUsado: 50.5056 } as never
-  const MARGENS_DE_HOJE: Margens = {
-    com_papel: { ACIMA_100: 50, ACIMA_50: 60, ABAIXO_50: 70 },
-    sem_papel: { ACIMA_100: 25, ACIMA_50: 32, ABAIXO_50: 40 },
-    revenda: null,
-    adicional_limpeza: 0,
+// A planilha da casa tem esses produtos com o sem nota ACIMA do com nota. Não é
+// descuido: é o preço que a Toledo pratica. A ordem entre as tabelas é
+// consequência do markup (tela de Margens, que lista os invertidos e o teto por
+// faixa), nunca de um teto escondido no cálculo.
+describe('🔴 o preço sai igual à planilha da casa', () => {
+  // Telha Simples TM25/1020 Natural 0,40 — a linha 2 da aba ITENS, e o item que
+  // abriu o caso (ORC 10013). Custo conferido contra o cadastro e contra a aba
+  // INSUMOS_CUSTOS da planilha.
+  const SIMPLES_040: CustoComposicao = { itens: [], pesoPorMetroKg: 3.65, totalLiquido: 18.99297575, totalBruto: 25.2497875 }
+  // Os multiplicadores da planilha: 1,65 · 1,8975 · 2,145 (com nota, sobre o
+  // líquido) e 1,30 · 1,495 · 1,69 (sem nota, sobre o bruto); revenda 1,25.
+  const DA_PLANILHA: Margens = {
+    com_papel: { ACIMA_100: 65, ACIMA_50: 89.75, ABAIXO_50: 114.5 },
+    sem_papel: { ACIMA_100: 30, ACIMA_50: 49.5, ABAIXO_50: 69 },
+    revenda: { ACIMA_100: 25, ACIMA_50: 25, ABAIXO_50: 25 },
+    adicional_limpeza: 12,
   }
 
-  it('🔴 até 50 m: o sem papel sairia a 93,65 contra 85,86 — e é grampeado', () => {
-    const semPapel = precoCalculado(TERMO, MARGENS_DE_HOJE, 10, 'SEM_NF')
-    const comPapel = precoCalculado(TERMO, MARGENS_DE_HOJE, 10, 'COM_NF')
-    expect(comPapel.cheio).toBe(85.86)
-    expect(semPapel.cheio).toBeLessThanOrEqual(comPapel.cheio)
-    // Sem o grampo seria 93,65 — o número que apareceu na tela do Rodrigo.
-    expect(semPapel.cheio).not.toBe(93.65)
-  })
-
-  it('🔴 e o sistema DIZ que grampeou — teto silencioso esconde cadastro furado', () => {
-    const p = precoCalculado(TERMO, MARGENS_DE_HOJE, 10, 'SEM_NF')
-    expect(p.tetoDoComPapel).toBe(true)
-  })
-
-  it('em NENHUMA faixa o sem papel passa o com papel', () => {
-    for (const metros of [10, 60, 300]) {
-      const sem = precoCalculado(TERMO, MARGENS_DE_HOJE, metros, 'SEM_NF')
-      const com = precoCalculado(TERMO, MARGENS_DE_HOJE, metros, 'COM_NF')
-      expect(sem.cheio).toBeLessThanOrEqual(com.cheio)
+  it('com nota, sem nota e revenda batem com as células da planilha', () => {
+    const faixas = [
+      ['ACIMA_100', 31.34, 32.82, 31.56],
+      ['ACIMA_50', 36.04, 37.75, 31.56],
+      ['ABAIXO_50', 40.74, 42.67, 31.56],
+    ] as const
+    for (const [faixa, comNota, semNota, revenda] of faixas) {
+      const p = precosNaFaixa(SIMPLES_040, DA_PLANILHA, faixa)
+      expect(p.comPapel, `com nota ${faixa}`).toBe(comNota)
+      expect(p.semPapel, `sem nota ${faixa}`).toBe(semNota)
+      expect(p.revenda, `revenda ${faixa}`).toBe(revenda)
     }
   })
 
-  it('🔴 quando a configuração está sã, o grampo NÃO age e o sem papel fica mais barato de verdade', () => {
-    // Mesma telha com a bobina a 4% de ICMS: razão 1,17, e a conta fecha
-    // sozinha. O grampo não pode achatar os dois preços no mesmo valor quando
-    // não precisa — isso apagaria o desconto real do sem papel.
-    const SADIO = { totalLiquido: 57.1833, totalBruto: 66.8905, itens: [], custoUsado: 57.1833 } as never
-    const sem = precoCalculado(SADIO, MARGENS_DE_HOJE, 10, 'SEM_NF')
-    const com = precoCalculado(SADIO, MARGENS_DE_HOJE, 10, 'COM_NF')
-    expect(sem.cheio).toBeLessThan(com.cheio)
-    expect(sem.tetoDoComPapel).toBe(false)
-    expect(sem.cheio).toBe(93.65)
+  it('🔴 sem nota ACIMA do com nota não é rebaixado — é o que a planilha pratica', () => {
+    const sem = precoCalculado(SIMPLES_040, DA_PLANILHA, 57.2, 'SEM_NF')
+    const com = precoCalculado(SIMPLES_040, DA_PLANILHA, 57.2, 'COM_NF')
+    expect(com.cheio).toBe(36.04)
+    expect(sem.cheio).toBe(37.75)
+    expect(sem.cheio).toBeGreaterThan(com.cheio)
   })
 
-  it('a revenda também não pode passar o com papel', () => {
-    const comRevendaAlta: Margens = { ...MARGENS_DE_HOJE, revenda: { ACIMA_100: 90, ACIMA_50: 90, ABAIXO_50: 90 } }
-    const rev = precoCalculado(TERMO, comRevendaAlta, 10, 'REVENDA')
-    const com = precoCalculado(TERMO, comRevendaAlta, 10, 'COM_NF')
-    expect(rev.cheio).toBeLessThanOrEqual(com.cheio)
+  it('🔴 e por isso trocar C/ Papel ↔ S/ Papel MUDA o preço — o defeito de 17/09', () => {
+    for (const metros of [10, 57.2, 300]) {
+      const sem = precoCalculado(SIMPLES_040, DA_PLANILHA, metros, 'SEM_NF')
+      const com = precoCalculado(SIMPLES_040, DA_PLANILHA, metros, 'COM_NF')
+      expect(sem.cheio, `${metros} m`).not.toBe(com.cheio)
+    }
+  })
+
+  it('quando o markup manda, o sem nota sai mais barato — a ordem é da margem', () => {
+    const semPapelBaixo: Margens = { ...DA_PLANILHA, sem_papel: { ACIMA_100: 20, ACIMA_50: 30, ABAIXO_50: 40 } }
+    const sem = precoCalculado(SIMPLES_040, semPapelBaixo, 57.2, 'SEM_NF')
+    const com = precoCalculado(SIMPLES_040, semPapelBaixo, 57.2, 'COM_NF')
+    expect(sem.cheio).toBeLessThan(com.cheio)
   })
 })

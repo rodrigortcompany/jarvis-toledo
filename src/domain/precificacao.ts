@@ -74,20 +74,6 @@ export interface PrecoItem {
   piso: number | null
   /** Desconto máximo em % que o piso permite. `null` quando não há piso. */
   descontoMaximoPct: number | null
-  /**
-   * 🔴 O preço foi GRAMPEADO no com papel porque a tabela escolhida saía mais
-   * cara que ele.
-   *
-   * Sem papel mais caro que com papel é impossível como regra de negócio
-   * (Rodrigo, 09/09/2026) e perfeitamente possível como aritmética, quando a
-   * razão bruto/líquido passa do que os markups comportam. O grampo mantém o
-   * preço correto na tela; este campo existe para que a CAUSA não fique
-   * enterrada — cadastro furado que ninguém vê continua furado.
-   *
-   * Opcional porque `precoDoItem` (a origem antiga, pela matriz) não calcula as
-   * duas tabelas e não tem como responder.
-   */
-  tetoDoComPapel?: boolean
 }
 
 /** Calcula o preço cheio e o piso do item, já na faixa da metragem. */
