@@ -240,23 +240,19 @@ export function precoCalculado(
   tabela: TabelaPreco,
 ): PrecoItem {
   const faixa = faixaDeMetragem(metros)
-  const { comPapel, semPapel, revenda } = precosNaFaixa(custo, m, faixa)
 
-  // SEM PAPEL já parte do menor preço: não existe um segundo degrau abaixo dele.
-  // Mesma regra de `tabela-preco.baseNaTabela`, para as duas origens de preço se
-  // comportarem igual na hora de negociar.
-  //
-  // 🔴 REVENDA NÃO CONFIGURADA CAI NO COM PAPEL, nunca em zero nem em nulo.
-  //
-  // Se alguém marcar revenda numa venda antes de o Kaique preencher os três
-  // markups, o preço tem que sair — e tem que sair pelo mais CARO dos que
-  // existem, não pelo mais barato. Cair no com papel erra para o lado que o
-  // vendedor percebe (o cliente reclama do preço alto); cair em zero erraria
-  // para o lado que ninguém percebe até o fim do mês.
-  //
-  // A tela não oferece a opção enquanto a revenda for nula — isto é a rede
-  // debaixo dela, para o caso de a escolha chegar por importação ou script.
-  const daTabela = tabela === 'SEM_NF' ? semPapel : tabela === 'REVENDA' ? (revenda ?? comPapel) : comPapel
+  /** O preço desta tabela numa faixa qualquer — é a escada que a tela mostra. */
+  const naTabela = (f: FaixaMetragem): number => {
+    const { comPapel, semPapel, revenda } = precosNaFaixa(custo, m, f)
+    // 🔴 REVENDA NÃO CONFIGURADA CAI NO COM PAPEL, nunca em zero nem em nulo.
+    //
+    // Se alguém marcar revenda numa venda antes de o Kaique preencher os três
+    // markups, o preço tem que sair — e tem que sair pelo mais CARO dos que
+    // existem, não pelo mais barato. Cair no com papel erra para o lado que o
+    // vendedor percebe (o cliente reclama do preço alto); cair em zero erraria
+    // para o lado que ninguém percebe até o fim do mês.
+    return tabela === 'SEM_NF' ? semPapel : tabela === 'REVENDA' ? (revenda ?? comPapel) : comPapel
+  }
 
   // 🔴 O PREÇO É O DA TABELA ESCOLHIDA — SEM TETO (Rodrigo, 17/09/2026).
   //
@@ -269,32 +265,27 @@ export function precoCalculado(
   // O efeito prático: nesses produtos as duas tabelas mostravam o MESMO número,
   // e trocar C/ Papel ↔ S/ Papel não mudava nada na tela. Foi assim que o
   // defeito apareceu, em 17/09, com a vendedora achando que o botão não
-  // funcionava.
-  //
-  // A planilha "PREÇO 17-09-26 vendedores", que o Rodrigo mandou seguir no mesmo
-  // dia, tem esses produtos com o sem nota ACIMA do com nota — é a tabela real
-  // da casa, não um descuido. Quem decide a ordem entre as duas é o markup, na
-  // tela de Margens, e ela AVISA quando a ordem inverte (lista os produtos e o
-  // teto por faixa). Aqui o preço é o da tabela pedida, e ponto.
-  const cheio = daTabela
+  // funcionava. Quem decide a ordem entre as duas é o markup, na tela de
+  // Margens, e ela AVISA quando a ordem inverte.
+  const cheio = naTabela(faixa)
 
-  // 🔴 O MÍNIMO NUNCA PODE FICAR ACIMA DO IDEAL.
+  // 🔴 O MÍNIMO É O PREÇO DA FAIXA DE +100 M, NA MESMA TABELA.
   //
-  // Descoberto na varredura de 08/08/2026 (qa/preco-ponta-a-ponta): em ~100 dos
-  // 371 produtos o preço SEM papel saía MAIOR que o COM papel, e como o mínimo é
-  // o sem papel, a tela mostrava mínimo R$ 42,74 com ideal R$ 39,03 — a trava
-  // barrava a vendedora de vender pelo próprio preço de tabela.
+  // Rodrigo, 20/09/2026, com o print do quadro de faixas: "o valor mínimo que
+  // pode ser colocado pode ser o acima de 100 m, no caso R$ 31,34. NUNCA abaixo
+  // disso. Os valores podem ser no mínimo alterados para o +100 metros, nunca
+  // ABAIXO daquele valor referência."
   //
-  // A CAUSA não é bug de conta, é desenho de margem: o par 50% (sobre o líquido)
-  // × 25% (sobre o bruto) só funciona enquanto bruto/líquido fica abaixo de 1,20.
-  // Em insumo com ICMS de 18% (bobina Natural 0,40 e todo o EPS) essa razão é
-  // 1,33, e a ordem se inverte. A mesma inversão existe na calculadora do Kaique
-  // — ela só não aparecia porque ninguém tinha varrido o catálogo inteiro.
+  // É a régua que a vendedora já lê na tela: a escada de faixas é o desconto por
+  // volume, e o degrau mais baixo dela é até onde a negociação pode ir. Antes o
+  // piso era o preço SEM PAPEL — uma segunda tabela, com outra base de custo e
+  // outro markup, que produzia espaço de negociação diferente em cada telha
+  // (3,39% numa, 0% na seguinte) e ninguém conseguia explicar no telefone.
   //
-  // Grampear aqui mantém o sistema coerente enquanto o Kaique decide as margens:
-  // se o sem papel não fica abaixo do preço de tabela, então não há desconto a
-  // dar e o piso É o próprio preço. Nunca o contrário.
-  const piso = Math.min(semPapel, cheio)
+  // ⚠️ `Math.min` com o cheio, porque o mínimo NUNCA pode ficar acima do ideal:
+  // numa venda que já está na faixa de +100 m os dois são o mesmo número, e é
+  // isso mesmo — ali não há degrau abaixo para descer.
+  const piso = Math.min(cheio, naTabela('ACIMA_100'))
 
   return {
     faixa,

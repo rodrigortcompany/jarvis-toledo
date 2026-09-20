@@ -2488,7 +2488,6 @@ function FormProduto({
                   <p className={cls('text-sm font-extrabold', atual ? 'text-verde-escuro' : 'text-gray-600')}>
                     {reais(cheioF.cheio)}
                   </p>
-                  <p className="text-[10px] text-gray-400">mín {cheioF.piso != null ? reais(cheioF.piso) : '—'}</p>
                 </div>
               )
             })}

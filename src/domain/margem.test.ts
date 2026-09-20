@@ -138,22 +138,57 @@ describe('a faixa não pode ser aplicada duas vezes', () => {
   })
 })
 
-describe('com papel × sem papel — o mínimo continua sendo o preço sem papel', () => {
-  it('com papel: teto é o preço com papel, chão é o sem papel', () => {
-    const p = precoCalculado(TERMO, M, 150, 'COM_NF')
-    expect(p.cheio).toBe(105.2)   // líquido 70,13 × 1,50
-    expect(p.piso).toBe(101.63)   // BRUTO 81,30 × 1,25 — outra base, outro markup
+// ─── O MÍNIMO É O DEGRAU DE BAIXO DA MESMA TABELA ──────────────────────────
+//
+// 🔴 Rodrigo, 20/09/2026, com o print do quadro de faixas: "o valor mínimo que
+// pode ser colocado pode ser o acima de 100 m, no caso R$ 31,34. NUNCA abaixo
+// disso."
+//
+// Até aqui o piso era o preço SEM PAPEL — outra tabela, outra base de custo —, e
+// o espaço de negociação virava um resíduo que mudava a cada telha (3,39% numa,
+// zero na seguinte). Agora é a própria escada de volume que a vendedora lê na
+// tela: ela pode descer até o preço de +100 m, e nunca abaixo dele.
+describe('🔴 o mínimo é o preço da faixa de +100 m', () => {
+  it('com papel: 60 m vende a 112,21 e desce até 105,20 — o preço de +100 m', () => {
+    const p = precoCalculado(TERMO, M, 60, 'COM_NF')
+    expect(p.faixa).toBe('ACIMA_50')
+    expect(p.cheio).toBe(112.21) // líquido 70,13 × 1,60
+    expect(p.piso).toBe(105.2) // líquido 70,13 × 1,50 — a faixa de +100 m
+    expect(p.descontoMaximoPct).toBe(6.25)
   })
 
-  it('sem papel já parte do menor preço — não há segundo degrau abaixo', () => {
-    const p = precoCalculado(TERMO, M, 150, 'SEM_NF')
-    expect(p.cheio).toBe(101.63)
+  it('até 50 m o espaço é maior, porque o degrau de baixo está mais longe', () => {
+    const p = precoCalculado(TERMO, M, 10, 'COM_NF')
+    expect(p.cheio).toBe(119.22) // × 1,70
+    expect(p.piso).toBe(105.2)
+    expect(p.descontoMaximoPct).toBe(11.76)
+  })
+
+  it('🔴 na faixa de +100 m não há degrau abaixo: mínimo = preço, 0% de desconto', () => {
+    const p = precoCalculado(TERMO, M, 150, 'COM_NF')
+    expect(p.cheio).toBe(105.2)
+    expect(p.piso).toBe(105.2)
+    expect(p.descontoMaximoPct).toBe(0)
+  })
+
+  it('cada tabela desce até o SEU +100 m — sem papel não vira piso do com papel', () => {
+    const sem = precoCalculado(TERMO, M, 60, 'SEM_NF')
+    expect(sem.cheio).toBe(107.32) // bruto 81,30 × 1,32
+    expect(sem.piso).toBe(101.63) // bruto 81,30 × 1,25
+    // O piso do com papel é o com papel de +100 m (105,20), não os 101,63 daqui.
+    expect(precoCalculado(TERMO, M, 60, 'COM_NF').piso).not.toBe(sem.piso)
+  })
+
+  it('revenda tem markup único nas três faixas — logo mínimo = preço', () => {
+    const comRevenda: Margens = { ...M, revenda: { ACIMA_100: 25, ACIMA_50: 25, ABAIXO_50: 25 } }
+    const p = precoCalculado(TERMO, comRevenda, 10, 'REVENDA')
+    expect(p.cheio).toBe(101.63) // bruto 81,30 × 1,25
     expect(p.piso).toBe(101.63)
     expect(p.descontoMaximoPct).toBe(0)
   })
 
   it('a trava do mínimo continua funcionando com o preço calculado', () => {
-    const p = precoCalculado(TERMO, M, 150, 'COM_NF')
+    const p = precoCalculado(TERMO, M, 60, 'COM_NF')
     // O motor por insumo SEMPRE produz um piso — diferente da matriz, onde o
     // TERMOPIR vinha sem. Se um dia isto virar null, a trava fica muda.
     expect(p.piso).not.toBeNull()
