@@ -38,3 +38,6 @@ graphify-out/
 # Rede do teste do aumento do aço (qa/aumento-do-aco.test.ts): guarda o custo
 # original enquanto ele está alterado, para o Ctrl-C não deixar preço torto.
 qa/.custo-em-transito.json
+
+# Rascunho da skill de design (impeccable): relatório local, não é código.
+.impeccable/
