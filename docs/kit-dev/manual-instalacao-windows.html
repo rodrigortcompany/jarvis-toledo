@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Toledo OS · Manual de instalação do ambiente de desenvolvimento</title>
+<style>
+@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; color: #23272a; font-size: 10.5pt; line-height: 1.45; margin: 0; width: 180mm; }
+h1 { font-size: 26pt; line-height: 1.1; margin: 0 0 6mm; color: #23272a; }
+h2 { font-size: 15pt; color: #23803e; margin: 0 0 3mm; padding-top: 1mm; border-bottom: 2px solid #23803e; padding-bottom: 1.5mm; }
+h3 { break-after: avoid; page-break-after: avoid; font-size: 11.5pt; margin: 5mm 0 1.5mm; color: #23272a; }
+p { margin: 0 0 2.5mm; }
+.pagina { page-break-after: always; }
+.capa { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+.capa .faixa { background: #23803e; color: #fff; padding: 9mm 10mm; border-radius: 3mm; }
+.capa .faixa h1 { color: #fff; }
+.capa .faixa p { font-size: 12pt; margin: 0; }
+.capa .ouro { display: inline-block; background: #ffd974; color: #23272a; font-weight: 700; padding: 1mm 3mm; border-radius: 1.5mm; margin-bottom: 5mm; font-size: 9.5pt; letter-spacing: .5px; }
+.capa .indice { font-size: 11pt; }
+.capa .indice li { margin-bottom: 1.5mm; }
+.rodape-capa { font-size: 9pt; color: #555; border-top: 1px solid #ccc; padding-top: 3mm; }
+code, .cmd { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9pt; }
+code { background: #eef3ef; padding: .3mm 1.2mm; border-radius: 1mm; }
+pre.cmd { background: #1f2326; color: #e8f3ea; padding: 3mm 4mm; border-radius: 2mm; white-space: pre-wrap; word-break: break-all; margin: 1.5mm 0 3mm; line-height: 1.5; page-break-inside: avoid; }
+pre.cmd .c { color: #8fd19e; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.5pt; page-break-inside: avoid; }
+th { background: #23272a; color: #fff; text-align: left; padding: 1.8mm 2.5mm; font-weight: 600; }
+td { border-bottom: 1px solid #dcdfe0; padding: 1.8mm 2.5mm; vertical-align: top; }
+tr:nth-child(even) td { background: #f6f8f6; }
+.passo { border: 1px solid #cfd8d1; border-left: 5px solid #23803e; border-radius: 2mm; padding: 3mm 4mm 1.5mm; margin: 0 0 4mm; page-break-inside: avoid; }
+.passo .topo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1.5mm; }
+.passo .topo b { font-size: 11.5pt; }
+.tempo { background: #ffd974; font-weight: 700; font-size: 8.5pt; padding: .6mm 2.2mm; border-radius: 1mm; white-space: nowrap; }
+.ok { color: #23803e; font-weight: 700; }
+.alerta { background: #fff4f2; border: 1px solid #e8b4a8; border-left: 5px solid #c0392b; border-radius: 2mm; padding: 3mm 4mm; margin: 2mm 0 4mm; page-break-inside: avoid; }
+.nota { background: #f3f7f4; border-left: 5px solid #23803e; border-radius: 2mm; padding: 3mm 4mm; margin: 2mm 0 4mm; page-break-inside: avoid; }
+.check { list-style: none; padding-left: 0; margin: 1mm 0 3mm; }
+.check li { padding-left: 7mm; position: relative; margin-bottom: 1.6mm; }
+.check li::before { content: ""; position: absolute; left: 0; top: .6mm; width: 3.6mm; height: 3.6mm; border: 1.5px solid #23803e; border-radius: .8mm; }
+.junto { break-inside: avoid; page-break-inside: avoid; }
+.duas { display: flex; gap: 5mm; }
+.duas > div { flex: 1; }
+.verde { color: #23803e; }
+.verm { color: #c0392b; }
+small, .peq { font-size: 8.5pt; color: #555; }
+</style>
+</head>
+<body>
+
+<!-- ============ CAPA ============ -->
+<section class="pagina capa">
+  <div>
+    <div class="faixa">
+      <span class="ouro">TOLEDO OS · KIT DO DESENVOLVEDOR</span>
+      <h1>Manual de instalação do ambiente de desenvolvimento</h1>
+      <p>Computador do Kaique (Windows). Tudo para usar, alterar e evoluir o Toledo OS com o Claude Code.</p>
+    </div>
+    <ol class="indice" style="margin-top:9mm">
+      <li><b>Como fica o acesso</b>: o que o Kaique recebe e o que fica com a RT</li>
+      <li><b>Parte A · Antes da visita</b>: o que tem de estar pronto antes de sair (Rodrigo e Kaique)</li>
+      <li><b>Parte B · No computador do Kaique</b>: 10 passos, cerca de 60 minutos</li>
+      <li><b>Parte C · O dia a dia</b>: como pedir uma mudança, testar e publicar</li>
+      <li><b>Parte D · Fase 2</b>: banco e hospedagem só do Toledo, para ele publicar sozinho</li>
+      <li><b>Anexo</b>: o que vem no kit e problemas comuns no Windows</li>
+    </ol>
+  </div>
+  <div class="rodape-capa">
+    Preparado pela equipe RT · dezembro de 2026 · versão 1<br>
+    Repositório: <code>github.com/rodrigortcompany/jarvis-toledo</code> (privado) · Sistema no ar: <code>toledo.rtcompany.com.br</code>
+  </div>
+</section>
+
+<!-- ============ 1. ACESSO ============ -->
+<section class="pagina">
+  <h2>1. Como fica o acesso</h2>
+  <p>Hoje o Toledo OS está hospedado na conta da RT, e o banco de dados fica num projeto que também guarda outros sistemas da RT.
+  Esse projeto tem uma chave mestra só. Quem tem essa chave lê e apaga dados de todos os sistemas, e o painel do Supabase não permite liberar só uma parte do projeto.
+  A Vercel funciona do mesmo jeito: no plano da RT, quem entra no time enxerga todos os projetos, e liberar um projeto só existe no plano Enterprise.</p>
+  <p><b>Por isso o acesso é feito em duas etapas.</b></p>
+
+  <table>
+    <tr><th style="width:24%"></th><th style="width:38%">Etapa 1 · a partir de amanhã</th><th>Etapa 2 · depois da separação (Parte D)</th></tr>
+    <tr><td><b>Código</b> (GitHub)</td><td>Kaique entra só no repositório <code>jarvis-toledo</code>, com permissão de escrita</td><td>igual</td></tr>
+    <tr><td><b>Banco</b> (Supabase)</td><td>Banco de <b>TESTE</b> só do Toledo: mesma estrutura, dados de exemplo, nenhum dado real. Ele desenvolve e testa à vontade</td><td>Banco de produção do Toledo numa organização própria. Kaique entra só nela</td></tr>
+    <tr><td><b>Hospedagem</b> (Vercel)</td><td>Kaique não entra. Ele sobe o código para o GitHub e a equipe RT publica</td><td>Time próprio na Vercel só com o Toledo OS. Kaique entra nele e publica sozinho</td></tr>
+    <tr><td><b>Claude Code</b></td><td>Conta do próprio Kaique</td><td>igual</td></tr>
+    <tr><td><b>Custo extra para a RT</b></td><td>zero</td><td>Supabase Pro numa organização nova (cerca de US$ 25 por mês) e Vercel Pro num time novo (cerca de US$ 20 por pessoa por mês). <b>Preços a confirmar na tela de cobrança antes de assinar</b></td></tr>
+  </table>
+
+  <h3>Nunca vai para o computador do Kaique</h3>
+  <div class="alerta">
+    <ul style="margin:0;padding-left:5mm">
+      <li>A chave <code>SUPABASE_SERVICE_ROLE_KEY</code> do projeto atual da RT (abre todos os sistemas da RT)</li>
+      <li>O token da Vercel da RT (o do <code>deploy.sh</code>), que publica e apaga qualquer projeto da RT</li>
+      <li>O token de administrador do WhatsApp (uazapi) da RT, que controla todos os números conectados, inclusive o oficial da RT</li>
+      <li>As chaves de IA da RT (OpenAI, Anthropic), o cofre de senhas e as memórias do Claude do computador do Rodrigo</li>
+      <li>Login e senha do Rodrigo em qualquer serviço</li>
+    </ul>
+  </div>
+
+  <div class="junto"><h3>O que "tudo que tem no meu computador" vira no dele</h3>
+  <p>O computador do Rodrigo tem dezenas de clientes, squads e automações. No do Kaique entra <b>só o que serve para desenvolver o Toledo OS</b>, e tudo já vem dentro do repositório:</p>
+  <table>
+    <tr><th style="width:30%">Item</th><th>Para que serve</th></tr>
+    <tr><td>Claude Code + extensão do VS Code</td><td>O assistente que lê o código, faz a mudança pedida em português e testa</td></tr>
+    <tr><td><code>CLAUDE.md</code> do Toledo</td><td>Explica ao Claude o sistema, as regras inegociáveis e o fluxo de trabalho. Vem no repositório</td></tr>
+    <tr><td>16 skills em <code>.claude/skills/</code></td><td>Método de trabalho: entender o pedido, planejar, testar primeiro, achar a causa de bug, provar antes de concluir. Vem no repositório</td></tr>
+    <tr><td>graphify (mapa mental do código)</td><td>Mapa de 4.389 peças e 12.824 ligações do Toledo OS. Responde "o que quebra se eu mexer aqui" em segundos, sem custo</td></tr>
+    <tr><td>impeccable</td><td>Revisão de qualidade visual das telas, no padrão do <code>DESIGN.md</code> do Toledo</td></tr>
+    <tr><td>Conectores (MCP)</td><td>Chrome DevTools (o Claude abre e testa a tela), Context7 (documentação atualizada das bibliotecas) e Supabase (só o banco de teste)</td></tr>
+    <tr><td>Node.js 24, Git, GitHub CLI, VS Code, Chrome, uv</td><td>As ferramentas de base que o resto usa</td></tr>
+  </table></div>
+</section>
+
+<!-- ============ PARTE A ============ -->
+<section class="pagina">
+  <h2>Parte A · Antes da visita</h2>
+  <p>A instalação só cabe em uma hora se isto estiver pronto antes. Convite de GitHub e de Supabase precisa ser aceito pelo Kaique, e criar conta e assinatura toma tempo.</p>
+
+  <h3>A1. O Kaique faz (mandar a mensagem hoje)</h3>
+  <ul class="check">
+    <li>Criar uma conta no GitHub (<code>github.com/signup</code>) com o e-mail da Toledo e mandar o nome de usuário</li>
+    <li>Assinar o Claude no plano Pro ou Max (<code>claude.ai</code>), no nome dele e no cartão da Toledo. O Claude Code usa essa assinatura</li>
+    <li>Criar uma conta no Supabase (<code>supabase.com</code>) com o mesmo e-mail e avisar</li>
+    <li>Deixar o computador com Windows 10 ou 11 atualizado, com a senha de administrador à mão e cerca de 10 GB livres</li>
+  </ul>
+
+  <h3>A2. A equipe RT faz</h3>
+  <ul class="check">
+    <li><b>Kit no repositório</b>: <code>CLAUDE.md</code>, as 16 skills e este manual enviados para a <code>main</code> do <code>jarvis-toledo</code></li>
+    <li><b>Convite no GitHub</b>: em <code>github.com/rodrigortcompany/jarvis-toledo</code> › Settings › Collaborators › Add people › usuário do Kaique, papel <b>Write</b></li>
+    <li><b>Proteger a main</b>: Settings › Branches › regra para <code>main</code> exigindo pull request. Assim nada entra no ar sem revisão</li>
+    <li><b>Banco de teste</b>: criar no Supabase uma organização nova <b>"Toledo Metais · Teste"</b> no plano gratuito, com um projeto <code>toledo-teste</code> (região São Paulo). A equipe RT aplica a estrutura do banco e os dados de exemplo e cria o login de teste do Kaique com papel admin</li>
+    <li><b>Convidar o Kaique</b> nessa organização com o papel <b>Developer</b></li>
+    <li><b>Montar o <code>.env.local</code> de teste</b> com a URL, a chave anon e a chave service role <b>do banco de teste</b>, e mandar ao Kaique por canal seguro, nunca no grupo do WhatsApp. Se for usar o Luís no teste, incluir uma chave de IA da Toledo</li>
+  </ul>
+
+  <div class="nota"><b>Por que um banco de teste e não o de produção?</b> O <code>npm run qa</code> e qualquer teste manual criam e apagam pedidos. No banco de teste errar não custa nada. A produção só entra no computador dele na Etapa 2, quando for um banco só do Toledo.</div>
+
+  <h3>A3. Levar na visita</h3>
+  <ul class="check">
+    <li>Este manual impresso ou aberto no celular</li>
+    <li>O <code>.env.local</code> de teste (ou a certeza de que ele já recebeu)</li>
+    <li>O e-mail e o login de teste do Kaique no banco de teste</li>
+  </ul>
+</section>
+
+<!-- ============ PARTE B ============ -->
+<section>
+  <h2>Parte B · No computador do Kaique (cerca de 60 minutos)</h2>
+  <p>Todos os comandos são digitados no <b>PowerShell</b> (menu Iniciar › digitar "PowerShell" › abrir). O começo da linha mostra <code>PS C:\Users\Kaique&gt;</code>. Linhas que começam com <span class="verde">#</span> são só explicação, não precisa digitar.</p>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 1 · Preparar o Windows</b><span class="tempo">5 min</span></div>
+    <p>Libera o PowerShell para rodar os programas que vamos instalar (só para o usuário dele) e confere o instalador do Windows.</p>
+<pre class="cmd">Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
+winget --version</pre>
+    <p><span class="ok">Deu certo se</span> o <code>winget</code> mostra um número de versão. Se disser que não existe, instalar "Instalador de Aplicativo" pela Microsoft Store e repetir.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 2 · Instalar as ferramentas de base</b><span class="tempo">10 min</span></div>
+<pre class="cmd">winget install -e --id Git.Git
+winget install -e --id OpenJS.NodeJS.LTS
+winget install -e --id GitHub.cli
+winget install -e --id Microsoft.VisualStudioCode
+winget install -e --id astral-sh.uv
+winget install -e --id Google.Chrome</pre>
+    <p><b>Feche o PowerShell e abra de novo</b> (senão ele não enxerga os programas novos). Depois confira:</p>
+<pre class="cmd">git --version; node --version; npm --version; gh --version; uv --version</pre>
+    <p><span class="ok">Deu certo se</span> os cinco respondem com versão, e o Node é <b>v24</b> ou maior.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 3 · Git e GitHub</b><span class="tempo">5 min</span></div>
+<pre class="cmd"><span class="c"># nome e e-mail que vão aparecer nos commits do Kaique</span>
+git config --global user.name "Kaique"
+git config --global user.email "EMAIL_DO_KAIQUE_NO_GITHUB"
+<span class="c"># mantém as quebras de linha do jeito que o repositório usa</span>
+git config --global core.autocrlf false
+git config --global init.defaultBranch main
+<span class="c"># entrar no GitHub: escolher GitHub.com, HTTPS, "Login with a web browser"</span>
+gh auth login
+gh auth setup-git</pre>
+    <p><span class="ok">Deu certo se</span> <code>gh auth status</code> mostra "Logged in" com o usuário dele. Se o convite do repositório ainda não foi aceito, abrir <code>github.com/rodrigortcompany/jarvis-toledo/invitations</code> e aceitar.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 4 · Claude Code</b><span class="tempo">7 min</span></div>
+<pre class="cmd">irm https://claude.ai/install.ps1 | iex</pre>
+    <p>Fechar e abrir o PowerShell, digitar <code>claude</code> e entrar com a <b>conta Claude do Kaique</b> (abre o navegador). Depois sair com <code>/exit</code>.</p>
+    <p>No VS Code: Extensões (Ctrl+Shift+X) › procurar <b>"Claude Code"</b> (editora Anthropic) › Instalar. Entrar com a mesma conta.</p>
+    <p><span class="ok">Deu certo se</span> <code>claude --version</code> responde e o ícone do Claude aparece na barra lateral do VS Code.</p>
+    <p class="peq">Se aparecer "'irm' não é reconhecido", a janela é o Prompt de Comando e não o PowerShell. Abrir o PowerShell.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 5 · Baixar o Toledo OS</b><span class="tempo">8 min</span></div>
+<pre class="cmd">mkdir C:\dev
+cd C:\dev
+gh repo clone rodrigortcompany/jarvis-toledo toledo
+cd C:\dev\toledo
+npm ci</pre>
+    <p><span class="ok">Deu certo se</span> a pasta <code>C:\dev\toledo</code> existe, tem o arquivo <code>CLAUDE.md</code> e o <code>npm ci</code> termina sem a palavra <code>ERR!</code>. Avisos amarelos (<code>WARN</code>) são normais.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 6 · Credenciais do banco de teste</b><span class="tempo">3 min</span></div>
+    <p>Salvar o arquivo <code>.env.local</code> recebido dentro de <code>C:\dev\toledo</code>. Conferir que ele tem estas linhas, todas apontando para o projeto <b>toledo-teste</b>:</p>
+<pre class="cmd">NEXT_PUBLIC_SUPABASE_URL=https://&lt;ref-do-toledo-teste&gt;.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...
+<span class="c"># opcional, só para o Luís funcionar no teste (chave da Toledo)</span>
+OPENAI_API_KEY=...</pre>
+    <div class="alerta" style="margin-bottom:2mm"><b>Conferir a URL.</b> Se aparecer <code>awudvnsmgnhuzdwksnhi</code>, é o projeto da RT e o arquivo está errado. Apagar e pedir o certo.</div>
+<pre class="cmd">git status</pre>
+    <p><span class="ok">Deu certo se</span> o <code>.env.local</code> <b>não</b> aparece na lista (o git ignora ele de propósito).</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 7 · Testar e abrir o sistema</b><span class="tempo">7 min</span></div>
+<pre class="cmd">npm test
+npm run dev</pre>
+    <p>Abrir <code>http://localhost:3000</code> no Chrome e entrar com o login de teste. Navegar por Painel, Comercial, PCP e Cadastros. Para desligar: Ctrl+C no PowerShell.</p>
+    <p><span class="ok">Deu certo se</span> o <code>npm test</code> termina com tudo verde (<code>failed</code> zero), o login entra e as telas mostram os dados de exemplo.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 8 · graphify, o mapa mental do código</b><span class="tempo">5 min</span></div>
+<pre class="cmd">uv tool install graphifyy
+<span class="c"># fechar e abrir o PowerShell, depois:</span>
+graphify install --platform windows
+cd C:\dev\toledo
+graphify update .
+start graphify-out\graph.html</pre>
+    <p>O <code>install</code> ensina o Claude a usar o mapa. O <code>update</code> lê o código e monta o mapa em <code>graphify-out\</code>, sem custo e sem usar IA. O <code>graph.html</code> abre o mapa desenhado no navegador.</p>
+    <p><span class="ok">Deu certo se</span> <code>graphify query "como o pedido vira ordem de producao"</code> responde com nomes de arquivos do Toledo. Versão testada no Mac da RT: 0.9.38.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 9 · Conectores do Claude e impeccable</b><span class="tempo">5 min</span></div>
+<pre class="cmd">cd C:\dev\toledo
+<span class="c"># o Claude abre o Chrome, clica e testa a tela sozinho</span>
+claude mcp add chrome-devtools -s user -- cmd /c npx -y chrome-devtools-mcp@latest
+<span class="c"># documentação atualizada das bibliotecas</span>
+claude mcp add --transport http context7 -s user https://mcp.context7.com/mcp
+<span class="c"># banco de TESTE do Toledo (trocar REF pelo código do projeto toledo-teste)</span>
+claude mcp add --transport http supabase -s user "https://mcp.supabase.com/mcp?project_ref=REF"
+<span class="c"># revisão visual das telas</span>
+npx impeccable install --providers=claude --scope=project</pre>
+    <p>Abrir <code>claude</code>, digitar <code>/mcp</code>, escolher <b>supabase</b> › Authenticate e entrar com a conta Supabase do Kaique.</p>
+    <p><span class="ok">Deu certo se</span> o <code>/mcp</code> mostra os três conectores como <b>connected</b>.</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>Passo 10 · Teste final com o Kaique no comando</b><span class="tempo">5 min</span></div>
+<pre class="cmd">cd C:\dev\toledo
+git switch -c teste/primeiro-ajuste
+claude</pre>
+    <p>Pedir ao Claude, em português:</p>
+    <ol style="margin:0 0 2mm;padding-left:5mm">
+      <li>"Me explica em 5 linhas como um negócio vendido vira ordem de produção, usando o graphify."</li>
+      <li>"Muda o texto de algum botão da tela de pedidos, roda os testes e abre a tela no Chrome para me mostrar."</li>
+    </ol>
+    <p>Ver a mudança no navegador. Depois desfazer e voltar:</p>
+<pre class="cmd">git restore .
+git switch main
+git branch -D teste/primeiro-ajuste</pre>
+    <p><span class="ok">Pronto quando</span> o Kaique fez sozinho o ciclo "pedir, ver o Claude mudar, ver na tela, desfazer".</p>
+  </div>
+
+  <h3>Checklist de saída (antes de ir embora)</h3>
+  <ul class="check">
+    <li><code>npm test</code> verde e o sistema abre em <code>localhost:3000</code> com o login de teste</li>
+    <li><code>claude</code> abre logado na conta do Kaique, e o <code>/mcp</code> mostra três conectores</li>
+    <li><code>graphify query</code> responde com arquivos do Toledo</li>
+    <li>O <code>.env.local</code> aponta para o <b>toledo-teste</b>, nunca para o projeto da RT</li>
+    <li>O Kaique sabe criar um ramo, pedir uma mudança e abrir um pull request (Parte C)</li>
+    <li>Nenhuma senha ou token da RT ficou digitado, salvo ou colado no computador dele</li>
+  </ul>
+</section>
+
+<!-- ============ PARTE C ============ -->
+<section class="pagina" style="page-break-before: always;">
+  <h2>Parte C · O dia a dia do Kaique</h2>
+
+  <h3>Fazer uma mudança</h3>
+<pre class="cmd">cd C:\dev\toledo
+git switch main
+git pull
+git switch -c ajuste/o-que-vai-mudar
+claude</pre>
+  <p>Pedir ao Claude com o máximo de detalhe e um exemplo: <i>"No orçamento impresso, quero que a validade apareça embaixo do total, em negrito. Hoje aparece no rodapé."</i></p>
+  <p>O Claude vai consultar o mapa, explicar o que vai mexer, fazer a mudança, rodar os testes e abrir a tela. <b>Conferir com os próprios olhos na tela antes de aceitar.</b></p>
+
+  <h3>Guardar e mandar para revisão</h3>
+<pre class="cmd">git status
+git add caminho/do/arquivo/que/mudou
+git commit -m "fix: validade do orcamento embaixo do total"
+git push -u origin ajuste/o-que-vai-mudar
+gh pr create --fill</pre>
+  <p>Ou simplesmente pedir ao Claude: <i>"commita só o que mudou, sobe o ramo e abre o pull request"</i>.</p>
+
+  <h3>Como publicar (colocar no ar)</h3>
+  <div class="duas">
+    <div class="nota" style="margin:0"><b>Etapa 1 (agora)</b><br>O Kaique abre o pull request e avisa a equipe RT. A RT revisa, aprova e publica, e depois confere no endereço real <code>toledo.rtcompany.com.br</code>.</div>
+    <div class="nota" style="margin:0"><b>Etapa 2 (depois da Parte D)</b><br>Aprovado o pull request na <code>main</code>, a Vercel do Toledo publica sozinha. O Kaique confere no endereço real.</div>
+  </div>
+
+  <div class="junto"><h3 style="margin-top:6mm">Regras de ouro</h3>
+  <table>
+    <tr><th style="width:42%">Sempre</th><th>Nunca</th></tr>
+    <tr><td>Trabalhar num ramo e abrir pull request</td><td>Mexer direto na <code>main</code></td></tr>
+    <tr><td>Abrir a tela e usar antes de dizer que ficou pronto</td><td>Aceitar "pronto" só porque o Claude disse</td></tr>
+    <tr><td>Rodar <code>npm test</code> antes de commitar</td><td>Rodar <code>npm run qa</code> com o banco de produção</td></tr>
+    <tr><td>Mudança no banco (migration) passa pela RT antes de ir para produção</td><td>Editar uma migration que já foi aplicada</td></tr>
+    <tr><td>Preço, margem e receita vêm da Calculadora do Kaique</td><td>Deixar o Claude "chutar" um número</td></tr>
+    <tr><td>Chave e senha só no <code>.env.local</code></td><td>Colar chave no chat do Claude, no WhatsApp ou num commit</td></tr>
+    <tr><td><code>graphify update .</code> depois de mudar código</td><td>Instalar biblioteca nova sem combinar</td></tr>
+  </table></div>
+
+  <h3>Quando travar</h3>
+  <ul style="padding-left:5mm">
+    <li>O Claude tentou duas vezes e não resolveu: parar, pedir a ele um resumo do que tentou e mandar para a equipe RT.</li>
+    <li>Quer voltar tudo ao normal no ramo atual: <code>git restore .</code> (apaga as mudanças ainda não commitadas).</li>
+    <li>Atualizar o Claude Code: ele se atualiza sozinho. Conferir com <code>claude --version</code>.</li>
+  </ul>
+</section>
+
+<!-- ============ PARTE D ============ -->
+<section class="pagina">
+  <h2>Parte D · Fase 2: o Toledo OS com casa própria</h2>
+  <p>É o que permite o Kaique publicar sozinho e mexer na produção sem enxergar nada da RT. A RT continua dona das contas e pagando, como combinado. O Kaique entra como membro só dessas contas novas.</p>
+
+  <table>
+    <tr><th style="width:6%">#</th><th style="width:52%">O quê</th><th>Quem · observação</th></tr>
+    <tr><td>1</td><td>Criar organização no Supabase <b>"Toledo Metais"</b> no plano Pro, com o projeto de produção na região São Paulo</td><td>Rodrigo (cartão) · cerca de US$ 25 por mês, a confirmar</td></tr>
+    <tr><td>2</td><td>Copiar para o projeto novo as 78 tabelas <code>toledo_*</code>, as funções, o armazenamento de arquivos (<code>toledo-notif</code>) e os usuários do Toledo com as senhas atuais</td><td>Equipe RT · ensaiar primeiro numa cópia, com contagem de linhas tabela por tabela</td></tr>
+    <tr><td>3</td><td>Separar os logins: hoje o Toledo divide a base de usuários com outros sistemas da RT. Cada usuário do Toledo passa para o projeto novo</td><td>Equipe RT · ninguém troca de senha</td></tr>
+    <tr><td>4</td><td>Criar o time <b>"Toledo Metais"</b> na Vercel (Pro) e <b>transferir</b> o projeto <code>toledo</code> para ele, com os domínios</td><td>Rodrigo · cerca de US$ 20 por pessoa por mês, a confirmar</td></tr>
+    <tr><td>5</td><td>Trocar as chaves no projeto da Vercel pelas do banco novo, e o WhatsApp para uma instância só da Toledo (sem o token de administrador da RT)</td><td>Equipe RT</td></tr>
+    <tr><td>6</td><td>Ligar a publicação automática pelo GitHub: aprovou na <code>main</code>, publicou</td><td>Equipe RT</td></tr>
+    <tr><td>7</td><td>Publicar num horário sem uso, testar login, orçamento, pedido, PCP e Painel TV no endereço real</td><td>Equipe RT + Kaique</td></tr>
+    <tr><td>8</td><td>Convidar o Kaique no time da Vercel e na organização do Supabase (papel Developer) e apagar as tabelas do Toledo do projeto da RT, depois de 7 dias de segurança</td><td>Rodrigo</td></tr>
+  </table>
+  <div class="nota"><b>Estimativa:</b> 1 dia de trabalho da equipe RT mais 1 hora de janela sem uso do sistema. Fica agendado à parte e não entra na visita.</div>
+</section>
+
+<!-- ============ ANEXO ============ -->
+<section>
+  <h2>Anexo · O que vem no kit</h2>
+  <table>
+    <tr><th style="width:36%">Arquivo ou skill</th><th>O que faz</th></tr>
+    <tr><td><code>CLAUDE.md</code></td><td>Manual do sistema para o Claude: mapa das pastas, comandos, 11 regras inegociáveis, fluxo do dia a dia</td></tr>
+    <tr><td><code>docs/CONVENTIONS.md</code></td><td>Regras de código: papéis, auditoria, status, prefixo <code>toledo_</code>, datas</td></tr>
+    <tr><td><code>brainstorming</code></td><td>Entende o pedido e faz as perguntas certas antes de construir algo novo</td></tr>
+    <tr><td><code>writing-plans</code> · <code>executing-plans</code></td><td>Planeja e executa mudanças grandes em etapas pequenas e testadas</td></tr>
+    <tr><td><code>test-driven-development</code></td><td>Escreve o teste antes do código</td></tr>
+    <tr><td><code>depuracao-sistematica</code> · <code>systematic-debugging</code></td><td>Acha a causa do bug com evidência antes de mexer</td></tr>
+    <tr><td><code>verificacao-antes-de-concluir</code> · <code>verification-before-completion</code></td><td>Proíbe dizer "pronto" sem rodar o teste e ver o resultado</td></tr>
+    <tr><td><code>requesting-code-review</code> · <code>receiving-code-review</code></td><td>Revisão do que foi feito antes do pull request</td></tr>
+    <tr><td><code>finishing-a-development-branch</code></td><td>Fecha o ramo: testes, commit, pull request</td></tr>
+    <tr><td><code>using-git-worktrees</code> · <code>subagent-driven-development</code> · <code>dispatching-parallel-agents</code></td><td>Trabalho maior com vários agentes em paralelo</td></tr>
+    <tr><td><code>writing-skills</code> · <code>using-superpowers</code></td><td>Como criar skills novas e usar o pacote</td></tr>
+  </table>
+
+  <div class="junto"><h3>Problemas comuns no Windows</h3>
+  <table>
+    <tr><th style="width:40%">O que aparece</th><th>O que fazer</th></tr>
+    <tr><td>"a execução de scripts foi desabilitada neste sistema"</td><td>Rodar o Passo 1 de novo: <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force</code></td></tr>
+    <tr><td>"git", "node", "claude" ou "graphify" não é reconhecido</td><td>Fechar e abrir o PowerShell. Se continuar, reiniciar o Windows</td></tr>
+    <tr><td>"'irm' não é reconhecido"</td><td>A janela é o Prompt de Comando. Abrir o PowerShell</td></tr>
+    <tr><td><code>gh repo clone</code> dá "not found"</td><td>O convite do repositório não foi aceito, ou o login do <code>gh</code> é de outra conta (<code>gh auth status</code>)</td></tr>
+    <tr><td>Porta 3000 ocupada</td><td><code>npm run dev -- -p 3001</code> e abrir <code>localhost:3001</code></td></tr>
+    <tr><td>Login no sistema local não entra</td><td>Conferir no <code>.env.local</code> se a URL é a do <b>toledo-teste</b> e se o login de teste existe nele</td></tr>
+    <tr><td>Antivírus bloqueia o <code>npm ci</code> ou o Claude</td><td>Liberar a pasta <code>C:\dev</code> no antivírus</td></tr>
+    <tr><td>Conector "failed" no <code>/mcp</code></td><td>Conferir o Chrome instalado (chrome-devtools) ou autenticar de novo (supabase)</td></tr>
+  </table></div>
+  <p class="peq" style="margin-top:6mm">Não testado ainda num Windows: os comandos seguem a documentação oficial de cada ferramenta e o que roda hoje no Mac da RT. O que for diferente na visita entra na versão 2 deste manual.</p>
+</section>
+
+</body>
+</html>
