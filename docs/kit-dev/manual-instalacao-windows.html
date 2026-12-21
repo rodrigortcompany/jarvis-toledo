@@ -62,7 +62,7 @@ small, .peq { font-size: 8.5pt; color: #555; }
       <li><b>Parte A · Antes da visita</b>: o que tem de estar pronto antes de sair (Rodrigo e Kaique)</li>
       <li><b>Parte B · No computador do Kaique</b>: 11 passos, cerca de 60 minutos</li>
       <li><b>Parte C · O dia a dia</b>: como pedir uma mudança, testar e publicar</li>
-      <li><b>Parte D · Fase 2</b>: banco e hospedagem só do Toledo, para ele publicar sozinho</li>
+      <li><b>Parte D · Casa própria</b>: o que já foi separado e o que falta</li>
       <li><b>Anexo</b>: o que vem no kit e problemas comuns no Windows</li>
       <li><b>Folha de cola</b>: todos os comandos em ordem, numa página</li>
     </ol>
@@ -76,18 +76,15 @@ small, .peq { font-size: 8.5pt; color: #555; }
 <!-- ============ 1. ACESSO ============ -->
 <section class="pagina">
   <h2>1. Como fica o acesso</h2>
-  <p>Hoje o Toledo OS está hospedado na conta da RT, e o banco de dados fica num projeto que também guarda outros sistemas da RT.
-  Esse projeto tem uma chave mestra só. Quem tem essa chave lê e apaga dados de todos os sistemas, e o painel do Supabase não permite liberar só uma parte do projeto.
-  A Vercel funciona do mesmo jeito: no plano da RT, quem entra no time enxerga todos os projetos, e liberar um projeto só existe no plano Enterprise.</p>
-  <p><b>Por isso o acesso é feito em duas etapas.</b></p>
+  <p>Desde 20/12/2026 o Toledo OS tem <b>banco próprio</b>, separado de tudo da RT. O Kaique não ganha conta em nada: nem na Vercel, nem no Supabase. O computador dele recebe <b>só as chaves da base de teste</b>, que abrem aquele banco e mais nada.</p>
 
   <table>
-    <tr><th style="width:24%"></th><th style="width:38%">Etapa 1 · a partir de amanhã</th><th>Etapa 2 · depois da separação (Parte D)</th></tr>
-    <tr><td><b>Código</b> (GitHub)</td><td>Kaique entra só no repositório <code>jarvis-toledo</code>, com permissão de escrita</td><td>igual</td></tr>
-    <tr><td><b>Banco</b> (Supabase)</td><td>Banco de <b>TESTE</b> só do Toledo: mesma estrutura, dados de exemplo, nenhum dado real. Ele desenvolve e testa à vontade</td><td>Banco de produção do Toledo numa organização própria. Kaique entra só nela</td></tr>
-    <tr><td><b>Hospedagem</b> (Vercel)</td><td>Kaique não entra. Ele sobe o código para o GitHub e a equipe RT publica</td><td>Time próprio na Vercel só com o Toledo OS. Kaique entra nele e publica sozinho</td></tr>
-    <tr><td><b>Claude Code</b></td><td>Conta do próprio Kaique</td><td>igual</td></tr>
-    <tr><td><b>Custo extra para a RT</b></td><td>zero</td><td>Supabase Pro numa organização nova (cerca de US$ 25 por mês) e Vercel Pro num time novo (cerca de US$ 20 por pessoa por mês). <b>Preços a confirmar na tela de cobrança antes de assinar</b></td></tr>
+    <tr><th style="width:24%"></th><th style="width:38%">FRIA (teste) · onde o Kaique mexe</th><th>QUENTE (no ar) · só a RT</th></tr>
+    <tr><td><b>Código</b> (GitHub)</td><td>Ramo <code>fria</code> do repositório <code>jarvis-toledo</code>, permissão de escrita só nesse repositório</td><td>Ramo <code>main</code>, protegido</td></tr>
+    <tr><td><b>Banco</b> (Supabase)</td><td>Projeto <code>toledo-fria</code> (<code>lngvvbhzzsjoxxmsskvd</code>): dados de exemplo, nenhum dado real. Acesso pelas chaves do <code>.env.local</code>, sem conta</td><td>Projeto <code>toledo-quente</code>, banco próprio do Toledo, na organização Toledo Metais</td></tr>
+    <tr><td><b>Hospedagem</b> (Vercel)</td><td>Kaique não entra. Vê a mudança em <code>localhost:3000</code>; o link <code>toledo-fria.vercel.app</code> é atualizado pela RT</td><td><code>toledo.rtcompany.com.br</code>, publicado pela RT depois do "aprovei"</td></tr>
+    <tr><td><b>Claude Code</b></td><td colspan="2">Conta do próprio Kaique</td></tr>
+    <tr><td><b>Custo extra</b></td><td colspan="2">Zero hoje (os dois bancos estão no plano gratuito). Vercel própria do Toledo: a decidir</td></tr>
   </table>
 
   <h3>Nunca vai para o computador do Kaique</h3>
@@ -111,7 +108,7 @@ small, .peq { font-size: 8.5pt; color: #555; }
     <tr><td>16 skills em <code>.claude/skills/</code></td><td>Método de trabalho: entender o pedido, planejar, testar primeiro, achar a causa de bug, provar antes de concluir. Vem no repositório</td></tr>
     <tr><td>graphify (mapa mental do código)</td><td>Mapa de 4.389 peças e 12.824 ligações do Toledo OS. Responde "o que quebra se eu mexer aqui" em segundos, sem custo</td></tr>
     <tr><td>impeccable</td><td>Revisão de qualidade visual das telas, no padrão do <code>DESIGN.md</code> do Toledo</td></tr>
-    <tr><td>Conectores (MCP)</td><td>Chrome DevTools (o Claude abre e testa a tela), Context7 (documentação atualizada das bibliotecas) e Supabase (só o banco de teste)</td></tr>
+    <tr><td>Conectores (MCP)</td><td>Chrome DevTools (o Claude abre e testa a tela), Context7 (documentação atualizada das bibliotecas). O banco de teste o Claude alcança pelas chaves do <code>.env.local</code>, sem conector e sem conta</td></tr>
     <tr><td>Node.js 24, Git, GitHub CLI, VS Code, Chrome, uv</td><td>As ferramentas de base que o resto usa</td></tr>
   </table></div>
 </section>
@@ -119,37 +116,24 @@ small, .peq { font-size: 8.5pt; color: #555; }
 <!-- ============ PARTE A ============ -->
 <section class="pagina">
   <h2>Parte A · Antes da visita (hoje)</h2>
-  <p>A instalação só cabe em uma hora se isto estiver pronto antes. O Kaique precisa aceitar os convites do GitHub e do Supabase, e criar conta e assinar leva tempo.</p>
+  <p>A instalação só cabe em uma hora se isto estiver pronto antes. O Kaique precisa ter conta no GitHub e assinatura do Claude, e isso leva tempo. Os bancos e as chaves a RT já deixou prontos.</p>
 
   <div class="passo">
     <div class="topo"><b>A1 · Mensagem para o Kaique</b><span class="tempo">Rodrigo · 2 min</span></div>
     <p>Mandar no WhatsApp:</p>
-    <div class="nota" style="margin:1mm 0 2mm"><i>Kaique, amanhã instalo o sistema no seu computador. Hoje preciso de 3 coisas: crie uma conta no github.com e me mande o usuário, assine o Claude (claude.ai, plano Pro) no seu nome e crie uma conta no supabase.com com o mesmo e-mail. Deixe o Windows atualizado e a senha de administrador à mão.</i></div>
+    <div class="nota" style="margin:1mm 0 2mm"><i>Kaique, amanhã instalo o sistema no seu computador. Hoje preciso de 2 coisas: crie uma conta no github.com e me mande o usuário, assine o Claude (claude.ai, plano Pro) no seu nome, e me mande o usuário do GitHub. Só isso.</i></div>
     <ul class="check">
       <li>Recebi o usuário do GitHub dele: ______________________</li>
       <li>Ele confirmou a assinatura do Claude</li>
-      <li>Ele confirmou a conta no Supabase (e-mail: ______________________)</li>
-    </ul>
+          </ul>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>A2 · Criar o banco de teste</b><span class="tempo">Rodrigo · 5 min</span></div>
-    <ol style="margin:0 0 2mm;padding-left:5mm">
-      <li>Abrir <code>supabase.com/dashboard</code> › no seletor de organização (canto de cima) › <b>New organization</b></li>
-      <li>Nome: <b>Toledo Metais Teste</b> · Tipo: Company · Plano: <b>Free</b> › Create organization</li>
-      <li>Dentro dela: <b>New project</b> › Nome: <b>toledo-teste</b> · Região: <b>South America (São Paulo)</b> · Database password: clicar em <b>Generate</b> e guardar no cofre como <code>TOLEDO_TESTE_DB_SENHA</code> › Create</li>
-      <li>Avisar a equipe RT: "criei o toledo-teste"</li>
-    </ol>
-  </div>
-
-  <div class="passo">
-    <div class="topo"><b>A3 · Estrutura, dados de exemplo e login de teste</b><span class="tempo">equipe RT · 30 min</span></div>
+    <div class="topo"><b>A2 e A3 · Banco de teste</b><span class="tempo">já feito pela RT em 20/12</span></div>
     <ul class="check">
-      <li>Estrutura do banco do Toledo aplicada no <code>toledo-teste</code> (tabelas, funções, permissões e armazenamento)</li>
-      <li>Dados de exemplo: produtos, materiais, máquinas, clientes fictícios, condições de pagamento</li>
-      <li>Login de teste do Kaique com papel <b>admin</b> (e-mail: ________________ senha: ________________)</li>
-      <li><code>npm test</code> e login conferidos contra o <code>toledo-teste</code> no Mac da RT</li>
-      <li>Arquivo <code>.env.local</code> de teste montado (URL, chave anon e chave service role <b>do toledo-teste</b>)</li>
+      <li>Projeto <code>toledo-fria</code> (<code>lngvvbhzzsjoxxmsskvd</code>) com a mesma estrutura da produção e dados de exemplo</li>
+      <li>Login de teste com papel admin, guardado no cofre da RT como <code>TOLEDO_FRIA_LOGIN_TESTE_ADMIN</code></li>
+      <li>Arquivo <code>env.local</code> com as chaves da FRIA na pasta do kit</li>
     </ul>
   </div>
 
@@ -158,8 +142,7 @@ small, .peq { font-size: 8.5pt; color: #555; }
     <ol style="margin:0 0 2mm;padding-left:5mm">
       <li><b>GitHub:</b> abrir <code>github.com/rodrigortcompany/jarvis-toledo/settings/access</code> › <b>Add people</b> › usuário do Kaique › papel <b>Write</b> › Add</li>
       <li><b>Proteger a main:</b> <code>github.com/rodrigortcompany/jarvis-toledo/settings/branches</code> › <b>Add classic branch protection rule</b> › Branch name pattern: <code>main</code> › marcar <b>Require a pull request before merging</b> › Create. Assim nada entra na main sem revisão</li>
-      <li><b>Supabase:</b> na organização Toledo Metais Teste › <b>Team</b> › <b>Invite</b> › e-mail do Kaique › papel <b>Developer</b></li>
-      <li><b>.env.local:</b> mandar o arquivo ao Kaique por e-mail direto ou levar num pendrive. Nunca em grupo de WhatsApp</li>
+            <li><b>.env.local:</b> mandar o arquivo ao Kaique por e-mail direto ou levar num pendrive. Nunca em grupo de WhatsApp</li>
     </ol>
   </div>
 
@@ -170,7 +153,7 @@ small, .peq { font-size: 8.5pt; color: #555; }
     <li>Este manual impresso, ou aberto no celular</li>
     <li>O <code>.env.local</code> de teste no pendrive (ou a confirmação de que ele recebeu)</li>
     <li>O login de teste do Kaique, anotado acima</li>
-    <li>O código do projeto <code>toledo-teste</code> (o "ref", aparece na URL do Supabase): ______________________</li>
+    <li>O código do projeto de teste já vem no kit: <code>lngvvbhzzsjoxxmsskvd</code></li>
   </ul>
 </section>
 
@@ -274,7 +257,7 @@ npm ci</pre>
     <div class="topo"><b>☐ Passo 7 · Credenciais do banco de teste</b><span class="tempo">3 min</span></div>
     <p>Copiar o arquivo <code>.env.local</code> recebido para dentro de <code>C:\dev\toledo</code>. Conferir o conteúdo:</p>
 <pre class="cmd">notepad C:\dev\toledo\.env.local</pre>
-<pre class="cmd">NEXT_PUBLIC_SUPABASE_URL=https://&lt;ref-do-toledo-teste&gt;.supabase.co
+<pre class="cmd">NEXT_PUBLIC_SUPABASE_URL=https://lngvvbhzzsjoxxmsskvd.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 <span class="c"># opcional, só para o Luís funcionar no teste (chave da Toledo)</span>
@@ -314,12 +297,9 @@ start graphify-out\graph.html</pre>
 claude mcp add chrome-devtools -s user -- cmd /c npx -y chrome-devtools-mcp@latest
 <span class="c"># documentação atualizada das bibliotecas</span>
 claude mcp add --transport http context7 -s user https://mcp.context7.com/mcp
-<span class="c"># banco de TESTE do Toledo (trocar REF pelo código anotado na Parte A)</span>
-claude mcp add --transport http supabase -s user "https://mcp.supabase.com/mcp?project_ref=REF"
 <span class="c"># revisão visual das telas</span>
 npx impeccable install --providers=claude --scope=project</pre>
-    <p>Abrir <code>claude</code>, digitar <code>/mcp</code>, escolher <b>supabase</b> › Authenticate e entrar com a conta Supabase do Kaique (a que foi convidada para a organização de teste).</p>
-    <p><span class="ok">Deu certo se</span> o <code>/mcp</code> mostra os três conectores como <b>connected</b>. Perguntar ao Claude "quais skills você tem neste projeto?" e conferir que aparecem brainstorming, depuracao-sistematica e as outras.</p>
+        <p><span class="ok">Deu certo se</span> o <code>/mcp</code> mostra os dois conectores como <b>connected</b>. Perguntar ao Claude "quais skills você tem neste projeto?" e conferir que aparecem brainstorming, depuracao-sistematica e as outras.</p>
   </div>
 
   <div class="passo">
@@ -342,10 +322,10 @@ git branch -D teste/primeiro-ajuste</pre>
   <h3>Checklist de saída (antes de ir embora)</h3>
   <ul class="check">
     <li><code>npm test</code> verde e o sistema abre em <code>localhost:3000</code> com o login de teste</li>
-    <li><code>claude</code> abre logado na conta do Kaique; <code>/mcp</code> mostra três conectores; o Claude enxerga as skills do Toledo</li>
+    <li><code>claude</code> abre logado na conta do Kaique; <code>/mcp</code> mostra dois conectores; o Claude enxerga as skills do Toledo</li>
     <li>VS Code em português, com o Claude na barra lateral e as 8 extensões</li>
     <li><code>graphify query</code> responde com arquivos do Toledo</li>
-    <li>O <code>.env.local</code> aponta para o <b>toledo-teste</b>, nunca para o projeto da RT</li>
+    <li>O <code>.env.local</code> aponta para o <b>toledo-fria</b>, nunca para o projeto da RT</li>
     <li>O Kaique sabe criar um ramo, pedir uma mudança e abrir um pull request (Parte C)</li>
     <li>Nenhuma senha ou token da RT ficou digitado, salvo ou colado no computador dele</li>
   </ul>
@@ -401,21 +381,16 @@ gh pr create --fill</pre>
 
 <!-- ============ PARTE D ============ -->
 <section class="pagina">
-  <h2>Parte D · Fase 2: o Toledo OS com casa própria</h2>
-  <p>É o que permite o Kaique publicar sozinho e mexer na produção sem enxergar nada da RT. A RT continua dona das contas e pagando, como combinado. O Kaique entra como membro só dessas contas novas.</p>
-
+  <h2>Parte D · O Toledo OS com casa própria</h2>
   <table>
-    <tr><th style="width:6%">#</th><th style="width:52%">O quê</th><th>Quem · observação</th></tr>
-    <tr><td>1</td><td>Criar organização no Supabase <b>"Toledo Metais"</b> no plano Pro, com o projeto de produção na região São Paulo</td><td>Rodrigo (cartão) · cerca de US$ 25 por mês, a confirmar</td></tr>
-    <tr><td>2</td><td>Copiar para o projeto novo as 78 tabelas <code>toledo_*</code>, as funções, o armazenamento de arquivos (<code>toledo-notif</code>) e os usuários do Toledo com as senhas atuais</td><td>Equipe RT · ensaiar primeiro numa cópia, com contagem de linhas tabela por tabela</td></tr>
-    <tr><td>3</td><td>Separar os logins: hoje o Toledo divide a base de usuários com outros sistemas da RT. Cada usuário do Toledo passa para o projeto novo</td><td>Equipe RT · ninguém troca de senha</td></tr>
-    <tr><td>4</td><td>Criar o time <b>"Toledo Metais"</b> na Vercel (Pro) e <b>transferir</b> o projeto <code>toledo</code> para ele, com os domínios</td><td>Rodrigo · cerca de US$ 20 por pessoa por mês, a confirmar</td></tr>
-    <tr><td>5</td><td>Trocar as chaves no projeto da Vercel pelas do banco novo, e o WhatsApp para uma instância só da Toledo (sem o token de administrador da RT)</td><td>Equipe RT</td></tr>
-    <tr><td>6</td><td>Ligar a publicação automática pelo GitHub: aprovou na <code>main</code>, publicou</td><td>Equipe RT</td></tr>
-    <tr><td>7</td><td>Publicar num horário sem uso, testar login, orçamento, pedido, PCP e Painel TV no endereço real</td><td>Equipe RT + Kaique</td></tr>
-    <tr><td>8</td><td>Convidar o Kaique no time da Vercel e na organização do Supabase (papel Developer) e apagar as tabelas do Toledo do projeto da RT, depois de 7 dias de segurança</td><td>Rodrigo</td></tr>
+    <tr><th style="width:6%">#</th><th style="width:52%">O quê</th><th>Situação</th></tr>
+    <tr><td>1</td><td>Banco de produção próprio (<code>toledo-quente</code>, organização Toledo Metais, São Paulo)</td><td><b>Feito em 20/12</b> · plano gratuito, sem backup automático</td></tr>
+    <tr><td>2</td><td>78 tabelas, funções, arquivos e os 15 usuários copiados com as senhas atuais, conferidos por soma de verificação</td><td><b>Feito em 20/12</b></td></tr>
+    <tr><td>3</td><td>Sistema e site apontando para o banco novo</td><td><b>Feito em 20/12</b> · o banco antigo ficou congelado, intacto, para voltar se precisar</td></tr>
+    <tr><td>4</td><td>Conta Vercel própria do Toledo e transferência dos projetos</td><td>Falta: e-mail da conta e decisão do plano (Pro, cerca de US$ 20 por mês, a confirmar)</td></tr>
+    <tr><td>5</td><td>Chaves de IA e WhatsApp em nome da Toledo (hoje são da RT)</td><td>Falta</td></tr>
+    <tr><td>6</td><td>Apagar as tabelas do Toledo do banco antigo da RT</td><td>Depois de 7 dias de segurança</td></tr>
   </table>
-  <div class="nota"><b>Estimativa:</b> 1 dia de trabalho da equipe RT mais 1 hora de janela sem uso do sistema. Fica agendado à parte e não entra na visita.</div>
 </section>
 
 <!-- ============ ANEXO ============ -->
@@ -444,9 +419,9 @@ gh pr create --fill</pre>
     <tr><td>"'irm' não é reconhecido"</td><td>A janela é o Prompt de Comando. Abrir o PowerShell</td></tr>
     <tr><td><code>gh repo clone</code> dá "not found"</td><td>O convite do repositório não foi aceito, ou o login do <code>gh</code> é de outra conta (<code>gh auth status</code>)</td></tr>
     <tr><td>Porta 3000 ocupada</td><td><code>npm run dev -- -p 3001</code> e abrir <code>localhost:3001</code></td></tr>
-    <tr><td>Login no sistema local não entra</td><td>Conferir no <code>.env.local</code> se a URL é a do <b>toledo-teste</b> e se o login de teste existe nele</td></tr>
+    <tr><td>Login no sistema local não entra</td><td>Conferir no <code>.env.local</code> se a URL é a do <b>toledo-fria</b> e se o login de teste existe nele</td></tr>
     <tr><td>Antivírus bloqueia o <code>npm ci</code> ou o Claude</td><td>Liberar a pasta <code>C:\dev</code> no antivírus</td></tr>
-    <tr><td>Conector "failed" no <code>/mcp</code></td><td>Conferir o Chrome instalado (chrome-devtools) ou autenticar de novo (supabase)</td></tr>
+    <tr><td>Conector "failed" no <code>/mcp</code></td><td>Conferir o Chrome instalado (chrome-devtools) ou rodar de novo o comando do Passo 10</td></tr>
   </table></div>
   <p class="peq" style="margin-top:6mm">Não testado ainda num Windows: os comandos seguem a documentação oficial de cada ferramenta e o que roda hoje no Mac da RT. O que for diferente na visita entra na versão 2 deste manual.</p>
 </section>
@@ -502,10 +477,9 @@ uv tool update-shell
 graphify install --platform windows
 cd C:\dev\toledo
 graphify update .
-<span class="c"># 10 · conectores e impeccable (trocar REF)</span>
+<span class="c"># 10 · conectores e impeccable</span>
 claude mcp add chrome-devtools -s user -- cmd /c npx -y chrome-devtools-mcp@latest
 claude mcp add --transport http context7 -s user https://mcp.context7.com/mcp
-claude mcp add --transport http supabase -s user "https://mcp.supabase.com/mcp?project_ref=REF"
 npx impeccable install --providers=claude --scope=project
 <span class="c"># 11 · teste final: abrir C:\dev\toledo no VS Code e pedir um ajuste ao Claude</span></pre>
 </section>
