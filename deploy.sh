@@ -101,7 +101,7 @@ esac
 # O motivo real de um deploy BLOCKED, em um comando:
 #
 #   motivo_do_bloqueio() {
-#     curl -s "https://api.vercel.com/v3/events?teamId=team_a3PcS1ibvVc1HkIhwNLuZtST&limit=20" \
+#     curl -s "https://api.vercel.com/v3/events?teamId=<time-da-RT>&limit=20" \
 #       -H "Authorization: Bearer $VERCEL_TOKEN" \
 #       | python3 -c "import json,sys;[print(e['text']) for e in json.load(sys.stdin) if e.get('type')=='deployment-creation-blocked']"
 #   }

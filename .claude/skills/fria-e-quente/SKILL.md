@@ -11,7 +11,7 @@ O Toledo OS tem duas versões, cada uma com o seu banco de dados:
 |---|---|---|
 | Para quê | testar tudo antes | o sistema que a fábrica usa |
 | Link | https://toledo-fria.vercel.app | https://toledo.rtcompany.com.br |
-| Banco | Supabase `toledo-fria` (dados de teste) | banco de produção (só a equipe RT mexe) |
+| Banco | Supabase `toledo-fria` (dados de teste) | Supabase `toledo-quente`, banco próprio do Toledo (só a equipe RT mexe) |
 | Ramo do código | `fria` | `main` |
 | Quem publica | sobe sozinho a cada envio para `fria` | equipe RT, depois da aprovação |
 

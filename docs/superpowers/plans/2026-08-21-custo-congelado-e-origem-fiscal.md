@@ -256,7 +256,7 @@ e corrigir a migration antes de aplicar.
 
 - [ ] **Step 3: Aplicar a migration**
 
-Aplicar via MCP do Supabase (`apply_migration`, projeto `awudvnsmgnhuzdwksnhi`, nome `custo_congelado_e_origem_fiscal`) com o corpo do Step 1.
+Aplicar via MCP do Supabase (`apply_migration`, banco da época, hoje desativado, nome `custo_congelado_e_origem_fiscal`) com o corpo do Step 1.
 
 - [ ] **Step 4: Verificar que as colunas existem**
 

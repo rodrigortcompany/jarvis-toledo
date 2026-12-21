@@ -7,7 +7,7 @@ import { caminhoNoBucket } from './notificacao'
 // sem o campo `path`.
 
 const BUCKET = 'toledo-notif'
-const BASE = 'https://awudvnsmgnhuzdwksnhi.supabase.co/storage/v1/object/public'
+const BASE = 'https://exemplo.supabase.co/storage/v1/object/public'
 
 describe('caminhoNoBucket', () => {
   it('extrai o caminho de uma URL pública do Storage', () => {

@@ -123,7 +123,7 @@ export function resumoDoCasamento(cs: Casamento[]): {
 ## Task 2 — Migration: histórico de importações
 
 **Arquivo novo:** `supabase/migrations/072_rh_importacoes_de_ponto.sql`
-**Aplicar** com o MCP Supabase (`apply_migration`, project `awudvnsmgnhuzdwksnhi`)
+**Aplicar** com o MCP Supabase (`apply_migration`, banco da época, hoje desativado)
 **e** salvar o arquivo com o mesmo SQL.
 
 ```sql

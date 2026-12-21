@@ -19,7 +19,7 @@ npm run dev
 ## Migrations
 
 SQL versionado em `supabase/migrations/`, aplicado via Supabase MCP
-(`apply_migration`) no projeto `awudvnsmgnhuzdwksnhi`. Nunca editar migration
+(`apply_migration`) no banco do Toledo (FRIA primeiro, QUENTE depois do "aprovei"). Nunca editar migration
 aplicada; criar a próxima.
 
 ## Deploy (runbook — padrão ClinicaOS, deploy de cópia sem .git)

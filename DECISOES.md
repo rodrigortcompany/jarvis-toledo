@@ -13,7 +13,7 @@ Adaptação (o domínio do plano fica intacto):
 - Caddy/Docker/backup manual → Vercel + backups gerenciados do Supabase
 
 ## ADR-002 · Banco compartilhado com prefixo (19/07/2026, Rodrigo)
-Fase de venda: usar o Supabase pago existente (`awudvnsmgnhuzdwksnhi`).
+Fase de venda: usar o Supabase pago que já existia (compartilhado). Desde 20/12/2026 o Toledo tem banco próprio (`toledo-quente`) e o compartilhado não é mais usado.
 **Após aprovação do cliente: migrar para projeto dedicado (US$10/mês).**
 - Tabelas prefixadas `toledo_` no schema `public` (não expor schema novo no
   PostgREST do projeto compartilhado — blast radius zero).
