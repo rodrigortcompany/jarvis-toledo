@@ -60,10 +60,11 @@ small, .peq { font-size: 8.5pt; color: #555; }
     <ol class="indice" style="margin-top:9mm">
       <li><b>Como fica o acesso</b>: o que o Kaique recebe e o que fica com a RT</li>
       <li><b>Parte A · Antes da visita</b>: o que tem de estar pronto antes de sair (Rodrigo e Kaique)</li>
-      <li><b>Parte B · No computador do Kaique</b>: 10 passos, cerca de 60 minutos</li>
+      <li><b>Parte B · No computador do Kaique</b>: 11 passos, cerca de 60 minutos</li>
       <li><b>Parte C · O dia a dia</b>: como pedir uma mudança, testar e publicar</li>
       <li><b>Parte D · Fase 2</b>: banco e hospedagem só do Toledo, para ele publicar sozinho</li>
       <li><b>Anexo</b>: o que vem no kit e problemas comuns no Windows</li>
+      <li><b>Folha de cola</b>: todos os comandos em ordem, numa página</li>
     </ol>
   </div>
   <div class="rodape-capa">
@@ -104,7 +105,8 @@ small, .peq { font-size: 8.5pt; color: #555; }
   <p>O computador do Rodrigo tem dezenas de clientes, squads e automações. No do Kaique entra <b>só o que serve para desenvolver o Toledo OS</b>, e tudo já vem dentro do repositório:</p>
   <table>
     <tr><th style="width:30%">Item</th><th>Para que serve</th></tr>
-    <tr><td>Claude Code + extensão do VS Code</td><td>O assistente que lê o código, faz a mudança pedida em português e testa</td></tr>
+    <tr><td>VS Code com 8 extensões</td><td>Editor do código em português, com o Claude, Tailwind, testes e pull requests (Passo 5)</td></tr>
+    <tr><td>Claude Code</td><td>O assistente que lê o código, faz a mudança pedida em português e testa</td></tr>
     <tr><td><code>CLAUDE.md</code> do Toledo</td><td>Explica ao Claude o sistema, as regras inegociáveis e o fluxo de trabalho. Vem no repositório</td></tr>
     <tr><td>16 skills em <code>.claude/skills/</code></td><td>Método de trabalho: entender o pedido, planejar, testar primeiro, achar a causa de bug, provar antes de concluir. Vem no repositório</td></tr>
     <tr><td>graphify (mapa mental do código)</td><td>Mapa de 4.389 peças e 12.824 ligações do Toledo OS. Responde "o que quebra se eu mexer aqui" em segundos, sem custo</td></tr>
@@ -116,150 +118,215 @@ small, .peq { font-size: 8.5pt; color: #555; }
 
 <!-- ============ PARTE A ============ -->
 <section class="pagina">
-  <h2>Parte A · Antes da visita</h2>
-  <p>A instalação só cabe em uma hora se isto estiver pronto antes. Convite de GitHub e de Supabase precisa ser aceito pelo Kaique, e criar conta e assinatura toma tempo.</p>
+  <h2>Parte A · Antes da visita (hoje)</h2>
+  <p>A instalação só cabe em uma hora se isto estiver pronto antes. O Kaique precisa aceitar os convites do GitHub e do Supabase, e criar conta e assinar leva tempo.</p>
 
-  <h3>A1. O Kaique faz (mandar a mensagem hoje)</h3>
+  <div class="passo">
+    <div class="topo"><b>A1 · Mensagem para o Kaique</b><span class="tempo">Rodrigo · 2 min</span></div>
+    <p>Mandar no WhatsApp:</p>
+    <div class="nota" style="margin:1mm 0 2mm"><i>Kaique, amanhã instalo o sistema no seu computador. Hoje preciso de 3 coisas: crie uma conta no github.com e me mande o usuário, assine o Claude (claude.ai, plano Pro) no seu nome e crie uma conta no supabase.com com o mesmo e-mail. Deixe o Windows atualizado e a senha de administrador à mão.</i></div>
+    <ul class="check">
+      <li>Recebi o usuário do GitHub dele: ______________________</li>
+      <li>Ele confirmou a assinatura do Claude</li>
+      <li>Ele confirmou a conta no Supabase (e-mail: ______________________)</li>
+    </ul>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>A2 · Criar o banco de teste</b><span class="tempo">Rodrigo · 5 min</span></div>
+    <ol style="margin:0 0 2mm;padding-left:5mm">
+      <li>Abrir <code>supabase.com/dashboard</code> › no seletor de organização (canto de cima) › <b>New organization</b></li>
+      <li>Nome: <b>Toledo Metais Teste</b> · Tipo: Company · Plano: <b>Free</b> › Create organization</li>
+      <li>Dentro dela: <b>New project</b> › Nome: <b>toledo-teste</b> · Região: <b>South America (São Paulo)</b> · Database password: clicar em <b>Generate</b> e guardar no cofre como <code>TOLEDO_TESTE_DB_SENHA</code> › Create</li>
+      <li>Avisar a equipe RT: "criei o toledo-teste"</li>
+    </ol>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>A3 · Estrutura, dados de exemplo e login de teste</b><span class="tempo">equipe RT · 30 min</span></div>
+    <ul class="check">
+      <li>Estrutura do banco do Toledo aplicada no <code>toledo-teste</code> (tabelas, funções, permissões e armazenamento)</li>
+      <li>Dados de exemplo: produtos, materiais, máquinas, clientes fictícios, condições de pagamento</li>
+      <li>Login de teste do Kaique com papel <b>admin</b> (e-mail: ________________ senha: ________________)</li>
+      <li><code>npm test</code> e login conferidos contra o <code>toledo-teste</code> no Mac da RT</li>
+      <li>Arquivo <code>.env.local</code> de teste montado (URL, chave anon e chave service role <b>do toledo-teste</b>)</li>
+    </ul>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>A4 · Convites e proteção</b><span class="tempo">Rodrigo · 5 min</span></div>
+    <ol style="margin:0 0 2mm;padding-left:5mm">
+      <li><b>GitHub:</b> abrir <code>github.com/rodrigortcompany/jarvis-toledo/settings/access</code> › <b>Add people</b> › usuário do Kaique › papel <b>Write</b> › Add</li>
+      <li><b>Proteger a main:</b> <code>github.com/rodrigortcompany/jarvis-toledo/settings/branches</code> › <b>Add classic branch protection rule</b> › Branch name pattern: <code>main</code> › marcar <b>Require a pull request before merging</b> › Create. Assim nada entra na main sem revisão</li>
+      <li><b>Supabase:</b> na organização Toledo Metais Teste › <b>Team</b> › <b>Invite</b> › e-mail do Kaique › papel <b>Developer</b></li>
+      <li><b>.env.local:</b> mandar o arquivo ao Kaique por e-mail direto ou levar num pendrive. Nunca em grupo de WhatsApp</li>
+    </ol>
+  </div>
+
+  <div class="nota"><b>Por que um banco de teste e não o de produção?</b> O <code>npm run qa</code> e qualquer teste manual criam e apagam pedidos. No banco de teste, errar não custa nada. A produção só entra no computador dele na Etapa 2, quando o banco for só do Toledo.</div>
+
+  <h3>A5 · Levar na visita</h3>
   <ul class="check">
-    <li>Criar uma conta no GitHub (<code>github.com/signup</code>) com o e-mail da Toledo e mandar o nome de usuário</li>
-    <li>Assinar o Claude no plano Pro ou Max (<code>claude.ai</code>), no nome dele e no cartão da Toledo. O Claude Code usa essa assinatura</li>
-    <li>Criar uma conta no Supabase (<code>supabase.com</code>) com o mesmo e-mail e avisar</li>
-    <li>Deixar o computador com Windows 10 ou 11 atualizado, com a senha de administrador à mão e cerca de 10 GB livres</li>
-  </ul>
-
-  <h3>A2. A equipe RT faz</h3>
-  <ul class="check">
-    <li><b>Kit no repositório</b>: <code>CLAUDE.md</code>, as 16 skills e este manual enviados para a <code>main</code> do <code>jarvis-toledo</code></li>
-    <li><b>Convite no GitHub</b>: em <code>github.com/rodrigortcompany/jarvis-toledo</code> › Settings › Collaborators › Add people › usuário do Kaique, papel <b>Write</b></li>
-    <li><b>Proteger a main</b>: Settings › Branches › regra para <code>main</code> exigindo pull request. Assim nada entra no ar sem revisão</li>
-    <li><b>Banco de teste</b>: criar no Supabase uma organização nova <b>"Toledo Metais · Teste"</b> no plano gratuito, com um projeto <code>toledo-teste</code> (região São Paulo). A equipe RT aplica a estrutura do banco e os dados de exemplo e cria o login de teste do Kaique com papel admin</li>
-    <li><b>Convidar o Kaique</b> nessa organização com o papel <b>Developer</b></li>
-    <li><b>Montar o <code>.env.local</code> de teste</b> com a URL, a chave anon e a chave service role <b>do banco de teste</b>, e mandar ao Kaique por canal seguro, nunca no grupo do WhatsApp. Se for usar o Luís no teste, incluir uma chave de IA da Toledo</li>
-  </ul>
-
-  <div class="nota"><b>Por que um banco de teste e não o de produção?</b> O <code>npm run qa</code> e qualquer teste manual criam e apagam pedidos. No banco de teste errar não custa nada. A produção só entra no computador dele na Etapa 2, quando for um banco só do Toledo.</div>
-
-  <h3>A3. Levar na visita</h3>
-  <ul class="check">
-    <li>Este manual impresso ou aberto no celular</li>
-    <li>O <code>.env.local</code> de teste (ou a certeza de que ele já recebeu)</li>
-    <li>O e-mail e o login de teste do Kaique no banco de teste</li>
+    <li>Este manual impresso, ou aberto no celular</li>
+    <li>O <code>.env.local</code> de teste no pendrive (ou a confirmação de que ele recebeu)</li>
+    <li>O login de teste do Kaique, anotado acima</li>
+    <li>O código do projeto <code>toledo-teste</code> (o "ref", aparece na URL do Supabase): ______________________</li>
   </ul>
 </section>
 
 <!-- ============ PARTE B ============ -->
 <section>
   <h2>Parte B · No computador do Kaique (cerca de 60 minutos)</h2>
-  <p>Todos os comandos são digitados no <b>PowerShell</b> (menu Iniciar › digitar "PowerShell" › abrir). O começo da linha mostra <code>PS C:\Users\Kaique&gt;</code>. Linhas que começam com <span class="verde">#</span> são só explicação, não precisa digitar.</p>
+  <p>Todos os comandos são digitados no <b>PowerShell</b>: menu Iniciar › digitar "PowerShell" › abrir. O começo da linha mostra <code>PS C:\Users\Kaique&gt;</code>. Linhas que começam com <span class="verde">#</span> são só explicação, não precisa digitar. Para colar no PowerShell: botão direito do mouse.</p>
+  <p>Marque cada passo ao terminar. Se um passo der errado, veja a tabela de problemas no Anexo antes de seguir.</p>
 
   <div class="passo">
-    <div class="topo"><b>Passo 1 · Preparar o Windows</b><span class="tempo">5 min</span></div>
+    <div class="topo"><b>☐ Passo 1 · Preparar o Windows</b><span class="tempo">3 min</span></div>
     <p>Libera o PowerShell para rodar os programas que vamos instalar (só para o usuário dele) e confere o instalador do Windows.</p>
 <pre class="cmd">Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
 winget --version</pre>
-    <p><span class="ok">Deu certo se</span> o <code>winget</code> mostra um número de versão. Se disser que não existe, instalar "Instalador de Aplicativo" pela Microsoft Store e repetir.</p>
+    <p><span class="ok">Deu certo se</span> o <code>winget</code> mostra um número de versão. Se disser que não existe: Microsoft Store › procurar "Instalador de Aplicativo" › Atualizar, e repetir.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 2 · Instalar as ferramentas de base</b><span class="tempo">10 min</span></div>
+    <div class="topo"><b>☐ Passo 2 · Instalar as ferramentas de base</b><span class="tempo">10 min</span></div>
 <pre class="cmd">winget install -e --id Git.Git
 winget install -e --id OpenJS.NodeJS.LTS
 winget install -e --id GitHub.cli
 winget install -e --id Microsoft.VisualStudioCode
 winget install -e --id astral-sh.uv
 winget install -e --id Google.Chrome</pre>
+    <p>Se o Windows perguntar "Deseja permitir que este aplicativo faça alterações", clicar em <b>Sim</b>. Se perguntar sobre aceitar termos, digitar <b>Y</b> e Enter.</p>
     <p><b>Feche o PowerShell e abra de novo</b> (senão ele não enxerga os programas novos). Depois confira:</p>
-<pre class="cmd">git --version; node --version; npm --version; gh --version; uv --version</pre>
-    <p><span class="ok">Deu certo se</span> os cinco respondem com versão, e o Node é <b>v24</b> ou maior.</p>
+<pre class="cmd">git --version; node --version; npm --version; gh --version; uv --version; code --version</pre>
+    <p><span class="ok">Deu certo se</span> os seis respondem com versão, e o Node é <b>v24</b> ou maior.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 3 · Git e GitHub</b><span class="tempo">5 min</span></div>
+    <div class="topo"><b>☐ Passo 3 · Git e GitHub</b><span class="tempo">5 min</span></div>
 <pre class="cmd"><span class="c"># nome e e-mail que vão aparecer nos commits do Kaique</span>
 git config --global user.name "Kaique"
 git config --global user.email "EMAIL_DO_KAIQUE_NO_GITHUB"
 <span class="c"># mantém as quebras de linha do jeito que o repositório usa</span>
 git config --global core.autocrlf false
 git config --global init.defaultBranch main
-<span class="c"># entrar no GitHub: escolher GitHub.com, HTTPS, "Login with a web browser"</span>
-gh auth login
-gh auth setup-git</pre>
-    <p><span class="ok">Deu certo se</span> <code>gh auth status</code> mostra "Logged in" com o usuário dele. Se o convite do repositório ainda não foi aceito, abrir <code>github.com/rodrigortcompany/jarvis-toledo/invitations</code> e aceitar.</p>
+<span class="c"># entrar no GitHub</span>
+gh auth login</pre>
+    <p>Responder: <b>GitHub.com</b> › <b>HTTPS</b> › Authenticate Git: <b>Yes</b> › <b>Login with a web browser</b>. Ele mostra um código de 8 letras: copiar, apertar Enter, colar no navegador e autorizar com a conta do Kaique.</p>
+<pre class="cmd">gh auth setup-git
+gh auth status</pre>
+    <p><span class="ok">Deu certo se</span> aparece "Logged in to github.com account <i>usuário do Kaique</i>". Se o convite do repositório ainda não foi aceito: abrir <code>github.com/rodrigortcompany/jarvis-toledo/invitations</code> e clicar em <b>Accept invitation</b>.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 4 · Claude Code</b><span class="tempo">7 min</span></div>
+    <div class="topo"><b>☐ Passo 4 · Claude Code</b><span class="tempo">5 min</span></div>
 <pre class="cmd">irm https://claude.ai/install.ps1 | iex</pre>
-    <p>Fechar e abrir o PowerShell, digitar <code>claude</code> e entrar com a <b>conta Claude do Kaique</b> (abre o navegador). Depois sair com <code>/exit</code>.</p>
-    <p>No VS Code: Extensões (Ctrl+Shift+X) › procurar <b>"Claude Code"</b> (editora Anthropic) › Instalar. Entrar com a mesma conta.</p>
-    <p><span class="ok">Deu certo se</span> <code>claude --version</code> responde e o ícone do Claude aparece na barra lateral do VS Code.</p>
-    <p class="peq">Se aparecer "'irm' não é reconhecido", a janela é o Prompt de Comando e não o PowerShell. Abrir o PowerShell.</p>
+    <p>Fechar e abrir o PowerShell. Depois:</p>
+<pre class="cmd">claude --version
+claude</pre>
+    <p>Na primeira vez ele pergunta o tema (Enter) e o jeito de entrar: escolher a opção de entrar com a <b>conta Claude (assinatura Pro ou Max)</b>. Abre o navegador: entrar com a <b>conta Claude do Kaique</b> e autorizar. De volta ao PowerShell, sair com <code>/exit</code>.</p>
+    <p><span class="ok">Deu certo se</span> o <code>claude</code> abre sem pedir login de novo.</p>
+    <p class="peq">Se aparecer "'irm' não é reconhecido", a janela é o Prompt de Comando, não o PowerShell.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 5 · Baixar o Toledo OS</b><span class="tempo">8 min</span></div>
+    <div class="topo"><b>☐ Passo 5 · VS Code e extensões</b><span class="tempo">6 min</span></div>
+    <p>Instala as extensões que importam para o Toledo OS, das que existem no VS Code do Rodrigo, mais três que ajudam neste sistema:</p>
+<pre class="cmd"><span class="c"># essenciais (o Rodrigo usa)</span>
+code --install-extension anthropic.claude-code
+code --install-extension ms-ceintl.vscode-language-pack-pt-br
+code --install-extension pkief.material-icon-theme
+code --install-extension tomoki1207.pdf
+code --install-extension github.vscode-github-actions
+<span class="c"># recomendadas para este sistema</span>
+code --install-extension bradlc.vscode-tailwindcss
+code --install-extension vitest.explorer
+code --install-extension github.vscode-pull-request-github
+<span class="c"># opcional: o tema escuro do Rodrigo</span>
+code --install-extension dracula-theme.theme-dracula</pre>
+    <table style="margin-bottom:2mm">
+      <tr><th style="width:36%">Extensão</th><th>Para que serve</th></tr>
+      <tr><td><b>Claude Code</b> (Anthropic)</td><td>O Claude dentro do VS Code: painel de conversa, mostra o que ele mudou lado a lado, aceita ou recusa</td></tr>
+      <tr><td><b>Português (Brasil)</b></td><td>Menus do VS Code em português</td></tr>
+      <tr><td><b>Material Icon Theme</b></td><td>Ícone por tipo de arquivo: acha a pasta e o arquivo mais rápido</td></tr>
+      <tr><td><b>vscode-pdf</b></td><td>Abre PDF dentro do VS Code (orçamento, romaneio, este manual)</td></tr>
+      <tr><td><b>GitHub Actions</b></td><td>Mostra as automações do GitHub do repositório</td></tr>
+      <tr><td><b>Tailwind CSS IntelliSense</b></td><td>Completa e mostra as classes de estilo que o Toledo usa em todas as telas</td></tr>
+      <tr><td><b>Vitest</b></td><td>Roda os testes com um clique e mostra verde ou vermelho ao lado de cada um</td></tr>
+      <tr><td><b>GitHub Pull Requests</b></td><td>Abre, acompanha e revisa pull requests sem sair do VS Code</td></tr>
+    </table>
+    <p class="peq">Não instalar as outras do VS Code do Rodrigo: Java, C#, Python, Swift, Docker, ChatGPT/Codex e os monitores de uso dependem de configurações da RT ou não servem para este sistema.</p>
+    <p>Abrir o VS Code › entrar na conta Claude pelo ícone do Claude na barra lateral (mesma conta do Passo 4). Arquivo › Preferências › Tema de Cor, se quiser o Dracula.</p>
+    <p><span class="ok">Deu certo se</span> <code>code --list-extensions</code> lista as extensões acima e o VS Code está em português (reabrir se ainda estiver em inglês).</p>
+  </div>
+
+  <div class="passo">
+    <div class="topo"><b>☐ Passo 6 · Baixar o Toledo OS</b><span class="tempo">7 min</span></div>
 <pre class="cmd">mkdir C:\dev
 cd C:\dev
 gh repo clone rodrigortcompany/jarvis-toledo toledo
 cd C:\dev\toledo
 npm ci</pre>
-    <p><span class="ok">Deu certo se</span> a pasta <code>C:\dev\toledo</code> existe, tem o arquivo <code>CLAUDE.md</code> e o <code>npm ci</code> termina sem a palavra <code>ERR!</code>. Avisos amarelos (<code>WARN</code>) são normais.</p>
+    <p><span class="ok">Deu certo se</span> a pasta <code>C:\dev\toledo</code> tem o arquivo <code>CLAUDE.md</code> e a pasta <code>.claude</code>, e o <code>npm ci</code> termina sem <code>ERR!</code>. Avisos amarelos (<code>WARN</code>) são normais.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 6 · Credenciais do banco de teste</b><span class="tempo">3 min</span></div>
-    <p>Salvar o arquivo <code>.env.local</code> recebido dentro de <code>C:\dev\toledo</code>. Conferir que ele tem estas linhas, todas apontando para o projeto <b>toledo-teste</b>:</p>
+    <div class="topo"><b>☐ Passo 7 · Credenciais do banco de teste</b><span class="tempo">3 min</span></div>
+    <p>Copiar o arquivo <code>.env.local</code> recebido para dentro de <code>C:\dev\toledo</code>. Conferir o conteúdo:</p>
+<pre class="cmd">notepad C:\dev\toledo\.env.local</pre>
 <pre class="cmd">NEXT_PUBLIC_SUPABASE_URL=https://&lt;ref-do-toledo-teste&gt;.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 <span class="c"># opcional, só para o Luís funcionar no teste (chave da Toledo)</span>
 OPENAI_API_KEY=...</pre>
     <div class="alerta" style="margin-bottom:2mm"><b>Conferir a URL.</b> Se aparecer <code>awudvnsmgnhuzdwksnhi</code>, é o projeto da RT e o arquivo está errado. Apagar e pedir o certo.</div>
+    <p class="peq">O Windows às vezes salva como <code>.env.local.txt</code>. No Explorador: Exibir › marcar "Extensões de nomes de arquivos" e tirar o <code>.txt</code>.</p>
 <pre class="cmd">git status</pre>
     <p><span class="ok">Deu certo se</span> o <code>.env.local</code> <b>não</b> aparece na lista (o git ignora ele de propósito).</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 7 · Testar e abrir o sistema</b><span class="tempo">7 min</span></div>
+    <div class="topo"><b>☐ Passo 8 · Testar e abrir o sistema</b><span class="tempo">6 min</span></div>
 <pre class="cmd">npm test
 npm run dev</pre>
-    <p>Abrir <code>http://localhost:3000</code> no Chrome e entrar com o login de teste. Navegar por Painel, Comercial, PCP e Cadastros. Para desligar: Ctrl+C no PowerShell.</p>
-    <p><span class="ok">Deu certo se</span> o <code>npm test</code> termina com tudo verde (<code>failed</code> zero), o login entra e as telas mostram os dados de exemplo.</p>
+    <p>Se o Windows perguntar sobre o Firewall para o Node.js: <b>Permitir</b>. Abrir <code>http://localhost:3000</code> no Chrome e entrar com o login de teste. Navegar por Painel, Comercial, PCP e Cadastros. Para desligar: <b>Ctrl+C</b> no PowerShell.</p>
+    <p><span class="ok">Deu certo se</span> o <code>npm test</code> termina sem falha (<code>failed</code> zero), o login entra e as telas mostram os dados de exemplo.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 8 · graphify, o mapa mental do código</b><span class="tempo">5 min</span></div>
+    <div class="topo"><b>☐ Passo 9 · graphify, o mapa mental do código</b><span class="tempo">5 min</span></div>
 <pre class="cmd">uv tool install graphifyy
+uv tool update-shell
 <span class="c"># fechar e abrir o PowerShell, depois:</span>
 graphify install --platform windows
 cd C:\dev\toledo
 graphify update .
 start graphify-out\graph.html</pre>
-    <p>O <code>install</code> ensina o Claude a usar o mapa. O <code>update</code> lê o código e monta o mapa em <code>graphify-out\</code>, sem custo e sem usar IA. O <code>graph.html</code> abre o mapa desenhado no navegador.</p>
-    <p><span class="ok">Deu certo se</span> <code>graphify query "como o pedido vira ordem de producao"</code> responde com nomes de arquivos do Toledo. Versão testada no Mac da RT: 0.9.38.</p>
+    <p>O <code>install</code> ensina o Claude a usar o mapa. O <code>update</code> lê o código e monta o mapa em <code>graphify-out\</code>, sem custo e sem IA. O <code>graph.html</code> abre o mapa desenhado no navegador.</p>
+<pre class="cmd">graphify query "como o pedido vira ordem de producao"</pre>
+    <p><span class="ok">Deu certo se</span> responde com nomes de arquivos do Toledo. Versão testada no Mac da RT: 0.9.38.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 9 · Conectores do Claude e impeccable</b><span class="tempo">5 min</span></div>
+    <div class="topo"><b>☐ Passo 10 · Conectores do Claude e impeccable</b><span class="tempo">5 min</span></div>
 <pre class="cmd">cd C:\dev\toledo
 <span class="c"># o Claude abre o Chrome, clica e testa a tela sozinho</span>
 claude mcp add chrome-devtools -s user -- cmd /c npx -y chrome-devtools-mcp@latest
 <span class="c"># documentação atualizada das bibliotecas</span>
 claude mcp add --transport http context7 -s user https://mcp.context7.com/mcp
-<span class="c"># banco de TESTE do Toledo (trocar REF pelo código do projeto toledo-teste)</span>
+<span class="c"># banco de TESTE do Toledo (trocar REF pelo código anotado na Parte A)</span>
 claude mcp add --transport http supabase -s user "https://mcp.supabase.com/mcp?project_ref=REF"
 <span class="c"># revisão visual das telas</span>
 npx impeccable install --providers=claude --scope=project</pre>
-    <p>Abrir <code>claude</code>, digitar <code>/mcp</code>, escolher <b>supabase</b> › Authenticate e entrar com a conta Supabase do Kaique.</p>
-    <p><span class="ok">Deu certo se</span> o <code>/mcp</code> mostra os três conectores como <b>connected</b>.</p>
+    <p>Abrir <code>claude</code>, digitar <code>/mcp</code>, escolher <b>supabase</b> › Authenticate e entrar com a conta Supabase do Kaique (a que foi convidada para a organização de teste).</p>
+    <p><span class="ok">Deu certo se</span> o <code>/mcp</code> mostra os três conectores como <b>connected</b>. Perguntar ao Claude "quais skills você tem neste projeto?" e conferir que aparecem brainstorming, depuracao-sistematica e as outras.</p>
   </div>
 
   <div class="passo">
-    <div class="topo"><b>Passo 10 · Teste final com o Kaique no comando</b><span class="tempo">5 min</span></div>
-<pre class="cmd">cd C:\dev\toledo
-git switch -c teste/primeiro-ajuste
-claude</pre>
-    <p>Pedir ao Claude, em português:</p>
+    <div class="topo"><b>☐ Passo 11 · Teste final com o Kaique no comando</b><span class="tempo">5 min</span></div>
+    <p>No VS Code: Arquivo › <b>Abrir Pasta</b> › <code>C:\dev\toledo</code> › "Sim, confio nos autores". Abrir o terminal (Ctrl+') e:</p>
+<pre class="cmd">git switch -c teste/primeiro-ajuste</pre>
+    <p>Abrir o painel do Claude (ícone na barra lateral) e pedir, em português:</p>
     <ol style="margin:0 0 2mm;padding-left:5mm">
       <li>"Me explica em 5 linhas como um negócio vendido vira ordem de produção, usando o graphify."</li>
       <li>"Muda o texto de algum botão da tela de pedidos, roda os testes e abre a tela no Chrome para me mostrar."</li>
@@ -271,15 +338,18 @@ git branch -D teste/primeiro-ajuste</pre>
     <p><span class="ok">Pronto quando</span> o Kaique fez sozinho o ciclo "pedir, ver o Claude mudar, ver na tela, desfazer".</p>
   </div>
 
+  <div class="junto">
   <h3>Checklist de saída (antes de ir embora)</h3>
   <ul class="check">
     <li><code>npm test</code> verde e o sistema abre em <code>localhost:3000</code> com o login de teste</li>
-    <li><code>claude</code> abre logado na conta do Kaique, e o <code>/mcp</code> mostra três conectores</li>
+    <li><code>claude</code> abre logado na conta do Kaique; <code>/mcp</code> mostra três conectores; o Claude enxerga as skills do Toledo</li>
+    <li>VS Code em português, com o Claude na barra lateral e as 8 extensões</li>
     <li><code>graphify query</code> responde com arquivos do Toledo</li>
     <li>O <code>.env.local</code> aponta para o <b>toledo-teste</b>, nunca para o projeto da RT</li>
     <li>O Kaique sabe criar um ramo, pedir uma mudança e abrir um pull request (Parte C)</li>
     <li>Nenhuma senha ou token da RT ficou digitado, salvo ou colado no computador dele</li>
   </ul>
+  </div>
 </section>
 
 <!-- ============ PARTE C ============ -->
@@ -379,6 +449,65 @@ gh pr create --fill</pre>
     <tr><td>Conector "failed" no <code>/mcp</code></td><td>Conferir o Chrome instalado (chrome-devtools) ou autenticar de novo (supabase)</td></tr>
   </table></div>
   <p class="peq" style="margin-top:6mm">Não testado ainda num Windows: os comandos seguem a documentação oficial de cada ferramenta e o que roda hoje no Mac da RT. O que for diferente na visita entra na versão 2 deste manual.</p>
+</section>
+
+
+<!-- ============ FOLHA DE COLA ============ -->
+<section style="page-break-before: always;">
+  <h2>Folha de cola · todos os comandos em ordem</h2>
+  <p class="peq">Para quem já leu os passos e quer só copiar. Cada ⟲ significa: fechar e abrir o PowerShell.</p>
+<pre class="cmd" style="font-size:7.6pt;line-height:1.32;page-break-inside:auto"><span class="c"># 1 · preparar</span>
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
+<span class="c"># 2 · ferramentas</span>
+winget install -e --id Git.Git
+winget install -e --id OpenJS.NodeJS.LTS
+winget install -e --id GitHub.cli
+winget install -e --id Microsoft.VisualStudioCode
+winget install -e --id astral-sh.uv
+winget install -e --id Google.Chrome
+<span class="c"># ⟲</span>
+<span class="c"># 3 · git e github</span>
+git config --global user.name "Kaique"
+git config --global user.email "EMAIL_DO_KAIQUE_NO_GITHUB"
+git config --global core.autocrlf false
+git config --global init.defaultBranch main
+gh auth login
+gh auth setup-git
+<span class="c"># 4 · claude code</span>
+irm https://claude.ai/install.ps1 | iex
+<span class="c"># ⟲  depois: claude  (login)  e  /exit</span>
+<span class="c"># 5 · extensões do vs code</span>
+code --install-extension anthropic.claude-code
+code --install-extension ms-ceintl.vscode-language-pack-pt-br
+code --install-extension pkief.material-icon-theme
+code --install-extension tomoki1207.pdf
+code --install-extension github.vscode-github-actions
+code --install-extension bradlc.vscode-tailwindcss
+code --install-extension vitest.explorer
+code --install-extension github.vscode-pull-request-github
+<span class="c"># 6 · baixar o sistema</span>
+mkdir C:\dev
+cd C:\dev
+gh repo clone rodrigortcompany/jarvis-toledo toledo
+cd C:\dev\toledo
+npm ci
+<span class="c"># 7 · copiar o .env.local de teste para C:\dev\toledo e conferir a URL</span>
+<span class="c"># 8 · testar e abrir</span>
+npm test
+npm run dev
+<span class="c"># 9 · mapa mental</span>
+uv tool install graphifyy
+uv tool update-shell
+<span class="c"># ⟲</span>
+graphify install --platform windows
+cd C:\dev\toledo
+graphify update .
+<span class="c"># 10 · conectores e impeccable (trocar REF)</span>
+claude mcp add chrome-devtools -s user -- cmd /c npx -y chrome-devtools-mcp@latest
+claude mcp add --transport http context7 -s user https://mcp.context7.com/mcp
+claude mcp add --transport http supabase -s user "https://mcp.supabase.com/mcp?project_ref=REF"
+npx impeccable install --providers=claude --scope=project
+<span class="c"># 11 · teste final: abrir C:\dev\toledo no VS Code e pedir um ajuste ao Claude</span></pre>
 </section>
 
 </body>

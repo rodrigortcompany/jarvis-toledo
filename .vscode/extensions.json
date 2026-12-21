@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "anthropic.claude-code",
+    "ms-ceintl.vscode-language-pack-pt-br",
+    "pkief.material-icon-theme",
+    "tomoki1207.pdf",
+    "github.vscode-github-actions",
+    "bradlc.vscode-tailwindcss",
+    "vitest.explorer",
+    "github.vscode-pull-request-github"
+  ]
+}

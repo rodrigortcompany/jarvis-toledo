@@ -25,7 +25,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .idea
-.vscode
+.vscode/*
+!.vscode/extensions.json
 
 # Workspace da skill subagent-driven-development (rascunho, nao versionado)
 .superpowers/
