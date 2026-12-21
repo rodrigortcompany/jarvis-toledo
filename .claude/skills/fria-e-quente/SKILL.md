@@ -25,10 +25,10 @@ TODA MUDANÇA NASCE NA FRIA. NADA VAI PARA A QUENTE SEM "APROVEI" DO KAIQUE.
 
 1. `git switch fria && git pull`.
 2. Fazer a mudança. Testar com `npm test` e abrindo a tela em `npm run dev`.
-3. Mostrar o resultado em palavras simples e perguntar se pode mandar para o link de teste.
-4. Com o sim: `git add <arquivos>`, `git commit -m "..."`, `git push origin fria`.
-5. Esperar 2 a 3 minutos e abrir https://toledo-fria.vercel.app para conferir que apareceu.
-   Avisar: "está no link de teste, pode olhar".
+3. Deixar `npm run dev` rodando e mostrar em http://localhost:3000 (usa a base FRIA). É ali
+   que ele olha e aprova. Explicar o resultado em palavras simples.
+4. Gostou: `git add <arquivos>`, `git commit -m "..."`, `git push origin fria` (guarda a
+   mudança). O link https://toledo-fria.vercel.app NÃO atualiza sozinho: quem atualiza é a RT.
 6. Mudança no banco: criar a migration nova em `supabase/migrations/NNN_nome.sql` e aplicar
    com `node scripts/fria-migration.mjs supabase/migrations/NNN_nome.sql`. O script só aceita
    a base FRIA e recusa qualquer outra. Não existe outro caminho para o banco a partir daqui.

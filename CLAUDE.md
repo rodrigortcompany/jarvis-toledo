@@ -86,11 +86,10 @@ Quem pede (o Kaique) só fala o que quer. O Claude cuida do resto, sem pedir com
 
 1. Ao começar: `git switch fria && git pull` (pegar a versão mais nova da FRIA).
 2. Fazer a mudança, testar (`npm test`, abrir a tela em `npm run dev`).
-3. Mostrar o resultado e perguntar: "posso mandar para o link de teste?"
-4. Com o sim: `git add <arquivos>` (nunca `git add -A` às cegas), `git commit -m "fix: ..."`
-   e `git push origin fria`. Em 2 a 3 minutos a mudança aparece sozinha em
-   **https://toledo-fria.vercel.app** (base FRIA, dados de teste).
-5. Mudou o banco? A migration vai SÓ para o banco FRIA (projeto Supabase `toledo-fria`).
+3. Mostrar o resultado em http://localhost:3000 (base FRIA, dados de teste).
+4. Gostou: `git add <arquivos>` (nunca `git add -A` às cegas), `git commit -m "fix: ..."`
+   e `git push origin fria`. O link https://toledo-fria.vercel.app é atualizado pela RT.
+5. Mudou o banco? `node scripts/fria-migration.mjs <arquivo.sql>` (só aceita a base FRIA).
 6. Quando ele disser "aprovei", seguir a skill `fria-e-quente` (registrar a aprovação e avisar
    a RT). Quem sobe para a QUENTE é a equipe RT.
 
