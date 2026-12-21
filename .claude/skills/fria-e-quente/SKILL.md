@@ -1,0 +1,53 @@
+---
+name: fria-e-quente
+description: Use em TODA mudança no Toledo OS. Explica as duas bases (FRIA = teste, QUENTE = sistema no ar), onde a mudança é testada, como mandar para o link de teste e o que fazer quando o Kaique disser "aprovei" para a mudança subir.
+---
+
+# Base FRIA e base QUENTE
+
+O Toledo OS tem duas versões, cada uma com o seu banco de dados:
+
+| | FRIA (teste) | QUENTE (no ar) |
+|---|---|---|
+| Para quê | testar tudo antes | o sistema que a fábrica usa |
+| Link | https://toledo-fria.vercel.app | https://toledo.rtcompany.com.br |
+| Banco | Supabase `toledo-fria` (dados de teste) | banco de produção (só a equipe RT mexe) |
+| Ramo do código | `fria` | `main` |
+| Quem publica | sobe sozinho a cada envio para `fria` | equipe RT, depois da aprovação |
+
+## A lei
+
+```
+TODA MUDANÇA NASCE NA FRIA. NADA VAI PARA A QUENTE SEM "APROVEI" DO KAIQUE.
+```
+
+## Fazendo uma mudança
+
+1. `git switch fria && git pull`.
+2. Fazer a mudança. Testar com `npm test` e abrindo a tela em `npm run dev`.
+3. Mostrar o resultado em palavras simples e perguntar se pode mandar para o link de teste.
+4. Com o sim: `git add <arquivos>`, `git commit -m "..."`, `git push origin fria`.
+5. Esperar 2 a 3 minutos e abrir https://toledo-fria.vercel.app para conferir que apareceu.
+   Avisar: "está no link de teste, pode olhar".
+6. Mudança no banco: criar a migration nova em `supabase/migrations/` e aplicar SÓ no
+   projeto `toledo-fria`. Nunca aplicar em outro banco.
+
+Nunca: commit ou push na `main`, apontar o `.env.local` para outro banco, apagar dados da FRIA
+sem perguntar.
+
+## Quando ele disser "aprovei"
+
+1. Confirmar O QUE foi aprovado (repita em uma frase e espere o sim).
+2. Acrescentar uma linha em `docs/APROVACOES.md`:
+   `- AAAA-MM-DD HH:MM · <o que foi aprovado> · commits <hash curto> · migrations <lista ou "nenhuma">`
+3. `git add docs/APROVACOES.md && git commit -m "docs: aprovado <resumo>" && git push origin fria`
+4. Responder: "Registrado. Avise a RT que tem mudança aprovada para subir." (A RT confere,
+   aplica as migrations na QUENTE e publica. O Kaique não precisa fazer mais nada.)
+
+## Para a equipe RT (subir para a QUENTE)
+
+1. Ler `docs/APROVACOES.md`, linhas ainda sem "SUBIU".
+2. Revisar o diff `main..fria` e as migrations novas.
+3. Aplicar as migrations no banco de produção, levar `fria` para `main` e publicar
+   (`./deploy.sh`). Conferir no domínio real.
+4. Marcar a linha com `· SUBIU AAAA-MM-DD`.

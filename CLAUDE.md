@@ -57,8 +57,9 @@ banco de TESTE. Nunca com o de produção.
    mudança de dado chama `auditar()`, toda troca de status passa por `src/domain/status.ts`.
    (A regra 7 de lá, "não rodar build/dev", era para vários agentes em paralelo. Trabalhando
    sozinho, pode e deve rodar `npm run dev` para testar.)
-2. **Nunca trabalhe direto na `main`.** Crie um ramo (`git switch -c ajuste/nome-curto`),
-   faça a mudança, teste, commite e abra um pull request. A `main` é o que está no ar.
+2. **Tudo acontece na base FRIA. A QUENTE ninguém toca daqui.** Trabalhe sempre no ramo
+   `fria`. Nunca faça commit nem push na `main` (é o sistema no ar, a QUENTE). Detalhes na
+   skill `fria-e-quente`.
 3. **Terminou algo com tela? Abra no navegador e use antes de dizer que acabou.** Clicar,
    digitar, salvar. Build passando não prova que a tela funciona. Console sem erro.
 4. **Filtro tem que mudar o número.** Em tela com filtro (data, vendedora, cliente), troque o
@@ -81,19 +82,24 @@ banco de TESTE. Nunca com o de produção.
 
 ## Fluxo do dia a dia
 
-1. `git switch main && git pull` (pegar a versão mais nova)
-2. `git switch -c ajuste/o-que-vai-mudar`
-3. Pedir a mudança ao Claude, em português, com exemplo do que espera ver na tela
-4. Testar: `npm test` e abrir a tela em `npm run dev`
-5. `git add <arquivos>` (nunca `git add -A` às cegas) e `git commit -m "fix: ..."`
-6. `git push -u origin ajuste/o-que-vai-mudar` e abrir o pull request (`gh pr create`)
-7. Publicar: ver a seção "Como publicar" do manual. Depois de publicar, conferir no endereço
-   real (`toledo.rtcompany.com.br`) que a mudança apareceu.
+Quem pede (o Kaique) só fala o que quer. O Claude cuida do resto, sem pedir comando:
+
+1. Ao começar: `git switch fria && git pull` (pegar a versão mais nova da FRIA).
+2. Fazer a mudança, testar (`npm test`, abrir a tela em `npm run dev`).
+3. Mostrar o resultado e perguntar: "posso mandar para o link de teste?"
+4. Com o sim: `git add <arquivos>` (nunca `git add -A` às cegas), `git commit -m "fix: ..."`
+   e `git push origin fria`. Em 2 a 3 minutos a mudança aparece sozinha em
+   **https://toledo-fria.vercel.app** (base FRIA, dados de teste).
+5. Mudou o banco? A migration vai SÓ para o banco FRIA (projeto Supabase `toledo-fria`).
+6. Quando ele disser "aprovei", seguir a skill `fria-e-quente` (registrar a aprovação e avisar
+   a RT). Quem sobe para a QUENTE é a equipe RT.
 
 Commits no padrão: `feat:` novidade, `fix:` correção, `docs:` documentação, `chore:` manutenção.
+Não fale de git, ramo ou commit com quem pede, a não ser que ele pergunte.
 
 ## Skills disponíveis neste repositório (`.claude/skills/`)
 
+- `fria-e-quente`: onde testar, como pedir aprovação e como a mudança sobe para o sistema no ar
 - `brainstorming`: entender o pedido antes de construir algo novo
 - `writing-plans` e `executing-plans`: planejar e executar mudança grande em etapas
 - `test-driven-development`: escrever o teste primeiro
