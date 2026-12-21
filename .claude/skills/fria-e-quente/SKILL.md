@@ -29,8 +29,9 @@ TODA MUDANÇA NASCE NA FRIA. NADA VAI PARA A QUENTE SEM "APROVEI" DO KAIQUE.
 4. Com o sim: `git add <arquivos>`, `git commit -m "..."`, `git push origin fria`.
 5. Esperar 2 a 3 minutos e abrir https://toledo-fria.vercel.app para conferir que apareceu.
    Avisar: "está no link de teste, pode olhar".
-6. Mudança no banco: criar a migration nova em `supabase/migrations/` e aplicar SÓ no
-   projeto `toledo-fria`. Nunca aplicar em outro banco.
+6. Mudança no banco: criar a migration nova em `supabase/migrations/NNN_nome.sql` e aplicar
+   com `node scripts/fria-migration.mjs supabase/migrations/NNN_nome.sql`. O script só aceita
+   a base FRIA e recusa qualquer outra. Não existe outro caminho para o banco a partir daqui.
 
 Nunca: commit ou push na `main`, apontar o `.env.local` para outro banco, apagar dados da FRIA
 sem perguntar.

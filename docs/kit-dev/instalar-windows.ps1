@@ -123,11 +123,10 @@ graphify update .
 Ok 'mapa gerado em graphify-out\'
 
 # 11. Ferramentas do Claude ---------------------------------------------------
-Passo 11 'Ferramentas do Claude (navegador, documentacao, banco FRIA, design)'
+Passo 11 'Ferramentas do Claude (navegador, documentacao, design)'
 $mcps = (claude mcp list 2>$null | Out-String)
 if ($mcps -notmatch 'chrome-devtools') { claude mcp add chrome-devtools -s user -- cmd /c npx -y chrome-devtools-mcp@latest }
 if ($mcps -notmatch 'context7')        { claude mcp add --transport http context7 -s user https://mcp.context7.com/mcp }
-if ($mcps -notmatch 'supabase')        { claude mcp add --transport http supabase -s user "https://mcp.supabase.com/mcp?project_ref=$RefFria" }
 npx -y impeccable install --providers=claude --scope=project
 Ok 'ferramentas configuradas'
 
