@@ -43,7 +43,7 @@ SCOPE="rt-company-cliente-toledo"
 # Domínios que precisam apontar para o deploy novo.
 # ⚠️ TODOS, sempre: `--prod` NÃO move alias de domínio próprio sozinho. Deixar
 # um de fora significa um endereço servindo a versão velha sem ninguém notar.
-DOMINIOS=(toledo.rtcompany.com.br toledometais.rtcompany.com.br toledo-rho.vercel.app)
+DOMINIOS=(toledo.rtcompany.com.br toledometais.rtcompany.com.br toledo-rho.vercel.app os.toledometais.com)
 
 # Token: do ambiente ou do arquivo de credenciais. NUNCA no repo.
 # Só o token da conta do Toledo (o ~/.vercel-token da RT não serve mais aqui).
