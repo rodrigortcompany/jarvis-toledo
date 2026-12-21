@@ -42,11 +42,14 @@ sem perguntar.
 2. Acrescentar uma linha em `docs/APROVACOES.md`:
    `- AAAA-MM-DD HH:MM · <o que foi aprovado> · commits <hash curto> · migrations <lista ou "nenhuma">`
 3. `git add docs/APROVACOES.md && git commit -m "docs: aprovado <resumo>" && git push origin fria`
-4. Responder: "Registrado. Avise a RT que tem mudança aprovada para subir." (A RT confere,
-   aplica as migrations na QUENTE e publica. O Kaique não precisa fazer mais nada.)
+4. Responder: "Registrado. Avise a RT que tem mudança aprovada para subir. Antes de subir, a RT
+   faz uma checagem de segurança na mudança; se aparecer algo, ela volta com o que ajustar."
+   (O Kaique não precisa fazer mais nada.)
 
 ## Para a equipe RT (subir para a QUENTE)
 
+0. Antes de tudo, o portão de segurança do JarvisOS (fica fora deste repositório de propósito).
+   Nada da `fria` é instalado, testado ou publicado antes dele dar PASSA.
 1. Ler `docs/APROVACOES.md`, linhas ainda sem "SUBIU".
 2. Revisar o diff `main..fria` e as migrations novas.
 3. Aplicar as migrations no banco de produção, levar `fria` para `main` e publicar
