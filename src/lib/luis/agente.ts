@@ -17,7 +17,15 @@ import { ferramentasDoEscopo, executarFerramenta, type EscopoLuis } from '@/lib/
 
 // Modelo trocável por env no Vercel SEM mexer no código. Padrão barato, que é o
 // que o Rodrigo pediu — a tarefa aqui é consultar dado, não escrever ensaio.
-const MODELO = process.env.LUIS_MODELO?.trim() || 'gpt-4.1-mini'
+//
+// VOLTA PARA A ANTHROPIC (Rodrigo, 21/12/2026): chave própria da Toledo, modelo Haiku.
+// Com ANTHROPIC_API_KEY o chat vai para a Anthropic; sem ela, segue na OpenAI como
+// antes. O ÁUDIO (transcrever/route.ts) continua na OpenAI: a Anthropic não transcreve.
+// LUIS_MODELO só vale se for do mesmo fornecedor (um 'gpt-…' antigo no Vercel não
+// pode ir para a Anthropic, nem o contrário).
+const MODELO_ENV = process.env.LUIS_MODELO?.trim() || ''
+const MODELO_OPENAI = MODELO_ENV && !MODELO_ENV.startsWith('claude') ? MODELO_ENV : 'gpt-4.1-mini'
+const MODELO_ANTHROPIC = MODELO_ENV.startsWith('claude') ? MODELO_ENV : 'claude-haiku-5-5'
 const MAX_ITER = 6 // segurança contra loop de ferramentas
 
 export type MsgEntrada = { role: 'user' | 'assistant'; content: string }
@@ -186,11 +194,13 @@ async function registrarConversa(args: {
 
 export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Promise<RespostaLuis> {
   const perguntaAtual = [...historico].reverse().find((m) => m.role === 'user')?.content ?? ''
+  const chaveAnthropic = process.env.ANTHROPIC_API_KEY?.trim()
+  if (chaveAnthropic) return perguntarAnthropic(historico, perfil, chaveAnthropic, perguntaAtual)
   const chave = process.env.OPENAI_API_KEY?.trim()
   if (!chave) {
     return {
       resposta:
-        'Ainda não fui ativado neste ambiente. Peça pro administrador configurar a chave `OPENAI_API_KEY` no Vercel que eu já começo a ajudar. 🤵',
+        'Ainda não fui ativado neste ambiente. Peça pro administrador configurar a chave `ANTHROPIC_API_KEY` no Vercel que eu já começo a ajudar. 🤵',
       ferramentas: [],
       erro: 'sem_chave',
     }
@@ -229,7 +239,7 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
         method: 'POST',
         headers: { authorization: `Bearer ${chave}`, 'content-type': 'application/json' },
         body: JSON.stringify({
-          model: MODELO,
+          model: MODELO_OPENAI,
           max_completion_tokens: 2048,
           messages: mensagens,
           ...(ferramentas.length > 0 ? { tools: ferramentas } : {}),
@@ -290,6 +300,136 @@ export async function perguntarLuis(historico: MsgEntrada[], perfil: Perfil): Pr
     }
 
     const resposta = (msg.content ?? '').trim() || 'Não consegui montar uma resposta. Pode reformular?'
+    await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut })
+    return { resposta, ferramentas: usadas, ...(leadCriado ? { leadCriado } : {}) }
+  }
+
+  const resposta = 'Consultei bastante coisa mas não fechei a resposta. Pode reformular de um jeito mais direto?'
+  await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: MAX_ITER, tokensIn, tokensOut, erro: 'limite' })
+  return { resposta, ferramentas: usadas }
+}
+
+// ─── Anthropic (Messages API) ───────────────────────────────────────────────
+// Mesmo loop, mesmas ferramentas (o formato input_schema já é o da Anthropic),
+// mesmo log. Diferenças: system em campo próprio, resultado de ferramenta volta
+// como bloco tool_result dentro de uma mensagem 'user'.
+type BlocoAnthropic =
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+  | { type: 'tool_result'; tool_use_id: string; content: string }
+interface MsgAnthropic {
+  role: 'user' | 'assistant'
+  content: string | BlocoAnthropic[]
+}
+
+/** A API exige começar por 'user', sem papéis repetidos em sequência e sem texto vazio. */
+export function historicoParaAnthropic(historico: MsgEntrada[]): MsgAnthropic[] {
+  const out: MsgAnthropic[] = []
+  for (const m of historico) {
+    const texto = (m.content ?? '').trim()
+    if (!texto) continue
+    if (out.length === 0 && m.role !== 'user') continue
+    const ultima = out[out.length - 1]
+    if (ultima && ultima.role === m.role && typeof ultima.content === 'string') {
+      ultima.content = `${ultima.content}\n\n${texto}`
+    } else {
+      out.push({ role: m.role, content: texto })
+    }
+  }
+  return out
+}
+
+async function perguntarAnthropic(
+  historico: MsgEntrada[],
+  perfil: Perfil,
+  chave: string,
+  perguntaAtual: string,
+): Promise<RespostaLuis> {
+  const mensagens = historicoParaAnthropic(historico)
+  const escopo: EscopoLuis = { papel: perfil.papel, user_id: perfil.user_id, telas: perfil.telas }
+  const ferramentas = ferramentasDoEscopo(escopo).map((f) => ({
+    name: f.name,
+    description: f.description,
+    input_schema: f.input_schema,
+  }))
+
+  const usadas: string[] = []
+  let leadCriado: { id: string; link: string } | undefined
+  let tokensIn = 0
+  let tokensOut = 0
+
+  for (let iter = 1; iter <= MAX_ITER; iter++) {
+    let data: {
+      content?: BlocoAnthropic[]
+      stop_reason?: string
+      usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
+    }
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: MODELO_ANTHROPIC,
+          max_tokens: 2048,
+          system: [{ type: 'text', text: systemPrompt(perfil), cache_control: { type: 'ephemeral' } }],
+          messages: mensagens,
+          ...(ferramentas.length > 0 ? { tools: ferramentas } : {}),
+        }),
+      })
+      if (!r.ok) {
+        const detalhe = (await r.text().catch(() => '')).slice(0, 500)
+        console.error(`[luis] Anthropic ${r.status}: ${detalhe}`)
+        const resposta = 'Tive um problema para responder agora. Tenta de novo em instantes.'
+        await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut, erro: `api_${r.status}` })
+        return { resposta, ferramentas: usadas, erro: 'api' }
+      }
+      data = await r.json()
+    } catch (e) {
+      console.error('[luis] fetch Anthropic falhou', e)
+      const resposta = 'Não consegui falar com o serviço agora. Tenta de novo daqui a pouco.'
+      await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut, erro: 'fetch' })
+      return { resposta, ferramentas: usadas, erro: 'api' }
+    }
+
+    const u = data.usage ?? {}
+    tokensIn += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+    tokensOut += u.output_tokens ?? 0
+
+    const blocos = data.content ?? []
+    if (blocos.length === 0) {
+      const resposta = 'Não consegui montar uma resposta. Pode reformular?'
+      await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut, erro: 'sem_choice' })
+      return { resposta, ferramentas: usadas, erro: 'api' }
+    }
+    mensagens.push({ role: 'assistant', content: blocos })
+
+    const chamadas = blocos.filter((b): b is Extract<BlocoAnthropic, { type: 'tool_use' }> => b.type === 'tool_use')
+    if (chamadas.length > 0) {
+      const resultados: BlocoAnthropic[] = []
+      for (const c of chamadas) {
+        usadas.push(c.name)
+        let out: unknown
+        try {
+          out = await executarFerramenta(c.name, c.input ?? {}, escopo)
+        } catch (e) {
+          out = { erro: e instanceof Error ? e.message : 'erro ao consultar' }
+        }
+        const saida = out as { criado?: boolean; negocio_id?: string; link?: string } | null
+        if (saida?.criado && saida.negocio_id && saida.link) {
+          leadCriado = { id: saida.negocio_id, link: saida.link }
+        }
+        resultados.push({ type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(out) })
+      }
+      mensagens.push({ role: 'user', content: resultados })
+      continue
+    }
+
+    const texto = blocos
+      .filter((b): b is Extract<BlocoAnthropic, { type: 'text' }> => b.type === 'text')
+      .map((b) => b.text)
+      .join('\n')
+      .trim()
+    const resposta = texto || 'Não consegui montar uma resposta. Pode reformular?'
     await registrarConversa({ perfil, pergunta: perguntaAtual, resposta, ferramentas: usadas, iteracoes: iter, tokensIn, tokensOut })
     return { resposta, ferramentas: usadas, ...(leadCriado ? { leadCriado } : {}) }
   }
