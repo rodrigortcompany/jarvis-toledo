@@ -37,7 +37,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 APP_DIR="$(pwd)"
 TMP_DIR="${TMPDIR:-/tmp}/toledo-deploy-$$"
-SCOPE="rt-companys-projects"
+# Conta Vercel própria do Toledo desde 21/12/2026 (time rt-company-cliente-toledo).
+SCOPE="rt-company-cliente-toledo"
 
 # Domínios que precisam apontar para o deploy novo.
 # ⚠️ TODOS, sempre: `--prod` NÃO move alias de domínio próprio sozinho. Deixar
@@ -45,10 +46,11 @@ SCOPE="rt-companys-projects"
 DOMINIOS=(toledo.rtcompany.com.br toledometais.rtcompany.com.br toledo-rho.vercel.app)
 
 # Token: do ambiente ou do arquivo de credenciais. NUNCA no repo.
+# Só o token da conta do Toledo (o ~/.vercel-token da RT não serve mais aqui).
 TOKEN="${VERCEL_TOKEN:-}"
-if [[ -z "$TOKEN" && -f "$HOME/.vercel-token" ]]; then TOKEN="$(cat "$HOME/.vercel-token")"; fi
+if [[ -z "$TOKEN" && -f "$HOME/.vercel-token-toledo" ]]; then TOKEN="$(cat "$HOME/.vercel-token-toledo")"; fi
 if [[ -z "$TOKEN" ]]; then
-  echo "✗ Falta o token. Rode:  export VERCEL_TOKEN=<token>   (ou salve em ~/.vercel-token)"
+  echo "✗ Falta o token da conta Vercel do Toledo. Rode:  export VERCEL_TOKEN=<token>"
   exit 1
 fi
 
